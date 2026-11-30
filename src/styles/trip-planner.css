@@ -2499,5 +2499,52 @@
   color: #334155;
 }
 
+/* Drag and Drop Itinerary Styles */
+.tp-drag-handle {
+  cursor: grab;
+  padding: 4px 6px;
+  color: var(--text-3, #64748b);
+  font-size: 14px;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+}
+
+.tp-drag-handle:hover {
+  color: var(--teal, #00f0ff);
+  background: rgba(0, 240, 255, 0.08);
+}
+
+.tp-drag-handle:active {
+  cursor: grabbing;
+}
+
+.tp-plan-card[draggable="true"] {
+  cursor: default;
+  transition: transform 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tp-plan-card.tp-card-dragging {
+  opacity: 0.4;
+  transform: scale(0.98);
+  border: 1px dashed var(--teal, #00f0ff);
+}
+
+.tp-day-plans-dropzone {
+  min-height: 48px;
+  transition: background 0.2s ease, border 0.2s ease;
+}
+
+.tp-day-plans-dropzone.tp-dropzone-active {
+  background: rgba(0, 240, 255, 0.05);
+  border: 2px dashed var(--teal, #00f0ff) !important;
+  border-radius: 12px;
+  padding: 8px;
+}
+
+
 
 

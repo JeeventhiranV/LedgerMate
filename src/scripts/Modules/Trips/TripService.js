@@ -104,6 +104,11 @@
 
   function _fmtCurrency(amount, currency = 'INR') {
     const curr = (currency || 'INR').toUpperCase();
+    if (typeof window !== 'undefined' && window.LM_FX && typeof window.LM_FX.format === 'function') {
+      try {
+        return window.LM_FX.format(amount, curr);
+      } catch (e) {}
+    }
     const sym = CURRENCY_SYMBOLS[curr] || (curr + ' ');
     const n = Number(amount) || 0;
     if (curr === 'INR') {
@@ -327,6 +332,14 @@
           trip.persons = updates.persons.split(',').map((s, idx) => ({ id: 'p_' + (idx + 1), name: s.trim() })).filter(p => p.name);
         }
         if (!trip.persons.length) trip.persons = [{ id: 'p1', name: 'You' }];
+      }
+
+      if (trip.vehicleId && trip.endOdometer !== null && trip.endOdometer !== undefined && typeof window !== 'undefined' && window.LM_VehicleService && typeof window.LM_VehicleService.updateOdometer === 'function') {
+        try {
+          await window.LM_VehicleService.updateOdometer(trip.vehicleId, trip.endOdometer);
+        } catch (e) {
+          console.warn('[TripService] VehicleService odometer sync warning:', e);
+        }
       }
 
       await this.saveTripToDB(trip);
@@ -1411,34 +1424,92 @@
       return this.calculateSettlements(tripId);
     },
 
-    markSettlementPaid: async function (tripId, settlementIdOrFrom, toIdOrBool = true) {
+    markSettlementPaid: async function (tripId, settlementIdOrFrom, toIdOrBool = true, options = {}) {
       const trip = this.getTrip(tripId);
       if (!trip) throw new Error('Trip not found');
       if (!Array.isArray(trip.settlements)) trip.settlements = [];
 
-      let item = trip.settlements.find(s => s.id === settlementIdOrFrom || (s.from === settlementIdOrFrom && s.to === toIdOrBool));
+      let item = trip.settlements.find(s => s.id === settlementIdOrFrom || (s.from === settlementIdOrFrom && s.to === toIdOrBool) || (s.fromId === settlementIdOrFrom && s.toId === toIdOrBool));
       if (!item) {
         item = { id: settlementIdOrFrom, from: settlementIdOrFrom, to: toIdOrBool, status: 'collected', confirmedAmount: 0 };
         trip.settlements.push(item);
       }
       item.status = 'collected';
+
+      if (options.linkToCentralLedger && item.amount > 0) {
+        await this.updateSettlementPayment(tripId, item.from || item.fromId, item.to || item.toId, item.amount, options);
+        return true;
+      }
+
       await this.saveTripToDB(trip);
       return true;
     },
 
-    updateSettlementPayment: async function (tripId, fromId, toId, confirmedAmount) {
+    updateSettlementPayment: async function (tripId, fromId, toId, confirmedAmount, options = {}) {
       const trip = this.getTrip(tripId);
       if (!trip) throw new Error('Trip not found');
 
       if (!Array.isArray(trip.settlements)) trip.settlements = [];
-      let s = trip.settlements.find(x => x.from === fromId && x.to === toId);
+      let s = trip.settlements.find(x => 
+        (x.from === fromId && x.to === toId) ||
+        (x.fromId === fromId && x.toId === toId) ||
+        (x.id === `settle_${fromId}_${toId}`)
+      );
       if (!s) {
-        s = { from: fromId, to: toId, amount: confirmedAmount, confirmedAmount: 0, status: 'uncollected' };
+        s = { id: `settle_${fromId}_${toId}`, from: fromId, to: toId, fromId: fromId, toId: toId, amount: confirmedAmount, confirmedAmount: 0, status: 'uncollected' };
         trip.settlements.push(s);
       }
 
-      s.confirmedAmount = _round2(Number(confirmedAmount) || 0);
-      s.status = s.confirmedAmount >= (s.amount || confirmedAmount) ? 'collected' : 'uncollected';
+      const amtNum = _round2(Number(confirmedAmount) || 0);
+      s.confirmedAmount = amtNum;
+      s.status = s.confirmedAmount >= (s.amount || amtNum) ? 'collected' : 'uncollected';
+
+      // Interlink with Central Ledger / Bank Account if requested
+      if (options.linkToCentralLedger && amtNum > 0 && typeof window !== 'undefined' && window.LM_InterlinkEngine && typeof window.LM_InterlinkEngine.recordInterlinkedTx === 'function') {
+        try {
+          const fromPerson = (trip.persons || []).find(p => p.id === fromId || p.name === fromId);
+          const toPerson = (trip.persons || []).find(p => p.id === toId || p.name === toId);
+          const fromName = fromPerson ? fromPerson.name : fromId;
+          const toName = toPerson ? toPerson.name : toId;
+
+          const isMainPayer = Boolean(fromPerson?.isMainUser || fromId === 'p_me' || fromId === 'user_self');
+          const isMainReceiver = Boolean(toPerson?.isMainUser || toId === 'p_me' || toId === 'user_self');
+
+          // Record if main user is involved or if explicit recording requested
+          if (isMainPayer || isMainReceiver || options.forceRecord) {
+            const isRecovery = isMainReceiver;
+            const chosenAccount = options.account || 'Bank';
+            const interlinkParams = {
+              sourceModule: 'trips',
+              refType: 'trip_settlement',
+              sourceId: s.id || `settle_${fromId}_${toId}`,
+              tripId: trip.id,
+              entityName: `${trip.name} - Settlement`,
+              amount: amtNum,
+              date: options.date || _todayISO(),
+              type: isRecovery ? 'in' : 'out',
+              category: 'Travel',
+              account: chosenAccount,
+              note: isRecovery
+                ? `Trip Settlement: Received ₹${amtNum} from ${fromName} (${trip.name})`
+                : `Trip Settlement: Paid ₹${amtNum} to ${toName} (${trip.name})`,
+              subDetails: {
+                tripId: trip.id,
+                tripName: trip.name,
+                fromName: fromName,
+                toName: toName,
+                settlementId: s.id,
+                isRecovery: isRecovery,
+                paymentMode: options.paymentMode || 'UPI'
+              }
+            };
+            const rec = await window.LM_InterlinkEngine.recordInterlinkedTx(interlinkParams);
+            if (rec && rec.id) s.linkedTxId = rec.id;
+          }
+        } catch (e) {
+          console.warn('[TripService] Settlement interlink failed:', e);
+        }
+      }
 
       await this.saveTripToDB(trip);
       return s;
@@ -1450,8 +1521,11 @@
 
       const payments = this.calculateSettlements(tripId);
       trip.settlements = payments.map(p => ({
+        id: p.id,
         from: p.from,
         to: p.to,
+        fromId: p.fromId,
+        toId: p.toId,
         amount: p.amount,
         confirmedAmount: p.amount,
         status: 'collected'
@@ -1461,10 +1535,10 @@
       return trip.settlements;
     },
 
-    getUpiIntentUrl: function (fromNameOrTripId, toNameOrId, amount, tripName = '') {
+    getUpiIntentUrl: function (fromNameOrTripId, toNameOrId, amount, tripName = '', fromNameHint = '') {
       amount = _round2(amount);
       let toName = toNameOrId;
-      let fromName = fromNameOrTripId;
+      let fromName = fromNameHint || fromNameOrTripId;
       let tName = tripName;
 
       // If first argument is a trip ID
@@ -1477,7 +1551,14 @@
           toName = target.name;
           if (target.upiId && target.upiId.trim()) upiPa = target.upiId.trim();
         }
-        fromName = 'Trip Partner';
+        if (fromNameHint) {
+          const fromP = (trip.persons || []).find(p => p.id === fromNameHint || p.name === fromNameHint);
+          fromName = fromP ? fromP.name : fromNameHint;
+        } else {
+          fromName = 'Trip Partner';
+        }
+      } else if (typeof toNameOrId === 'string' && toNameOrId.includes('@')) {
+        upiPa = toNameOrId;
       }
 
       const note = encodeURIComponent(`Settlement: ${tName || 'Trip'} - ${fromName} to ${toName}`);
@@ -1488,23 +1569,29 @@
     // ─────────────────────────────────────────────────────────────
     // 9. MULTI-CURRENCY & FX ENGINE
     // ─────────────────────────────────────────────────────────────
-    SUPPORTED_CURRENCIES: ['INR', 'USD', 'EUR', 'GBP', 'AED', 'THB', 'SGD', 'JPY', 'IDR', 'CAD', 'AUD'],
+    SUPPORTED_CURRENCIES: ['INR', 'USD', 'EUR', 'GBP', 'AED', 'THB', 'SGD', 'JPY', 'IDR', 'CAD', 'AUD', 'CHF'],
 
     convertCurrency: function (amount, fromCurrency, toCurrency = 'INR', customRate = null) {
       fromCurrency = (fromCurrency || 'INR').toUpperCase();
       toCurrency = (toCurrency || 'INR').toUpperCase();
       if (fromCurrency === toCurrency) return _round2(amount);
 
-      let inrAmount = Number(amount) || 0;
       if (customRate && customRate > 0) {
         if (toCurrency === 'INR') return _round2(amount * customRate);
         if (fromCurrency === 'INR') return _round2(amount / customRate);
       }
 
+      // Check if enterprise LM_FX is available
+      if (typeof window !== 'undefined' && window.LM_FX && typeof window.LM_FX.convert === 'function') {
+        try {
+          return _round2(window.LM_FX.convert(amount, fromCurrency, toCurrency));
+        } catch (e) {}
+      }
+
       const fromRate = DEFAULT_FX_RATES[fromCurrency] || 1.0;
       const toRate = DEFAULT_FX_RATES[toCurrency] || 1.0;
 
-      inrAmount = (Number(amount) || 0) * fromRate;
+      const inrAmount = (Number(amount) || 0) * fromRate;
       return _round2(inrAmount / toRate);
     },
 
@@ -1512,7 +1599,13 @@
       const trip = this.getTrip(tripId);
       if (!trip) throw new Error('Trip not found');
       trip.currency = (currency || 'INR').toUpperCase();
-      trip.exchangeRate = exchangeRate ? Number(exchangeRate) : (DEFAULT_FX_RATES[trip.currency] || 1.0);
+      if (exchangeRate) {
+        trip.exchangeRate = Number(exchangeRate);
+      } else if (typeof window !== 'undefined' && window.LM_FX && typeof window.LM_FX.getRate === 'function') {
+        trip.exchangeRate = window.LM_FX.getRate(trip.currency, 'INR');
+      } else {
+        trip.exchangeRate = DEFAULT_FX_RATES[trip.currency] || 1.0;
+      }
       await this.saveTripToDB(trip);
       return trip;
     },
@@ -1666,7 +1759,16 @@
       const trip = this.getTrip(tripId);
       if (!trip) throw new Error('Trip not found');
       if (startOdo !== undefined) trip.startOdometer = startOdo !== null ? Number(startOdo) : null;
-      if (endOdo !== undefined) trip.endOdometer = endOdo !== null ? Number(endOdo) : null;
+      if (endOdo !== undefined) {
+        trip.endOdometer = endOdo !== null ? Number(endOdo) : null;
+        if (trip.vehicleId && trip.endOdometer !== null && typeof window !== 'undefined' && window.LM_VehicleService && typeof window.LM_VehicleService.updateOdometer === 'function') {
+          try {
+            await window.LM_VehicleService.updateOdometer(trip.vehicleId, trip.endOdometer);
+          } catch (e) {
+            console.warn('[TripService] VehicleService odometer sync warning:', e);
+          }
+        }
+      }
       await this.saveTripToDB(trip);
       return trip;
     },
@@ -2167,6 +2269,17 @@
     // 18. LIVE FX EXCHANGE RATES REFRESH
     // ─────────────────────────────────────────────────────────────
     fetchLiveFXRates: async function (baseCurrency = 'INR') {
+      if (typeof window !== 'undefined' && window.LM_FX && typeof window.LM_FX.fetchLiveRates === 'function') {
+        try {
+          const fxRates = await window.LM_FX.fetchLiveRates();
+          if (fxRates) {
+            Object.assign(DEFAULT_FX_RATES, fxRates);
+            return { success: true, rates: DEFAULT_FX_RATES, source: 'LM_FX' };
+          }
+        } catch (e) {
+          console.warn('[TripService] LM_FX live rates fetch error:', e);
+        }
+      }
       if (typeof fetch === 'undefined') return { success: false, rates: DEFAULT_FX_RATES };
       try {
         const res = await fetch(`https://api.frankfurter.app/latest?from=INR`);
@@ -2326,7 +2439,10 @@
           ? `${placeName}, ${tripDestination}`
           : placeName;
         const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`, {
-          headers: { 'Accept': 'application/json' }
+          headers: {
+            'Accept': 'application/json',
+            'User-Agent': 'LedgerMate-TravelPlanner/2.32 (https://github.com/LedgerMate)'
+          }
         });
         if (res.ok) {
           const data = await res.json();

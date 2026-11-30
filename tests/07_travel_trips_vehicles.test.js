@@ -14,12 +14,23 @@ setupMockBrowser();
 // Provide state
 window.state = {
   trips: [],
-  vehicles: []
+  vehicles: [],
+  transactions: []
+};
+
+window.LM_InterlinkEngine = {
+  recordInterlinkedTx: async function (params) {
+    const tx = Object.assign({ id: 'tx_int_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4) }, params);
+    window.state.transactions.push(tx);
+    return tx;
+  }
 };
 
 // Load modules
 require(path.resolve(ROOT, 'src/scripts/Core/CurrencyFormatter.js'));
 require(path.resolve(ROOT, 'src/scripts/Core/DateUtils.js'));
+require(path.resolve(ROOT, 'src/scripts/Core/FXRateService.js'));
+require(path.resolve(ROOT, 'src/scripts/Core/QRCode.js'));
 require(path.resolve(ROOT, 'src/scripts/Modules/BillSplitter.js'));
 require(path.resolve(ROOT, 'src/scripts/Modules/Vehicles/VehicleService.js'));
 require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripService.js'));
@@ -181,6 +192,228 @@ require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripService.js'));
     assert.strictEqual(baselineAdvanced, true, 'completeMaintenanceReminder should succeed');
     const updatedVeh = window.LM_VehicleService.getVehicleById(vehId);
     assert.strictEqual(updatedVeh.oil.lastChangedOdometer, 15000, 'Last changed odometer must advance to current');
+  });
+
+  // ── Trip Modernization & Gap Closure Tests ─────────────────────────────
+  await suite.it('TripService: creates, updates, and transitions trip lifecycle', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Shimla Winter Expedition',
+      destination: 'Shimla, Himachal Pradesh',
+      startDate: '2026-12-15',
+      endDate: '2026-12-20',
+      budgetCap: 45000,
+      currency: 'INR',
+      status: 'planning',
+      persons: [
+        { id: 'p_me', name: 'Jeeva', isMainUser: true, upiId: 'jeeva@upi' },
+        { id: 'p2', name: 'Aakash', upiId: 'aakash@okaxis' }
+      ]
+    });
+
+    assert(trip && trip.id, 'Trip should be created with an ID');
+    assert.strictEqual(trip.status, 'planning');
+    assert.strictEqual(window.LM_TripService.calculateTripDays(trip.startDate, trip.endDate), 6);
+
+    // Transition status to booked -> ongoing -> completed
+    const updated = await window.LM_TripService.updateTrip(trip.id, { status: 'ongoing' });
+    assert.strictEqual(updated.status, 'ongoing');
+
+    const completed = await window.LM_TripService.updateTrip(trip.id, { completed: true, status: 'completed' });
+    assert.strictEqual(completed.completed, true);
+    assert.strictEqual(completed.status, 'completed');
+  });
+
+  await suite.it('TripService: computes unequal splits (exact amounts & weighted shares) with debt graph reduction', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Manali Weekend',
+      startDate: '2026-10-01',
+      endDate: '2026-10-04',
+      persons: [
+        { id: 'u1', name: 'Rohan', upiId: 'rohan@upi' },
+        { id: 'u2', name: 'Neha', upiId: 'neha@upi' },
+        { id: 'u3', name: 'Kunal', upiId: 'kunal@upi' }
+      ]
+    });
+
+    const plan = await window.LM_TripService.addPlanItem(trip.id, {
+      title: 'Snow View Villa',
+      dayNumber: 1,
+      category: 'Stay',
+      estimatedCost: 10000
+    });
+
+    await window.LM_TripService.addPlanExpense(trip.id, plan.id, {
+      title: 'Villa Booking',
+      amount: 10000,
+      paidBy: 'u1',
+      splitType: 'exact',
+      splitDetails: {
+        u1: 4000,
+        u2: 3500,
+        u3: 2500
+      }
+    });
+
+    const rohanFin = window.LM_TripService.getPersonFinancials(trip.id, 'u1');
+    assert.strictEqual(rohanFin.paidTotal, 10000);
+    assert.strictEqual(rohanFin.shareTotal, 4000);
+    assert.strictEqual(rohanFin.netBalance, 6000);
+
+    const nehaFin = window.LM_TripService.getPersonFinancials(trip.id, 'u2');
+    assert.strictEqual(nehaFin.netBalance, -3500);
+
+    const kunalFin = window.LM_TripService.getPersonFinancials(trip.id, 'u3');
+    assert.strictEqual(kunalFin.netBalance, -2500);
+
+    const settlements = window.LM_TripService.calculateSettlements(trip.id);
+    assert.strictEqual(settlements.length, 2);
+
+    const nehaToRohan = settlements.find(s => s.fromId === 'u2' && s.toId === 'u1');
+    assert(nehaToRohan, 'Neha must pay Rohan');
+    assert.strictEqual(nehaToRohan.amount, 3500);
+
+    const kunalToRohan = settlements.find(s => s.fromId === 'u3' && s.toId === 'u1');
+    assert(kunalToRohan, 'Kunal must pay Rohan');
+    assert.strictEqual(kunalToRohan.amount, 2500);
+  });
+
+  await suite.it('TripService: unifies multi-currency conversion with LM_FX engine', () => {
+    assert(window.LM_FX, 'LM_FX must be loaded');
+
+    const inrVal = window.LM_TripService.convertCurrency(100, 'USD', 'INR');
+    assert(inrVal > 8000, '100 USD should be > 8000 INR');
+
+    const eurVal = window.LM_TripService.convertCurrency(9180, 'INR', 'EUR');
+    assert(eurVal > 90 && eurVal < 110, '9180 INR should be ~100 EUR');
+  });
+
+  await suite.it('TripService: computes Haversine distance and route optimization with 1-click revert', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Bangalore Heritage Walk',
+      startDate: '2026-11-01',
+      endDate: '2026-11-01',
+      destination: 'Bangalore'
+    });
+
+    const p1 = await window.LM_TripService.addPlanItem(trip.id, {
+      title: 'Bangalore Palace',
+      dayNumber: 1,
+      category: 'Sightseeing',
+      lat: 12.9988,
+      lng: 77.5921
+    });
+
+    const p2 = await window.LM_TripService.addPlanItem(trip.id, {
+      title: 'Bannerghatta National Park',
+      dayNumber: 1,
+      category: 'Sightseeing',
+      lat: 12.8009,
+      lng: 77.5777
+    });
+
+    const p3 = await window.LM_TripService.addPlanItem(trip.id, {
+      title: 'Cubbon Park',
+      dayNumber: 1,
+      category: 'Sightseeing',
+      lat: 12.9763,
+      lng: 77.5929
+    });
+
+    const optResult = await window.LM_TripService.optimizeDayItineraryRoute(trip.id, 1, { startPlanId: p1.id });
+    assert(optResult.success, 'Optimization should succeed');
+    assert.strictEqual(optResult.optimizedPlans[0].id, p1.id, 'First stop should be Bangalore Palace');
+    assert.strictEqual(optResult.optimizedPlans[1].id, p3.id, 'Second stop should be Cubbon Park');
+    assert.strictEqual(optResult.optimizedPlans[2].id, p2.id, 'Third stop should be Bannerghatta');
+
+    await window.LM_TripService.applyOptimizedDayRoute(trip.id, 1, optResult.optimizedPlans.map(p => p.id));
+    const updatedTrip = window.LM_TripService.getTrip(trip.id);
+    assert.strictEqual(updatedTrip.plans[1].id, p3.id);
+
+    const revertRes = await window.LM_TripService.revertOptimizedDayRoute(trip.id);
+    assert(revertRes.success, 'Revert should succeed');
+    assert.strictEqual(revertRes.trip.plans[1].id, p2.id, 'Reverted second stop should be Bannerghatta again');
+  });
+
+  await suite.it('TripService: generates packing checklist presets and calculates packed completion percentage', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Goa Beach Party',
+      startDate: '2026-11-20',
+      endDate: '2026-11-24'
+    });
+
+    await window.LM_TripService.populatePackingPreset(trip.id, 'beach');
+    const stats = window.LM_TripService.getPackingStats(trip.id);
+    assert(stats.total >= 8, 'Beach preset should have at least 8 items');
+    assert.strictEqual(stats.packed, 0);
+    assert.strictEqual(stats.percent, 0);
+
+    const firstItem = trip.packingList[0];
+    await window.LM_TripService.togglePackingItem(trip.id, firstItem.id);
+    const updatedStats = window.LM_TripService.getPackingStats(trip.id);
+    assert.strictEqual(updatedStats.packed, 1);
+    assert(updatedStats.percent > 0);
+  });
+
+  await suite.it('TripService: synchronizes road trip odometer with VehicleService', async () => {
+    const vehId = 'veh_trip_test_' + Date.now();
+    await window.LM_VehicleService.saveVehicle({
+      id: vehId,
+      name: 'Royal Enfield Meteor 350',
+      regNumber: 'KA-04-AB-1234',
+      type: 'cruiser',
+      currentOdometer: 10000
+    });
+
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Western Ghats Ride',
+      startDate: '2026-09-01',
+      endDate: '2026-09-05',
+      vehicleId: vehId,
+      startOdometer: 10000
+    });
+
+    await window.LM_TripService.updateOdometer(trip.id, 10000, 10850);
+
+    const updatedVehicle = window.LM_VehicleService.getVehicleById(vehId);
+    assert.strictEqual(updatedVehicle.currentOdometer, 10850, 'Vehicle odometer must advance to trip end odometer (10,850 km)');
+  });
+
+  await suite.it('LM_QRCode: encodes UPI intent URL with real companion VPA into offline SVG QR code', () => {
+    assert(window.LM_QRCode && typeof window.LM_QRCode.generateSvg === 'function');
+
+    const upiUrl = 'upi://pay?pa=rahul@oksbi&pn=Rahul%20Sharma&am=1500.00&tn=Goa%20Trip%20split&cu=INR';
+    const svg = window.LM_QRCode.generateSvg(upiUrl, { size: 220 });
+
+    assert(typeof svg === 'string', 'SVG should be a string');
+    assert(svg.includes('<svg'), 'Should contain <svg tag');
+    assert(svg.includes('viewBox="0 0'), 'Should have viewBox');
+    assert(svg.includes('<rect'), 'Should contain matrix rect modules');
+  });
+
+  await suite.it('TripService: records double-entry settlement transaction when recovering companion debt', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Coorg Weekend',
+      startDate: '2026-08-10',
+      endDate: '2026-08-12',
+      persons: [
+        { id: 'p_me', name: 'Jeeva', isMainUser: true },
+        { id: 'p_friend', name: 'Siddharth' }
+      ]
+    });
+
+    const initTxCount = window.state.transactions.length;
+
+    await window.LM_TripService.updateSettlementPayment(trip.id, 'p_friend', 'p_me', 2000, {
+      linkToCentralLedger: true,
+      account: 'Bank'
+    });
+
+    assert.strictEqual(window.state.transactions.length, initTxCount + 1, 'Should record 1 settlement transaction in ledger');
+    const recordedTx = window.state.transactions[window.state.transactions.length - 1];
+    assert.strictEqual(recordedTx.type, 'in', 'Receiving money from friend is incoming funds');
+    assert.strictEqual(recordedTx.amount, 2000);
+    assert.strictEqual(recordedTx.sourceModule, 'trips');
+    assert.strictEqual(recordedTx.refType, 'trip_settlement');
   });
 
   suite.summary();

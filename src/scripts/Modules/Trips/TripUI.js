@@ -537,16 +537,18 @@
                   </div>
 
                   ${dayPlans.length === 0 ? `
-                    <div style="padding:14px; font-size:12.5px; color:var(--text-3); background:rgba(255,255,255,0.02); border-radius:8px; border:1px dashed var(--border); text-align:center;">
-                      ${this.itineraryFilter === 'pending'
-                        ? `🎉 All scheduled spots for Day ${d} visited! <a href="javascript:void(0)" onclick="window.LM_TripUI.setItineraryFilter('all')" style="color:var(--teal); font-weight:600;">Show All Spots</a>`
-                        : (this.itineraryFilter === 'visited'
-                          ? `No spots marked visited yet for Day ${d}.`
-                          : `No plans scheduled for Day ${d}. <a href="javascript:void(0)" onclick="window.LM_TripUI.openAddPlanModal('${trip.id}', null, ${d})" style="color:var(--teal); font-weight:600;">+ Add Plan</a>`)
-                      }
+                    <div class="tp-day-plans-dropzone" data-day="${d}" ondragover="window.LM_TripUI._onDragOver(event)" ondragleave="window.LM_TripUI._onDragLeave(event)" ondrop="window.LM_TripUI._onDrop(event, '${trip.id}', ${d})">
+                      <div style="padding:14px; font-size:12.5px; color:var(--text-3); background:rgba(255,255,255,0.02); border-radius:8px; border:1px dashed var(--border); text-align:center;">
+                        ${this.itineraryFilter === 'pending'
+                          ? `🎉 All scheduled spots for Day ${d} visited! <a href="javascript:void(0)" onclick="window.LM_TripUI.setItineraryFilter('all')" style="color:var(--teal); font-weight:600;">Show All Spots</a>`
+                          : (this.itineraryFilter === 'visited'
+                            ? `No spots marked visited yet for Day ${d}.`
+                            : `No plans scheduled for Day ${d}. Drag spots here or <a href="javascript:void(0)" onclick="window.LM_TripUI.openAddPlanModal('${trip.id}', null, ${d})" style="color:var(--teal); font-weight:600;">+ Add Plan</a>`)
+                        }
+                      </div>
                     </div>
                   ` : `
-                    <div class="space-y-2">
+                    <div class="space-y-2 tp-day-plans-dropzone" data-day="${d}" ondragover="window.LM_TripUI._onDragOver(event)" ondragleave="window.LM_TripUI._onDragLeave(event)" ondrop="window.LM_TripUI._onDrop(event, '${trip.id}', ${d})">
                       ${dayPlans.map(plan => {
                         const pf = window.LM_TripService.getPlanFinancials(plan);
                         const isVisited = plan.status === 'completed';
@@ -566,9 +568,10 @@
                         }
 
                         return `
-                          <div class="tp-plan-card ${isVisited ? 'tp-plan-visited-card' : ''}">
+                          <div class="tp-plan-card ${isVisited ? 'tp-plan-visited-card' : ''}" id="tp_plan_${plan.id}" draggable="true" data-plan-id="${plan.id}" data-day="${d}" ondragstart="window.LM_TripUI._onDragStart(event, '${plan.id}', ${d})" ondragend="window.LM_TripUI._onDragEnd(event)">
                             <div class="tp-plan-top">
                               <div class="tp-plan-main">
+                                <div class="tp-drag-handle" title="Drag to reorder or move between days">⋮⋮</div>
                                 <div class="tp-plan-cat-icon">${isVisited ? '✅' : icon}</div>
                                 <div class="tp-plan-content">
                                   <div class="tp-plan-title ${isVisited ? 'tp-title-visited' : ''}">
@@ -1405,11 +1408,11 @@
                           <a href="${upiUrl}" class="tp-btn-primary" style="padding:4px 10px; font-size:11px; text-decoration:none; display:inline-flex; align-items:center; gap:4px;">
                             ⚡ Pay UPI
                           </a>
-                          <button type="button" class="tp-btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="window.LM_TripUI.openUpiQrModal('${_esc(p.fromName)}', '${_esc(p.toName)}', ${p.amount}, '${_esc(trip.name)}')">
+                          <button type="button" class="tp-btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="window.LM_TripUI.openUpiQrModal('${_esc(p.fromName)}', '${_esc(p.toName)}', ${p.amount}, '${_esc(trip.name)}', '${trip.id}', '${p.toId || p.to}')">
                             📱 QR
                           </button>
                         </div>
-                        <button class="tp-btn-secondary" style="padding:4px 10px; font-size:11px;" onclick="window.LM_TripUI.confirmSettlement('${trip.id}', '${p.from}', '${p.to}', ${p.amount})">
+                        <button class="tp-btn-secondary" style="padding:4px 10px; font-size:11px;" onclick="window.LM_TripUI.confirmSettlement('${trip.id}', '${p.fromId || p.from}', '${p.toId || p.to}', ${p.amount})">
                           Mark Paid
                         </button>
                       `}
@@ -2735,8 +2738,17 @@
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted">Attachment Link / Web URL</label>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <label class="text-xs font-semibold text-muted">Attachment (File or Web Link)</label>
+                <button type="button" class="tp-btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="document.getElementById('tp_doc_file_input').click()">
+                  📎 Upload Ticket / Pass
+                </button>
+              </div>
+              <input type="file" id="tp_doc_file_input" accept="image/*,application/pdf" style="display:none;" onchange="window.LM_TripUI._handleDocFile(event)" />
               <input id="tp_doc_url" placeholder="https://drive.google.com/... or reservation link" value="${_esc(existing?.attachmentUrl || '')}" class="form-input w-full" />
+              <div id="tp_doc_preview_chip" style="margin-top:4px; font-size:11px; color:var(--emerald); display:${existing?.attachmentUrl ? 'block' : 'none'};">
+                ${existing?.attachmentUrl ? '✓ Current attachment stored' : ''}
+              </div>
             </div>
 
             <div>
@@ -2797,10 +2809,33 @@
     // ─────────────────────────────────────────────────────────────
     // 14. UPI QR & RECEIPT LIGHTBOX MODALS
     // ─────────────────────────────────────────────────────────────
-    openUpiQrModal: function (fromName, toName, amount, tripName) {
-      const vpa = 'settlement@upi';
-      const upiUrl = `upi://pay?pa=${vpa}&pn=${encodeURIComponent(toName)}&am=${amount}&tn=${encodeURIComponent(tripName + ' split')}&cu=INR`;
-      const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiUrl)}`;
+    openUpiQrModal: function (fromName, toName, amount, tripName, tripId = null, toId = null) {
+      amount = Math.round((Number(amount) || 0) * 100) / 100;
+      let vpa = '';
+      if (tripId && window.LM_TripService) {
+        const trip = window.LM_TripService.getTrip(tripId);
+        if (trip) {
+          const payee = (trip.persons || []).find(p => p.id === toId || p.name === toName);
+          if (payee && payee.upiId && payee.upiId.trim()) vpa = payee.upiId.trim();
+        }
+      }
+      if (!vpa && typeof toName === 'string' && toName.includes('@')) {
+        vpa = toName;
+      }
+      if (!vpa) {
+        vpa = 'payee@upi';
+      }
+
+      const note = encodeURIComponent(`${tripName || 'Trip'} split - ${fromName} to ${toName}`);
+      const cleanPayee = encodeURIComponent(toName || 'Trip Partner');
+      const upiUrl = `upi://pay?pa=${vpa}&pn=${cleanPayee}&am=${amount}&tn=${note}&cu=INR`;
+
+      let qrSvg = '';
+      if (typeof window !== 'undefined' && window.LM_QRCode && typeof window.LM_QRCode.generateSvg === 'function') {
+        qrSvg = window.LM_QRCode.generateSvg(upiUrl, { size: 210, margin: 2 });
+      } else {
+        qrSvg = `<div style="padding:24px; color:#333; font-size:12px; font-family:var(--font-m);">UPI Pay: ${upiUrl}</div>`;
+      }
 
       const modal = document.createElement('div');
       modal.className = 'modal-overlay';
@@ -2817,16 +2852,17 @@
             <div style="font-size:14px; font-weight:700; color:var(--text); margin-bottom:2px;">
               ${_esc(fromName)} ➔ ${_esc(toName)}
             </div>
-            <div style="font-size:24px; font-weight:800; color:var(--teal); font-family:var(--font-m); margin-bottom:14px;">
+            <div style="font-size:24px; font-weight:800; color:var(--teal); font-family:var(--font-m); margin-bottom:8px;">
               ${_fmtINR(amount)}
             </div>
+            ${vpa && vpa !== 'payee@upi' ? `<div style="font-size:12px; color:var(--text-2); margin-bottom:12px;">⚡ Payee VPA: <strong>${_esc(vpa)}</strong></div>` : ''}
 
             <div style="background:#ffffff; padding:12px; border-radius:12px; display:inline-block; margin-bottom:14px; box-shadow:0 4px 16px rgba(0,0,0,0.2);">
-              <img src="${qrImgSrc}" alt="UPI QR Code" style="width:200px; height:200px; display:block;" onerror="this.alt='Unable to load QR image. Please use UPI link below.'" />
+              ${qrSvg}
             </div>
 
             <p style="font-size:12px; color:var(--text-3); margin-bottom:14px;">
-              Scan using any UPI App (GPay, PhonePe, Paytm, BHIM)
+              Scan using any UPI App (GPay, PhonePe, Paytm, BHIM) · 100% Offline
             </p>
 
             <div style="display:flex; justify-content:center; gap:8px;">
@@ -2866,28 +2902,94 @@
       }
     },
 
-    _handleReceiptFile: function (event, titleInputId, amountInputId, previewId, receiptUrlInputId) {
+    _compressImageFile: function (file, maxDimension = 1280, quality = 0.75) {
+      return new Promise((resolve) => {
+        if (!file) return resolve(null);
+        if (!file.type || !file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = (e) => resolve({ dataUrl: e.target.result, fileName: file.name, isPdf: file.type === 'application/pdf', compressedSize: file.size });
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(file);
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let width = img.naturalWidth || img.width;
+            let height = img.naturalHeight || img.height;
+
+            if (width > maxDimension || height > maxDimension) {
+              if (width > height) {
+                height = Math.round((height * maxDimension) / width);
+                width = maxDimension;
+              } else {
+                width = Math.round((width * maxDimension) / height);
+                height = maxDimension;
+              }
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+            resolve({
+              dataUrl: compressedDataUrl,
+              fileName: file.name,
+              isPdf: false,
+              originalSize: file.size,
+              compressedSize: Math.round(compressedDataUrl.length * 0.75)
+            });
+          };
+          img.onerror = () => resolve({ dataUrl: e.target.result, fileName: file.name, compressedSize: file.size });
+          img.src = e.target.result;
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    },
+
+    _handleReceiptFile: async function (event, titleInputId, amountInputId, previewId, receiptUrlInputId) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
 
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const dataUrl = e.target.result;
-        const urlInpEl = document.getElementById(receiptUrlInputId);
-        const previewEl = document.getElementById(previewId);
-        if (urlInpEl) urlInpEl.value = dataUrl;
-        if (previewEl) {
-          previewEl.style.display = 'block';
-          previewEl.innerHTML = `
-            <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
-              <img src="${dataUrl}" style="width:40px; height:40px; object-fit:cover; border-radius:6px; border:1px solid var(--border);" />
-              <span style="font-size:11px; color:var(--emerald);">📎 Receipt attached (${file.name})</span>
-            </div>
-          `;
-        }
-        if (typeof showToast === 'function') showToast('📷 Bill image attached!', 'success');
-      };
-      reader.readAsDataURL(file);
+      const res = await this._compressImageFile(file, 1280, 0.75);
+      if (!res || !res.dataUrl) return;
+
+      const urlInpEl = document.getElementById(receiptUrlInputId);
+      const previewEl = document.getElementById(previewId);
+      if (urlInpEl) urlInpEl.value = res.dataUrl;
+      if (previewEl) {
+        previewEl.style.display = 'block';
+        previewEl.innerHTML = `
+          <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
+            <img src="${res.dataUrl}" style="width:40px; height:40px; object-fit:cover; border-radius:6px; border:1px solid var(--border);" />
+            <span style="font-size:11px; color:var(--emerald);">📎 Bill attached (${file.name} · ${Math.round((res.compressedSize || file.size)/1024)} KB)</span>
+          </div>
+        `;
+      }
+      if (typeof showToast === 'function') showToast('📷 Bill image compressed & attached!', 'success');
+    },
+
+    _handleDocFile: async function (event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const res = await this._compressImageFile(file, 1280, 0.75);
+      if (!res || !res.dataUrl) return;
+
+      const urlEl = document.getElementById('tp_doc_url');
+      const prevEl = document.getElementById('tp_doc_preview_chip');
+      if (urlEl) urlEl.value = res.dataUrl;
+      if (prevEl) {
+        prevEl.style.display = 'block';
+        prevEl.textContent = `✓ Attached ${file.name} (${Math.round((res.compressedSize || file.size) / 1024)} KB)`;
+      }
+      if (typeof showToast === 'function') showToast('📎 File attached to document locker!', 'success');
     },
 
     viewReceipt: function (urlOrId) {
@@ -2975,7 +3077,123 @@
     },
 
     confirmSettlement: async function (tripId, fromId, toId, amount) {
-      await window.LM_TripService.updateSettlementPayment(tripId, fromId, toId, amount);
+      const trip = window.LM_TripService.getTrip(tripId);
+      const fromP = trip?.persons?.find(p => p.id === fromId || p.name === fromId);
+      const toP = trip?.persons?.find(p => p.id === toId || p.name === toId);
+      const isMainPayer = Boolean(fromP?.isMainUser || fromId === 'p_me' || fromId === 'user_self');
+      const isMainReceiver = Boolean(toP?.isMainUser || toId === 'p_me' || toId === 'user_self');
+
+      let linkToCentralLedger = false;
+      if (isMainPayer || isMainReceiver) {
+        const actionLabel = isMainReceiver
+          ? `Received ₹${amount} from ${fromP?.name || fromId}`
+          : `Paid ₹${amount} to ${toP?.name || toId}`;
+        const shouldRecord = (typeof confirm === 'function')
+          ? confirm(`${actionLabel} (${trip?.name || 'Trip'})\n\nRecord this settlement transaction in your Bank/Cash account and update General Ledger?`)
+          : false;
+        if (shouldRecord) linkToCentralLedger = true;
+      }
+
+      await window.LM_TripService.updateSettlementPayment(tripId, fromId, toId, amount, {
+        linkToCentralLedger: linkToCentralLedger,
+        account: 'Bank'
+      });
+      if (typeof showToast === 'function') {
+        showToast(linkToCentralLedger ? '✅ Settlement confirmed & recorded in Ledger!' : '✅ Settlement marked paid!', 'success');
+      }
+      this.renderTripWorkspace(tripId);
+    },
+
+    // ─────────────────────────────────────────────────────────────
+    // 16. ITINERARY DRAG-AND-DROP REORDERING & DAY MOVEMENTS
+    // ─────────────────────────────────────────────────────────────
+    _draggedPlanId: null,
+    _draggedFromDay: null,
+
+    _onDragStart: function (e, planId, fromDay) {
+      this._draggedPlanId = planId;
+      this._draggedFromDay = fromDay;
+      if (e.dataTransfer) {
+        try {
+          e.dataTransfer.setData('text/plain', JSON.stringify({ planId, fromDay }));
+          e.dataTransfer.effectAllowed = 'move';
+        } catch (err) {}
+      }
+      const card = e.currentTarget || e.target;
+      if (card && card.classList) {
+        setTimeout(() => card.classList.add('tp-card-dragging'), 0);
+      }
+    },
+
+    _onDragOver: function (e) {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      const dropzone = e.currentTarget;
+      if (dropzone && dropzone.classList) {
+        dropzone.classList.add('tp-dropzone-active');
+      }
+    },
+
+    _onDragLeave: function (e) {
+      const dropzone = e.currentTarget;
+      if (dropzone && dropzone.classList) {
+        dropzone.classList.remove('tp-dropzone-active');
+      }
+    },
+
+    _onDragEnd: function (e) {
+      const card = e.currentTarget || e.target;
+      if (card && card.classList) {
+        card.classList.remove('tp-card-dragging');
+      }
+      if (typeof document !== 'undefined') {
+        document.querySelectorAll('.tp-dropzone-active').forEach(el => el.classList.remove('tp-dropzone-active'));
+      }
+      this._draggedPlanId = null;
+      this._draggedFromDay = null;
+    },
+
+    _onDrop: async function (e, tripId, targetDay) {
+      e.preventDefault();
+      const dropzone = e.currentTarget;
+      if (dropzone && dropzone.classList) {
+        dropzone.classList.remove('tp-dropzone-active');
+      }
+      if (typeof document !== 'undefined') {
+        document.querySelectorAll('.tp-card-dragging').forEach(el => el.classList.remove('tp-card-dragging'));
+      }
+
+      let planId = this._draggedPlanId;
+      try {
+        const raw = e.dataTransfer ? e.dataTransfer.getData('text/plain') : null;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.planId) planId = parsed.planId;
+        }
+      } catch (err) {}
+
+      if (!planId) return;
+      await this.movePlanToDay(tripId, planId, targetDay);
+    },
+
+    movePlanToDay: async function (tripId, planId, targetDay) {
+      const trip = window.LM_TripService.getTrip(tripId);
+      if (!trip || !Array.isArray(trip.plans)) return;
+
+      const plan = trip.plans.find(p => String(p.id) === String(planId));
+      if (!plan) return;
+
+      const oldDay = Number(plan.dayNumber || 1);
+      const newDay = Number(targetDay);
+
+      plan.dayNumber = newDay;
+      trip.updatedAt = new Date().toISOString();
+
+      await window.LM_TripService.saveTripToDB(trip);
+
+      if (typeof showToast === 'function') {
+        showToast(oldDay !== newDay ? `📍 Moved "${plan.title}" to Day ${newDay}` : `📍 Updated spot sequence`, 'info');
+      }
       this.renderTripWorkspace(tripId);
     },
 
