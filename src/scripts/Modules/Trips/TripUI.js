@@ -32,12 +32,44 @@
       .replace(/'/g, '&#39;');
   }
 
+  function _todayLocalISO() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function _nowTimeHHMM() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function _formatDateTimeStamp(dateStr, timeStr, createdAtIso) {
+    let dPart = dateStr || '';
+    let tPart = timeStr || '';
+    if ((!dPart || !tPart) && createdAtIso) {
+      const d = new Date(createdAtIso);
+      if (!isNaN(d.getTime())) {
+        if (!dPart) dPart = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (!tPart) tPart = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+    }
+    if (dPart && tPart) return `${dPart} · ${tPart}`;
+    return dPart || tPart || '—';
+  }
+
+  function _getDefaultPayerId(trip, existingExp = null) {
+    if (existingExp && existingExp.paidBy) return existingExp.paidBy;
+    const persons = trip?.persons || [];
+    const me = persons.find(p => p.isMainUser || p.id === 'p_me' || p.id === 'user_self');
+    return me ? me.id : (persons[0]?.id || '');
+  }
+
   const TripUI = {
     activeTripId: null,
-    activeTab: 'itinerary', // 'itinerary' | 'wishlist' | 'analytics' | 'split'
+    activeTab: 'itinerary', // 'itinerary' | 'stays' | 'wishlist' | 'packing' | 'analytics' | 'split'
     activeDayFilter: 'all', // 'all' | 1 | 2 | 3...
     activeCategoryFilter: 'all',
     searchQuery: '',
+    splitLogFilter: 'all', // 'all' | 'general' | 'plan' | 'accommodation'
     wishlistFilter: 'all', // 'all' | 'idea' | 'scheduled'
     wishlistPriorityFilter: 'all', // 'all' | 'must_do' | 'recommended' | 'backup'
     wishlistCategoryFilter: 'all',
@@ -694,20 +726,25 @@
                             <!-- ITEMIZED MICRO EXPENSES UNDER PLAN -->
                             ${(plan.expenses && plan.expenses.length > 0) ? `
                               <div class="tp-micro-expenses-list">
-                                ${plan.expenses.map(e => `
+                                ${plan.expenses.map(e => {
+                                  const payerName = window.LM_TripService._resolvePersonName(trip, e.paidBy);
+                                  const splitSummary = window.LM_TripService._formatSplitSummary(trip, e);
+                                  const dtStamp = _formatDateTimeStamp(e.date, e.time, e.createdAt);
+                                  return `
                                   <div class="tp-micro-exp-item">
-                                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                      <span>• ${_esc(e.title)} (${_esc(e.paymentMethod || 'Cash')}${e.linkedTxId ? ' · 🔗' : ''})</span>
-                                      ${(e.currency && e.currency !== 'INR') ? `<span style="background:rgba(0,240,255,0.1); color:var(--teal); font-size:10px; padding:1px 5px; border-radius:4px; font-weight:600;">${window.LM_TripService.fmtCurrency(e.localAmount, e.currency)}</span>` : ''}
+                                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0;">
+                                      <span>• <strong>${_esc(e.title)}</strong> (${_esc(dtStamp)} · ${_esc(e.paymentMethod || 'Cash')} · Paid by <strong>${_esc(payerName)}</strong> · ${_esc(splitSummary)}${e.linkedTxId ? ' · 🔗' : ''})</span>
+                                      ${(e.currency && e.currency !== 'INR' && e.localAmount) ? `<span style="background:rgba(0,240,255,0.1); color:var(--teal); font-size:10px; padding:1px 5px; border-radius:4px; font-weight:600;">${window.LM_TripService.fmtCurrency(e.localAmount, e.currency)}</span>` : ''}
                                       ${(e.receiptUrl || e.receiptId) ? `<button type="button" class="tp-receipt-pill" style="border:none; background:rgba(168,85,247,0.18); color:var(--violet); font-size:10px; padding:1px 6px; border-radius:4px; cursor:pointer;" onclick="window.LM_TripUI.openExpenseReceipt('${trip.id}', '${e.id}')" title="View attached bill">📎 Bill</button>` : ''}
                                     </div>
-                                    <div style="display:flex; align-items:center; gap:8px;">
+                                    <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                                       <strong style="color:var(--text); font-family:var(--font-m);">${_fmtINR(e.amount)}</strong>
                                       <button class="tp-icon-btn" style="padding:1px 4px;" title="Edit Expense" onclick="window.LM_TripUI.openPlanExpenseModal('${trip.id}', '${plan.id}', '${e.id}')">✏️</button>
                                       <button class="tp-icon-btn" style="color:var(--rose); padding:1px 4px;" title="Delete Expense" onclick="window.LM_TripUI.deletePlanExpense('${trip.id}', '${plan.id}', '${e.id}')">×</button>
                                     </div>
                                   </div>
-                                `).join('')}
+                                `;
+                                }).join('')}
                               </div>
                             ` : ''}
                           </div>
@@ -1220,7 +1257,7 @@
       // 3. Category Donut Slices Data
       const catColors = {
         Stay: '#38bdf8', Food: '#f59e0b', Activity: '#a855f7', Sightseeing: '#10b981',
-        Transit: '#f43f5e', Shopping: '#ec4899', Other: '#94a3b8'
+        Transit: '#f43f5e', Shopping: '#ec4899', General: '#22d3ee', Fuel: '#fb923c', Other: '#94a3b8'
       };
       const catEntries = Object.entries(fin.categoryBreakdown).filter(([_, d]) => d.actual > 0);
       const totalActual = fin.totalActualExpenses || 0;
@@ -1263,7 +1300,7 @@
           </div>
 
           <!-- CHARTS GRID: SVG BURN PACING + SVG DONUT -->
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; margin-bottom:20px;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap:14px; margin-bottom:20px;">
             <!-- DAILY BURN PACING BAR CHART -->
             <div style="background:var(--surface-card); border:1px solid var(--border); border-radius:14px; padding:16px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
@@ -1376,7 +1413,7 @@
 
           <!-- GENERAL TRIP EXPENSES -->
           <div style="background:var(--surface-card); border:1px solid var(--border); border-radius:14px; padding:16px; margin-top:20px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
               <div>
                 <h4 style="font-size:14px; font-weight:700; color:var(--text); margin:0;">
                   ⛽ General / Shared Trip Expenses
@@ -1395,17 +1432,18 @@
                 ${generalExpenses.map(e => {
                   const payerName = window.LM_TripService._resolvePersonName(trip, e.paidBy);
                   const splitInfo = window.LM_TripService._formatSplitSummary(trip, e);
+                  const dtStamp = _formatDateTimeStamp(e.date, e.time, e.createdAt);
                   return `
-                  <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; background:rgba(255,255,255,0.02); border-radius:8px; gap:8px; flex-wrap:wrap;">
-                    <div>
+                  <div class="tp-expense-log-row">
+                    <div class="tp-expense-log-main">
                       <div style="font-size:13px; font-weight:600; color:var(--text); display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         <span>${_esc(e.title)}</span>
                         ${(e.currency && e.currency !== 'INR' && e.localAmount) ? `<span style="background:rgba(0,240,255,0.1); color:var(--teal); font-size:10px; padding:1px 5px; border-radius:4px; font-weight:600;">${window.LM_TripService.fmtCurrency(e.localAmount, e.currency)}</span>` : ''}
                         ${(e.receiptUrl || e.receiptId) ? `<button type="button" class="tp-receipt-pill" style="border:none; background:rgba(168,85,247,0.18); color:var(--violet); font-size:10px; padding:1px 6px; border-radius:4px; cursor:pointer;" onclick="window.LM_TripUI.openExpenseReceipt('${trip.id}', '${e.id}')">📎 Bill</button>` : ''}
                       </div>
-                      <div style="font-size:11px; color:var(--text-3);">${_esc(e.category || 'General')} · ${e.date || ''} · ${_esc(e.paymentMethod || 'Cash')} · Paid by <strong>${_esc(payerName)}</strong> · ${_esc(splitInfo)}${e.linkedTxId ? ' · 🔗 Linked' : ''}</div>
+                      <div style="font-size:11px; color:var(--text-3); margin-top:2px;">${_esc(e.category || 'General')} · 📅 ${_esc(dtStamp)} · ${_esc(e.paymentMethod || 'Cash')} · Paid by <strong>${_esc(payerName)}</strong> · ${_esc(splitInfo)}${e.linkedTxId ? ' · 🔗 Linked' : ''}</div>
                     </div>
-                    <div style="display:flex; align-items:center; gap:6px;">
+                    <div class="tp-expense-log-actions">
                       <span style="font-family:var(--font-m); font-weight:700; color:var(--emerald);">${_fmtINR(e.amount)}</span>
                       <button class="tp-icon-btn" title="Edit Expense" onclick="window.LM_TripUI.openGeneralExpenseModal('${trip.id}', '${e.id}')">✏️</button>
                       <button class="tp-icon-btn" style="color:var(--rose);" title="Delete Expense" onclick="window.LM_TripUI.deleteGeneralExpense('${trip.id}', '${e.id}')">🗑️</button>
@@ -1423,26 +1461,70 @@
     // ─────────────────────────────────────────────────────────────
     // 7. TAB 5: GROUP BILL SPLIT, COMPANIONS & SETTLEMENTS
     // ─────────────────────────────────────────────────────────────
+    setSplitLogFilter: function (filter) {
+      this.splitLogFilter = filter || 'all';
+      if (this.activeTripId) this.renderTripWorkspace(this.activeTripId);
+    },
+
+    resetSettlement: async function (tripId, fromId, toId) {
+      if (!confirm('Reset this settlement back to Pending? If it was linked to your central ledger, that transaction will also be reverted.')) return;
+      await window.LM_TripService.resetSettlementPayment(tripId, fromId, toId);
+      if (typeof showToast === 'function') showToast('Settlement reset to pending.', 'info');
+      this.renderTripWorkspace(tripId);
+    },
+
+    openSplitExpenseModal: function (tripId, existingExpId = null) {
+      return this.openGeneralExpenseModal(tripId, existingExpId, { mode: 'split' });
+    },
+
     renderSplitTab: function (trip, container) {
       const persons = trip.persons || [];
       const payments = window.LM_TripService.calculateSettlements(trip.id);
-      const settlements = trip.settlements || [];
+      const allExpenses = window.LM_TripService._collectTripExpenses(trip);
+      const personFinMap = {};
+      let sumPaid = 0;
+      let sumShares = 0;
+      persons.forEach(p => {
+        const pf = window.LM_TripService.getPersonFinancials(trip.id, p.id);
+        personFinMap[p.id] = pf;
+        sumPaid += pf.paidTotal;
+        sumShares += pf.shareTotal;
+      });
+      const totalSpend = allExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const isBalanced = Math.abs(sumPaid - sumShares) <= 0.05 && Math.abs(totalSpend - sumPaid) <= 0.05;
+      const pendingTransfers = payments.filter(p => p.status !== 'settled');
+      const pendingTotal = pendingTransfers.reduce((s, p) => s + (Number(p.remainingAmount ?? p.amount) || 0), 0);
+
+      const logFilter = this.splitLogFilter || 'all';
+      const filteredExpenses = allExpenses
+        .filter(e => logFilter === 'all' || e.source === logFilter)
+        .slice()
+        .reverse(); // Newest first
+
+      const sourceMeta = {
+        general: { label: 'Split / General', cls: 'tp-src-general' },
+        plan: { label: 'Plan', cls: 'tp-src-plan' },
+        accommodation: { label: 'Stay', cls: 'tp-src-stay' }
+      };
 
       container.innerHTML = `
         <div style="margin-bottom:24px;">
           <!-- HEADER & ACTIONS BAR -->
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+          <div class="tp-split-header-bar">
             <div>
-              <h3 style="font-size:17px; font-weight:700; color:var(--text); margin:0; display:flex; align-items:center; gap:8px;">
+              <h3 style="font-size:17px; font-weight:700; color:var(--text); margin:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span>👥</span> Travel Companions &amp; Bill Splitting
                 <span style="font-size:12px; font-weight:600; background:rgba(0,240,255,0.1); color:var(--teal); padding:2px 8px; border-radius:12px;">${persons.length} Travelers</span>
               </h3>
               <p style="font-size:12.5px; color:var(--text-3); margin:3px 0 0;">
-                Manage travelers, individual balances, WhatsApp reminders &amp; cyclic debt simplification
+                Add split expenses for selected travelers, inspect timestamps &amp; per-person shares, and settle debts with 1-tap UPI
               </p>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="tp-btn-primary" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}')" title="Add a new friend or companion to this trip">
+            <div class="tp-split-header-actions">
+              <button class="tp-btn-primary" onclick="window.LM_TripUI.openSplitExpenseModal('${trip.id}')" title="Add a new split expense and select persons to split with">
+                <span>＋</span> Add Split Expense
+              </button>
+              <button class="tp-btn-secondary" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}')" title="Add a new friend or companion to this trip">
                 <span>＋</span> Add Friend
               </button>
               <button class="tp-btn-secondary" onclick="window.LM_TripUI.openWhatsAppShareModal('${trip.id}')" title="Share settlement breakdown on WhatsApp">
@@ -1451,6 +1533,30 @@
               <button class="tp-btn-secondary" onclick="window.LM_TripUI.markAllSettled('${trip.id}')" title="Mark all debts settled">
                 <span>✅</span> Mark All Settled
               </button>
+            </div>
+          </div>
+
+          <!-- GROUP SPLIT RECONCILIATION STRIP -->
+          <div class="tp-kpi-grid" style="grid-template-columns:repeat(auto-fit, minmax(min(155px, 100%), 1fr)); margin-bottom:20px;">
+            <div class="tp-kpi-card">
+              <span class="tp-kpi-label">Logged Spend</span>
+              <span class="tp-kpi-value" style="color:var(--teal); font-size:16px;">${_fmtINR(totalSpend)}</span>
+              <span class="tp-kpi-sub">${allExpenses.length} expense(s) logged</span>
+            </div>
+            <div class="tp-kpi-card">
+              <span class="tp-kpi-label">Total Paid Sum</span>
+              <span class="tp-kpi-value" style="color:var(--emerald); font-size:16px;">${_fmtINR(sumPaid)}</span>
+              <span class="tp-kpi-sub">Sum across travelers</span>
+            </div>
+            <div class="tp-kpi-card">
+              <span class="tp-kpi-label">Split Shares Sum</span>
+              <span class="tp-kpi-value" style="color:var(--text); font-size:16px;">${_fmtINR(sumShares)}</span>
+              <span class="tp-kpi-sub" style="color:${isBalanced ? 'var(--emerald)' : 'var(--amber)'};">${isBalanced ? '✅ Math balanced' : '⚠️ Check unassigned payer'}</span>
+            </div>
+            <div class="tp-kpi-card">
+              <span class="tp-kpi-label">Pending to Settle</span>
+              <span class="tp-kpi-value" style="color:${pendingTotal > 0 ? 'var(--amber, #f59e0b)' : 'var(--emerald)'}; font-size:16px;">${_fmtINR(pendingTotal)}</span>
+              <span class="tp-kpi-sub">${pendingTransfers.length} pending transfer(s)</span>
             </div>
           </div>
 
@@ -1470,7 +1576,7 @@
             ` : `
               <div class="tp-friends-grid">
                 ${persons.map(p => {
-                  const pf = window.LM_TripService.getPersonFinancials(trip.id, p.id);
+                  const pf = personFinMap[p.id] || window.LM_TripService.getPersonFinancials(trip.id, p.id);
                   const isMainUser = p.isMainUser || p.id === 'p_me' || p.id === 'user_self';
                   
                   let balanceBadge = '';
@@ -1487,9 +1593,9 @@
                       <div class="tp-friend-top">
                         <div class="tp-friend-info">
                           <div class="tp-friend-avatar">${_esc(p.avatarEmoji || '👤')}</div>
-                          <div>
+                          <div style="min-width:0;">
                             <div class="tp-friend-name">
-                              ${_esc(p.name)}
+                              <span style="overflow:hidden; text-overflow:ellipsis;">${_esc(p.name)}</span>
                               ${isMainUser ? `<span class="tp-me-tag">You</span>` : ''}
                             </div>
                             <div class="tp-friend-contact-row">
@@ -1535,7 +1641,7 @@
           </div>
 
           <!-- OPTIMIZED DEBT SETTLEMENTS (MINIMUM CASH FLOW) -->
-          <div>
+          <div style="margin-bottom:28px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
               <div>
                 <h4 style="font-size:14px; font-weight:700; color:var(--text); margin:0;">⚡ Optimized Debt Settlements</h4>
@@ -1543,39 +1649,49 @@
               </div>
             </div>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:12px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap:12px;">
               ${payments.length === 0 ? `
                 <div style="grid-column:1/-1; text-align:center; padding:32px; background:var(--surface-card); border-radius:12px; color:var(--text-3); font-size:13px;">
                   🎉 All balances are settled or no shared expenses logged yet!
                 </div>
               ` : payments.map(p => {
                 const isSettled = p.status === 'settled';
-                const upiUrl = window.LM_TripService.getUpiIntentUrl(trip.id, p.toId || p.to, p.amount, trip.name, p.fromName);
+                const isPartial = p.status === 'partial';
+                const payAmt = isPartial ? p.remainingAmount : p.amount;
+                const upiUrl = window.LM_TripService.getUpiIntentUrl(trip.id, p.toId || p.to, payAmt, trip.name, p.fromName);
 
                 return `
-                  <div style="background:var(--surface-card); border:1px solid var(--border); border-radius:12px; padding:14px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <div class="tp-settlement-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
                       <div style="font-size:13.5px; font-weight:700; color:var(--text);">
                         ${_esc(p.fromName)} <span style="color:var(--text-3);">➔</span> ${_esc(p.toName)}
                       </div>
-                      <div style="font-family:var(--font-m); font-size:15px; font-weight:700; color:var(--teal);">
-                        ${_fmtINR(p.amount)}
+                      <div style="text-align:right;">
+                        <div style="font-family:var(--font-m); font-size:15px; font-weight:700; color:var(--teal);">
+                          ${_fmtINR(payAmt)}
+                        </div>
+                        ${isPartial ? `<div style="font-size:10.5px; color:var(--text-3);">of ${_fmtINR(p.amount)} (${_fmtINR(p.settledAmount)} paid)</div>` : ''}
                       </div>
                     </div>
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                       ${isSettled ? `
-                        <span style="font-size:11.5px; font-weight:700; color:var(--emerald);">✅ Confirmed Settled</span>
+                        <span style="font-size:11.5px; font-weight:700; color:var(--emerald);">
+                          ✅ Confirmed Settled${p.settledAt ? ` · ${_esc(_formatDateTimeStamp('', '', p.settledAt))}` : ''}
+                        </span>
+                        <button type="button" class="tp-btn-secondary" style="padding:3px 8px; font-size:10.5px;" onclick="window.LM_TripUI.resetSettlement('${trip.id}', '${p.fromId || p.from}', '${p.toId || p.to}')">
+                          ↩ Undo
+                        </button>
                       ` : `
                         <div style="display:flex; align-items:center; gap:6px;">
-                          <a href="${upiUrl}" class="tp-btn-primary" style="padding:4px 10px; font-size:11px; text-decoration:none; display:inline-flex; align-items:center; gap:4px;">
+                          <a href="${upiUrl}" class="tp-btn-primary" style="padding:5px 10px; font-size:11px; text-decoration:none; display:inline-flex; align-items:center; gap:4px;">
                             ⚡ Pay UPI
                           </a>
-                          <button type="button" class="tp-btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="window.LM_TripUI.openUpiQrModal('${_esc(p.fromName)}', '${_esc(p.toName)}', ${p.amount}, '${_esc(trip.name)}', '${trip.id}', '${p.toId || p.to}')">
+                          <button type="button" class="tp-btn-secondary" style="padding:5px 8px; font-size:11px;" onclick="window.LM_TripUI.openUpiQrModal('${_esc(p.fromName)}', '${_esc(p.toName)}', ${payAmt}, '${_esc(trip.name)}', '${trip.id}', '${p.toId || p.to}')">
                             📱 QR
                           </button>
                         </div>
-                        <button class="tp-btn-secondary" style="padding:4px 10px; font-size:11px;" onclick="window.LM_TripUI.confirmSettlement('${trip.id}', '${p.fromId || p.from}', '${p.toId || p.to}', ${p.amount})">
-                          Mark Paid
+                        <button class="tp-btn-secondary" style="padding:5px 10px; font-size:11px;" onclick="window.LM_TripUI.confirmSettlement('${trip.id}', '${p.fromId || p.from}', '${p.toId || p.to}', ${payAmt}, ${isPartial ? 'true' : 'false'})">
+                          ${isPartial ? `Mark ${_fmtINR(payAmt)} Paid` : 'Mark Paid'}
                         </button>
                       `}
                     </div>
@@ -1583,6 +1699,87 @@
                 `;
               }).join('')}
             </div>
+          </div>
+
+          <!-- LOGGED PAYMENTS & SPLIT HISTORY -->
+          <div class="tp-split-log-wrap">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <div>
+                <h4 style="font-size:14px; font-weight:700; color:var(--text); margin:0;">🧾 Logged Payments &amp; Split Breakdown (${allExpenses.length})</h4>
+                <p style="font-size:11.5px; color:var(--text-3); margin:2px 0 0;">Every logged expense with date, timestamp, payer &amp; individual split shares</p>
+              </div>
+              <button class="tp-btn-secondary" onclick="window.LM_TripUI.openSplitExpenseModal('${trip.id}')">
+                ＋ Add Split Expense
+              </button>
+            </div>
+
+            ${allExpenses.length > 0 ? `
+              <div class="tp-filter-pills-group" style="margin-bottom:12px;">
+                <button type="button" class="tp-filter-pill ${logFilter === 'all' ? 'active' : ''}" onclick="window.LM_TripUI.setSplitLogFilter('all')">All (${allExpenses.length})</button>
+                <button type="button" class="tp-filter-pill ${logFilter === 'general' ? 'active' : ''}" onclick="window.LM_TripUI.setSplitLogFilter('general')">Split / General (${allExpenses.filter(e => e.source === 'general').length})</button>
+                <button type="button" class="tp-filter-pill ${logFilter === 'plan' ? 'active' : ''}" onclick="window.LM_TripUI.setSplitLogFilter('plan')">Plans (${allExpenses.filter(e => e.source === 'plan').length})</button>
+                <button type="button" class="tp-filter-pill ${logFilter === 'accommodation' ? 'active' : ''}" onclick="window.LM_TripUI.setSplitLogFilter('accommodation')">Stays (${allExpenses.filter(e => e.source === 'accommodation').length})</button>
+              </div>
+            ` : ''}
+
+            ${filteredExpenses.length === 0 ? `
+              <div style="text-align:center; padding:28px 16px; border:1px dashed var(--border); border-radius:12px; color:var(--text-3); font-size:12.5px;">
+                <div style="margin-bottom:10px;">No split expenses logged in this view yet.</div>
+                <button class="tp-btn-primary" onclick="window.LM_TripUI.openSplitExpenseModal('${trip.id}')">＋ Add First Split Expense</button>
+              </div>
+            ` : `
+              <div class="space-y-2">
+                ${filteredExpenses.map(e => {
+                  const dtStamp = _formatDateTimeStamp(e.date, e.time, e.createdAt);
+                  const src = sourceMeta[e.source] || sourceMeta.general;
+                  const splitChips = Object.entries(e.splitAmounts || {})
+                    .filter(([, val]) => Number(val) > 0)
+                    .map(([pid, val]) => `<span class="tp-split-person-chip">${_esc(window.LM_TripService._resolvePersonName(trip, pid))}: ${_fmtINR(val)}</span>`)
+                    .join('');
+                  const editCall = e.source === 'plan'
+                    ? `window.LM_TripUI.openPlanExpenseModal('${trip.id}', '${e.sourceId}', '${e.id}')`
+                    : (e.source === 'accommodation'
+                      ? `window.LM_TripUI.openStayExpenseModal('${trip.id}', '${e.sourceId}', '${e.id}')`
+                      : `window.LM_TripUI.openSplitExpenseModal('${trip.id}', '${e.id}')`);
+                  const delCall = e.source === 'plan'
+                    ? `window.LM_TripUI.deletePlanExpense('${trip.id}', '${e.sourceId}', '${e.id}')`
+                    : (e.source === 'accommodation'
+                      ? `window.LM_TripUI.deleteStayExpense('${trip.id}', '${e.sourceId}', '${e.id}')`
+                      : `window.LM_TripUI.deleteGeneralExpense('${trip.id}', '${e.id}')`);
+
+                  return `
+                    <div class="tp-expense-log-row">
+                      <div class="tp-expense-log-main">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                          <span style="font-size:13.5px; font-weight:700; color:var(--text);">${_esc(e.title)}</span>
+                          <span class="tp-source-pill ${src.cls}">${src.label}</span>
+                          <span class="tp-meta-tag" style="font-size:10px; padding:1px 6px;">${_esc(e.category)}</span>
+                          ${(e.currency && e.currency !== 'INR' && e.localAmount) ? `<span style="background:rgba(0,240,255,0.1); color:var(--teal); font-size:10px; padding:1px 5px; border-radius:4px; font-weight:600;">${window.LM_TripService.fmtCurrency(e.localAmount, e.currency)}</span>` : ''}
+                          ${e.hasReceipt ? `<button type="button" class="tp-receipt-pill" style="border:none; background:rgba(168,85,247,0.18); color:var(--violet); font-size:10px; padding:1px 6px; border-radius:4px; cursor:pointer;" onclick="window.LM_TripUI.openExpenseReceipt('${trip.id}', '${e.id}')">📎 Bill</button>` : ''}
+                        </div>
+                        <div style="font-size:11.5px; color:var(--text-3); margin-top:4px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                          <span>📅 ${_esc(dtStamp)}</span>
+                          <span>·</span>
+                          <span>💳 ${_esc(e.paymentMethod)}</span>
+                          <span>·</span>
+                          <span>Paid by <strong style="color:var(--text-2);">${_esc(e.paidByName)}</strong></span>
+                          ${e.linkedTxId ? '<span>· 🔗 Linked</span>' : ''}
+                        </div>
+                        <div style="margin-top:6px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                          <span style="font-size:10.5px; color:var(--text-3); text-transform:uppercase; font-weight:700;">${_esc(e.splitType || 'equal')}:</span>
+                          ${splitChips || `<span style="font-size:11px; color:var(--text-3);">${_esc(e.splitSummary)}</span>`}
+                        </div>
+                      </div>
+                      <div class="tp-expense-log-actions">
+                        <span style="font-family:var(--font-m); font-size:14.5px; font-weight:700; color:var(--emerald);">${_fmtINR(e.amount)}</span>
+                        <button class="tp-icon-btn" title="Edit Expense" onclick="${editCall}">✏️</button>
+                        <button class="tp-icon-btn" style="color:var(--rose);" title="Delete Expense" onclick="${delCall}">🗑️</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
           </div>
         </div>
       `;
@@ -1602,13 +1799,13 @@
       modal.style.zIndex = '100000';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:440px; width:92vw;">
+        <div class="modal tp-modal-box" style="max-width:440px; width:92vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-lg">${existing ? '✏️ Edit Travel Companion' : '👥 Add Travel Companion'}</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-3" style="padding:16px;">
-            <div class="grid-2" style="display:grid; grid-template-columns:3fr 1fr; gap:10px;">
+          <div class="modal-body space-y-3 tp-modal-scroll-body" style="padding:16px;">
+            <div class="tp-modal-grid-avatar">
               <div>
                 <label class="text-xs font-semibold text-muted">Friend Name *</label>
                 <input id="tp_friend_name" placeholder="e.g. Rahul Sharma" value="${_esc(existing?.name || '')}" class="form-input w-full" autofocus />
@@ -1746,16 +1943,19 @@
         container.innerHTML = (trip.persons || []).map(p => {
           const isChecked = checkedMap[p.id] !== undefined ? checkedMap[p.id] : true;
           const customVal = customValues[p.id] || '';
+          const isMain = p.isMainUser || p.id === 'p_me' || p.id === 'user_self';
           return `
-            <div class="tp-split-member-row" style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px;">
-              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <div class="tp-split-member-row">
+              <label class="tp-split-member-label">
                 <input type="checkbox" class="tp-split-member-check" value="${p.id}" ${isChecked ? 'checked' : ''} onchange="window.LM_TripUI._updateSplitBreakdown('${prefix}')" />
-                <span>${_esc(p.name)}</span>
+                <span class="tp-split-member-name">${_esc(p.name)}${isMain ? ' <em style="font-style:normal; font-size:10px; color:var(--teal);">(You)</em>' : ''}</span>
               </label>
-              <div class="tp-split-input-wrap" style="${(mode === 'exact' || mode === 'shares') ? 'block' : 'none'};">
-                <input type="number" class="tp-split-custom-input form-input" data-person="${p.id}" data-default-share="${p.defaultShare || 1}" value="${customVal}" placeholder="0" style="width:85px; padding:3px 6px; font-size:12px; text-align:right;" oninput="window.LM_TripUI._updateSplitBreakdown('${prefix}')" />
+              <div class="tp-split-right-group">
+                <div class="tp-split-input-wrap" style="display:${(mode === 'exact' || mode === 'shares') ? 'block' : 'none'};">
+                  <input type="number" step="0.01" min="0" class="tp-split-custom-input form-input" data-person="${p.id}" data-default-share="${p.defaultShare || 1}" value="${customVal}" placeholder="${mode === 'exact' ? '₹ amt' : 'shares'}" ${!isChecked ? 'disabled' : ''} oninput="window.LM_TripUI._updateSplitBreakdown('${prefix}')" />
+                </div>
+                <span class="tp-split-computed-val text-xs text-muted font-mono">₹0</span>
               </div>
-              <span class="tp-split-computed-val text-xs text-muted font-mono">₹0</span>
             </div>
           `;
         }).join('');
@@ -1778,18 +1978,18 @@
       modal.style.zIndex = '99999';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:520px; width:92vw;">
+        <div class="modal tp-modal-box" style="max-width:540px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-lg">${existing ? '✏️ Edit Trip' : '✈️ Plan New Trip'}</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-3" style="padding:16px;">
+          <div class="modal-body space-y-3 tp-modal-scroll-body" style="padding:16px;">
             <div>
               <label class="text-xs font-semibold text-muted">Trip Name *</label>
               <input id="tp_form_name" placeholder="e.g. Goa Monsoon Getaway" value="${_esc(existing?.name || '')}" class="form-input w-full" />
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2-wide">
               <div>
                 <label class="text-xs font-semibold text-muted">Destination</label>
                 <input id="tp_form_dest" placeholder="e.g. North Goa, India" value="${_esc(existing?.destination || '')}" class="form-input w-full" />
@@ -1801,7 +2001,7 @@
             </div>
 
             <!-- CURRENCY & FX RATES -->
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Trip Currency</label>
                 <select id="tp_form_currency" class="form-input w-full" onchange="window.LM_TripUI._onCurrencyChange()">
@@ -1818,7 +2018,7 @@
               </div>
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Start Date</label>
                 <input type="date" id="tp_form_start" value="${existing?.startDate || ''}" class="form-input w-full" />
@@ -1829,7 +2029,7 @@
               </div>
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Travel Mode</label>
                 <select id="tp_form_mode" class="form-input w-full">
@@ -1854,7 +2054,7 @@
             </div>
 
             <!-- VEHICLE FLEET SYNC -->
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Linked Vehicle (Optional)</label>
                 <select id="tp_form_vehicle" class="form-input w-full">
@@ -1862,7 +2062,7 @@
                   ${vehicles.map(v => `<option value="${v.id}" ${existing?.vehicleId === v.id ? 'selected' : ''}>${_esc(v.name || 'Vehicle')} (${_esc(v.regNumber || '')})</option>`).join('')}
                 </select>
               </div>
-              <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div class="tp-modal-grid-2" style="gap:8px;">
                 <div>
                   <label class="text-xs font-semibold text-muted">Start Odo (km)</label>
                   <input type="number" id="tp_form_odo" placeholder="45200" value="${existing?.startOdometer ?? ''}" class="form-input w-full" />
@@ -1956,8 +2156,17 @@
       const endOdometer = endOdoRaw !== '' && endOdoRaw !== undefined ? Number(endOdoRaw) : null;
 
       const personInputs = Array.from(document.querySelectorAll('.tp-person-input'));
+      const usedIds = new Set(personInputs.map(inp => inp.dataset.id).filter(Boolean));
       const persons = personInputs
-        .map((inp, idx) => ({ id: inp.dataset.id || `p_${idx + 1}`, name: inp.value.trim() }))
+        .map((inp, idx) => {
+          let pid = inp.dataset.id;
+          if (!pid) {
+            pid = `p_${Date.now()}_${idx}`;
+            while (usedIds.has(pid)) pid += '_x';
+            usedIds.add(pid);
+          }
+          return { id: pid, name: inp.value.trim() };
+        })
         .filter(p => p.name);
 
       if (!persons.length) persons.push({ id: 'p1', name: 'You' });
@@ -2403,47 +2612,122 @@
     // ─────────────────────────────────────────────────────────────
     _renderSplitSectionHtml: function (trip, prefix, existingExp = null) {
       const splitMode = existingExp?.splitType || 'equal';
-      const sharedSet = new Set((existingExp?.sharedWith || (trip.persons || []).map(p => p.id)).map(String));
+      const persons = trip.persons || [];
+      let initialSharedIds;
+      if (existingExp) {
+        if (Array.isArray(existingExp.sharedWith) && existingExp.sharedWith.length > 0) {
+          initialSharedIds = existingExp.sharedWith;
+        } else if ((splitMode === 'exact' || splitMode === 'shares') && existingExp.splitDetails && typeof existingExp.splitDetails === 'object') {
+          initialSharedIds = Object.keys(existingExp.splitDetails).filter(k => Number(existingExp.splitDetails[k]) > 0);
+        } else {
+          initialSharedIds = persons.map(p => p.id);
+        }
+      } else {
+        // Default: ALL persons selected for a new expense
+        initialSharedIds = persons.map(p => p.id);
+      }
+      const sharedSet = new Set(initialSharedIds.map(String));
       const details = existingExp?.splitDetails || {};
+      const selectedCount = persons.filter(p => sharedSet.has(String(p.id))).length;
 
       return `
-        <div class="tp-split-section" style="background:rgba(255, 255, 255, 0.03); border:1px solid rgba(255, 255, 255, 0.08); border-radius:10px; padding:12px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
-            <div style="display:flex; align-items:center; gap:8px;">
+        <div class="tp-split-section">
+          <div class="tp-split-header">
+            <div class="tp-split-title-row">
               <label class="text-xs font-semibold text-muted" style="margin:0;">Split Between Travelers</label>
-              <button type="button" style="font-size:10.5px; color:var(--teal); background:none; border:none; cursor:pointer; padding:0;" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}', null, '${prefix}')">＋ Add Friend</button>
+              <span id="${prefix}_split_count" class="tp-split-count-badge">${selectedCount}/${persons.length} selected</span>
+              <button type="button" class="tp-split-inline-link" onclick="window.LM_TripUI._toggleAllSplitMembers('${prefix}', true)">All</button>
+              <button type="button" class="tp-split-inline-link" onclick="window.LM_TripUI._toggleAllSplitMembers('${prefix}', false)">None</button>
+              <button type="button" class="tp-split-inline-link" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}', null, '${prefix}')">＋ Add Friend</button>
             </div>
-            <div class="tp-split-mode-pills" style="display:flex; gap:4px;">
+            <div class="tp-split-mode-pills">
               <button type="button" class="tp-split-mode-btn ${splitMode === 'equal' ? 'active' : ''}" data-mode="equal" onclick="window.LM_TripUI._setSplitMode(this, 'equal', '${prefix}')">Equal</button>
               <button type="button" class="tp-split-mode-btn ${splitMode === 'exact' ? 'active' : ''}" data-mode="exact" onclick="window.LM_TripUI._setSplitMode(this, 'exact', '${prefix}')">Exact (₹)</button>
               <button type="button" class="tp-split-mode-btn ${splitMode === 'shares' ? 'active' : ''}" data-mode="shares" onclick="window.LM_TripUI._setSplitMode(this, 'shares', '${prefix}')">Shares</button>
             </div>
           </div>
           <input type="hidden" id="${prefix}_split_mode" value="${splitMode}" />
-          <div id="${prefix}_split_members_container" class="space-y-2">
-            ${(trip.persons || []).map(p => {
+          <div id="${prefix}_split_members_container" class="tp-split-members-list space-y-2">
+            ${persons.map(p => {
               const isChecked = sharedSet.has(String(p.id));
               const customVal = (splitMode === 'exact' || splitMode === 'shares') && details[p.id] !== undefined ? details[p.id] : '';
+              const isMain = p.isMainUser || p.id === 'p_me' || p.id === 'user_self';
               return `
-                <div class="tp-split-member-row" style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px;">
-                  <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                <div class="tp-split-member-row ${isChecked ? '' : 'is-excluded'}">
+                  <label class="tp-split-member-label">
                     <input type="checkbox" class="tp-split-member-check" value="${p.id}" ${isChecked ? 'checked' : ''} onchange="window.LM_TripUI._updateSplitBreakdown('${prefix}')" />
-                    <span>${_esc(p.name)}</span>
+                    <span class="tp-split-member-name">${_esc(p.name)}${isMain ? ' <em style="font-style:normal; font-size:10px; color:var(--teal);">(You)</em>' : ''}</span>
                   </label>
-                  <div class="tp-split-input-wrap" style="display:${(splitMode === 'exact' || splitMode === 'shares') ? 'block' : 'none'};">
-                    <input type="number" class="tp-split-custom-input form-input" data-person="${p.id}" data-default-share="${p.defaultShare || 1}" value="${customVal}" placeholder="${splitMode === 'exact' ? '₹ amt' : 'shares'}" style="width:85px; padding:3px 6px; font-size:12px; text-align:right;" oninput="window.LM_TripUI._updateSplitBreakdown('${prefix}')" />
+                  <div class="tp-split-right-group">
+                    <div class="tp-split-input-wrap" style="display:${(splitMode === 'exact' || splitMode === 'shares') ? 'block' : 'none'};">
+                      <input type="number" step="0.01" min="0" class="tp-split-custom-input form-input" data-person="${p.id}" data-default-share="${p.defaultShare || 1}" value="${customVal}" placeholder="${splitMode === 'exact' ? '₹ amt' : 'shares'}" ${!isChecked ? 'disabled' : ''} oninput="window.LM_TripUI._updateSplitBreakdown('${prefix}')" />
+                    </div>
+                    <span class="tp-split-computed-val text-xs text-muted font-mono">₹0</span>
                   </div>
-                  <span class="tp-split-computed-val text-xs text-muted font-mono">₹0</span>
                 </div>
               `;
             }).join('')}
           </div>
+          <div id="${prefix}_split_status" class="tp-split-status-bar" style="display:none;"></div>
         </div>
       `;
     },
 
+    _toggleAllSplitMembers: function (prefix, selectAll = true) {
+      const container = document.getElementById(`${prefix}_split_members_container`);
+      if (!container) return;
+      container.querySelectorAll('.tp-split-member-check').forEach(chk => {
+        chk.checked = Boolean(selectAll);
+      });
+      this._updateSplitBreakdown(prefix);
+    },
+
+    _distributeRemainingExact: function (prefix) {
+      const amtInput = document.getElementById(`${prefix}_amount`);
+      const totalAmt = Number(amtInput?.value) || 0;
+      const container = document.getElementById(`${prefix}_split_members_container`);
+      if (!container || totalAmt <= 0) return;
+
+      const checkedRows = Array.from(container.querySelectorAll('.tp-split-member-row'))
+        .filter(r => r.querySelector('.tp-split-member-check')?.checked);
+      if (!checkedRows.length) return;
+
+      let filledSum = 0;
+      const emptyInputs = [];
+      checkedRows.forEach(r => {
+        const inp = r.querySelector('.tp-split-custom-input');
+        if (!inp) return;
+        const val = Number(inp.value);
+        if (inp.value !== '' && !isNaN(val) && val > 0) {
+          filledSum += val;
+        } else {
+          emptyInputs.push(inp);
+        }
+      });
+
+      const targets = emptyInputs.length > 0 ? emptyInputs : checkedRows.map(r => r.querySelector('.tp-split-custom-input')).filter(Boolean);
+      const amtToDistribute = emptyInputs.length > 0 ? Math.max(0, totalAmt - filledSum) : totalAmt;
+      const totalPaise = Math.round(amtToDistribute * 100);
+      const base = Math.floor(totalPaise / targets.length);
+      const rem = totalPaise - base * targets.length;
+      targets.forEach((inp, idx) => {
+        inp.value = ((base + (idx < rem ? 1 : 0)) / 100).toFixed(2).replace(/\.00$/, '');
+      });
+
+      this._updateSplitBreakdown(prefix);
+    },
+
     _collectSplitFromModal: function (trip, prefix, amount) {
       const splitType = document.getElementById(`${prefix}_split_mode`)?.value || 'equal';
+      const checkedChecks = Array.from(document.querySelectorAll(`#${prefix}_split_members_container .tp-split-member-check:checked`));
+      const checkedIds = checkedChecks.map(chk => chk.value);
+
+      if (!checkedIds.length) {
+        alert('Please select at least one traveler to split this expense with.');
+        return null;
+      }
+
+      const checkedSet = new Set(checkedIds.map(String));
       let sharedWith = [];
       let splitDetails = null;
 
@@ -2452,32 +2736,40 @@
         let sumExact = 0;
         document.querySelectorAll(`#${prefix}_split_members_container .tp-split-custom-input`).forEach(inp => {
           const pid = inp.dataset.person;
-          const val = Number(inp.value) || 0;
-          splitDetails[pid] = val;
-          if (val > 0) sharedWith.push(pid);
-          sumExact += val;
+          if (!checkedSet.has(String(pid))) return;
+          const val = Math.round((Math.max(0, Number(inp.value) || 0)) * 100) / 100;
+          if (val > 0) {
+            splitDetails[pid] = val;
+            sharedWith.push(pid);
+            sumExact += val;
+          }
         });
-        if (Math.abs(sumExact - amount) > 1) {
+        sumExact = Math.round(sumExact * 100) / 100;
+        if (Math.abs(sumExact - amount) > 0.01) {
           alert(`The sum of exact shares (₹${sumExact}) must match total amount (₹${amount})!`);
+          return null;
+        }
+        if (!sharedWith.length) {
+          alert('Please enter a positive exact amount for at least one selected traveler.');
           return null;
         }
       } else if (splitType === 'shares') {
         splitDetails = {};
         document.querySelectorAll(`#${prefix}_split_members_container .tp-split-custom-input`).forEach(inp => {
           const pid = inp.dataset.person;
-          const s = Number(inp.value) || 0;
-          splitDetails[pid] = s;
-          if (s > 0) sharedWith.push(pid);
+          if (!checkedSet.has(String(pid))) return;
+          const s = Math.max(0, Number(inp.value) || 0);
+          if (s > 0) {
+            splitDetails[pid] = s;
+            sharedWith.push(pid);
+          }
         });
         if (!sharedWith.length) {
-          alert('Please allocate shares to at least one traveler');
+          alert('Please allocate positive shares to at least one selected traveler.');
           return null;
         }
       } else {
-        document.querySelectorAll(`#${prefix}_split_members_container .tp-split-member-check:checked`).forEach(chk => {
-          sharedWith.push(chk.value);
-        });
-        if (!sharedWith.length) sharedWith = (trip?.persons || []).map(p => p.id);
+        sharedWith = checkedIds;
       }
 
       return { splitType, sharedWith, splitDetails };
@@ -2494,7 +2786,9 @@
       const isForeign = trip.currency && trip.currency !== 'INR';
       const fxRate = existing?.exchangeRate || trip.exchangeRate || 1;
       const defaultLocal = existing && isForeign ? (existing.localAmount || '') : '';
-      const defaultDate = existing?.date || new Date().toISOString().split('T')[0];
+      const defaultDate = existing?.date || _todayLocalISO();
+      const defaultTime = existing?.time || _nowTimeHHMM();
+      const defaultPayer = _getDefaultPayerId(trip, existing);
 
       const modal = document.createElement('div');
       modal.className = 'modal-overlay';
@@ -2502,17 +2796,17 @@
       modal.style.zIndex = '99999';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:480px; width:92vw;">
+        <div class="modal tp-modal-box" style="max-width:500px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-lg">${existing ? '✏️ Edit Plan Expense' : '⚡ Log Expense for Plan'}</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-3" style="padding:16px;">
+          <div class="modal-body space-y-3 tp-modal-scroll-body" style="padding:16px;">
             <p style="font-size:12.5px; color:var(--text-2); margin-bottom:10px;">
               Plan: <strong style="color:var(--text);">${_esc(plan.title)}</strong> (Estimated: ${_fmtINR(pf.estimatedCost)})
             </p>
 
-            <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <label class="text-xs font-semibold text-muted">Expense Description *</label>
               <button type="button" class="tp-btn-secondary" style="font-size:11px; padding:2px 8px; color:var(--teal);" onclick="window.LM_TripUI.triggerReceiptScan('tp_pexp_title', 'tp_pexp_amount', 'tp_pexp_receipt_preview', 'tp_pexp_receipt_url')">
                 📷 Scan Bill / Receipt
@@ -2526,7 +2820,7 @@
             </div>
 
             ${isForeign ? `
-              <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="tp-modal-grid-2">
                 <div>
                   <label class="text-xs font-semibold text-muted">Amount in ${trip.currency} (${window.LM_TripService.CURRENCY_SYMBOLS[trip.currency] || ''})</label>
                   <input type="number" step="0.01" id="tp_pexp_local_amt" placeholder="e.g. 50" value="${defaultLocal}" class="form-input w-full" oninput="document.getElementById('tp_pexp_amount').value = Math.round(Number(this.value) * ${fxRate}); window.LM_TripUI._updateSplitBreakdown('tp_pexp')" />
@@ -2536,12 +2830,18 @@
                   <input type="number" id="tp_pexp_amount" placeholder="e.g. 4300" value="${defaultAmount}" class="form-input w-full" oninput="window.LM_TripUI._updateSplitBreakdown('tp_pexp')" />
                 </div>
               </div>
-              <div>
-                <label class="text-xs font-semibold text-muted">Date</label>
-                <input type="date" id="tp_pexp_date" value="${_esc(defaultDate)}" class="form-input w-full" />
+              <div class="tp-modal-grid-2">
+                <div>
+                  <label class="text-xs font-semibold text-muted">Date</label>
+                  <input type="date" id="tp_pexp_date" value="${_esc(defaultDate)}" class="form-input w-full" />
+                </div>
+                <div>
+                  <label class="text-xs font-semibold text-muted">Time</label>
+                  <input type="time" id="tp_pexp_time" value="${_esc(defaultTime)}" class="form-input w-full" />
+                </div>
               </div>
             ` : `
-              <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="tp-modal-grid-3">
                 <div>
                   <label class="text-xs font-semibold text-muted">Amount (₹) *</label>
                   <input type="number" id="tp_pexp_amount" placeholder="e.g. 3500" value="${defaultAmount}" class="form-input w-full" oninput="window.LM_TripUI._updateSplitBreakdown('tp_pexp')" />
@@ -2550,17 +2850,21 @@
                   <label class="text-xs font-semibold text-muted">Date</label>
                   <input type="date" id="tp_pexp_date" value="${_esc(defaultDate)}" class="form-input w-full" />
                 </div>
+                <div>
+                  <label class="text-xs font-semibold text-muted">Time</label>
+                  <input type="time" id="tp_pexp_time" value="${_esc(defaultTime)}" class="form-input w-full" />
+                </div>
               </div>
             `}
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                   <label class="text-xs font-semibold text-muted">Paid By</label>
                   <button type="button" style="font-size:10.5px; color:var(--teal); background:none; border:none; cursor:pointer; padding:0;" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}', null, 'tp_pexp')">＋ Add Friend</button>
                 </div>
                 <select id="tp_pexp_paidby" class="form-input w-full">
-                  ${(trip.persons || []).map(p => `<option value="${p.id}" ${existing && String(existing.paidBy) === String(p.id) ? 'selected' : ''}>${_esc(p.name)}</option>`).join('')}
+                  ${(trip.persons || []).map(p => `<option value="${p.id}" ${String(defaultPayer) === String(p.id) ? 'selected' : ''}>${_esc(p.name)}</option>`).join('')}
                 </select>
               </div>
               <div>
@@ -2624,7 +2928,8 @@
       const splitData = this._collectSplitFromModal(trip, 'tp_pexp', amount);
       if (!splitData) return;
 
-      const date = document.getElementById('tp_pexp_date')?.value;
+      const date = document.getElementById('tp_pexp_date')?.value || _todayLocalISO();
+      const time = document.getElementById('tp_pexp_time')?.value || _nowTimeHHMM();
       const paidBy = document.getElementById('tp_pexp_paidby')?.value;
       const paymentMethod = document.getElementById('tp_pexp_method')?.value;
       const linkToCentralLedger = Boolean(document.getElementById('tp_pexp_link')?.checked);
@@ -2636,6 +2941,7 @@
         title,
         amount,
         date,
+        time,
         paidBy,
         paymentMethod,
         currency: trip?.currency || 'INR',
@@ -2664,36 +2970,46 @@
     },
 
     // ─────────────────────────────────────────────────────────────
-    // 11. GENERAL EXPENSE MODAL (CREATE + EDIT + DATE + RECEIPT)
+    // 11. GENERAL & SPLIT EXPENSE MODAL (CREATE + EDIT + TIMESTAMP + RECEIPT)
     // ─────────────────────────────────────────────────────────────
-    openGeneralExpenseModal: function (tripId, existingExpId = null) {
+    openGeneralExpenseModal: function (tripId, existingExpId = null, options = {}) {
       const trip = window.LM_TripService.getTrip(tripId);
       if (!trip) return;
 
+      const isSplitMode = options && options.mode === 'split';
       const existing = existingExpId ? (trip.expenses || []).find(e => String(e.id) === String(existingExpId)) : null;
       const isForeign = trip.currency && trip.currency !== 'INR';
       const fxRate = existing?.exchangeRate || trip.exchangeRate || 1;
-      const defaultDate = existing?.date || new Date().toISOString().split('T')[0];
+      const defaultDate = existing?.date || _todayLocalISO();
+      const defaultTime = existing?.time || _nowTimeHHMM();
+      const defaultPayer = _getDefaultPayerId(trip, existing);
+
+      const existingOverlay = document.getElementById('tp_genExpModalOverlay');
+      if (existingOverlay) existingOverlay.remove();
 
       const modal = document.createElement('div');
       modal.className = 'modal-overlay';
       modal.id = 'tp_genExpModalOverlay';
       modal.style.zIndex = '99999';
 
+      const modalTitle = existing
+        ? (isSplitMode ? '✏️ Edit Split Expense' : '✏️ Edit General Expense')
+        : (isSplitMode ? '⚡ Add Split Expense' : '＋ Add General Trip Expense');
+
       modal.innerHTML = `
-        <div class="modal" style="max-width:480px; width:92vw;">
+        <div class="modal tp-modal-box" style="max-width:500px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
-            <h3 class="modal-title font-bold text-lg">${existing ? '✏️ Edit General Expense' : '＋ Add General Trip Expense'}</h3>
+            <h3 class="modal-title font-bold text-lg">${modalTitle}</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-3" style="padding:16px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div class="modal-body space-y-3 tp-modal-scroll-body" style="padding:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <label class="text-xs font-semibold text-muted">Description *</label>
               <button type="button" class="tp-btn-secondary" style="font-size:11px; padding:2px 8px; color:var(--teal);" onclick="window.LM_TripUI.triggerReceiptScan('tp_gexp_title', 'tp_gexp_amount', 'tp_gexp_receipt_preview', 'tp_gexp_receipt_url')">
                 📷 Scan Bill / Receipt
               </button>
             </div>
-            <input id="tp_gexp_title" placeholder="e.g. Highway Toll / Group Snacks" value="${_esc(existing?.title || '')}" class="form-input w-full" />
+            <input id="tp_gexp_title" placeholder="e.g. Dinner / Cab / Highway Toll / Snacks" value="${_esc(existing?.title || '')}" class="form-input w-full" autofocus />
             <input type="file" id="tp_receipt_hidden_file" accept="image/*" style="display:none;" onchange="window.LM_TripUI._handleReceiptFile(event, 'tp_gexp_title', 'tp_gexp_amount', 'tp_gexp_receipt_preview', 'tp_gexp_receipt_url')" />
             <input type="hidden" id="tp_gexp_receipt_url" value="${_esc(existing?.receiptUrl || '')}" />
             <div id="tp_gexp_receipt_preview" style="display:${existing?.receiptUrl ? 'block' : 'none'};">
@@ -2701,7 +3017,7 @@
             </div>
 
             ${isForeign ? `
-              <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="tp-modal-grid-2">
                 <div>
                   <label class="text-xs font-semibold text-muted">Amount in ${trip.currency} (${window.LM_TripService.CURRENCY_SYMBOLS[trip.currency] || ''})</label>
                   <input type="number" step="0.01" id="tp_gexp_local_amt" placeholder="e.g. 20" value="${existing?.localAmount || ''}" class="form-input w-full" oninput="document.getElementById('tp_gexp_amount').value = Math.round(Number(this.value) * ${fxRate}); window.LM_TripUI._updateSplitBreakdown('tp_gexp')" />
@@ -2718,38 +3034,46 @@
               </div>
             `}
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-3">
               <div>
                 <label class="text-xs font-semibold text-muted">Date</label>
                 <input type="date" id="tp_gexp_date" value="${_esc(defaultDate)}" class="form-input w-full" />
               </div>
               <div>
+                <label class="text-xs font-semibold text-muted">Time</label>
+                <input type="time" id="tp_gexp_time" value="${_esc(defaultTime)}" class="form-input w-full" />
+              </div>
+              <div>
                 <label class="text-xs font-semibold text-muted">Category</label>
                 <select id="tp_gexp_cat" class="form-input w-full">
+                  <option value="Food" ${existing?.category === 'Food' ? 'selected' : ''}>🍽️ Food &amp; Snacks</option>
                   <option value="Transit" ${existing?.category === 'Transit' ? 'selected' : ''}>🚗 Toll / Fuel / Transit</option>
-                  <option value="Food" ${existing?.category === 'Food' ? 'selected' : ''}>🍽️ Snacks / Food</option>
+                  <option value="Stay" ${existing?.category === 'Stay' ? 'selected' : ''}>🏨 Stay / Room</option>
+                  <option value="Activity" ${existing?.category === 'Activity' ? 'selected' : ''}>🪂 Activity / Tickets</option>
                   <option value="Shopping" ${existing?.category === 'Shopping' ? 'selected' : ''}>🛍️ Shopping</option>
                   <option value="General" ${(!existing || existing?.category === 'General') ? 'selected' : ''}>📌 General / Misc</option>
                 </select>
               </div>
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                   <label class="text-xs font-semibold text-muted">Paid By</label>
                   <button type="button" style="font-size:10.5px; color:var(--teal); background:none; border:none; cursor:pointer; padding:0;" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}', null, 'tp_gexp')">＋ Add Friend</button>
                 </div>
                 <select id="tp_gexp_paidby" class="form-input w-full">
-                  ${(trip.persons || []).map(p => `<option value="${p.id}" ${existing && String(existing.paidBy) === String(p.id) ? 'selected' : ''}>${_esc(p.name)}</option>`).join('')}
+                  ${(trip.persons || []).map(p => `<option value="${p.id}" ${String(defaultPayer) === String(p.id) ? 'selected' : ''}>${_esc(p.name)}</option>`).join('')}
                 </select>
               </div>
               <div>
                 <label class="text-xs font-semibold text-muted">Payment Method</label>
                 <select id="tp_gexp_method" class="form-input w-full">
-                  <option value="UPI" ${existing?.paymentMethod === 'UPI' ? 'selected' : ''}>UPI</option>
+                  <option value="UPI" ${(!existing || existing?.paymentMethod === 'UPI') ? 'selected' : ''}>UPI / GPay / PhonePe</option>
                   <option value="Cash" ${existing?.paymentMethod === 'Cash' ? 'selected' : ''}>Cash</option>
                   <option value="Credit Card" ${existing?.paymentMethod === 'Credit Card' ? 'selected' : ''}>Credit Card</option>
+                  <option value="Debit Card" ${existing?.paymentMethod === 'Debit Card' ? 'selected' : ''}>Debit Card</option>
+                  <option value="NetBanking" ${existing?.paymentMethod === 'NetBanking' ? 'selected' : ''}>Net Banking</option>
                 </select>
               </div>
             </div>
@@ -2800,7 +3124,8 @@
       const splitData = this._collectSplitFromModal(trip, 'tp_gexp', amount);
       if (!splitData) return;
 
-      const date = document.getElementById('tp_gexp_date')?.value;
+      const date = document.getElementById('tp_gexp_date')?.value || _todayLocalISO();
+      const time = document.getElementById('tp_gexp_time')?.value || _nowTimeHHMM();
       const category = document.getElementById('tp_gexp_cat')?.value || 'General';
       const paidBy = document.getElementById('tp_gexp_paidby')?.value;
       const paymentMethod = document.getElementById('tp_gexp_method')?.value;
@@ -2813,6 +3138,7 @@
         title,
         amount,
         date,
+        time,
         category,
         paidBy,
         paymentMethod,
@@ -2832,6 +3158,9 @@
       }
 
       document.getElementById('tp_genExpModalOverlay')?.remove();
+      if (typeof showToast === 'function') {
+        showToast(existingExpId ? 'Expense updated!' : 'Expense logged & split updated!', 'success');
+      }
       this.renderTripWorkspace(tripId);
     },
 
@@ -3186,14 +3515,15 @@
                       ${stay.expenses.map(e => {
                         const payerName = window.LM_TripService._resolvePersonName(trip, e.paidBy);
                         const splitSummary = window.LM_TripService._formatSplitSummary(trip, e);
+                        const dtStamp = _formatDateTimeStamp(e.date, e.time, e.createdAt);
                         return `
                           <div class="tp-micro-exp-item">
-                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                              <span>• ${_esc(e.title)} (${_esc(e.date || '')} · ${_esc(e.paymentMethod || 'UPI')} · Paid by <strong>${_esc(payerName)}</strong> · ${_esc(splitSummary)}${e.linkedTxId ? ' · 🔗' : ''})</span>
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0;">
+                              <span>• <strong>${_esc(e.title)}</strong> (${_esc(dtStamp)} · ${_esc(e.paymentMethod || 'UPI')} · Paid by <strong>${_esc(payerName)}</strong> · ${_esc(splitSummary)}${e.linkedTxId ? ' · 🔗' : ''})</span>
                               ${(e.currency && e.currency !== 'INR' && e.localAmount) ? `<span style="background:rgba(0,240,255,0.1); color:var(--teal); font-size:10px; padding:1px 5px; border-radius:4px; font-weight:600;">${window.LM_TripService.fmtCurrency(e.localAmount, e.currency)}</span>` : ''}
                               ${(e.receiptUrl || e.receiptId) ? `<button type="button" class="tp-receipt-pill" style="border:none; background:rgba(168,85,247,0.18); color:var(--violet); font-size:10px; padding:1px 6px; border-radius:4px; cursor:pointer;" onclick="window.LM_TripUI.openExpenseReceipt('${trip.id}', '${e.id}')">📎 Bill</button>` : ''}
                             </div>
-                            <div style="display:flex; align-items:center; gap:8px;">
+                            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                               <strong style="color:var(--text); font-family:var(--font-m);">${_fmtINR(e.amount)}</strong>
                               <button class="tp-icon-btn" style="padding:1px 4px;" title="Edit Payment" onclick="window.LM_TripUI.openStayExpenseModal('${trip.id}', '${stay.id}', '${e.id}')">✏️</button>
                               <button class="tp-icon-btn" style="color:var(--rose); padding:1px 4px;" title="Delete Payment" onclick="window.LM_TripUI.deleteStayExpense('${trip.id}', '${stay.id}', '${e.id}')">×</button>
@@ -3233,7 +3563,7 @@
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
           <div class="modal-body space-y-3" style="padding:16px; overflow-y:auto; flex:1;">
-            <div class="grid-2" style="display:grid; grid-template-columns:2fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2-wide">
               <div>
                 <label class="text-xs font-semibold text-muted">Hotel / Stay Name *</label>
                 <input id="tp_stay_name" placeholder="e.g. Taj Fort Aguada Resort" value="${_esc(existing?.name || '')}" class="form-input w-full" autofocus />
@@ -3251,7 +3581,7 @@
               </div>
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-3">
               <div>
                 <label class="text-xs font-semibold text-muted">From Date (Check-In)</label>
                 <input type="date" id="tp_stay_from" value="${_esc(defFrom)}" class="form-input w-full" onchange="window.LM_TripUI._syncStayNights()" />
@@ -3266,7 +3596,7 @@
               </div>
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-3">
               <div>
                 <label class="text-xs font-semibold text-muted">Check-In Time</label>
                 <input type="time" id="tp_stay_cin_time" value="${_esc(existing?.checkInTime || '14:00')}" class="form-input w-full" />
@@ -3287,7 +3617,7 @@
               </div>
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-3">
               <div>
                 <label class="text-xs font-semibold text-muted">Hotel Mobile No</label>
                 <input type="tel" id="tp_stay_phone" placeholder="+91 98765 43210" value="${_esc(existing?.phone || '')}" class="form-input w-full" />
@@ -3315,7 +3645,7 @@
               <input id="tp_stay_map" placeholder="https://maps.app.goo.gl/... or paste Maps pin URL" value="${_esc(existing?.mapUrl || '')}" class="form-input w-full" />
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-3">
               <div>
                 <label class="text-xs font-semibold text-muted">Booking Ref / PNR</label>
                 <input id="tp_stay_ref" placeholder="e.g. HTL-88912" value="${_esc(existing?.bookingRef || '')}" class="form-input w-full" />
@@ -3336,7 +3666,7 @@
               </div>
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:${isForeign ? '1fr 1fr 1fr' : '1fr 1fr'}; gap:10px;">
+            <div class="${isForeign ? 'tp-modal-grid-3' : 'tp-modal-grid-2'}">
               ${isForeign ? `
                 <div>
                   <label class="text-xs font-semibold text-muted">Total (${trip.currency})</label>
@@ -3345,7 +3675,7 @@
               ` : ''}
               <div>
                 <label class="text-xs font-semibold text-muted">Total Amount (₹) *</label>
-                <input type="number" id="tp_stay_total" placeholder="e.g. 15000" value="${existing?.totalAmount || ''}" class="form-input w-full" oninput="window.LM_TripUI._syncStayPerNight()" />
+                <input type="number" id="tp_stay_total" placeholder="e.g. 15000" value="${existing?.totalAmount || ''}" class="form-input w-full" oninput="window.LM_TripUI._syncStayPerNight(); const ip=document.getElementById('tp_stay_init_paid'); if(ip && !ip.value) { ip.value=this.value; window.LM_TripUI._updateSplitBreakdown('tp_stay_init'); }" />
               </div>
               <div>
                 <label class="text-xs font-semibold text-muted">Per Night (₹)</label>
@@ -3356,20 +3686,24 @@
             ${!existing ? `
               <div style="background:rgba(0,240,255,0.05); border:1px solid rgba(0,240,255,0.2); border-radius:10px; padding:10px 12px;">
                 <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12.5px; font-weight:600; color:var(--text);">
-                  <input type="checkbox" id="tp_stay_log_now" onchange="const w=document.getElementById('tp_stay_init_pay_wrap'); if(w) w.style.display=this.checked?'grid':'none';" />
+                  <input type="checkbox" id="tp_stay_log_now" onchange="const w=document.getElementById('tp_stay_init_pay_wrap'); if(w){ w.style.display=this.checked?'block':'none'; if(this.checked){ const p=document.getElementById('tp_stay_init_paid'); const t=document.getElementById('tp_stay_total'); if(p && t && !p.value) p.value=t.value; window.LM_TripUI._updateSplitBreakdown('tp_stay_init'); } }" />
                   <span>💳 Record Advance / Full Payment Now</span>
                 </label>
-                <div id="tp_stay_init_pay_wrap" style="display:none; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
-                  <div>
-                    <label class="text-xs font-semibold text-muted">Paid Amount (₹)</label>
-                    <input type="number" id="tp_stay_init_paid" placeholder="Same as Total or Advance" class="form-input w-full" />
+                <div id="tp_stay_init_pay_wrap" style="display:none; margin-top:10px;" class="space-y-2">
+                  <div class="tp-modal-grid-2">
+                    <div>
+                      <label class="text-xs font-semibold text-muted">Paid Amount (₹)</label>
+                      <input type="number" id="tp_stay_init_paid" placeholder="Same as Total or Advance" class="form-input w-full" oninput="document.getElementById('tp_stay_init_amount').value = this.value; window.LM_TripUI._updateSplitBreakdown('tp_stay_init')" />
+                      <input type="hidden" id="tp_stay_init_amount" value="0" />
+                    </div>
+                    <div>
+                      <label class="text-xs font-semibold text-muted">Paid By</label>
+                      <select id="tp_stay_init_paidby" class="form-input w-full">
+                        ${(trip.persons || []).map(p => `<option value="${p.id}" ${String(_getDefaultPayerId(trip)) === String(p.id) ? 'selected' : ''}>${_esc(p.name)}</option>`).join('')}
+                      </select>
+                    </div>
                   </div>
-                  <div>
-                    <label class="text-xs font-semibold text-muted">Paid By</label>
-                    <select id="tp_stay_init_paidby" class="form-input w-full">
-                      ${(trip.persons || []).map(p => `<option value="${p.id}">${_esc(p.name)}</option>`).join('')}
-                    </select>
-                  </div>
+                  ${this._renderSplitSectionHtml(trip, 'tp_stay_init', null)}
                 </div>
               </div>
             ` : ''}
@@ -3511,14 +3845,22 @@
           const initPaid = Number(document.getElementById('tp_stay_init_paid')?.value) || totalAmount;
           const initPaidBy = document.getElementById('tp_stay_init_paidby')?.value;
           if (logNow && initPaid > 0) {
+            const initAmtHidden = document.getElementById('tp_stay_init_amount');
+            if (initAmtHidden) initAmtHidden.value = initPaid;
+            const splitData = this._collectSplitFromModal(trip, 'tp_stay_init', initPaid);
+            if (!splitData) return;
             await window.LM_TripService.addAccommodationExpense(tripId, created.id, {
               title: `${created.name} Booking Payment`,
               amount: initPaid,
               currency: 'INR',
               localAmount: initPaid,
-              date: checkInDate,
+              date: checkInDate || _todayLocalISO(),
+              time: _nowTimeHHMM(),
               paidBy: initPaidBy,
-              paymentMethod: 'UPI'
+              paymentMethod: 'UPI',
+              sharedWith: splitData.sharedWith,
+              splitType: splitData.splitType,
+              splitDetails: splitData.splitDetails
             });
           }
         }
@@ -3546,7 +3888,9 @@
       const defaultAmount = existing ? existing.amount : (af.balanceDue > 0 ? af.balanceDue : (af.totalAmount || ''));
       const isForeign = trip.currency && trip.currency !== 'INR';
       const fxRate = existing?.exchangeRate || trip.exchangeRate || 1;
-      const defaultDate = existing?.date || stay.checkInDate || new Date().toISOString().split('T')[0];
+      const defaultDate = existing?.date || stay.checkInDate || _todayLocalISO();
+      const defaultTime = existing?.time || _nowTimeHHMM();
+      const defaultPayer = _getDefaultPayerId(trip, existing);
 
       const modal = document.createElement('div');
       modal.className = 'modal-overlay';
@@ -3554,17 +3898,17 @@
       modal.style.zIndex = '99999';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:480px; width:92vw;">
+        <div class="modal tp-modal-box" style="max-width:500px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-lg">${existing ? '✏️ Edit Stay Payment' : '💳 Log Stay Payment'}</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-3" style="padding:16px;">
+          <div class="modal-body space-y-3 tp-modal-scroll-body" style="padding:16px;">
             <p style="font-size:12.5px; color:var(--text-2); margin-bottom:10px;">
               Stay: <strong style="color:var(--text);">${_esc(stay.name)}</strong> (Total: ${_fmtINR(af.totalAmount)} · Due: ${_fmtINR(af.balanceDue)})
             </p>
 
-            <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <label class="text-xs font-semibold text-muted">Payment Description *</label>
               <button type="button" class="tp-btn-secondary" style="font-size:11px; padding:2px 8px; color:var(--teal);" onclick="window.LM_TripUI.triggerReceiptScan('tp_sexp_title', 'tp_sexp_amount', 'tp_sexp_receipt_preview', 'tp_sexp_receipt_url')">
                 📷 Scan Bill / Receipt
@@ -3578,7 +3922,7 @@
             </div>
 
             ${isForeign ? `
-              <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="tp-modal-grid-2">
                 <div>
                   <label class="text-xs font-semibold text-muted">Amount in ${trip.currency}</label>
                   <input type="number" step="0.01" id="tp_sexp_local_amt" value="${existing?.localAmount || ''}" class="form-input w-full" oninput="document.getElementById('tp_sexp_amount').value = Math.round(Number(this.value) * ${fxRate}); window.LM_TripUI._updateSplitBreakdown('tp_sexp')" />
@@ -3588,12 +3932,18 @@
                   <input type="number" id="tp_sexp_amount" value="${defaultAmount}" class="form-input w-full" oninput="window.LM_TripUI._updateSplitBreakdown('tp_sexp')" />
                 </div>
               </div>
-              <div>
-                <label class="text-xs font-semibold text-muted">Date</label>
-                <input type="date" id="tp_sexp_date" value="${_esc(defaultDate)}" class="form-input w-full" />
+              <div class="tp-modal-grid-2">
+                <div>
+                  <label class="text-xs font-semibold text-muted">Date</label>
+                  <input type="date" id="tp_sexp_date" value="${_esc(defaultDate)}" class="form-input w-full" />
+                </div>
+                <div>
+                  <label class="text-xs font-semibold text-muted">Time</label>
+                  <input type="time" id="tp_sexp_time" value="${_esc(defaultTime)}" class="form-input w-full" />
+                </div>
               </div>
             ` : `
-              <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="tp-modal-grid-3">
                 <div>
                   <label class="text-xs font-semibold text-muted">Amount (₹) *</label>
                   <input type="number" id="tp_sexp_amount" value="${defaultAmount}" class="form-input w-full" oninput="window.LM_TripUI._updateSplitBreakdown('tp_sexp')" />
@@ -3602,14 +3952,21 @@
                   <label class="text-xs font-semibold text-muted">Date</label>
                   <input type="date" id="tp_sexp_date" value="${_esc(defaultDate)}" class="form-input w-full" />
                 </div>
+                <div>
+                  <label class="text-xs font-semibold text-muted">Time</label>
+                  <input type="time" id="tp_sexp_time" value="${_esc(defaultTime)}" class="form-input w-full" />
+                </div>
               </div>
             `}
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
-                <label class="text-xs font-semibold text-muted">Paid By</label>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <label class="text-xs font-semibold text-muted">Paid By</label>
+                  <button type="button" style="font-size:10.5px; color:var(--teal); background:none; border:none; cursor:pointer; padding:0;" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}', null, 'tp_sexp')">＋ Add Friend</button>
+                </div>
                 <select id="tp_sexp_paidby" class="form-input w-full">
-                  ${(trip.persons || []).map(p => `<option value="${p.id}" ${existing && String(existing.paidBy) === String(p.id) ? 'selected' : ''}>${_esc(p.name)}</option>`).join('')}
+                  ${(trip.persons || []).map(p => `<option value="${p.id}" ${String(defaultPayer) === String(p.id) ? 'selected' : ''}>${_esc(p.name)}</option>`).join('')}
                 </select>
               </div>
               <div>
@@ -3665,7 +4022,8 @@
       const payload = {
         title,
         amount,
-        date: document.getElementById('tp_sexp_date')?.value,
+        date: document.getElementById('tp_sexp_date')?.value || _todayLocalISO(),
+        time: document.getElementById('tp_sexp_time')?.value || _nowTimeHHMM(),
         paidBy: document.getElementById('tp_sexp_paidby')?.value,
         paymentMethod: document.getElementById('tp_sexp_method')?.value,
         currency: trip?.currency || 'INR',
@@ -3969,7 +4327,10 @@
         const tInp = document.getElementById('tp_gexp_title');
         const aInp = document.getElementById('tp_gexp_amount');
         if (tInp && title) tInp.value = title.charAt(0).toUpperCase() + title.slice(1);
-        if (aInp && amount) aInp.value = amount;
+        if (aInp && amount) {
+          aInp.value = amount;
+          this._updateSplitBreakdown('tp_gexp');
+        }
       }, 150);
     },
 
@@ -3977,7 +4338,7 @@
       this.openPrintableStatementModal(tripId);
     },
 
-    confirmSettlement: async function (tripId, fromId, toId, amount) {
+    confirmSettlement: async function (tripId, fromId, toId, amount, isIncremental = false) {
       const trip = window.LM_TripService.getTrip(tripId);
       const fromP = trip?.persons?.find(p => p.id === fromId || p.name === fromId);
       const toP = trip?.persons?.find(p => p.id === toId || p.name === toId);
@@ -3997,7 +4358,8 @@
 
       await window.LM_TripService.updateSettlementPayment(tripId, fromId, toId, amount, {
         linkToCentralLedger: linkToCentralLedger,
-        account: 'Bank'
+        account: 'Bank',
+        incremental: Boolean(isIncremental)
       });
       if (typeof showToast === 'function') {
         showToast(linkToCentralLedger ? '✅ Settlement confirmed & recorded in Ledger!' : '✅ Settlement marked paid!', 'success');
@@ -4384,6 +4746,7 @@
               <h3 style="font-size:14px; font-weight:700; color:var(--text); margin:0 0 10px; text-transform:uppercase; letter-spacing:0.5px;">
                 👥 Travelers &amp; Net Balances Ledger
               </h3>
+              <div style="overflow-x:auto; -webkit-overflow-scrolling:touch;">
               <table style="width:100%; border-collapse:collapse; font-size:12.5px; border:1px solid var(--border);">
                 <thead>
                   <tr style="background:rgba(255,255,255,0.05); text-align:left;">
@@ -4420,6 +4783,7 @@
                   }).join('')}
                 </tbody>
               </table>
+              </div>
             </div>
 
             <!-- SIMPLIFIED DEBTS MATRIX -->
@@ -4428,6 +4792,7 @@
                 <h3 style="font-size:14px; font-weight:700; color:var(--text); margin:0 0 10px; text-transform:uppercase; letter-spacing:0.5px;">
                   ⚡ Minimum Cash-Flow Debt Settlements
                 </h3>
+                <div style="overflow-x:auto; -webkit-overflow-scrolling:touch;">
                 <table style="width:100%; border-collapse:collapse; font-size:12.5px; border:1px solid var(--border);">
                   <thead>
                     <tr style="background:rgba(255,255,255,0.05); text-align:left;">
@@ -4453,6 +4818,7 @@
                     }).join('')}
                   </tbody>
                 </table>
+                </div>
               </div>
             ` : ''}
 
@@ -4464,10 +4830,11 @@
               ${ledger.length === 0 ? `
                 <div style="padding:16px; font-size:12px; color:var(--text-3); font-style:italic; border:1px dashed var(--border); border-radius:8px; text-align:center;">No expenses recorded yet</div>
               ` : `
+                <div style="overflow-x:auto; -webkit-overflow-scrolling:touch;">
                 <table style="width:100%; border-collapse:collapse; font-size:12px; border:1px solid var(--border);">
                   <thead>
                     <tr style="background:rgba(255,255,255,0.05); text-align:left;">
-                      <th style="padding:6px 10px; border:1px solid var(--border);">Date</th>
+                      <th style="padding:6px 10px; border:1px solid var(--border);">Date &amp; Time</th>
                       <th style="padding:6px 10px; border:1px solid var(--border);">Description</th>
                       <th style="padding:6px 10px; border:1px solid var(--border);">Category</th>
                       <th style="padding:6px 10px; border:1px solid var(--border);">Paid By &amp; Split</th>
@@ -4480,9 +4847,10 @@
                       const fxStr = (row.currency && row.currency !== 'INR' && row.localAmount)
                         ? `<div style="font-size:10.5px; color:var(--text-3);">${_esc(window.LM_TripService.fmtCurrency(row.localAmount, row.currency))}</div>`
                         : '';
+                      const dtStamp = _formatDateTimeStamp(row.date, row.time, row.createdAt);
                       return `
                         <tr>
-                          <td style="padding:6px 10px; border:1px solid var(--border); white-space:nowrap; font-family:var(--font-m);">${_esc(row.date || '—')}</td>
+                          <td style="padding:6px 10px; border:1px solid var(--border); white-space:nowrap; font-family:var(--font-m);">${_esc(dtStamp)}</td>
                           <td style="padding:6px 10px; border:1px solid var(--border);">
                             ${_esc(row.title)}${row.hasReceipt ? ' 📎' : ''}
                           </td>
@@ -4504,6 +4872,7 @@
                     </tr>
                   </tbody>
                 </table>
+                </div>
               `}
             </div>
 
@@ -5294,13 +5663,16 @@
       const container = document.getElementById(`${prefix}_split_members_container`);
       if (!container) return;
 
-      const inputWraps = container.querySelectorAll('.tp-split-input-wrap');
-      inputWraps.forEach(w => {
-        w.style.display = (mode === 'exact' || mode === 'shares') ? 'block' : 'none';
-        const inp = w.querySelector('.tp-split-custom-input');
+      const rows = container.querySelectorAll('.tp-split-member-row');
+      rows.forEach(r => {
+        const chk = r.querySelector('.tp-split-member-check');
+        const w = r.querySelector('.tp-split-input-wrap');
+        const inp = r.querySelector('.tp-split-custom-input');
+        if (w) w.style.display = (mode === 'exact' || mode === 'shares') ? 'block' : 'none';
         if (inp) {
           inp.placeholder = mode === 'exact' ? '₹ amt' : 'shares';
-          if (mode === 'shares' && (inp.value === '' || inp.value === null || inp.value === undefined)) {
+          inp.disabled = !(chk && chk.checked);
+          if (mode === 'shares' && chk && chk.checked && (inp.value === '' || inp.value === null || inp.value === undefined)) {
             inp.value = inp.dataset.defaultShare || '1';
           }
         }
@@ -5316,46 +5688,119 @@
       const container = document.getElementById(`${prefix}_split_members_container`);
       if (!container) return;
 
-      const rows = container.querySelectorAll('.tp-split-member-row');
+      const rows = Array.from(container.querySelectorAll('.tp-split-member-row'));
+      const checkedRows = rows.filter(r => r.querySelector('.tp-split-member-check')?.checked);
+      const countEl = document.getElementById(`${prefix}_split_count`);
+      if (countEl) countEl.textContent = `${checkedRows.length}/${rows.length} selected`;
+
+      const statusEl = document.getElementById(`${prefix}_split_status`);
+      const fmtShare = (paise) => {
+        const val = paise / 100;
+        return Number.isInteger(val) ? `₹${val}` : `₹${val.toFixed(2)}`;
+      };
 
       if (mode === 'equal') {
-        const checkedRows = Array.from(rows).filter(r => r.querySelector('.tp-split-member-check')?.checked);
-        const count = checkedRows.length || 1;
-        const perPerson = Math.round(totalAmt / count);
+        if (statusEl) statusEl.style.display = 'none';
+        const totalPaise = Math.round(totalAmt * 100);
+        const count = checkedRows.length;
+        const base = count > 0 ? Math.floor(totalPaise / count) : 0;
+        const rem = count > 0 ? (totalPaise - base * count) : 0;
+        let checkedIdx = 0;
 
         rows.forEach(r => {
           const chk = r.querySelector('.tp-split-member-check');
+          const inp = r.querySelector('.tp-split-custom-input');
           const valEl = r.querySelector('.tp-split-computed-val');
-          if (chk && chk.checked) {
-            if (valEl) valEl.textContent = `₹${perPerson}`;
+          const isOn = Boolean(chk && chk.checked);
+          r.classList.toggle('is-excluded', !isOn);
+          if (inp) inp.disabled = !isOn;
+          if (isOn) {
+            const pAmt = base + (checkedIdx < rem ? 1 : 0);
+            checkedIdx++;
+            if (valEl) valEl.textContent = fmtShare(pAmt);
           } else {
-            if (valEl) valEl.textContent = `₹0 (excluded)`;
+            if (valEl) valEl.textContent = '₹0 (excluded)';
           }
         });
       } else if (mode === 'exact') {
+        let sumExact = 0;
         rows.forEach(r => {
+          const chk = r.querySelector('.tp-split-member-check');
           const inp = r.querySelector('.tp-split-custom-input');
           const valEl = r.querySelector('.tp-split-computed-val');
-          const exactVal = Number(inp?.value) || 0;
-          if (valEl) valEl.textContent = `₹${exactVal}`;
-        });
-      } else if (mode === 'shares') {
-        let totalShares = 0;
-        rows.forEach(r => {
-          const inp = r.querySelector('.tp-split-custom-input');
-          totalShares += (Number(inp?.value) || 0);
-        });
-        rows.forEach(r => {
-          const inp = r.querySelector('.tp-split-custom-input');
-          const valEl = r.querySelector('.tp-split-computed-val');
-          const s = Number(inp?.value) || 0;
-          if (totalShares > 0) {
-            const calculated = Math.round(totalAmt * (s / totalShares));
-            if (valEl) valEl.textContent = `₹${calculated} (${s} sh)`;
+          const isOn = Boolean(chk && chk.checked);
+          r.classList.toggle('is-excluded', !isOn);
+          if (inp) inp.disabled = !isOn;
+          if (isOn) {
+            const exactVal = Math.round((Math.max(0, Number(inp?.value) || 0)) * 100) / 100;
+            sumExact = Math.round((sumExact + exactVal) * 100) / 100;
+            if (valEl) valEl.textContent = `₹${exactVal}`;
           } else {
-            if (valEl) valEl.textContent = '0 sh';
+            if (valEl) valEl.textContent = '₹0 (excluded)';
           }
         });
+
+        if (statusEl) {
+          statusEl.style.display = 'flex';
+          const diff = Math.round((totalAmt - sumExact) * 100) / 100;
+          if (totalAmt <= 0) {
+            statusEl.innerHTML = `<span style="color:var(--text-3);">Enter total amount above</span>`;
+          } else if (Math.abs(diff) <= 0.01) {
+            statusEl.innerHTML = `<span style="color:var(--emerald); font-weight:700;">✅ Exact split balanced (₹${sumExact})</span>`;
+          } else if (diff > 0) {
+            statusEl.innerHTML = `
+              <span style="color:var(--amber, #f59e0b);">Allocated: ₹${sumExact} · Remaining: <strong>₹${diff}</strong></span>
+              <button type="button" class="tp-split-inline-link" onclick="window.LM_TripUI._distributeRemainingExact('${prefix}')">⚡ Split Remaining</button>
+            `;
+          } else {
+            statusEl.innerHTML = `<span style="color:var(--rose);">Allocated: ₹${sumExact} · Over by <strong>₹${Math.abs(diff)}</strong></span>`;
+          }
+        }
+      } else if (mode === 'shares') {
+        if (statusEl) statusEl.style.display = 'none';
+        let totalShares = 0;
+        const checkedEntries = [];
+        rows.forEach(r => {
+          const chk = r.querySelector('.tp-split-member-check');
+          const inp = r.querySelector('.tp-split-custom-input');
+          const valEl = r.querySelector('.tp-split-computed-val');
+          const isOn = Boolean(chk && chk.checked);
+          r.classList.toggle('is-excluded', !isOn);
+          if (inp) {
+            inp.disabled = !isOn;
+            if (isOn && (inp.value === '' || inp.value === null || inp.value === undefined)) {
+              inp.value = inp.dataset.defaultShare || '1';
+            }
+          }
+          if (isOn) {
+            const s = Math.max(0, Number(inp?.value) || 0);
+            totalShares += s;
+            checkedEntries.push({ valEl, s });
+          } else {
+            if (valEl) valEl.textContent = '₹0 (excluded)';
+          }
+        });
+
+        if (totalShares > 0) {
+          const totalPaise = Math.round(totalAmt * 100);
+          const alloc = checkedEntries.map(entry => {
+            const exact = (totalPaise * entry.s) / totalShares;
+            const floored = Math.floor(exact);
+            return { entry, floored, rem: exact - floored };
+          });
+          let assigned = alloc.reduce((acc, x) => acc + x.floored, 0);
+          let diff = totalPaise - assigned;
+          if (diff > 0) {
+            alloc.slice().sort((a, b) => b.rem - a.rem).slice(0, diff).forEach(x => { x.floored += 1; });
+          }
+          alloc.forEach(x => {
+            if (x.entry.valEl) x.entry.valEl.textContent = `${fmtShare(x.floored)} (${x.entry.s} sh)`;
+          });
+        } else {
+          checkedEntries.forEach(entry => {
+            if (entry.valEl) entry.valEl.textContent = '0 sh';
+          });
+        }
       }
     },
 

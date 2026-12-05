@@ -1011,5 +1011,132 @@ require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripUI.js'));
     assert(itinContWithPlan.innerHTML.includes('Check-In: Savoy Heritage Resort'), 'Itinerary tab must display day-level Check-In stay banner alongside plans');
   });
 
+  // ── Split Tab Add Option, Selective Split, Timestamps & Calculation Parity ─
+  await suite.it('Split Module: adds split expenses with date/time timestamps, selective persons, penny-exact parity, and partial settlement handling', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Pondy Split Audit',
+      destination: 'Pondicherry',
+      startDate: '2026-12-01',
+      endDate: '2026-12-03',
+      persons: [
+        { id: 'p_me', name: 'Jeeva', isMainUser: true, upiId: 'jeeva@upi' },
+        { id: 'p2', name: 'Arjun', upiId: 'arjun@upi' },
+        { id: 'p3', name: 'Kiran', upiId: 'kiran@upi' }
+      ]
+    });
+
+    // 1. Non-divisible equal split (₹100 among 3 persons -> sum must equal 100.00 exactly, zero penny drift)
+    const exp1 = await window.LM_TripService.addGeneralExpense(trip.id, {
+      title: 'Tea & Snacks',
+      amount: 100,
+      date: '2026-12-01',
+      time: '09:15',
+      paidBy: 'p_me',
+      sharedWith: ['p_me', 'p2', 'p3'],
+      splitType: 'equal',
+      paymentMethod: 'UPI'
+    });
+    assert.strictEqual(exp1.time, '09:15', 'General/Split expense must persist time');
+    assert(exp1.createdAt && exp1.updatedAt, 'Expense must log createdAt and updatedAt timestamps');
+
+    const pfMe1 = window.LM_TripService.getPersonFinancials(trip.id, 'p_me');
+    const pfP2_1 = window.LM_TripService.getPersonFinancials(trip.id, 'p2');
+    const pfP3_1 = window.LM_TripService.getPersonFinancials(trip.id, 'p3');
+    const sumShares1 = Math.round((pfMe1.totalShare + pfP2_1.totalShare + pfP3_1.totalShare) * 100) / 100;
+    assert.strictEqual(sumShares1, 100, 'Sum of split shares must equal ₹100.00 exactly with zero penny loss');
+
+    // 2. Selective split (only Jeeva and Arjun, excluding Kiran)
+    await window.LM_TripService.addGeneralExpense(trip.id, {
+      title: 'Scooter Fuel',
+      amount: 600,
+      date: '2026-12-01',
+      time: '14:30',
+      paidBy: 'p2',
+      sharedWith: ['p_me', 'p2'],
+      splitType: 'equal',
+      paymentMethod: 'Cash'
+    });
+
+    // 3. Weighted shares on subset (only p2 and p3 in shares 2:1 -> 400 and 200, Jeeva excluded even if splitDetails had key)
+    await window.LM_TripService.addGeneralExpense(trip.id, {
+      title: 'Kayaking',
+      amount: 600,
+      date: '2026-12-02',
+      time: '11:00',
+      paidBy: 'p3',
+      sharedWith: ['p2', 'p3'],
+      splitType: 'shares',
+      splitDetails: { p_me: 1, p2: 2, p3: 1 }
+    });
+
+    // Verify full module math reconciliation across all 3 travelers
+    const finMe = window.LM_TripService.getPersonFinancials(trip.id, 'p_me');
+    const finArjun = window.LM_TripService.getPersonFinancials(trip.id, 'p2');
+    const finKiran = window.LM_TripService.getPersonFinancials(trip.id, 'p3');
+    const totalPaid = Math.round((finMe.paidTotal + finArjun.paidTotal + finKiran.paidTotal) * 100) / 100;
+    const totalShare = Math.round((finMe.shareTotal + finArjun.shareTotal + finKiran.shareTotal) * 100) / 100;
+    const netSum = Math.round((finMe.netBalance + finArjun.netBalance + finKiran.netBalance) * 100) / 100;
+
+    assert.strictEqual(totalPaid, 1300, 'Total paid across travelers must equal ₹1300');
+    assert.strictEqual(totalShare, 1300, 'Total share across travelers must equal ₹1300');
+    assert.strictEqual(netSum, 0, 'Sum of net balances across all travelers must equal 0');
+    // Kiran: paid 600, share = 33.33 (Tea) + 0 (Scooter) + 200 (Kayaking) = 233.33 -> net +366.67
+    assert.strictEqual(finKiran.shareTotal, 233.33);
+    assert.strictEqual(finKiran.netBalance, 366.67);
+
+    // 4. Settlement & subsequent expense (must become 'partial', NOT stay falsely 'settled')
+    const trip2 = await window.LM_TripService.createTrip({
+      name: 'Settlement Drift Check',
+      startDate: '2026-12-05',
+      endDate: '2026-12-06',
+      persons: [
+        { id: 'u1', name: 'Jeeva', isMainUser: true },
+        { id: 'u2', name: 'Ravi' }
+      ]
+    });
+    await window.LM_TripService.addGeneralExpense(trip2.id, {
+      title: 'Cab Day 1',
+      amount: 1000,
+      paidBy: 'u1',
+      sharedWith: ['u1', 'u2']
+    });
+    await window.LM_TripService.updateSettlementPayment(trip2.id, 'u2', 'u1', 500);
+    let settles = window.LM_TripService.calculateSettlements(trip2.id);
+    assert.strictEqual(settles[0].status, 'settled', '₹500 settlement must be marked settled');
+
+    // Add another ₹400 expense split equally (Ravi now owes ₹700 total -> ₹200 remaining)
+    await window.LM_TripService.addGeneralExpense(trip2.id, {
+      title: 'Lunch Day 2',
+      amount: 400,
+      paidBy: 'u1',
+      sharedWith: ['u1', 'u2']
+    });
+    settles = window.LM_TripService.calculateSettlements(trip2.id);
+    assert.strictEqual(settles[0].status, 'partial', 'Adding new expense after settlement must reveal partial remaining balance');
+    assert.strictEqual(settles[0].remainingAmount, 200, 'Remaining unpaid settlement must be ₹200');
+
+    // Incremental settlement completes remaining ₹200
+    await window.LM_TripService.updateSettlementPayment(trip2.id, 'u2', 'u1', 200, { incremental: true });
+    settles = window.LM_TripService.calculateSettlements(trip2.id);
+    assert.strictEqual(settles[0].status, 'settled', 'Incremental payment must settle full ₹700 balance');
+
+    // 5. Split Tab UI & Modal checks: Add Split Expense button, default all checked, time input, logged history
+    const splitCont = document.createElement('div');
+    window.LM_TripUI.activeTripId = trip.id;
+    window.LM_TripUI.renderSplitTab(window.LM_TripService.getTrip(trip.id), splitCont);
+    assert(splitCont.innerHTML.includes('openSplitExpenseModal'), 'Split tab must provide Add Split Expense action');
+    assert(splitCont.innerHTML.includes('Logged Payments &amp; Split Breakdown'), 'Split tab must display Logged Payments & Split Breakdown');
+    assert(splitCont.innerHTML.includes('09:15') && splitCont.innerHTML.includes('14:30'), 'Split tab log must display expense timestamps');
+    assert(splitCont.innerHTML.includes('Math balanced'), 'Split tab must verify group math balance');
+
+    window.LM_TripUI.openSplitExpenseModal(trip.id);
+    const splitModal = document.getElementById('tp_genExpModalOverlay');
+    assert(splitModal, 'openSplitExpenseModal must open expense modal');
+    assert(splitModal.innerHTML.includes('tp_gexp_date') && splitModal.innerHTML.includes('tp_gexp_time'), 'Split modal must include date and time inputs');
+    assert(splitModal.innerHTML.includes('3/3 selected'), 'By default all 3 travelers must be selected');
+    assert(splitModal.innerHTML.includes('_toggleAllSplitMembers'), 'Split modal must include All/None quick selection toggles');
+    splitModal.remove();
+  });
+
   suite.summary();
 })();

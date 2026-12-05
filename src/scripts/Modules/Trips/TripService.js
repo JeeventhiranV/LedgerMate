@@ -26,6 +26,11 @@
     return new Date().toISOString().split('T')[0];
   }
 
+  function _nowTimeHHMM() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
   function _generateId(prefix) {
     return (prefix || 'id') + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
   }
@@ -515,7 +520,7 @@
 
     getPersonFinancials: function (tripId, personId) {
       const trip = this.getTrip(tripId);
-      if (!trip) return { totalPaid: 0, totalShare: 0, netBalance: 0, expensesCount: 0 };
+      if (!trip) return { totalPaid: 0, paidTotal: 0, totalShare: 0, shareTotal: 0, netBalance: 0, isOwed: false, owes: false, isEven: true, expensesCount: 0 };
 
       const allExpenses = this._getAllRawExpenseObjects(trip);
 
@@ -523,41 +528,19 @@
       let totalShare = 0;
       let count = 0;
 
-      const persons = trip.persons || [];
-      const pidStr = String(personId);
+      const resolvedPid = String(this._resolvePersonId(trip, personId));
 
       allExpenses.forEach(e => {
         const amt = Number(e.amount) || 0;
-        const payerId = String(e.paidBy);
-        if (payerId === pidStr) {
+        const payerId = String(this._resolvePersonId(trip, e.paidBy));
+        if (payerId === resolvedPid) {
           totalPaid += amt;
           count++;
         }
 
-        // Calculate this person's share in this expense
-        const shared = (Array.isArray(e.sharedWith) && e.sharedWith.length
-          ? e.sharedWith
-          : persons.map(p => p.id)
-        ).map(String);
-
-        if (e.splitType === 'exact' && e.splitDetails && typeof e.splitDetails === 'object') {
-          if (e.splitDetails[personId] !== undefined) {
-            totalShare += (Number(e.splitDetails[personId]) || 0);
-          }
-        } else if (e.splitType === 'shares' && e.splitDetails && typeof e.splitDetails === 'object') {
-          let totalShares = 0;
-          Object.keys(e.splitDetails).forEach(k => { totalShares += (Number(e.splitDetails[k]) || 0); });
-          if (totalShares > 0 && e.splitDetails[personId] !== undefined) {
-            const userShares = Number(e.splitDetails[personId]) || 0;
-            totalShare += _round2(amt * (userShares / totalShares));
-          } else if (shared.includes(pidStr)) {
-            totalShare += _round2(amt / (shared.length || 1));
-          }
-        } else {
-          // Equal split
-          if (shared.includes(pidStr)) {
-            totalShare += _round2(amt / (shared.length || 1));
-          }
+        const splits = this._computeExpenseSplits(trip, e);
+        if (splits[resolvedPid] !== undefined) {
+          totalShare += (Number(splits[resolvedPid]) || 0);
         }
       });
 
@@ -1185,6 +1168,7 @@
         ? expenseData.sharedWith
         : (Array.isArray(expenseData.splitBetween) && expenseData.splitBetween.length ? expenseData.splitBetween : trip.persons.map(p => p.id));
 
+      const nowIso = new Date().toISOString();
       const expense = {
         id: expId,
         title: title,
@@ -1195,8 +1179,11 @@
         receiptId: expenseData.receiptId || null,
         receiptUrl: expenseData.receiptUrl || null,
         date: expenseData.date || _todayISO(),
+        time: expenseData.time || _nowTimeHHMM(),
+        createdAt: expenseData.createdAt || nowIso,
+        updatedAt: nowIso,
         paidBy: resolvePerson(expenseData.paidBy),
-        sharedWith: rawShared.map(resolvePerson),
+        sharedWith: Array.from(new Set(rawShared.map(resolvePerson))),
         paymentMethod: expenseData.paymentMethod || expenseData.paymentMode || 'Cash',
         category: expenseData.category || plan.category || 'General',
         splitType: expenseData.splitType || 'equal', // 'equal' | 'exact' | 'shares'
@@ -1258,17 +1245,25 @@
       }
 
       if (updates.date !== undefined) expense.date = updates.date || _todayISO();
+      if (updates.time !== undefined) expense.time = updates.time || expense.time || _nowTimeHHMM();
+      if (!expense.createdAt) expense.createdAt = new Date().toISOString();
+      expense.updatedAt = new Date().toISOString();
       if (updates.paidBy !== undefined) expense.paidBy = resolvePerson(updates.paidBy);
       if (updates.paymentMethod !== undefined) expense.paymentMethod = updates.paymentMethod || 'Cash';
       if (updates.category !== undefined) expense.category = updates.category || fallbackCategory;
       if (updates.receiptUrl !== undefined) expense.receiptUrl = updates.receiptUrl || null;
       if (updates.receiptId !== undefined) expense.receiptId = updates.receiptId || null;
-      if (updates.splitType !== undefined) expense.splitType = updates.splitType || 'equal';
+      if (updates.splitType !== undefined) {
+        expense.splitType = updates.splitType || 'equal';
+        if (expense.splitType === 'equal' && updates.splitDetails === undefined) {
+          expense.splitDetails = null;
+        }
+      }
       if (updates.splitDetails !== undefined) {
         expense.splitDetails = (updates.splitDetails && typeof updates.splitDetails === 'object') ? updates.splitDetails : null;
       }
       if (Array.isArray(updates.sharedWith) && updates.sharedWith.length) {
-        expense.sharedWith = updates.sharedWith.map(resolvePerson);
+        expense.sharedWith = Array.from(new Set(updates.sharedWith.map(resolvePerson)));
       }
       return expense;
     },
@@ -1401,6 +1396,7 @@
         ? expenseData.sharedWith
         : (Array.isArray(expenseData.splitBetween) && expenseData.splitBetween.length ? expenseData.splitBetween : trip.persons.map(p => p.id));
 
+      const nowIso = new Date().toISOString();
       const expense = {
         id: expId,
         title: title,
@@ -1411,8 +1407,11 @@
         receiptId: expenseData.receiptId || null,
         receiptUrl: expenseData.receiptUrl || null,
         date: expenseData.date || _todayISO(),
+        time: expenseData.time || _nowTimeHHMM(),
+        createdAt: expenseData.createdAt || nowIso,
+        updatedAt: nowIso,
         paidBy: resolvePerson(expenseData.paidBy),
-        sharedWith: rawShared.map(resolvePerson),
+        sharedWith: Array.from(new Set(rawShared.map(resolvePerson))),
         paymentMethod: expenseData.paymentMethod || expenseData.paymentMode || 'Cash',
         category: expenseData.category || 'General',
         splitType: expenseData.splitType || 'equal', // 'equal' | 'exact' | 'shares'
@@ -1615,54 +1614,19 @@
       const totals = {};
       persons.forEach(p => totals[p.id] = 0);
 
-      function resolvePersonId(identifier) {
-        if (!identifier) return persons[0]?.id;
-        const p = persons.find(x => x.id === identifier || x.name === identifier || (x.name && x.name.toLowerCase() === String(identifier).toLowerCase()));
-        return p ? p.id : identifier;
-      }
-
       // Collect all expenses (plan expenses + accommodation expenses + general expenses)
       const allExpenses = this._getAllRawExpenseObjects(trip);
 
       allExpenses.forEach(e => {
         const amt = Number(e.amount) || 0;
-        const shared = (Array.isArray(e.sharedWith) && e.sharedWith.length
-          ? e.sharedWith
-          : (Array.isArray(e.splitBetween) && e.splitBetween.length ? e.splitBetween : persons.map(p => p.id))
-        ).map(resolvePersonId);
-        if (e.splitType === 'exact' && e.splitDetails && typeof e.splitDetails === 'object') {
-          Object.keys(e.splitDetails).forEach(k => {
-            const pid = resolvePersonId(k);
-            const userOwes = Number(e.splitDetails[k]) || 0;
-            if (totals[pid] !== undefined) totals[pid] -= userOwes;
-          });
-        } else if (e.splitType === 'shares' && e.splitDetails && typeof e.splitDetails === 'object') {
-          let totalShares = 0;
-          Object.keys(e.splitDetails).forEach(k => {
-            totalShares += (Number(e.splitDetails[k]) || 0);
-          });
-          if (totalShares > 0) {
-            Object.keys(e.splitDetails).forEach(k => {
-              const pid = resolvePersonId(k);
-              const userShares = Number(e.splitDetails[k]) || 0;
-              const userOwes = _round2(amt * (userShares / totalShares));
-              if (totals[pid] !== undefined) totals[pid] -= userOwes;
-            });
-          } else {
-            const perPerson = amt / (shared.length || 1);
-            shared.forEach(id => {
-              if (totals[id] !== undefined) totals[id] -= perPerson;
-            });
+        const splits = this._computeExpenseSplits(trip, e);
+        Object.keys(splits).forEach(pid => {
+          if (totals[pid] !== undefined) {
+            totals[pid] -= (Number(splits[pid]) || 0);
           }
-        } else {
-          // Default equal split
-          const perPerson = amt / (shared.length || 1);
-          shared.forEach(id => {
-            if (totals[id] !== undefined) totals[id] -= perPerson;
-          });
-        }
+        });
 
-        const payerId = resolvePersonId(e.paidBy);
+        const payerId = this._resolvePersonId(trip, e.paidBy);
         if (totals[payerId] !== undefined) {
           totals[payerId] += amt;
         }
@@ -1688,12 +1652,18 @@
         const amt = _round2(Math.min(d.balance, c.balance));
 
         const settlementId = `settle_${d.id}_${c.id}`;
-        const existingRecord = (trip.settlements || []).find(x => 
-          (x.id === settlementId) || 
-          (x.from === d.id && x.to === c.id) ||
+        const existingRecord = (trip.settlements || []).find(x =>
+          (x.id === settlementId) ||
+          (String(x.fromId || x.from) === String(d.id) && String(x.toId || x.to) === String(c.id)) ||
           (x.from === d.name && x.to === c.name)
         );
-        const isSettled = existingRecord && (existingRecord.status === 'collected' || existingRecord.status === 'settled');
+        const isRecordSettled = existingRecord && (existingRecord.status === 'collected' || existingRecord.status === 'settled');
+        const settledAmount = isRecordSettled
+          ? _round2(Number(existingRecord.confirmedAmount ?? existingRecord.amount ?? amt) || 0)
+          : 0;
+        const isSettled = isRecordSettled && (settledAmount >= amt - 0.01 || (existingRecord.confirmedAmount === undefined && existingRecord.amount === undefined));
+        const remainingAmount = isSettled ? 0 : _round2(Math.max(0, amt - settledAmount));
+        const payAmt = remainingAmount > 0 ? remainingAmount : amt;
 
         payments.push({
           id: settlementId,
@@ -1704,8 +1674,11 @@
           fromName: d.name,
           toName: c.name,
           amount: amt,
-          upiUrl: this.getUpiIntentUrl(trip.id, c.id, amt),
-          status: isSettled ? 'settled' : 'pending'
+          settledAmount: settledAmount,
+          remainingAmount: remainingAmount,
+          settledAt: isSettled ? (existingRecord.settledAt || null) : null,
+          upiUrl: this.getUpiIntentUrl(trip.id, c.id, payAmt, trip.name, d.name),
+          status: isSettled ? 'settled' : (settledAmount > 0.01 ? 'partial' : 'pending')
         });
 
         d.balance = _round2(d.balance - amt);
@@ -1727,15 +1700,42 @@
       if (!trip) throw new Error('Trip not found');
       if (!Array.isArray(trip.settlements)) trip.settlements = [];
 
-      let item = trip.settlements.find(s => s.id === settlementIdOrFrom || (s.from === settlementIdOrFrom && s.to === toIdOrBool) || (s.fromId === settlementIdOrFrom && s.toId === toIdOrBool));
+      const computed = this.calculateSettlements(tripId);
+      const matchedComputed = computed.find(p =>
+        p.id === settlementIdOrFrom ||
+        (String(p.fromId) === String(settlementIdOrFrom) && String(p.toId) === String(toIdOrBool))
+      );
+
+      let item = trip.settlements.find(s =>
+        s.id === settlementIdOrFrom ||
+        (s.from === settlementIdOrFrom && s.to === toIdOrBool) ||
+        (s.fromId === settlementIdOrFrom && s.toId === toIdOrBool)
+      );
       if (!item) {
-        item = { id: settlementIdOrFrom, from: settlementIdOrFrom, to: toIdOrBool, status: 'collected', confirmedAmount: 0 };
+        const defAmt = matchedComputed ? matchedComputed.amount : 0;
+        item = {
+          id: matchedComputed ? matchedComputed.id : settlementIdOrFrom,
+          from: matchedComputed ? matchedComputed.fromId : settlementIdOrFrom,
+          to: matchedComputed ? matchedComputed.toId : toIdOrBool,
+          fromId: matchedComputed ? matchedComputed.fromId : settlementIdOrFrom,
+          toId: matchedComputed ? matchedComputed.toId : toIdOrBool,
+          amount: defAmt,
+          confirmedAmount: defAmt,
+          status: 'collected',
+          settledAt: new Date().toISOString()
+        };
         trip.settlements.push(item);
+      } else {
+        item.status = 'collected';
+        if ((!item.confirmedAmount || item.confirmedAmount <= 0) && matchedComputed) {
+          item.amount = matchedComputed.amount;
+          item.confirmedAmount = matchedComputed.amount;
+        }
+        item.settledAt = new Date().toISOString();
       }
-      item.status = 'collected';
 
       if (options.linkToCentralLedger && item.amount > 0) {
-        await this.updateSettlementPayment(tripId, item.from || item.fromId, item.to || item.toId, item.amount, options);
+        await this.updateSettlementPayment(tripId, item.fromId || item.from, item.toId || item.to, item.amount, options);
         return true;
       }
 
@@ -1748,19 +1748,26 @@
       if (!trip) throw new Error('Trip not found');
 
       if (!Array.isArray(trip.settlements)) trip.settlements = [];
-      let s = trip.settlements.find(x => 
+      let s = trip.settlements.find(x =>
         (x.from === fromId && x.to === toId) ||
         (x.fromId === fromId && x.toId === toId) ||
         (x.id === `settle_${fromId}_${toId}`)
       );
+      const amtNum = _round2(Number(confirmedAmount) || 0);
       if (!s) {
-        s = { id: `settle_${fromId}_${toId}`, from: fromId, to: toId, fromId: fromId, toId: toId, amount: confirmedAmount, confirmedAmount: 0, status: 'uncollected' };
+        s = { id: `settle_${fromId}_${toId}`, from: fromId, to: toId, fromId: fromId, toId: toId, amount: amtNum, confirmedAmount: 0, status: 'uncollected' };
         trip.settlements.push(s);
       }
 
-      const amtNum = _round2(Number(confirmedAmount) || 0);
-      s.confirmedAmount = amtNum;
-      s.status = s.confirmedAmount >= (s.amount || amtNum) ? 'collected' : 'uncollected';
+      if (options.incremental && (s.status === 'collected' || s.status === 'settled')) {
+        s.confirmedAmount = _round2((Number(s.confirmedAmount) || 0) + amtNum);
+        s.amount = Math.max(Number(s.amount) || 0, s.confirmedAmount);
+      } else {
+        s.confirmedAmount = amtNum;
+        if (!s.amount || amtNum > s.amount) s.amount = amtNum;
+      }
+      s.status = s.confirmedAmount >= (s.amount || amtNum) - 0.01 ? 'collected' : 'uncollected';
+      if (s.status === 'collected') s.settledAt = new Date().toISOString();
 
       // Interlink with Central Ledger / Bank Account if requested
       if (options.linkToCentralLedger && amtNum > 0 && typeof window !== 'undefined' && window.LM_InterlinkEngine && typeof window.LM_InterlinkEngine.recordInterlinkedTx === 'function') {
@@ -1813,10 +1820,34 @@
       return s;
     },
 
+    resetSettlementPayment: async function (tripId, fromId, toId) {
+      const trip = this.getTrip(tripId);
+      if (!trip) throw new Error('Trip not found');
+      if (!Array.isArray(trip.settlements)) return false;
+
+      const target = trip.settlements.find(x =>
+        (x.from === fromId && x.to === toId) ||
+        (x.fromId === fromId && x.toId === toId) ||
+        (x.id === `settle_${fromId}_${toId}`)
+      );
+      if (target && target.linkedTxId && window.LM_InterlinkEngine?.revertInterlinkedTx) {
+        try {
+          await window.LM_InterlinkEngine.revertInterlinkedTx(target.linkedTxId, true);
+        } catch (e) {
+          console.warn('[TripService] Error rolling back settlement linked tx:', e);
+        }
+      }
+
+      trip.settlements = trip.settlements.filter(x => x !== target);
+      await this.saveTripToDB(trip);
+      return true;
+    },
+
     markAllSettled: async function (tripId) {
       const trip = this.getTrip(tripId);
       if (!trip) throw new Error('Trip not found');
 
+      const nowIso = new Date().toISOString();
       const payments = this.calculateSettlements(tripId);
       trip.settlements = payments.map(p => ({
         id: p.id,
@@ -1826,7 +1857,8 @@
         toId: p.toId,
         amount: p.amount,
         confirmedAmount: p.amount,
-        status: 'collected'
+        status: 'collected',
+        settledAt: nowIso
       }));
 
       await this.saveTripToDB(trip);
@@ -2288,6 +2320,7 @@
         ? expenseData.sharedWith
         : (Array.isArray(expenseData.splitBetween) && expenseData.splitBetween.length ? expenseData.splitBetween : (trip.persons || []).map(p => p.id));
 
+      const nowIso = new Date().toISOString();
       const expense = {
         id: expId,
         title: title,
@@ -2298,8 +2331,11 @@
         receiptId: expenseData.receiptId || null,
         receiptUrl: expenseData.receiptUrl || null,
         date: expenseData.date || stay.checkInDate || _todayISO(),
+        time: expenseData.time || _nowTimeHHMM(),
+        createdAt: expenseData.createdAt || nowIso,
+        updatedAt: nowIso,
         paidBy: resolvePerson(expenseData.paidBy),
-        sharedWith: rawShared.map(resolvePerson),
+        sharedWith: Array.from(new Set(rawShared.map(resolvePerson))),
         paymentMethod: expenseData.paymentMethod || expenseData.paymentMode || 'UPI',
         category: 'Stay',
         splitType: expenseData.splitType || 'equal',
@@ -2420,6 +2456,126 @@
     // ─────────────────────────────────────────────────────────────
     // 13. EXPORT & SHARE SUMMARY (SHARED HELPERS + REPORTS)
     // ─────────────────────────────────────────────────────────────
+    _resolvePersonId: function (trip, identifier) {
+      const persons = (trip && Array.isArray(trip.persons)) ? trip.persons : [];
+      if (!identifier) return persons[0]?.id || 'p1';
+      const idStr = String(identifier);
+      const low = idStr.trim().toLowerCase();
+      const found = persons.find(p =>
+        String(p.id) === idStr ||
+        (p.name && p.name.trim().toLowerCase() === low)
+      );
+      return found ? found.id : idStr;
+    },
+
+    _computeExpenseSplits: function (trip, expense) {
+      const shares = {};
+      if (!trip || !expense) return shares;
+      const persons = Array.isArray(trip.persons) ? trip.persons : [];
+      if (!persons.length) return shares;
+
+      persons.forEach(p => { shares[p.id] = 0; });
+      const amt = _round2(Number(expense.amount) || 0);
+      if (amt <= 0) return shares;
+
+      const validIds = new Set(persons.map(p => String(p.id)));
+      const rawSharedList = (Array.isArray(expense.sharedWith) && expense.sharedWith.length)
+        ? expense.sharedWith
+        : (Array.isArray(expense.splitBetween) && expense.splitBetween.length ? expense.splitBetween : persons.map(p => p.id));
+
+      const sharedUnique = [];
+      const seen = new Set();
+      rawSharedList.forEach(id => {
+        const pid = this._resolvePersonId(trip, id);
+        if (validIds.has(String(pid)) && !seen.has(String(pid))) {
+          seen.add(String(pid));
+          sharedUnique.push(pid);
+        }
+      });
+      const participants = sharedUnique.length ? sharedUnique : persons.map(p => p.id);
+
+      const allocateEqual = (memberIds, totalAmount) => {
+        const totalPaise = Math.round(totalAmount * 100);
+        const count = memberIds.length || 1;
+        const base = Math.floor(totalPaise / count);
+        const rem = totalPaise - base * count;
+        memberIds.forEach((pid, idx) => {
+          const paise = base + (idx < rem ? 1 : 0);
+          shares[pid] = _round2((shares[pid] || 0) + paise / 100);
+        });
+      };
+
+      if (expense.splitType === 'exact' && expense.splitDetails && typeof expense.splitDetails === 'object') {
+        let matched = false;
+        Object.keys(expense.splitDetails).forEach(k => {
+          const pid = this._resolvePersonId(trip, k);
+          if (validIds.has(String(pid))) {
+            const val = _round2(Math.max(0, Number(expense.splitDetails[k]) || 0));
+            shares[pid] = _round2((shares[pid] || 0) + val);
+            if (val > 0) matched = true;
+          }
+        });
+        if (!matched) allocateEqual(participants, amt);
+        return shares;
+      }
+
+      if (expense.splitType === 'shares' && expense.splitDetails && typeof expense.splitDetails === 'object') {
+        const weights = [];
+        let totalShares = 0;
+        const hasExplicitSharedWith = Array.isArray(expense.sharedWith) && expense.sharedWith.length > 0;
+        const allowedSet = hasExplicitSharedWith ? new Set(participants.map(String)) : null;
+
+        Object.keys(expense.splitDetails).forEach(k => {
+          const pid = this._resolvePersonId(trip, k);
+          if (!validIds.has(String(pid))) return;
+          if (allowedSet && !allowedSet.has(String(pid))) return;
+          const w = Math.max(0, Number(expense.splitDetails[k]) || 0);
+          if (w > 0) {
+            weights.push({ pid, w });
+            totalShares += w;
+          }
+        });
+
+        if (totalShares <= 0 && allowedSet) {
+          Object.keys(expense.splitDetails).forEach(k => {
+            const pid = this._resolvePersonId(trip, k);
+            if (!validIds.has(String(pid))) return;
+            const w = Math.max(0, Number(expense.splitDetails[k]) || 0);
+            if (w > 0) {
+              weights.push({ pid, w });
+              totalShares += w;
+            }
+          });
+        }
+
+        if (totalShares > 0) {
+          const totalPaise = Math.round(amt * 100);
+          const rawAlloc = weights.map(item => {
+            const exact = (totalPaise * item.w) / totalShares;
+            const floored = Math.floor(exact);
+            return { pid: item.pid, floored, rem: exact - floored };
+          });
+          const assigned = rawAlloc.reduce((s, x) => s + x.floored, 0);
+          const diff = totalPaise - assigned;
+          if (diff > 0) {
+            const byRem = rawAlloc.slice().sort((a, b) => b.rem - a.rem);
+            for (let idx = 0; idx < diff && idx < byRem.length; idx++) {
+              byRem[idx].floored += 1;
+            }
+          }
+          rawAlloc.forEach(item => {
+            shares[item.pid] = _round2((shares[item.pid] || 0) + item.floored / 100);
+          });
+        } else {
+          allocateEqual(participants, amt);
+        }
+        return shares;
+      }
+
+      allocateEqual(participants, amt);
+      return shares;
+    },
+
     _getAllRawExpenseObjects: function (trip) {
       const all = [];
       if (!trip) return all;
@@ -2439,10 +2595,8 @@
     _formatSplitSummary: function (trip, expense) {
       const persons = (trip && trip.persons) || [];
       const resolveName = (pid) => this._resolvePersonName(trip, pid);
-      const shared = (Array.isArray(expense.sharedWith) && expense.sharedWith.length
-        ? expense.sharedWith
-        : (Array.isArray(expense.splitBetween) && expense.splitBetween.length ? expense.splitBetween : persons.map(p => p.id))
-      );
+      const splits = this._computeExpenseSplits(trip, expense);
+      const activeIds = Object.keys(splits).filter(pid => (Number(splits[pid]) || 0) > 0);
 
       if (expense.splitType === 'exact' && expense.splitDetails && typeof expense.splitDetails === 'object') {
         const parts = Object.entries(expense.splitDetails)
@@ -2451,15 +2605,14 @@
         return parts.length ? `Exact (${parts.join(', ')})` : 'Exact split';
       }
       if (expense.splitType === 'shares' && expense.splitDetails && typeof expense.splitDetails === 'object') {
-        const parts = Object.entries(expense.splitDetails)
-          .filter(([, val]) => Number(val) > 0)
-          .map(([k, val]) => `${resolveName(k)}: ${val}x`);
+        const parts = activeIds
+          .map(pid => `${resolveName(pid)}: ${expense.splitDetails[pid] ?? 1}x (${_fmtINR(splits[pid])})`);
         return parts.length ? `Shares (${parts.join(', ')})` : 'By shares';
       }
-      if (persons.length > 0 && shared.length >= persons.length) {
-        return `Equal (${persons.length} travelers)`;
+      if (persons.length > 0 && activeIds.length >= persons.length) {
+        return `Equal (All ${persons.length})`;
       }
-      const names = shared.map(resolveName);
+      const names = activeIds.map(resolveName);
       return names.length ? `Equal (${names.join(', ')})` : 'Equal split';
     },
 
@@ -2468,15 +2621,19 @@
       const persons = trip.persons || [];
       const all = [];
 
-      const pushExp = (e, sourceLabel, planTitle, fallbackCat, fallbackDate) => {
-        const sharedIds = (Array.isArray(e.sharedWith) && e.sharedWith.length
+      const pushExp = (e, sourceLabel, sourceId, planTitle, fallbackCat, fallbackDate) => {
+        const splits = this._computeExpenseSplits(trip, e);
+        const sharedIds = Object.keys(splits).filter(pid => (Number(splits[pid]) || 0) > 0);
+        const fallbackShared = (Array.isArray(e.sharedWith) && e.sharedWith.length
           ? e.sharedWith
           : (Array.isArray(e.splitBetween) && e.splitBetween.length ? e.splitBetween : persons.map(p => p.id))
         ).map(String);
+        const finalSharedIds = sharedIds.length ? sharedIds : fallbackShared;
 
         all.push({
           id: e.id,
           source: sourceLabel,
+          sourceId: sourceId || null,
           planTitle: planTitle || '',
           title: planTitle ? `${planTitle} · ${e.title || 'Expense'}` : (e.title || 'General Expense'),
           rawTitle: e.title || 'Expense',
@@ -2489,10 +2646,14 @@
           paymentMethod: e.paymentMethod || 'Cash',
           category: e.category || fallbackCat || 'General',
           date: e.date || fallbackDate || trip.startDate || '',
+          time: e.time || '',
+          createdAt: e.createdAt || '',
+          updatedAt: e.updatedAt || '',
           splitType: e.splitType || 'equal',
           splitDetails: e.splitDetails || null,
-          sharedWithIds: sharedIds,
-          sharedWithNames: sharedIds.map(id => this._resolvePersonName(trip, id)),
+          splitAmounts: splits,
+          sharedWithIds: finalSharedIds,
+          sharedWithNames: finalSharedIds.map(id => this._resolvePersonName(trip, id)),
           splitSummary: this._formatSplitSummary(trip, e),
           hasReceipt: Boolean(e.receiptUrl || e.receiptId),
           receiptUrl: e.receiptUrl || null,
@@ -2502,14 +2663,20 @@
 
       (trip.plans || []).forEach(p => {
         const pDate = p.date || _computeDayDateISO(trip.startDate, p.dayNumber);
-        (p.expenses || []).forEach(e => pushExp(e, 'plan', p.title, p.category, pDate));
+        (p.expenses || []).forEach(e => pushExp(e, 'plan', p.id, p.title, p.category, pDate));
       });
       (trip.accommodations || []).forEach(a => {
-        (a.expenses || []).forEach(e => pushExp(e, 'accommodation', `🏨 ${a.name}`, 'Stay', a.checkInDate));
+        (a.expenses || []).forEach(e => pushExp(e, 'accommodation', a.id, `🏨 ${a.name}`, 'Stay', a.checkInDate));
       });
-      (trip.expenses || []).forEach(e => pushExp(e, 'general', '', 'General', trip.startDate));
+      (trip.expenses || []).forEach(e => pushExp(e, 'general', null, '', 'General', trip.startDate));
 
-      all.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      all.sort((a, b) => {
+        const dCmp = (a.date || '').localeCompare(b.date || '');
+        if (dCmp !== 0) return dCmp;
+        const tCmp = (a.time || '').localeCompare(b.time || '');
+        if (tCmp !== 0) return tCmp;
+        return (a.createdAt || '').localeCompare(b.createdAt || '');
+      });
       return all;
     },
 
@@ -2557,11 +2724,12 @@
       const trip = this.getTrip(tripId);
       if (!trip) return '';
       const expenses = this._collectTripExpenses(trip);
-      const headers = ['Date', 'Source', 'Plan', 'Title', 'Category', 'Amount (INR)', 'Currency', 'Local Amount', 'Paid By', 'Payment Method', 'Split Type', 'Split Breakdown', 'Has Receipt'];
+      const headers = ['Date', 'Time', 'Source', 'Plan', 'Title', 'Category', 'Amount (INR)', 'Currency', 'Local Amount', 'Paid By', 'Payment Method', 'Split Type', 'Split Breakdown', 'Has Receipt'];
       const rows = [headers.map(_escapeCsvCell).join(',')];
       expenses.forEach(e => {
         rows.push([
           e.date,
+          e.time || '',
           e.source,
           e.planTitle,
           e.rawTitle,
@@ -2790,7 +2958,8 @@
         allExpenses.forEach((e, idx) => {
           const fxStr = (e.currency && e.currency !== 'INR' && e.localAmount) ? ` (${_fmtCurrency(e.localAmount, e.currency)})` : '';
           const receiptStr = e.hasReceipt ? ' 📎' : '';
-          s += `${idx + 1}. [${e.date || '—'}] *${e.title}* [${e.category}] — *${_fmtINR(e.amount)}*${fxStr}${receiptStr}\n`;
+          const dtStr = [e.date || '—', e.time || ''].filter(Boolean).join(' ');
+          s += `${idx + 1}. [${dtStr}] *${e.title}* [${e.category}] — *${_fmtINR(e.amount)}*${fxStr}${receiptStr}\n`;
           s += `   💳 Paid by *${e.paidByName}* via ${e.paymentMethod} · Split: ${e.splitSummary}\n`;
         });
         s += `\n`;
