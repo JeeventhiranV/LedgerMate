@@ -207,7 +207,7 @@
       window.LM_Bus.emit('lm:sync:mode-changed', { mode: validMode });
     }
 
-    if (validMode === 'cloud' && (typeof navigator === 'undefined' || navigator.onLine) && window.LM_DB_READY) {
+    if (validMode === 'cloud' && _isNetworkOnline() && window.LM_DB_READY) {
       syncBidirectional({ forcePull: false });
     }
     return validMode;
@@ -215,6 +215,10 @@
 
   function isOfflineMode() {
     return getSyncMode() === 'offline';
+  }
+
+  function _isNetworkOnline() {
+    return typeof navigator === 'undefined' || navigator.onLine !== false;
   }
 
   // ── Supabase user ID ────────────────────────────────────────
@@ -345,7 +349,7 @@
 
   // ── Push a JSON string to Supabase ──────────────────────────
   function _push(jsonStr) {
-    if (isOfflineMode() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    if (isOfflineMode() || !_isNetworkOnline()) {
       var offErr = new Error('Device is offline');
       offErr.code = 'OFFLINE';
       return Promise.reject(offErr);
@@ -406,14 +410,14 @@
     if (isOfflineMode()) {
       return Promise.resolve({ success: false, reason: 'offline' });
     }
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (!_isNetworkOnline()) {
       _dirty = true;
       return Promise.resolve({ success: false, reason: 'network-offline' });
     }
     if (_saving && _inFlightSavePromise) {
       _dirty = true;
       return _inFlightSavePromise.then(function () {
-        if (_dirty && !isOfflineMode() && (typeof navigator === 'undefined' || navigator.onLine)) {
+        if (_dirty && !isOfflineMode() && _isNetworkOnline()) {
           return save();
         }
         return { success: true };
@@ -450,7 +454,7 @@
       .then(function (res) {
         _saving = false;
         _inFlightSavePromise = null;
-        if (retryOnFail && _dirty && !isOfflineMode() && (typeof navigator === 'undefined' || navigator.onLine)) {
+        if (retryOnFail && _dirty && !isOfflineMode() && _isNetworkOnline()) {
           queueSave(5000);
         }
         return res;
@@ -510,7 +514,7 @@
   // ── SWR (Stale-While-Revalidate) Background Check ────────────
   // Checks remote updated_at column to detect whether cloud state was changed by another session.
   function checkAndSyncBackground(options) {
-    if (isOfflineMode() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    if (isOfflineMode() || !_isNetworkOnline()) {
       return Promise.resolve({ synced: false, reason: 'offline' });
     }
     var force = !!(options && options.force);
@@ -575,7 +579,7 @@
   // ── Public: fetch cloud data and import into IndexedDB ──────
   // Uses non-destructive merge when local un-synced changes exist.
   function load(options) {
-    if (isOfflineMode() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    if (isOfflineMode() || !_isNetworkOnline()) {
       console.log('[CloudSync] Offline mode or no internet — skipping cloud load and using local data');
       return Promise.resolve(false);
     }
@@ -687,7 +691,7 @@
     if (isOfflineMode()) {
       return { success: false, reason: 'offline' };
     }
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (!_isNetworkOnline()) {
       return { success: false, reason: 'network-offline' };
     }
     var uid = await _uid();
@@ -753,7 +757,7 @@
       });
       LM_Bus.on('lm:auth:cloud-status', function (ev) {
         if (ev && ev.valid && !isOfflineMode() && window.LM_DB_READY && (_dirty || getPendingQueue().length > 0)) {
-          if (typeof navigator === 'undefined' || navigator.onLine) {
+          if (_isNetworkOnline()) {
             syncBidirectional({ forcePull: false });
           }
         }
@@ -762,12 +766,12 @@
 
     // Periodic fallback (saves local changes if dirty)
     setInterval(function () {
-      if (window.LM_DB_READY && _dirty && !_isImporting && !isOfflineMode() && navigator.onLine) save();
+      if (window.LM_DB_READY && _dirty && !_isImporting && !isOfflineMode() && _isNetworkOnline()) save();
     }, intervalMs || 60000);
 
     // Periodic remote check (checks if another device logged an entry) every 30s
     setInterval(function () {
-      if (window.LM_DB_READY && !isOfflineMode() && navigator.onLine && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      if (window.LM_DB_READY && !isOfflineMode() && _isNetworkOnline() && typeof document !== 'undefined' && document.visibilityState === 'visible') {
         checkAndSyncBackground();
       }
     }, 30000);
@@ -776,9 +780,9 @@
     // Auto-check remote when tab becomes visible (user unlocks phone / returns to tab)
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'hidden' && window.LM_DB_READY && _dirty && !_isImporting && !isOfflineMode() && navigator.onLine) {
+        if (document.visibilityState === 'hidden' && window.LM_DB_READY && _dirty && !_isImporting && !isOfflineMode() && _isNetworkOnline()) {
           save();
-        } else if (document.visibilityState === 'visible' && window.LM_DB_READY && !isOfflineMode() && navigator.onLine) {
+        } else if (document.visibilityState === 'visible' && window.LM_DB_READY && !isOfflineMode() && _isNetworkOnline()) {
           checkAndSyncBackground();
           _initRealtime();
         }
@@ -788,7 +792,7 @@
     // Check remote when window gains focus
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', function () {
-        if (window.LM_DB_READY && !isOfflineMode() && navigator.onLine) {
+        if (window.LM_DB_READY && !isOfflineMode() && _isNetworkOnline()) {
           checkAndSyncBackground();
         }
       });
@@ -876,11 +880,11 @@
     }
 
     // Flush any pending offline queue on boot
-    if (getPendingQueue().length > 0 && typeof navigator !== 'undefined' && navigator.onLine && !isOfflineMode()) {
+    if (getPendingQueue().length > 0 && _isNetworkOnline() && !isOfflineMode()) {
       console.log('[CloudSync] 🔄 Uncommitted mutations found in offline queue (' + getPendingQueue().length + ' stores) — scheduling sync');
       _dirty = true;
       setTimeout(function () {
-        if (!isOfflineMode() && navigator.onLine) {
+        if (!isOfflineMode() && _isNetworkOnline()) {
           syncBidirectional({ forcePull: false });
         }
       }, 1500);

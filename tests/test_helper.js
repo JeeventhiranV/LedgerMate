@@ -207,10 +207,14 @@ function setupMockBrowser() {
     documentElement: mockDocEl
   };
 
-  global.navigator = {
-    onLine: true,
-    userAgent: 'Node.js Test Runner'
-  };
+  Object.defineProperty(global, 'navigator', {
+    value: {
+      onLine: true,
+      userAgent: 'Node.js Test Runner'
+    },
+    configurable: true,
+    writable: true
+  });
 
   global.CustomEvent = class CustomEvent {
     constructor(type, params = {}) {

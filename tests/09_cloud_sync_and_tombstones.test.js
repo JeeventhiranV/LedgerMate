@@ -242,9 +242,11 @@ require(path.resolve(ROOT, 'src/scripts/CloudSync.js'));
     window._supabase = global._supabase;
 
     // Switch back to cloud mode (starts autoSave listener + runs sync)
-    window.LM_CloudSync.setSyncMode('cloud');
-    // Allow microtasks from setSyncMode sync to settle, then also invoke explicit manual forcePull bidirectional sync
-    await new Promise(r => setTimeout(r, 20));
+    await new Promise(resolve => {
+      const off = window.LM_Bus.on('lm:cloud:saved', () => { off(); resolve(); });
+      window.LM_CloudSync.setSyncMode('cloud');
+      setTimeout(resolve, 150);
+    });
     window.LM_CloudSync.markStorePending('trips');
     upsertCalls = 0;
     mergeCalled = false;
