@@ -166,5 +166,109 @@ require(path.resolve(ROOT, 'src/scripts/CloudSync.js'));
     assert.strictEqual(parsed.transactions.length, 1);
   });
 
+  // ── Two-Way Bidirectional Sync, Auth Guard, Offline->Cloud & Zero Data Loss ─
+  await suite.it('CloudSync: returns auth-required and preserves dirty queue when Supabase session is missing', async () => {
+    window.LM_DB_READY = true;
+    window.LM_CloudSync.setSyncMode('cloud');
+    window.LM_CloudSync.markStorePending('trips');
+
+    global._supabase = {
+      auth: {
+        getSession: async () => ({ data: { session: null } }),
+        refreshSession: async () => ({ data: { session: null } })
+      }
+    };
+    window._supabase = global._supabase;
+
+    const res = await window.LM_CloudSync.syncBidirectional({ forcePull: true });
+    assert.strictEqual(res.success, false, 'Sync must fail cleanly when Supabase session is missing');
+    assert.strictEqual(res.reason, 'auth-required', 'Failure reason must be auth-required');
+    assert.strictEqual(window.LM_CloudSync.isDirty(), true, 'Dirty state must NOT be cleared on auth failure');
+    assert(window.LM_CloudSync.getPendingQueue().includes('trips'), 'Pending stores must be preserved on auth failure');
+  });
+
+  await suite.it('CloudSync: setSyncMode(cloud) activates auto-save and syncBidirectional pushes pending edits even when forcePull=true', async () => {
+    window.LM_DB_READY = true;
+    window.LM_Auth = {
+      getCurrentUserId: () => 'user_mobile_123',
+      getCurrentUser: () => ({ id: 'user_mobile_123', email: 'mobile@example.com' }),
+      isAdmin: () => false
+    };
+
+    // Start in offline mode, simulate offline edit tracked in pending queue
+    window.LM_CloudSync.setSyncMode('offline');
+    window.LM_CloudSync.markStorePending('transactions');
+
+    let upsertCalls = 0;
+    let mergeCalled = false;
+    const remoteTs = '2026-12-01T10:00:00.000Z';
+
+    window.FinalJson = async () => JSON.stringify({
+      transactions: [{ id: 'tx_mobile_latest', amount: 1500, updatedAt: '2026-12-05T10:00:00.000Z' }]
+    });
+    window.mergeRestore = async (payload) => {
+      mergeCalled = true;
+      return { ok: true, preservedLocalCount: 1, preservedStores: ['transactions'] };
+    };
+    window.loadAllFromDB = async () => {};
+    window.renderAll = () => {};
+
+    global._supabase = {
+      auth: {
+        getSession: async () => ({ data: { session: { user: { id: 'user_mobile_123' } } } })
+      },
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            single: async () => ({
+              data: {
+                updated_at: remoteTs,
+                data: { transactions: [{ id: 'tx_old_cloud', amount: 500, updatedAt: remoteTs }] }
+              },
+              error: null
+            })
+          })
+        }),
+        upsert: () => {
+          upsertCalls++;
+          return {
+            select: () => ({
+              single: async () => ({ data: { updated_at: new Date().toISOString() }, error: null })
+            })
+          };
+        }
+      })
+    };
+    window._supabase = global._supabase;
+
+    // Switch back to cloud mode (starts autoSave listener + runs sync)
+    window.LM_CloudSync.setSyncMode('cloud');
+    // Allow microtasks from setSyncMode sync to settle, then also invoke explicit manual forcePull bidirectional sync
+    await new Promise(r => setTimeout(r, 20));
+    window.LM_CloudSync.markStorePending('trips');
+    upsertCalls = 0;
+    mergeCalled = false;
+
+    const syncRes = await window.LM_CloudSync.syncBidirectional({ forcePull: true });
+    assert.strictEqual(syncRes.success, true, 'Two-way sync should succeed');
+    assert.strictEqual(mergeCalled, true, 'Remote cloud data should be non-destructively merged');
+    assert.strictEqual(syncRes.pulled, true, 'Should report pulled=true');
+    assert.strictEqual(syncRes.pushed, true, 'Should ALSO push preserved/pending local changes instead of skipping');
+    assert.strictEqual(upsertCalls, 1, 'Supabase upsert must be called once after merge');
+    assert.strictEqual(window.LM_CloudSync.isDirty(), false, 'Dirty state clears only after confirmed cloud save');
+
+    // Verify user-scoped timestamp isolation (second user has 0 lastSyncMs)
+    window.LM_Auth = { getCurrentUserId: () => 'user_laptop_other', getCurrentUser: () => ({ id: 'user_laptop_other' }) };
+    const otherStats = window.LM_CloudSync.getSyncStats();
+    assert.strictEqual(otherStats.lastSyncMs, 0, 'Different user must not inherit previous user sync timestamp');
+  });
+
+  await suite.it('CloudSync: removeTombstone removes stale tombstone when item is re-saved', () => {
+    window.LM_CloudSync.addTombstone('trips', 'trip_recreated_1');
+    assert(window.LM_CloudSync.getTombstones().some(t => t.store === 'trips' && t.id === 'trip_recreated_1'));
+    window.LM_CloudSync.removeTombstone('trips', 'trip_recreated_1');
+    assert(!window.LM_CloudSync.getTombstones().some(t => t.store === 'trips' && t.id === 'trip_recreated_1'));
+  });
+
   suite.summary();
 })();

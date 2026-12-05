@@ -60,6 +60,22 @@ const tx = function(store, mode) {
   return targetDb.transaction(store, mode || 'readonly').objectStore(store);
 };
 
+const rawGet = async function(storeName, key) {
+  if (typeof window !== 'undefined' && window.LM_LedgerDB && typeof window.LM_LedgerDB.get === 'function') {
+    return window.LM_LedgerDB.get(storeName, key);
+  }
+  var targetDb = db || (typeof window !== 'undefined' ? window.db : null);
+  if (!targetDb || key === undefined || key === null) return null;
+  return new Promise((res, rej) => {
+    try {
+      const store = tx(storeName);
+      const req = store.get(key);
+      req.onsuccess = () => res(req.result || null);
+      req.onerror = () => rej(req.error);
+    } catch(e) { rej(e); }
+  });
+};
+
 const rawGetAll = async function(storeName) {
   if (typeof window !== 'undefined' && window.LM_LedgerDB && typeof window.LM_LedgerDB.getAll === 'function') {
     return window.LM_LedgerDB.getAll(storeName);
@@ -110,6 +126,13 @@ const rawDel = async function(storeName, key) {
   });
 };
 
+const get = async function(storeName, key) {
+  if (typeof window !== 'undefined' && window.get && window.get !== get && window.get !== rawGet) {
+    return window.get(storeName, key);
+  }
+  return rawGet(storeName, key);
+};
+
 const getAll = async function(storeName) {
   if (typeof window !== 'undefined' && window.getAll && window.getAll !== getAll && window.getAll !== rawGetAll) {
     return window.getAll(storeName);
@@ -135,6 +158,7 @@ if (typeof window !== 'undefined') {
   window.openDB = openDB;
   window.tx = tx;
   if (!window._LM_StorePatchActive) {
+    window.get = rawGet;
     window.getAll = rawGetAll;
     window.put = rawPut;
     window.del = rawDel;
@@ -370,7 +394,39 @@ if (dd.length) {
   const fh = settingsAll.find(x => x.key === `${userId}_dataFolderHandle` || x.key === 'dataFolderHandle');
   if (fh) state.dataFolderHandle = fh.value;
 }
-if (typeof window !== 'undefined') window.loadAllFromDB = loadAllFromDB;
+if (typeof window !== 'undefined') {
+  window.loadAllFromDB = loadAllFromDB;
+  window.LM_refreshAllUIAfterSync = async function () {
+    try { await loadAllFromDB(); } catch (e) {}
+    const uid = window.LM_Auth?.getCurrentUserId?.() || 'guest';
+    try { if (window.LM_StockPortfolioService?.init) await window.LM_StockPortfolioService.init(uid); } catch (e) {}
+    try { if (window.LM_CreditCardsService?.init) await window.LM_CreditCardsService.init(); } catch (e) {}
+    try { if (window.LM_VehicleService?.init) await window.LM_VehicleService.init(); } catch (e) {}
+    try { if (window.LM_BusinessService?.init) await window.LM_BusinessService.init(); } catch (e) {}
+    try { renderAll(); } catch (e) {}
+
+    const curPage = window.LM_getActivePage ? window.LM_getActivePage() : 'dashboard';
+    try {
+      if (curPage === 'trips' && window.LM_TripUI?.init) window.LM_TripUI.init();
+      else if (curPage === 'credit-cards' && window.LM_CreditCardsUI?.init) window.LM_CreditCardsUI.init();
+      else if (curPage === 'vehicles' && (window.LM_VehicleUI?.init || window.LM_VehicleUI?.render)) {
+        if (window.LM_VehicleUI.init) window.LM_VehicleUI.init();
+        else window.LM_VehicleUI.render();
+      }
+      else if (curPage === 'stocks' && window.LM_StockPortfolioUI?.init) window.LM_StockPortfolioUI.init();
+      else if (curPage === 'business' && window.LM_BusinessUI?.init) window.LM_BusinessUI.init();
+      else if (curPage === 'investments' && window.LM_InvestmentsUI?.render) window.LM_InvestmentsUI.render();
+      else if (curPage === 'wealth' && typeof showWealthPage === 'function') showWealthPage();
+      else if (curPage === 'essentials' && typeof showEssentialsPage === 'function') showEssentialsPage();
+      else if (curPage === 'savings-goals' && typeof renderSavingsGoals === 'function') renderSavingsGoals();
+      else if (curPage === 'subscriptions' && typeof renderSubscriptionPage === 'function') renderSubscriptionPage();
+      else if (curPage === 'tax-planner' && typeof showTaxPage === 'function') showTaxPage();
+      else if (window.LM_BusinessUI?.render) window.LM_BusinessUI.render();
+    } catch (e) {
+      console.warn('[LM] Refresh active page post-sync error:', e);
+    }
+  };
+}
 function autoSortDropdowns(data) {
   // Check if the object exists
   if (!data || typeof data !== 'object') return data;
@@ -3569,6 +3625,18 @@ async function mergeRestore(payload) {
   if (!validateSnapshot(payload)) throw new Error('Invalid or unrecognised backup format.');
   if (!db) throw new Error('Database not ready. Please log in first.');
 
+  const parseTs = (val) => {
+    if (!val) return 0;
+    const ms = new Date(val).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  };
+  const pendingList = (window.LM_CloudSync && typeof window.LM_CloudSync.getPendingQueue === 'function')
+    ? (window.LM_CloudSync.getPendingQueue() || [])
+    : [];
+  const pendingSet = new Set(pendingList);
+  let preservedLocalCount = 0;
+  const preservedStores = new Set();
+
   const upsertList = async (store, arr) => {
     if (!Array.isArray(arr)) return;
     for (const item of arr) {
@@ -3578,9 +3646,13 @@ async function mergeRestore(payload) {
           if (typeof get === 'function') {
             try {
               const existing = await get(store, item.id);
-              if (existing && existing.updatedAt && item.updatedAt) {
-                if (new Date(existing.updatedAt) > new Date(item.updatedAt)) {
-                  continue; // local record is newer, preserve local
+              if (existing) {
+                const existingTs = parseTs(existing.updatedAt);
+                const remoteTs = parseTs(item.updatedAt);
+                if (existingTs > remoteTs || (existingTs === 0 && remoteTs === 0 && pendingSet.has(store))) {
+                  preservedLocalCount++;
+                  preservedStores.add(store);
+                  continue; // local record is newer or uncommitted, preserve local
                 }
               }
             } catch (e) {}
@@ -3595,11 +3667,19 @@ async function mergeRestore(payload) {
     }
   };
 
-  /* ── Prune Deleted Items via Tombstones ──────────────── */
+  /* ── Prune Deleted Items via Tombstones (Zero Data Loss) ── */
   if (Array.isArray(payload._tombstones)) {
     for (const t of payload._tombstones) {
       if (t && t.store && t.id != null && db && db.objectStoreNames.contains(t.store)) {
         try {
+          if (typeof get === 'function') {
+            const existing = await get(t.store, t.id);
+            if (existing && parseTs(existing.updatedAt) > parseTs(t.deletedAt)) {
+              preservedLocalCount++;
+              preservedStores.add(t.store);
+              continue; // local record was edited/recreated after remote deletion
+            }
+          }
           if (typeof del === 'function') await del(t.store, t.id);
         } catch (e) {}
       }
@@ -3610,8 +3690,26 @@ async function mergeRestore(payload) {
   await upsertList('budgets',             payload.budgets || []);
   await upsertList('loans',               payload.loans || []);
   await upsertList('reminders',           payload.reminders || []);
-  if (payload.dropdowns && typeof payload.dropdowns === 'object')
-    await put('dropdowns', payload.dropdowns);
+  if (payload.dropdowns && typeof payload.dropdowns === 'object') {
+    try {
+      const existingDdList = await getAll('dropdowns');
+      const localDd = (Array.isArray(existingDdList) && existingDdList[0]) ? existingDdList[0] : {};
+      const unionArr = (a, b) => Array.from(new Set([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]));
+      const mergedDd = {
+        ...localDd,
+        ...payload.dropdowns,
+        id: payload.dropdowns.id || localDd.id || 'main',
+        accounts: unionArr(localDd.accounts, payload.dropdowns.accounts),
+        categories: unionArr(localDd.categories, payload.dropdowns.categories),
+        persons: unionArr(localDd.persons, payload.dropdowns.persons),
+        reminderTypes: unionArr(localDd.reminderTypes, payload.dropdowns.reminderTypes),
+        recurrences: unionArr(localDd.recurrences, payload.dropdowns.recurrences)
+      };
+      await put('dropdowns', mergedDd);
+    } catch (e) {
+      await put('dropdowns', { id: 'main', ...payload.dropdowns });
+    }
+  }
   if (payload.settings && typeof payload.settings === 'object')
     await put('settings', { key: 'meta', value: payload.settings });
   await upsertList('users',               payload.users || []);
@@ -3647,10 +3745,14 @@ async function mergeRestore(payload) {
 
   /* ── Restore appSettings / theme ────────────────────── */
   if (payload.appSettings && typeof payload.appSettings === 'object') {
+    const uidForMode = window.LM_Auth?.getCurrentUserId?.();
+    const localExplicitMode = (uidForMode && localStorage.getItem(`lm_u_${uidForMode}_sync_mode`)) || localStorage.getItem('lm_sync_mode');
     Object.assign(settings, payload.appSettings);
+    if (localExplicitMode === 'cloud' || localExplicitMode === 'offline') {
+      settings.syncMode = localExplicitMode;
+    }
     localStorage.setItem('appSettings', JSON.stringify(settings));
-    const userId = window.LM_Auth?.getCurrentUserId?.();
-    if (userId) localStorage.setItem(`lm_u_${userId}_appSettings`, JSON.stringify(settings));
+    if (uidForMode) localStorage.setItem(`lm_u_${uidForMode}_appSettings`, JSON.stringify(settings));
     const theme = settings.theme || 'dark';
     document.documentElement.setAttribute('data-theme', theme);
     document.body.setAttribute('data-theme', theme);
@@ -3813,6 +3915,11 @@ async function mergeRestore(payload) {
   if (window.LM_Bus && (!window.LM_CloudSync || !window.LM_CloudSync.isImporting || !window.LM_CloudSync.isImporting())) {
     window.LM_Bus.emit('lm:data:changed');
   }
+  return {
+    ok: true,
+    preservedLocalCount,
+    preservedStores: Array.from(preservedStores)
+  };
 }
 
 // ---- Write targets ----
@@ -4611,43 +4718,99 @@ async function syncDriveToIndexedDB(driveData) {
 }
 async function FinalJson(){
   const userId = window.LM_Auth?.getCurrentUserId?.() || 'default';
-  let recurring = [];
-  try {
-    if (typeof getAll === 'function' && window.db && window.db.objectStoreNames.contains('recurringTransactions')) {
-      recurring = await getAll('recurringTransactions');
-    }
-  } catch(e) {}
+  const readStoreOrState = async (storeName, fallback) => {
+    try {
+      if (typeof getAll === 'function' && window.db && window.db.objectStoreNames.contains(storeName)) {
+        const rows = await getAll(storeName);
+        if (Array.isArray(rows)) return rows;
+      }
+    } catch (e) {}
+    return fallback;
+  };
+
+  const [
+    transactionsDb, budgetsDb, loansDb, remindersDb, dropdownsDb,
+    usersDb, savingsDb, investmentsDb, tripsDb, tripRoutesDb,
+    credentialsDb, notesDb, noteFoldersDb, noteAttachmentsDb, noteVersionsDb,
+    emiLoansDb, netWorthDb, allocationDb, sipPlanDb, essentialsDb,
+    savingsGoalsDb, subscriptionsDb, fdRdDb, txTemplatesDb, dashboardConfigDb,
+    recurringDb, auditLogsDb, creditCardsDb, vehiclesDb, businessesDb,
+    businessTxDb, receiptAttachmentsDb
+  ] = await Promise.all([
+    readStoreOrState('transactions', state.transactions || []),
+    readStoreOrState('budgets', state.budgets || []),
+    readStoreOrState('loans', state.loans || []),
+    readStoreOrState('reminders', state.reminders || []),
+    readStoreOrState('dropdowns', null),
+    readStoreOrState('users', state.users || []),
+    readStoreOrState('savings', state.savings || []),
+    readStoreOrState('investments', state.investments || []),
+    readStoreOrState('trips', state.trips || []),
+    readStoreOrState('trip_routes', state.routes || state.trip_routes || []),
+    readStoreOrState('credentials', state.credentials || []),
+    readStoreOrState('notes', state.notes || []),
+    readStoreOrState('note_folders', state.note_folders || []),
+    readStoreOrState('note_attachments', state.note_attachments || []),
+    readStoreOrState('note_versions', state.note_versions || []),
+    readStoreOrState('emi_loans', state.emi_loans || []),
+    readStoreOrState('net_worth_snapshots', state.net_worth_snapshots || []),
+    readStoreOrState('allocation_targets', state.allocation_targets || []),
+    readStoreOrState('sip_plan', state.sip_plan || []),
+    readStoreOrState('essentials_settings', null),
+    readStoreOrState('savings_goals', state.savings_goals || []),
+    readStoreOrState('subscriptions', state.subscriptions || []),
+    readStoreOrState('fd_rd', state.fd_rd || []),
+    readStoreOrState('tx_templates', state.tx_templates || []),
+    readStoreOrState('dashboard_config', null),
+    readStoreOrState('recurringTransactions', []),
+    readStoreOrState('audit_logs', state.audit_logs || []),
+    readStoreOrState('credit_cards', state.credit_cards || []),
+    readStoreOrState('vehicles', state.vehicles || []),
+    readStoreOrState('businesses', state.businesses || []),
+    readStoreOrState('business_transactions', state.business_transactions || []),
+    readStoreOrState('receipt_attachments', state.receipt_attachments || [])
+  ]);
+
+  const dropdownsResolved = (Array.isArray(dropdownsDb) && dropdownsDb[0])
+    ? dropdownsDb[0]
+    : (state.dropdowns || {});
+  const essentialsResolved = Array.isArray(essentialsDb) && essentialsDb.length > 0
+    ? essentialsDb.reduce((acc, x) => (x && x.key ? { ...acc, [x.key]: x.value } : acc), {})
+    : (state.essentials_settings || {});
+  const dashboardConfigResolved = (Array.isArray(dashboardConfigDb) && dashboardConfigDb[0])
+    ? dashboardConfigDb[0]
+    : (state.dashboard_config || {});
 
   const payload = {
-    transactions       : state.transactions || [],
-    budgets            : state.budgets || [],
-    loans              : state.loans || [],
-    reminders          : state.reminders || [],
-    dropdowns          : state.dropdowns || {},
+    transactions       : transactionsDb,
+    budgets            : budgetsDb,
+    loans              : loansDb,
+    reminders          : remindersDb,
+    dropdowns          : dropdownsResolved,
     settings           : state.settings || {},
     appSettings        : settings,       /* theme + kpiRange */
-    users              : state.users || [],
-    savings            : state.savings || [],
-    investments        : state.investments || [],
-    trips              : state.trips || [],
-    routes             : state.routes || state.trip_routes || [],
-    credentials        : state.credentials || [],
-    notes              : state.notes || [],
-    note_folders       : state.note_folders || [],
-    note_attachments   : state.note_attachments || [],
-    note_versions      : state.note_versions || [],
-    emi_loans          : state.emi_loans || [],
-    net_worth_snapshots: state.net_worth_snapshots || [],
-    allocation_targets : state.allocation_targets || [],
-    sip_plan           : state.sip_plan || [],
-    essentials_settings: state.essentials_settings || {},
-    savings_goals      : state.savings_goals || [],
-    subscriptions      : state.subscriptions || [],
-    fd_rd              : state.fd_rd || [],
-    tx_templates       : state.tx_templates || [],
-    dashboard_config   : state.dashboard_config || {},
-    recurringTransactions: recurring || [],
-    audit_logs         : state.audit_logs || [],
+    users              : usersDb,
+    savings            : savingsDb,
+    investments        : investmentsDb,
+    trips              : tripsDb,
+    routes             : tripRoutesDb,
+    credentials        : credentialsDb,
+    notes              : notesDb,
+    note_folders       : noteFoldersDb,
+    note_attachments   : noteAttachmentsDb,
+    note_versions      : noteVersionsDb,
+    emi_loans          : emiLoansDb,
+    net_worth_snapshots: netWorthDb,
+    allocation_targets : allocationDb,
+    sip_plan           : sipPlanDb,
+    essentials_settings: essentialsResolved,
+    savings_goals      : savingsGoalsDb,
+    subscriptions      : subscriptionsDb,
+    fd_rd              : fdRdDb,
+    tx_templates       : txTemplatesDb,
+    dashboard_config   : dashboardConfigResolved,
+    recurringTransactions: recurringDb,
+    audit_logs         : auditLogsDb,
     stock_portfolio_data: (function(){
       try {
         if (window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.exportData === 'function') {
@@ -4659,6 +4822,7 @@ async function FinalJson(){
     })(),
     credit_cards: (function(){
       try {
+        if (Array.isArray(creditCardsDb) && creditCardsDb.length > 0) return creditCardsDb;
         if (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.exportData === 'function') {
           return window.LM_CreditCardsService.exportData();
         }
@@ -4667,6 +4831,7 @@ async function FinalJson(){
     })(),
     vehicles: (function(){
       try {
+        if (Array.isArray(vehiclesDb) && vehiclesDb.length > 0) return vehiclesDb;
         if (window.LM_VehicleService && typeof window.LM_VehicleService.exportData === 'function') {
           var vList = window.LM_VehicleService.exportData();
           if (Array.isArray(vList) && vList.length > 0) return vList;
@@ -4676,6 +4841,7 @@ async function FinalJson(){
     })(),
     businesses: (function(){
       try {
+        if (Array.isArray(businessesDb) && businessesDb.length > 0) return businessesDb;
         if (window.LM_BusinessService && typeof window.LM_BusinessService.exportBusinesses === 'function') {
           return window.LM_BusinessService.exportBusinesses();
         }
@@ -4684,6 +4850,7 @@ async function FinalJson(){
     })(),
     business_transactions: (function(){
       try {
+        if (Array.isArray(businessTxDb) && businessTxDb.length > 0) return businessTxDb;
         if (window.LM_BusinessService && typeof window.LM_BusinessService.exportTransactions === 'function') {
           return window.LM_BusinessService.exportTransactions();
         }
@@ -4731,6 +4898,7 @@ async function FinalJson(){
     })(),
     receipt_attachments: (function(){
       try {
+        if (Array.isArray(receiptAttachmentsDb) && receiptAttachmentsDb.length > 0) return receiptAttachmentsDb;
         if (Array.isArray(state.receipt_attachments) && state.receipt_attachments.length > 0) return state.receipt_attachments;
         if (window.state && Array.isArray(window.state.receipt_attachments) && window.state.receipt_attachments.length > 0) return window.state.receipt_attachments;
         return state.receipt_attachments || [];
@@ -4952,20 +5120,40 @@ window.LM_StartApp = async function LM_StartApp() {
       // Auto-claim any unassigned or guest records into authenticated profile
       const curUid = window.LM_Auth?.getCurrentUserId();
       if (curUid && curUid !== 'default' && curUid !== 'guest' && typeof window.LM_claimUnassignedRecords === 'function') {
-        window.LM_claimUnassignedRecords(curUid).catch(() => {});
+        try {
+          const claimed = await window.LM_claimUnassignedRecords(curUid);
+          if (claimed > 0) {
+            await loadAllFromDB();
+            renderAll();
+            if (window.LM_CloudSync && typeof window.LM_CloudSync.markStorePending === 'function') {
+              window.LM_CloudSync.markStorePending('transactions');
+            }
+          }
+        } catch (e) {}
+      }
+
+      // Always initialize auto-save / event listeners regardless of current syncMode or online state,
+      // so toggling Offline -> Cloud or regaining connectivity immediately activates sync.
+      if (window.LM_CloudSync && typeof window.LM_CloudSync.startAutoSave === 'function') {
+        try {
+          window.LM_CloudSync.startAutoSave(60000);
+        } catch (e) {
+          console.warn('[LM] startAutoSave init error:', e);
+        }
       }
 
       const syncMode = (typeof window.LM_CloudSync?.getSyncMode === 'function')
         ? window.LM_CloudSync.getSyncMode()
         : (localStorage.getItem('lm_sync_mode') || 'cloud');
 
-      // Stale-While-Revalidate Cloud Sync Check (50-byte header check)
+      // Stale-While-Revalidate Cloud Sync Check & Pending Offline Flush
       if (syncMode === 'cloud' && window.LM_CloudSync && (typeof navigator === 'undefined' || navigator.onLine)) {
         try {
-          if (typeof window.LM_CloudSync.checkAndSyncBackground === 'function') {
+          if (typeof window.LM_CloudSync.syncBidirectional === 'function') {
+            await window.LM_CloudSync.syncBidirectional({ forcePull: false });
+          } else if (typeof window.LM_CloudSync.checkAndSyncBackground === 'function') {
             await window.LM_CloudSync.checkAndSyncBackground();
           }
-          window.LM_CloudSync.startAutoSave(60000);
         } catch (e) {
           console.warn('[LM] Background cloud sync check error:', e);
         }

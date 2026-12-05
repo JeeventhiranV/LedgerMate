@@ -135,6 +135,19 @@
     return targetDb.transaction(store, mode).objectStore(store);
   }
 
+  function get(storeName, key) {
+    var targetDb = db || global.db;
+    if (!targetDb || key === undefined || key === null) return Promise.resolve(null);
+    return new Promise(function (res, rej) {
+      try {
+        var store = tx(storeName);
+        var req = store.get(key);
+        req.onsuccess = function () { res(req.result || null); };
+        req.onerror = function () { rej(req.error); };
+      } catch (e) { rej(e); }
+    });
+  }
+
   function getAll(storeName) {
     var targetDb = db || global.db;
     if (!targetDb) return Promise.resolve([]);
@@ -194,6 +207,7 @@
     openDB: openDB,
     resetDB: LM_resetDB,
     tx: tx,
+    get: get,
     getAll: getAll,
     put: put,
     del: del,
@@ -206,6 +220,7 @@
   global.openDB = openDB;
   global.LM_resetDB = LM_resetDB;
   global.tx = tx;
+  global.get = get;
   global.getAll = getAll;
   global.put = put;
   global.del = del;

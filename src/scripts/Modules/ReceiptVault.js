@@ -84,7 +84,13 @@
     };
 
     // 2. Cache locally in IndexedDB first (offline-first)
-    if (window.db && window.db.objectStoreNames.contains(DB_STORE_NAME)) {
+    if (typeof window.put === 'function' && window.db && window.db.objectStoreNames.contains(DB_STORE_NAME)) {
+      try {
+        await window.put(DB_STORE_NAME, record);
+      } catch (e) {
+        console.warn('[ReceiptVault] Local cache save failed:', e);
+      }
+    } else if (window.db && window.db.objectStoreNames.contains(DB_STORE_NAME)) {
       try {
         var tx = window.db.transaction(DB_STORE_NAME, 'readwrite');
         tx.objectStore(DB_STORE_NAME).put(record);

@@ -13,6 +13,20 @@
   /* ── Storage keys ─────────────────────────────────────── */
   const SESSION_KEY   = 'lm_session';
   const LAST_PAGE_KEY = 'lm_lastPage';
+  let _cloudSessionValid = null; /* null = unchecked, true = verified, false = expired/missing */
+
+  function _setCloudSessionValid(valid, meta) {
+    _cloudSessionValid = !!valid;
+    try {
+      if (window.LM_Bus) {
+        window.LM_Bus.emit('lm:auth:cloud-status', Object.assign({ valid: _cloudSessionValid }, meta || {}));
+      }
+    } catch (e) {}
+  }
+
+  function isCloudSessionValid() {
+    return _cloudSessionValid !== false;
+  }
 
   /* ── Per-user localStorage key helper ─────────────────── */
   function userKey(userId, key) {
@@ -141,6 +155,7 @@
       };
 
       const session = setSession(user);
+      _setCloudSessionValid(true, { userId: user.id });
       hideLoginScreen();
       updateUIForUser(session);
       startInactivityWatcher();
@@ -167,6 +182,7 @@
       };
 
       const session = setSession(user);
+      _setCloudSessionValid(false, { reason: 'local-fallback' });
       hideLoginScreen();
       updateUIForUser(session);
       startInactivityWatcher();
@@ -226,6 +242,7 @@
     }
 
     clearSession();
+    _cloudSessionValid = null;
     showLoginScreen();
     _renderLoginError('');
     /* Re-bind login form for next session */
@@ -1203,10 +1220,18 @@
       if (typeof _supabase !== 'undefined' && _supabase?.auth) {
         setTimeout(async () => {
           try {
-            const { data } = await _supabase.auth.getSession();
-            const sbSession = data && data.session ? data.session : null;
+            let { data } = await _supabase.auth.getSession();
+            let sbSession = data && data.session ? data.session : null;
+
+            if (!sbSession && typeof _supabase.auth.refreshSession === 'function') {
+              try {
+                const ref = await _supabase.auth.refreshSession();
+                if (ref && ref.data && ref.data.session) sbSession = ref.data.session;
+              } catch (refErr) {}
+            }
 
             if (sbSession) {
+              _setCloudSessionValid(true, { userId: sbSession.user.id });
               const { data: profile } = await _supabase
                 .from('user_profiles')
                 .select('role, active, display_name, allowed_modules')
@@ -1234,11 +1259,16 @@
               };
               const newSess = setSession(refreshedUser);
               updateUIForUser(newSess);
+            } else {
+              _setCloudSessionValid(false, { reason: 'auth-required' });
+              console.warn('[Auth] Supabase cloud session missing or expired — local vault intact, re-auth needed for Cloud Sync.');
             }
           } catch (err) {
             console.warn('[Auth] Background session revalidation skipped (offline / transient error):', err.message);
           }
         }, 600);
+      } else {
+        _setCloudSessionValid(false, { reason: 'no-supabase' });
       }
     } else {
       // ── Cold Path: No local session → Check Supabase before showing login ──
@@ -1284,6 +1314,7 @@
             allowedModules : profile.allowed_modules || []
           };
           const session = setSession(user);
+          _setCloudSessionValid(true, { userId: user.id });
           hideLoginScreen();
           updateUIForUser(session);
           startInactivityWatcher();
@@ -1309,10 +1340,16 @@
       }
     }
 
-    /* ── Cross-tab sign-out sync ─────────────────────────── */
+    /* ── Cross-tab sign-out & token sync ─────────────────── */
     if (typeof _supabase !== 'undefined' && _supabase?.auth) {
-      _supabase.auth.onAuthStateChange(function (event) {
-        if (event === 'SIGNED_OUT' && isLoggedIn()) logout();
+      _supabase.auth.onAuthStateChange(function (event, sess) {
+        if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && sess && sess.user) {
+          _setCloudSessionValid(true, { userId: sess.user.id });
+        }
+        if (event === 'SIGNED_OUT') {
+          _setCloudSessionValid(false, { reason: 'signed-out' });
+          if (isLoggedIn()) logout();
+        }
       });
     }
   }
@@ -1325,6 +1362,7 @@
     login,
     logout,
     isLoggedIn,
+    isCloudSessionValid,
     getCurrentUser,
     getCurrentUserId,
     isAdmin,

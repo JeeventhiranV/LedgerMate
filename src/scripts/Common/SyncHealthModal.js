@@ -116,12 +116,15 @@
 
     const isOnline = navigator.onLine;
     const isOfflineMode = stats.mode === 'offline';
+    const isCloudAuthMissing = window.LM_Auth && typeof window.LM_Auth.isCloudSessionValid === 'function' && !window.LM_Auth.isCloudSessionValid();
 
     if (cloudStateEl) {
       if (isOfflineMode) {
         cloudStateEl.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:#eab308;display:inline-block;"></span><span style="color:#eab308;">Offline Mode</span>`;
       } else if (!isOnline) {
         cloudStateEl.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:#f97316;display:inline-block;"></span><span style="color:#f97316;">No Internet</span>`;
+      } else if (isCloudAuthMissing) {
+        cloudStateEl.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:#f43f5e;display:inline-block;"></span><span style="color:#f43f5e;">Re-auth Needed</span>`;
       } else {
         cloudStateEl.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;"></span><span style="color:#10b981;">Connected</span>`;
       }
@@ -189,7 +192,19 @@
       if (window.LM_CloudSync && typeof window.LM_CloudSync.syncBidirectional === 'function') {
         const res = await window.LM_CloudSync.syncBidirectional({ forcePull: true });
         if (typeof showToast === 'function') {
-          showToast('☁️ Cloud synchronization completed!', 'success');
+          if (res && res.success === false) {
+            showToast(res.reason === 'auth-required'
+              ? '🔐 Cloud session expired — please sign out & sign in again to sync'
+              : '❌ Sync failed: ' + (res.error?.message || res.reason || 'Error'), 'error');
+          } else if (res && res.pulled && res.pushed) {
+            showToast('☁️ Merged remote & uploaded local changes!', 'success');
+          } else if (res && res.pushed) {
+            showToast('☁️ Local changes uploaded to cloud!', 'success');
+          } else if (res && res.pulled) {
+            showToast('☁️ Downloaded latest updates from cloud!', 'success');
+          } else {
+            showToast('☁️ Cloud synchronization is up to date!', 'info');
+          }
         }
       }
     } catch (e) {

@@ -19,8 +19,41 @@
   var TABLE = 'ledger_data';
   var _saveTimer = null;
   var _saving    = false;
+  var _inFlightSavePromise = null;
   var _dirty     = false;
   var _isImporting = false;
+  var _needsPushBack = false;
+  var _autoSaveStarted = false;
+  var _lastAuthToastMs = 0;
+
+  function _activeUidSync() {
+    try {
+      var uid = (typeof window !== 'undefined' && window.LM_Auth && typeof window.LM_Auth.getCurrentUserId === 'function')
+        ? window.LM_Auth.getCurrentUserId()
+        : '';
+      return (uid && uid !== 'default' && uid !== 'guest') ? String(uid) : '';
+    } catch (e) { return ''; }
+  }
+
+  function _scopedKey(baseKey) {
+    var uid = _activeUidSync();
+    return uid ? ('lm_u_' + uid + '_' + baseKey) : baseKey;
+  }
+
+  function _notifyAuthRequired(silent) {
+    if (typeof window !== 'undefined' && window.LM_Bus) {
+      LM_Bus.emit('lm:cloud:failed', {
+        reason: 'auth-required',
+        message: 'Cloud session expired — please sign in again to sync'
+      });
+      LM_Bus.emit('lm:sync:error', { reason: 'auth-required' });
+    }
+    var now = Date.now();
+    if (!silent && typeof showToast === 'function' && (now - _lastAuthToastMs > 60000)) {
+      _lastAuthToastMs = now;
+      showToast('🔐 Cloud Sync paused — please sign in again to sync across devices', 'warning');
+    }
+  }
 
   // ── Client Session Identifier (prevents realtime echo loops) ──
   var _clientSessionId = (function () {
@@ -40,7 +73,8 @@
   var SYNC_QUEUE_KEY = 'lm_sync_pending_stores';
   function getPendingQueue() {
     try {
-      var raw = localStorage.getItem(SYNC_QUEUE_KEY);
+      var scoped = localStorage.getItem(_scopedKey(SYNC_QUEUE_KEY));
+      var raw = scoped !== null ? scoped : localStorage.getItem(SYNC_QUEUE_KEY);
       return raw ? JSON.parse(raw) : [];
     } catch (e) { return []; }
   }
@@ -50,13 +84,16 @@
       var q = getPendingQueue();
       if (storeName && !q.includes(storeName)) {
         q.push(storeName);
-        localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(q));
+        var json = JSON.stringify(q);
+        localStorage.setItem(_scopedKey(SYNC_QUEUE_KEY), json);
+        localStorage.setItem(SYNC_QUEUE_KEY, json);
       }
     } catch (e) {}
   }
 
   function clearPendingQueue() {
     try {
+      localStorage.removeItem(_scopedKey(SYNC_QUEUE_KEY));
       localStorage.removeItem(SYNC_QUEUE_KEY);
     } catch (e) {}
   }
@@ -65,11 +102,18 @@
   var TOMBSTONES_KEY = 'lm_deleted_tombstones_v1';
   function getTombstones() {
     try {
-      var raw = localStorage.getItem(TOMBSTONES_KEY);
+      var scoped = localStorage.getItem(_scopedKey(TOMBSTONES_KEY));
+      var raw = scoped !== null ? scoped : localStorage.getItem(TOMBSTONES_KEY);
       return raw ? JSON.parse(raw) : [];
     } catch (e) {
       return [];
     }
+  }
+
+  function _saveTombstones(list) {
+    var json = JSON.stringify(list);
+    localStorage.setItem(_scopedKey(TOMBSTONES_KEY), json);
+    localStorage.setItem(TOMBSTONES_KEY, json);
   }
 
   function addTombstone(store, id) {
@@ -87,12 +131,23 @@
       list = list.filter(function (t) {
         return new Date(t.deletedAt).getTime() > cutoff;
       }).slice(-500);
-      localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(list));
+      _saveTombstones(list);
       markStorePending(store);
       console.log('[CloudSync] 🪦 Added tombstone for ' + store + ':' + id);
     } catch (e) {
       console.warn('[CloudSync] Failed to add tombstone:', e);
     }
+  }
+
+  function removeTombstone(store, id) {
+    if (!store || id == null) return;
+    try {
+      var list = getTombstones();
+      var next = list.filter(function (t) { return !(t.store === store && String(t.id) === String(id)); });
+      if (next.length !== list.length) {
+        _saveTombstones(next);
+      }
+    } catch (e) {}
   }
 
   function mergeTombstones(remoteTombstones) {
@@ -113,13 +168,15 @@
       var merged = Array.from(map.values()).filter(function (t) {
         return new Date(t.deletedAt).getTime() > cutoff;
       }).slice(-500);
-      localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(merged));
+      _saveTombstones(merged);
     } catch (e) {}
   }
 
   // ── Sync Mode (Cloud vs Offline) ───────────────────────────
   function getSyncMode() {
     try {
+      var scoped = localStorage.getItem(_scopedKey('sync_mode'));
+      if (scoped === 'offline' || scoped === 'cloud') return scoped;
       var saved = localStorage.getItem('lm_sync_mode');
       if (saved === 'offline' || saved === 'cloud') return saved;
       if (window.state && window.state.settings && window.state.settings.syncMode) {
@@ -132,6 +189,7 @@
   function setSyncMode(mode) {
     var validMode = (mode === 'offline') ? 'offline' : 'cloud';
     try {
+      localStorage.setItem(_scopedKey('sync_mode'), validMode);
       localStorage.setItem('lm_sync_mode', validMode);
       if (window.state && window.state.settings) {
         window.state.settings.syncMode = validMode;
@@ -139,12 +197,18 @@
     } catch (e) {}
 
     console.log('[CloudSync] Sync mode changed to:', validMode);
+    if (validMode === 'cloud') {
+      if (!_autoSaveStarted) startAutoSave(60000);
+      // Mark local data pending so local changes created while offline are never skipped
+      _dirty = true;
+    }
+
     if (window.LM_Bus) {
       window.LM_Bus.emit('lm:sync:mode-changed', { mode: validMode });
     }
 
-    if (validMode === 'cloud' && navigator.onLine) {
-      save();
+    if (validMode === 'cloud' && (typeof navigator === 'undefined' || navigator.onLine) && window.LM_DB_READY) {
+      syncBidirectional({ forcePull: false });
     }
     return validMode;
   }
@@ -160,8 +224,14 @@
       return Promise.resolve(null);
     }
     return _supabase.auth.getSession().then(function (r) {
-      return (r.data && r.data.session && r.data.session.user)
-        ? r.data.session.user.id : null;
+      var user = (r.data && r.data.session && r.data.session.user) ? r.data.session.user : null;
+      if (user && user.id) return user.id;
+      if (typeof _supabase.auth.refreshSession === 'function') {
+        return _supabase.auth.refreshSession().then(function (rr) {
+          return (rr.data && rr.data.session && rr.data.session.user) ? rr.data.session.user.id : null;
+        }).catch(function () { return null; });
+      }
+      return null;
     }).catch(function () { return null; });
   }
 
@@ -238,14 +308,55 @@
     return remoteData;
   }
 
+  function _readSyncMeta() {
+    try {
+      var uid = _activeUidSync();
+      var scopedMs = localStorage.getItem(_scopedKey('last_cloud_sync_time'));
+      var scopedIso = localStorage.getItem(_scopedKey('last_synced_remote_updated_at'));
+      var scopedRev = localStorage.getItem(_scopedKey('last_synced_rev'));
+      var legacyUid = localStorage.getItem('lm_last_synced_uid') || '';
+      var canUseLegacy = !uid || !legacyUid || legacyUid === uid;
+      var lastMs = Number((scopedMs !== null ? scopedMs : (canUseLegacy ? localStorage.getItem('lm_last_cloud_sync_time') : 0)) || 0);
+      var lastIso = (scopedIso !== null ? scopedIso : (canUseLegacy ? localStorage.getItem('lm_last_synced_remote_updated_at') : '')) || '';
+      var lastRev = (scopedRev !== null ? scopedRev : (canUseLegacy ? localStorage.getItem('lm_last_synced_rev') : '')) || null;
+      return { lastMs: lastMs, lastIso: lastIso, lastRev: lastRev };
+    } catch (e) {
+      return { lastMs: 0, lastIso: '', lastRev: null };
+    }
+  }
+
+  function _writeSyncMeta(uid, actualMs, actualIso, rev) {
+    try {
+      if (uid) localStorage.setItem('lm_last_synced_uid', uid);
+      if (actualMs != null) {
+        localStorage.setItem(_scopedKey('last_cloud_sync_time'), String(actualMs));
+        localStorage.setItem('lm_last_cloud_sync_time', String(actualMs));
+      }
+      if (actualIso != null) {
+        localStorage.setItem(_scopedKey('last_synced_remote_updated_at'), actualIso);
+        localStorage.setItem('lm_last_synced_remote_updated_at', actualIso);
+      }
+      if (rev) {
+        localStorage.setItem(_scopedKey('last_synced_rev'), rev);
+        localStorage.setItem('lm_last_synced_rev', rev);
+      }
+    } catch (e) {}
+  }
+
   // ── Push a JSON string to Supabase ──────────────────────────
   function _push(jsonStr) {
     if (isOfflineMode() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-      return Promise.resolve();
+      var offErr = new Error('Device is offline');
+      offErr.code = 'OFFLINE';
+      return Promise.reject(offErr);
     }
     if (window.LM_Bus) LM_Bus.emit('lm:sync:in-progress');
     return _uid().then(function (uid) {
-      if (!uid) return;
+      if (!uid) {
+        var authErr = new Error('Cloud session expired or not signed in to Supabase');
+        authErr.code = 'AUTH_REQUIRED';
+        throw authErr;
+      }
       var rev = 'rev_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
       return compressPayload(jsonStr).then(function (dataToSave) {
         if (dataToSave && typeof dataToSave === 'object') {
@@ -267,24 +378,23 @@
               console.warn('[CloudSync] save error:', r.error.message);
               if (typeof showToast === 'function') showToast('☁️ Cloud sync failed — will retry', 'error');
               if (window.LM_Bus) {
-                LM_Bus.emit('lm:cloud:failed', { message: 'Cloud sync failed — check connection' });
+                LM_Bus.emit('lm:cloud:failed', { reason: 'upload-failed', message: r.error.message || 'Cloud sync failed — check connection' });
                 LM_Bus.emit('lm:sync:error', { error: r.error });
               }
+              throw r.error;
             } else {
-              console.log('[CloudSync] ✅ saved to cloud (Gzip compressed ~95%)');
+              console.log('[CloudSync] ✅ saved to cloud (Gzip compressed)');
               var actualIso = (r.data && r.data.updated_at) ? String(r.data.updated_at) : nowIso;
               var actualMs = new Date(actualIso).getTime();
-              try {
-                localStorage.setItem('lm_last_cloud_sync_time', String(actualMs));
-                localStorage.setItem('lm_last_synced_remote_updated_at', actualIso);
-                localStorage.setItem('lm_last_synced_rev', rev);
-              } catch (e) {}
+              _writeSyncMeta(uid, actualMs, actualIso, rev);
               clearPendingQueue();
               _dirty = false;
+              _needsPushBack = false;
               if (window.LM_Bus) {
                 LM_Bus.emit('lm:cloud:saved', { updatedAt: actualIso, rev: rev });
                 LM_Bus.emit('lm:sync:success', { updatedAt: actualIso, rev: rev });
               }
+              return { success: true, updatedAt: actualIso, rev: rev };
             }
           });
       });
@@ -294,28 +404,58 @@
   // ── Public: save current state now ──────────────────────────
   function save() {
     if (isOfflineMode()) {
-      return Promise.resolve();
+      return Promise.resolve({ success: false, reason: 'offline' });
     }
-    if (_saving) { _dirty = true; return Promise.resolve(); }
-    if (!window.LM_DB_READY) return Promise.resolve();
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      _dirty = true;
+      return Promise.resolve({ success: false, reason: 'network-offline' });
+    }
+    if (_saving && _inFlightSavePromise) {
+      _dirty = true;
+      return _inFlightSavePromise.then(function () {
+        if (_dirty && !isOfflineMode() && (typeof navigator === 'undefined' || navigator.onLine)) {
+          return save();
+        }
+        return { success: true };
+      });
+    }
+    if (!window.LM_DB_READY) {
+      return Promise.resolve({ success: false, reason: 'db-not-ready' });
+    }
 
     _saving = true;
-    _dirty  = false;
+    var retryOnFail = true;
 
-    return _snapshot()
+    _inFlightSavePromise = _snapshot()
       .then(function (jsonStr) {
-        if (!jsonStr) return;
+        if (!jsonStr) return { success: false, reason: 'empty-snapshot' };
         return _push(jsonStr);
       })
       .catch(function (e) {
-        console.warn('[CloudSync] save exception:', e && e.message || e);
-        if (typeof showToast === 'function') showToast('☁️ Cloud sync error — retrying', 'error');
         _dirty = true;
+        if (e && e.code === 'AUTH_REQUIRED') {
+          retryOnFail = false;
+          _notifyAuthRequired(false);
+          return { success: false, reason: 'auth-required', error: e };
+        }
+        console.warn('[CloudSync] save exception:', e && e.message || e);
+        if (e && e.code !== 'OFFLINE' && typeof showToast === 'function') {
+          showToast('☁️ Cloud sync error — will retry', 'error');
+        }
+        if (window.LM_Bus) {
+          LM_Bus.emit('lm:sync:error', { error: e });
+        }
+        return { success: false, reason: (e && e.code === 'OFFLINE') ? 'network-offline' : 'upload-failed', error: e };
       })
-      .then(function () {
+      .then(function (res) {
         _saving = false;
-        if (_dirty && !isOfflineMode()) queueSave(5000);
+        _inFlightSavePromise = null;
+        if (retryOnFail && _dirty && !isOfflineMode() && (typeof navigator === 'undefined' || navigator.onLine)) {
+          queueSave(5000);
+        }
+        return res;
       });
+    return _inFlightSavePromise;
   }
 
   // ── Public: debounced save (call after any mutation) ────────
@@ -375,7 +515,10 @@
     }
     var force = !!(options && options.force);
     return _uid().then(function (uid) {
-      if (!uid) return { synced: false, reason: 'no-uid' };
+      if (!uid) {
+        _notifyAuthRequired(true);
+        return { synced: false, reason: 'no-uid' };
+      }
       return _supabase
         .from(TABLE)
         .select('updated_at')
@@ -387,8 +530,9 @@
           }
           var remoteUpdatedAtStr = String(r.data.updated_at);
           var remoteMs = new Date(remoteUpdatedAtStr).getTime();
-          var lastSyncedMs = Number(localStorage.getItem('lm_last_cloud_sync_time') || 0);
-          var lastSyncedRemote = localStorage.getItem('lm_last_synced_remote_updated_at') || '';
+          var meta = _readSyncMeta();
+          var lastSyncedMs = meta.lastMs || 0;
+          var lastSyncedRemote = meta.lastIso || '';
           if (isNaN(lastSyncedMs) || lastSyncedMs === 0) {
             if (lastSyncedRemote) lastSyncedMs = new Date(lastSyncedRemote).getTime();
           }
@@ -401,14 +545,18 @@
             console.log('[CloudSync] ☁️ Newer remote cloud state detected (' + remoteUpdatedAtStr + '). Performing sync...');
             var loaded = await load();
             if (loaded) {
-              if (typeof window.loadAllFromDB === 'function') {
-                try { await window.loadAllFromDB(); } catch(e){}
-              }
-              if (typeof window.renderAll === 'function') {
-                try { window.renderAll(); } catch(e){}
-              }
-              if (window.LM_BusinessUI && typeof window.LM_BusinessUI.render === 'function') {
-                try { window.LM_BusinessUI.render(); } catch(e){}
+              if (typeof window.LM_refreshAllUIAfterSync === 'function') {
+                try { await window.LM_refreshAllUIAfterSync(); } catch (e) {}
+              } else {
+                if (typeof window.loadAllFromDB === 'function') {
+                  try { await window.loadAllFromDB(); } catch(e){}
+                }
+                if (typeof window.renderAll === 'function') {
+                  try { window.renderAll(); } catch(e){}
+                }
+                if (window.LM_BusinessUI && typeof window.LM_BusinessUI.render === 'function') {
+                  try { window.LM_BusinessUI.render(); } catch(e){}
+                }
               }
               if (window.LM_Bus) LM_Bus.emit('lm:cloud:synced', { remoteUpdatedAt: remoteUpdatedAtStr });
             }
@@ -433,7 +581,10 @@
     }
     if (window.LM_Bus) LM_Bus.emit('lm:sync:in-progress');
     return _uid().then(function (uid) {
-      if (!uid) return false;
+      if (!uid) {
+        _notifyAuthRequired(true);
+        return false;
+      }
       return _supabase
         .from(TABLE)
         .select('data, updated_at')
@@ -451,10 +602,7 @@
 
           var remoteIso = r.data.updated_at || '';
           var remoteMs = remoteIso ? new Date(remoteIso).getTime() : Date.now();
-          try {
-            localStorage.setItem('lm_last_cloud_sync_time', String(remoteMs));
-            localStorage.setItem('lm_last_synced_remote_updated_at', remoteIso);
-          } catch (e) {}
+          _writeSyncMeta(uid, remoteMs, remoteIso, null);
 
           return decompressPayload(r.data.data).then(function (payload) {
             if (!payload) {
@@ -463,7 +611,7 @@
             }
 
             if (payload._rev) {
-              try { localStorage.setItem('lm_last_synced_rev', payload._rev); } catch(e){}
+              _writeSyncMeta(uid, null, null, payload._rev);
             }
 
             // Merge remote tombstones so deletions propagate across devices
@@ -478,42 +626,45 @@
 
             var hasLocalUnsaved = _dirty || getPendingQueue().length > 0;
             var forceWipe = !!(options && options.forceWipe);
+            var preservedLocal = false;
 
             var executeImport = function () {
-              if (hasLocalUnsaved && typeof window.mergeRestore === 'function') {
-                console.log('[CloudSync] 🔀 Local uncommitted changes detected — executing non-destructive merge');
-                return window.mergeRestore(payload).then(function () {
-                  _isImporting = false;
-                  _dirty = true;
-                  queueSave(3000);
-                  return true;
-                });
-              } else if (forceWipe) {
+              if (forceWipe) {
                 return _clearDataStores().then(function () {
                   if (typeof window.fullImportJSONText === 'function') {
                     return window.fullImportJSONText(jsonStr, 'CloudSync');
                   }
                   return window.mergeRestore ? window.mergeRestore(payload) : false;
                 });
-              } else {
-                if (typeof window.mergeRestore === 'function') {
-                  return window.mergeRestore(payload);
-                } else if (typeof window.fullImportJSONText === 'function') {
-                  return _clearDataStores().then(function () {
-                    return window.fullImportJSONText(jsonStr, 'CloudSync');
-                  });
-                }
-                return Promise.resolve(false);
+              } else if (typeof window.mergeRestore === 'function') {
+                return window.mergeRestore(payload).then(function (res) {
+                  if (res && res.preservedLocalCount > 0) {
+                    preservedLocal = true;
+                    if (Array.isArray(res.preservedStores)) {
+                      res.preservedStores.forEach(function (st) { markStorePending(st); });
+                    }
+                  }
+                  return true;
+                });
+              } else if (typeof window.fullImportJSONText === 'function') {
+                return _clearDataStores().then(function () {
+                  return window.fullImportJSONText(jsonStr, 'CloudSync');
+                });
               }
+              return Promise.resolve(false);
             };
 
             return Promise.resolve(executeImport()).then(function () {
               _isImporting = false;
-              if (!hasLocalUnsaved) {
+              if (hasLocalUnsaved || preservedLocal) {
+                _dirty = true;
+                _needsPushBack = true;
+                queueSave(2500);
+              } else {
                 _dirty = false;
+                _needsPushBack = false;
                 clearPendingQueue();
               }
-              clearTimeout(_saveTimer);
               if (window.LM_Bus) LM_Bus.emit('lm:sync:success', { updatedAt: remoteIso });
               return true;
             }).catch(function (err) {
@@ -531,43 +682,80 @@
     });
   }
 
-  // ── Public: Safe two-way sync for manual triggers (topbar / settings) ─
+  // ── Public: Safe two-way sync for manual & boot triggers ─
   async function syncBidirectional(options) {
-    if (isOfflineMode() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    if (isOfflineMode()) {
       return { success: false, reason: 'offline' };
     }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return { success: false, reason: 'network-offline' };
+    }
+    var uid = await _uid();
+    if (!uid) {
+      _notifyAuthRequired(false);
+      return { success: false, reason: 'auth-required' };
+    }
     var forcePull = !!(options && options.forcePull);
+    var hadDirtyBeforePull = _dirty || getPendingQueue().length > 0;
+    _needsPushBack = false;
+
     try {
-      // Step 1: Check and pull remote cloud updates first
+      // Step 1: Check and non-destructively pull/merge remote updates first
       var checkRes = await checkAndSyncBackground({ force: forcePull });
-      if (checkRes && checkRes.synced) {
-        return { success: true, pulled: true, pushed: false };
+      var pulled = !!(checkRes && checkRes.synced);
+      var shouldPush = hadDirtyBeforePull || _dirty || _needsPushBack || getPendingQueue().length > 0 || (checkRes && checkRes.reason === 'no-remote-data');
+
+      // Step 2: Push merged/local changes whenever local is dirty, had pending stores, preserved newer records, or remote had no row yet
+      if (shouldPush) {
+        var pushRes = await save();
+        if (!pushRes || pushRes.success === false) {
+          return {
+            success: false,
+            pulled: pulled,
+            pushed: false,
+            reason: (pushRes && pushRes.reason) || 'push-failed',
+            error: pushRes && pushRes.error
+          };
+        }
+        return { success: true, pulled: pulled, pushed: true };
       }
-      // Step 2: If remote had no updates, push local changes if dirty
-      if (_dirty) {
-        await save();
-        return { success: true, pulled: false, pushed: true };
+
+      if (pulled) {
+        return { success: true, pulled: true, pushed: false };
       }
       return { success: true, pulled: false, pushed: false, message: 'Already up to date' };
     } catch (e) {
       console.warn('[CloudSync] syncBidirectional error:', e);
-      return { success: false, error: e };
+      return { success: false, reason: 'error', error: e };
     }
   }
 
   // ── Public: start AppBus hook + periodic + beforeunload ─────
   function startAutoSave(intervalMs) {
-    // React to every data-changed event (1.5 s debounce)
+    if (_autoSaveStarted) return;
+    _autoSaveStarted = true;
+
+    // React to every data-changed event (1.5 s debounce) and persist store name even offline
     if (window.LM_Bus) {
-      LM_Bus.on('lm:data:changed', function () {
-        if (!isOfflineMode() && !_isImporting) queueSave(1500);
+      LM_Bus.on('lm:data:changed', function (ev) {
+        if (_isImporting) return;
+        var storeName = ev && (ev.store || ev.source) ? String(ev.store || ev.source) : null;
+        if (storeName) markStorePending(storeName);
+        _dirty = true;
+        if (!isOfflineMode()) queueSave(1500, storeName);
       });
       LM_Bus.on('lm:sync:mode-changed', function (ev) {
         if (ev && ev.mode === 'cloud') {
           _initRealtime();
-          if (navigator.onLine && window.LM_DB_READY) save();
-        } else if (_realtimeChannel && _supabase) {
+        } else if (_realtimeChannel && typeof _supabase !== 'undefined' && _supabase) {
           try { _supabase.removeChannel(_realtimeChannel); _realtimeChannel = null; } catch (e) {}
+        }
+      });
+      LM_Bus.on('lm:auth:cloud-status', function (ev) {
+        if (ev && ev.valid && !isOfflineMode() && window.LM_DB_READY && (_dirty || getPendingQueue().length > 0)) {
+          if (typeof navigator === 'undefined' || navigator.onLine) {
+            syncBidirectional({ forcePull: false });
+          }
         }
       });
     }
@@ -619,7 +807,7 @@
     // ── Supabase Realtime Channel Subscription ───────────────
     var _realtimeChannel = null;
     function _initRealtime() {
-      if (isOfflineMode() || !_supabase || typeof _supabase.channel !== 'function') return;
+      if (isOfflineMode() || typeof _supabase === 'undefined' || !_supabase || typeof _supabase.channel !== 'function') return;
       _uid().then(function (uid) {
         if (!uid || isOfflineMode()) return;
         try {
@@ -640,7 +828,7 @@
                 }
                 var evIso = payload && payload.new && payload.new.updated_at ? String(payload.new.updated_at) : '';
                 var evMs = evIso ? new Date(evIso).getTime() : 0;
-                var lastSyncedMs = Number(localStorage.getItem('lm_last_cloud_sync_time') || 0);
+                var lastSyncedMs = _readSyncMeta().lastMs || 0;
                 if (evMs && lastSyncedMs && Math.abs(evMs - lastSyncedMs) < 1000) {
                   // Echo of this client's own save — ignore silently
                   return;
@@ -654,14 +842,18 @@
                 }
                 load().then(async function(ok) {
                   if (ok) {
-                    if (typeof window.loadAllFromDB === 'function') {
-                      try { await window.loadAllFromDB(); } catch(e){}
-                    }
-                    if (typeof window.renderAll === 'function') {
-                      try { window.renderAll(); } catch(e){}
-                    }
-                    if (window.LM_BusinessUI && typeof window.LM_BusinessUI.render === 'function') {
-                      try { window.LM_BusinessUI.render(); } catch(e){}
+                    if (typeof window.LM_refreshAllUIAfterSync === 'function') {
+                      try { await window.LM_refreshAllUIAfterSync(); } catch (e) {}
+                    } else {
+                      if (typeof window.loadAllFromDB === 'function') {
+                        try { await window.loadAllFromDB(); } catch(e){}
+                      }
+                      if (typeof window.renderAll === 'function') {
+                        try { window.renderAll(); } catch(e){}
+                      }
+                      if (window.LM_BusinessUI && typeof window.LM_BusinessUI.render === 'function') {
+                        try { window.LM_BusinessUI.render(); } catch(e){}
+                      }
                     }
                     if (window.LM_Bus) LM_Bus.emit('lm:cloud:synced');
                   }
@@ -687,7 +879,11 @@
     if (getPendingQueue().length > 0 && typeof navigator !== 'undefined' && navigator.onLine && !isOfflineMode()) {
       console.log('[CloudSync] 🔄 Uncommitted mutations found in offline queue (' + getPendingQueue().length + ' stores) — scheduling sync');
       _dirty = true;
-      queueSave(1500);
+      setTimeout(function () {
+        if (!isOfflineMode() && navigator.onLine) {
+          syncBidirectional({ forcePull: false });
+        }
+      }, 1500);
     }
 
     console.log('[CloudSync] 🔄 auto-save & realtime sync initialized (Mode: ' + getSyncMode() + ')');
@@ -708,6 +904,7 @@
     setSyncMode            : setSyncMode,
     isOfflineMode          : isOfflineMode,
     addTombstone           : addTombstone,
+    removeTombstone        : removeTombstone,
     getTombstones          : getTombstones,
     mergeTombstones        : mergeTombstones,
     markStorePending       : markStorePending,
@@ -715,13 +912,14 @@
     getPendingQueue        : getPendingQueue,
     getClientSessionId     : function () { return _clientSessionId; },
     getSyncStats           : function () {
+      var meta = _readSyncMeta();
       return {
         mode: getSyncMode(),
         isDirty: _dirty || getPendingQueue().length > 0,
         pendingStores: getPendingQueue(),
-        lastSyncMs: Number(localStorage.getItem('lm_last_cloud_sync_time') || 0),
-        lastRemoteIso: localStorage.getItem('lm_last_synced_remote_updated_at') || null,
-        lastRev: localStorage.getItem('lm_last_synced_rev') || null,
+        lastSyncMs: meta.lastMs || 0,
+        lastRemoteIso: meta.lastIso || null,
+        lastRev: meta.lastRev || null,
         tombstoneCount: getTombstones().length,
         sessionId: _clientSessionId
       };

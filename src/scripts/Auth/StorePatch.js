@@ -105,6 +105,10 @@
 
     /* ─── Patched put ────────────────────────────────── */
     window.put = async function patchedPut(storeName, obj) {
+      const isImp = (window.LM_CloudSync && typeof window.LM_CloudSync.isImporting === 'function')
+        ? window.LM_CloudSync.isImporting()
+        : false;
+
       if (USER_DATA_STORES.has(storeName) && obj && typeof obj === 'object') {
         const curProfile = getCurrentProfile();
         if (!obj.profile || obj.profile === 'default' || obj.profile === 'guest') {
@@ -114,17 +118,22 @@
             obj = { ...obj, profile: 'default' };
           }
         }
-        if (!obj.updatedAt) {
+        if (!isImp) {
+          obj = { ...obj, updatedAt: new Date().toISOString() };
+        } else if (!obj.updatedAt) {
           obj = { ...obj, updatedAt: new Date().toISOString() };
         }
       }
       const result = await _origPut(storeName, obj);
-      /* Notify CloudSync that data changed so it queues a debounced save (suppressed during cloud import) */
-      if (USER_DATA_STORES.has(storeName) && window.LM_Bus) {
-        const isImp = (window.LM_CloudSync && typeof window.LM_CloudSync.isImporting === 'function')
-          ? window.LM_CloudSync.isImporting()
-          : false;
-        if (!isImp) {
+      if (USER_DATA_STORES.has(storeName) && !isImp) {
+        if (obj && obj.id != null && window.LM_CloudSync && typeof window.LM_CloudSync.removeTombstone === 'function') {
+          window.LM_CloudSync.removeTombstone(storeName, obj.id);
+        }
+        /* Persist store dirtiness even while offline so pending edits sync once online/enabled */
+        if (window.LM_CloudSync && typeof window.LM_CloudSync.markStorePending === 'function') {
+          window.LM_CloudSync.markStorePending(storeName);
+        }
+        if (window.LM_Bus) {
           LM_Bus.emit('lm:data:changed', { store: storeName });
         }
       }

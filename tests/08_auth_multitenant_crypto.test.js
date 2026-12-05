@@ -118,5 +118,34 @@ require(path.resolve(ROOT, 'src/scripts/Auth/StorePatch.js'));
     });
   });
 
+  await suite.it('LedgerDB + StorePatch: exposes get() and refreshes updatedAt on local edits while preserving during import', async () => {
+    require(path.resolve(ROOT, 'src/scripts/Core/LedgerDB.js'));
+    assert.strictEqual(typeof window.get, 'function', 'window.get must be exported by LedgerDB');
+    assert.strictEqual(typeof window.LM_LedgerDB.get, 'function', 'LM_LedgerDB.get must exist');
+
+    const stored = [];
+    const pendingMarked = [];
+    let importingFlag = false;
+    window.getAll = async () => stored;
+    window.put = async (storeName, obj) => { stored.push(obj); return obj.id; };
+    window.del = async () => {};
+    window._LM_StorePatchActive = false;
+    window.LM_CloudSync = {
+      isImporting: () => importingFlag,
+      markStorePending: (s) => pendingMarked.push(s),
+      removeTombstone: () => {}
+    };
+    window.LM_applyStorePatch();
+
+    const oldTs = '2026-01-01T00:00:00.000Z';
+    await window.put('transactions', { id: 'tx_1', amount: 100, updatedAt: oldTs });
+    assert.notStrictEqual(stored[0].updatedAt, oldTs, 'Local edit must refresh stale updatedAt for LWW merge');
+    assert(pendingMarked.includes('transactions'), 'Local edit must persist pending store even before upload');
+
+    importingFlag = true;
+    await window.put('transactions', { id: 'tx_2', amount: 200, updatedAt: oldTs });
+    assert.strictEqual(stored[1].updatedAt, oldTs, 'Cloud import must preserve incoming updatedAt');
+  });
+
   suite.summary();
 })();

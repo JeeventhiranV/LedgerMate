@@ -253,8 +253,13 @@
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         return 'No Net';
       }
+      if (window.LM_Auth && typeof window.LM_Auth.isCloudSessionValid === 'function' && !window.LM_Auth.isCloudSessionValid()) {
+        return 'Re-auth';
+      }
 
-      const lastSync = localStorage.getItem('lm_last_cloud_sync_time');
+      const uid = window.LM_Auth?.getCurrentUserId?.();
+      const lastSync = (uid && uid !== 'default' && uid !== 'guest' && localStorage.getItem(`lm_u_${uid}_last_cloud_sync_time`))
+        || localStorage.getItem('lm_last_cloud_sync_time');
       if (lastSync) {
         const d = new Date(Number(lastSync));
         if (!isNaN(d.getTime())) {
@@ -916,19 +921,26 @@
       } else {
         const btn = document.getElementById('bpmSyncAction');
         if (btn) btn.textContent = 'Syncing...';
+        let syncResult = null;
         if (typeof window.LM_handleTopbarSyncClick === 'function') {
-          await window.LM_handleTopbarSyncClick();
+          syncResult = await window.LM_handleTopbarSyncClick();
         } else if (window.LM_CloudSync && typeof window.LM_CloudSync.syncBidirectional === 'function') {
-          await window.LM_CloudSync.syncBidirectional({ forcePull: true });
+          syncResult = await window.LM_CloudSync.syncBidirectional({ forcePull: true });
+          if (typeof window.showToast === 'function') {
+            if (syncResult && syncResult.success === false) {
+              window.showToast(syncResult.reason === 'auth-required'
+                ? '🔐 Please sign in again to sync with cloud'
+                : '❌ Cloud sync failed', 'error');
+            } else {
+              window.showToast('☁️ Cloud sync completed', 'success');
+            }
+          }
         } else if (typeof window.LM_manualSync === 'function') {
-          await window.LM_manualSync();
+          syncResult = await window.LM_manualSync();
         } else if (window.LM_CloudSync && typeof window.LM_CloudSync.save === 'function') {
-          await window.LM_CloudSync.save();
+          syncResult = await window.LM_CloudSync.save();
         }
         if (btn) btn.textContent = 'Sync';
-        if (typeof window.showToast === 'function') {
-          window.showToast('☁️ Cloud sync completed', 'success');
-        }
       }
       renderProfileDetails();
       if (window.LM_Haptic) window.LM_Haptic.notificationSuccess();
@@ -1443,6 +1455,12 @@
       if (_modalEl && _modalEl.classList.contains('open')) renderProfileDetails();
     });
     window.LM_Bus.on('lm:cloud:saved', function () {
+      if (_modalEl && _modalEl.classList.contains('open')) renderProfileDetails();
+    });
+    window.LM_Bus.on('lm:cloud:failed', function () {
+      if (_modalEl && _modalEl.classList.contains('open')) renderProfileDetails();
+    });
+    window.LM_Bus.on('lm:auth:cloud-status', function () {
       if (_modalEl && _modalEl.classList.contains('open')) renderProfileDetails();
     });
     window.LM_Bus.on('lm:local-backup:status-changed', function () {

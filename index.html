@@ -2189,6 +2189,25 @@ function setGreeting() {
       return;
     }
 
+    const cloudAuthValid = !(window.LM_Auth && typeof window.LM_Auth.isCloudSessionValid === 'function' && !window.LM_Auth.isCloudSessionValid());
+    if (!cloudAuthValid) {
+      if (dot) dot.className = 'sync-pill-dot offline';
+      if (icon) icon.textContent = '🔐';
+      if (text) text.textContent = 'Re-auth';
+      if (pill) pill.title = 'Cloud session missing/expired — sign out & sign in again to sync across devices';
+      if (legacyBtn) legacyBtn.textContent = '🔐';
+      return;
+    }
+
+    if (statusState === 'error') {
+      if (dot) dot.className = 'sync-pill-dot offline';
+      if (icon) icon.textContent = '⚠️';
+      if (text) text.textContent = 'Sync Err';
+      if (pill) pill.title = 'Last cloud sync attempt failed — click to retry';
+      if (legacyBtn) legacyBtn.textContent = '⚠️';
+      return;
+    }
+
     if (statusState === 'in-progress' || _syncBusy) {
       if (dot) dot.className = 'sync-pill-dot syncing';
       if (icon) icon.textContent = '🔄';
@@ -2267,14 +2286,30 @@ function setGreeting() {
       _syncBusy = true;
       window.LM_updateTopbarSyncButton('in-progress');
       let cloudSuccess = true;
+      let syncRes = null;
       try {
         if (window.LM_CloudSync && typeof window.LM_CloudSync.syncBidirectional === 'function') {
-          const res = await window.LM_CloudSync.syncBidirectional({ forcePull: true });
-          if (res && res.pulled) {
+          syncRes = await window.LM_CloudSync.syncBidirectional({ forcePull: true });
+          if (syncRes && syncRes.success === false) {
+            cloudSuccess = false;
+            if (syncRes.reason === 'auth-required') {
+              if (typeof window.showToast === 'function') {
+                window.showToast('🔐 Cloud Sync paused — please sign out & sign in again to link cloud account', 'warning');
+              }
+            } else {
+              if (typeof window.showToast === 'function') {
+                window.showToast('❌ Cloud sync failed: ' + (syncRes.error?.message || syncRes.reason || 'Error'), 'error');
+              }
+            }
+          } else if (syncRes && syncRes.pulled && syncRes.pushed) {
+            if (typeof window.showToast === 'function') {
+              window.showToast('☁️ Cloud sync: Merged remote & uploaded local changes!', 'success');
+            }
+          } else if (syncRes && syncRes.pulled) {
             if (typeof window.showToast === 'function') {
               window.showToast('☁️ Cloud sync: Latest data downloaded from cloud!', 'success');
             }
-          } else if (res && res.pushed) {
+          } else if (syncRes && syncRes.pushed) {
             if (typeof window.showToast === 'function') {
               window.showToast('☁️ Cloud sync: Local changes saved to cloud!', 'success');
             }
@@ -2285,7 +2320,13 @@ function setGreeting() {
           }
         } else if (window.LM_CloudSync && typeof window.LM_CloudSync.checkAndSyncBackground === 'function') {
           const res = await window.LM_CloudSync.checkAndSyncBackground({ force: true });
-          if (res && res.synced) {
+          syncRes = res;
+          if (res && res.reason === 'no-uid') {
+            cloudSuccess = false;
+            if (typeof window.showToast === 'function') {
+              window.showToast('🔐 Cloud Sync paused — please sign in again to sync', 'warning');
+            }
+          } else if (res && res.synced) {
             if (typeof window.showToast === 'function') {
               window.showToast('☁️ Cloud sync: Latest data downloaded from cloud!', 'success');
             }
@@ -2308,6 +2349,7 @@ function setGreeting() {
       _syncBusy = false;
       window.LM_updateTopbarSyncButton(cloudSuccess ? 'synced' : 'error');
       setTimeout(() => { window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton(); }, 1800);
+      return syncRes || { success: cloudSuccess };
     }
   };
 
@@ -2369,6 +2411,12 @@ function setGreeting() {
     LM_Bus.on('lm:cloud:saved', function () {
       _syncLastSaved = new Date();
       window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton('synced');
+    });
+    LM_Bus.on('lm:cloud:failed', function () {
+      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton('error');
+    });
+    LM_Bus.on('lm:auth:cloud-status', function () {
+      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton();
     });
     LM_Bus.on('lm:local-backup:status-changed', function () {
       window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton();
