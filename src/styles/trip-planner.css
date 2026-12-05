@@ -2098,7 +2098,10 @@
     left: 0;
     top: 0;
     width: 100%;
-    height: auto;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
     background: #ffffff !important;
     color: #000000 !important;
     z-index: 9999999;
@@ -2106,6 +2109,10 @@
   .tp-statement-modal {
     max-width: 100% !important;
     width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    display: block !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #000000 !important;
     box-shadow: none !important;
@@ -2117,6 +2124,8 @@
   }
   .tp-statement-body {
     padding: 0 !important;
+    overflow: visible !important;
+    max-height: none !important;
     color: #1e293b !important;
   }
   .tp-stmt-kpi-card {

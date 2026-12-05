@@ -34,6 +34,7 @@ require(path.resolve(ROOT, 'src/scripts/Core/QRCode.js'));
 require(path.resolve(ROOT, 'src/scripts/Modules/BillSplitter.js'));
 require(path.resolve(ROOT, 'src/scripts/Modules/Vehicles/VehicleService.js'));
 require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripService.js'));
+require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripUI.js'));
 
 (async () => {
   // ── BillSplitter Debt Simplification Tests ─────────────────────────────
@@ -414,6 +415,600 @@ require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripService.js'));
     assert.strictEqual(recordedTx.amount, 2000);
     assert.strictEqual(recordedTx.sourceModule, 'trips');
     assert.strictEqual(recordedTx.refType, 'trip_settlement');
+  });
+
+  await suite.it('TripService: updateTrip preserves companion contact, UPI, and share metadata', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Kerala Roadtrip',
+      destination: 'Munnar, Kerala',
+      startDate: '2026-12-10',
+      endDate: '2026-12-13',
+      persons: [
+        { id: 'p_me', name: 'Jeeva', phone: '+91 9000011111', upiId: 'jeeva@okicici', isMainUser: true, defaultShare: 1.5 },
+        { id: 'p2', name: 'Arun', phone: '+91 9000022222', upiId: 'arun@oksbi' }
+      ]
+    });
+
+    await window.LM_TripService.updateTrip(trip.id, {
+      notes: 'Carry rain jackets',
+      persons: [
+        { id: 'p_me', name: 'Jeeva' },
+        { id: 'p2', name: 'Arun' }
+      ]
+    });
+
+    const updated = window.LM_TripService.getTrip(trip.id);
+    assert.strictEqual(updated.persons[0].upiId, 'jeeva@okicici', 'UPI ID must be preserved on updateTrip');
+    assert.strictEqual(updated.persons[0].phone, '+91 9000011111', 'Phone must be preserved on updateTrip');
+    assert.strictEqual(updated.persons[0].isMainUser, true, 'isMainUser must be preserved on updateTrip');
+    assert.strictEqual(updated.persons[0].defaultShare, 1.5, 'defaultShare must be preserved on updateTrip');
+    assert.strictEqual(updated.persons[1].upiId, 'arun@oksbi', 'Companion UPI ID must be preserved');
+  });
+
+  await suite.it('TripService: generateWhatsAppText, iCalendar, CSV, and .lm_trip export include all trip details without missing data', async () => {
+    const veh = await window.LM_VehicleService.saveVehicle({
+      id: 'veh_share_test',
+      name: 'Hyundai Creta',
+      regNumber: 'TN-01-XY-7777',
+      type: 'car',
+      currentOdometer: 25000
+    });
+
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Bali Complete Audit Trip',
+      destination: 'Ubud & Seminyak, Bali',
+      startDate: '2026-12-20',
+      endDate: '2026-12-23',
+      status: 'booked',
+      travelMode: 'flight',
+      budgetCap: 80000,
+      currency: 'IDR',
+      exchangeRate: 0.0055,
+      notes: 'Keep passport copies ready; check-in 2 PM',
+      vehicleId: veh.id,
+      startOdometer: 25000,
+      endOdometer: 25420,
+      persons: [
+        { id: 'p_me', name: 'Jeeva', phone: '9876543210', upiId: 'jeeva@upi', isMainUser: true },
+        { id: 'p2', name: 'Meera', phone: '9876500000', upiId: 'meera@oksbi' }
+      ]
+    });
+
+    const plan = await window.LM_TripService.addPlanItem(trip.id, {
+      dayNumber: 1,
+      timeSlot: 'morning',
+      time: '09:30',
+      title: 'Tegalalang Rice Terrace',
+      category: 'Sightseeing',
+      location: 'Ubud, Gianyar',
+      mapUrl: 'https://maps.google.com/?q=-8.4312,115.2793',
+      bookingRef: 'BKG-UBUD-99',
+      status: 'booked',
+      estimatedCost: 4000,
+      notes: 'Arrive early before tour buses'
+    });
+
+    await window.LM_TripService.addPlanExpense(trip.id, plan.id, {
+      title: 'Entry & Swing Tickets',
+      localAmount: 600000,
+      currency: 'IDR',
+      exchangeRate: 0.0055,
+      paidBy: 'p_me',
+      sharedWith: ['p_me', 'p2'],
+      paymentMethod: 'Credit Card',
+      receiptUrl: 'data:image/png;base64,iVBORw0KGgo='
+    });
+
+    await window.LM_TripService.addGeneralExpense(trip.id, {
+      title: 'Airport Transfer Cab',
+      amount: 1700,
+      category: 'Transit',
+      paidBy: 'p_me',
+      sharedWith: ['p_me', 'p2'],
+      splitType: 'exact',
+      splitDetails: { p_me: 1000, p2: 700 },
+      paymentMethod: 'Cash'
+    });
+
+    await window.LM_TripService.addWishlistItem(trip.id, {
+      title: 'Finns Beach Club',
+      category: 'Food',
+      location: 'Canggu',
+      sourceUrl: 'https://instagram.com/reel/abc123',
+      priority: 'must_do',
+      estimatedCost: 5000,
+      notes: 'Sunset daybed reservation'
+    });
+
+    await window.LM_TripService.addPackingItem(trip.id, { item: 'Universal Power Adapter', category: 'electronics', packed: true });
+    await window.LM_TripService.addPackingItem(trip.id, { item: 'Reef-Safe Sunscreen', category: 'toiletries', packed: false });
+
+    await window.LM_TripService.addDocument(trip.id, {
+      title: 'Garuda Flight Ticket',
+      type: 'flight',
+      refCode: 'PNR-GA882',
+      notes: 'Terminal 3, Seat 12A',
+      attachmentUrl: 'data:application/pdf;base64,JVBERi0xLjQ='
+    });
+
+    // Full mode check
+    const fullText = window.LM_TripService.generateWhatsAppText(trip.id, { mode: 'full' });
+    assert(fullText.includes('Bali Complete Audit Trip'), 'Full text must include trip name');
+    assert(fullText.includes('Keep passport copies ready'), 'Full text must include trip notes');
+    assert(fullText.includes('Hyundai Creta') && fullText.includes('420 km'), 'Full text must include vehicle and distance');
+    assert(fullText.includes('IDR'), 'Full text must include currency');
+    assert(fullText.includes('80,000'), 'Full text must include target budget');
+    assert(fullText.includes('5,000'), 'Full text must include total spent (3300 + 1700)');
+    assert(fullText.includes('Exact (Jeeva:'), 'Full text must include split breakdown');
+    assert(fullText.includes('BKG-UBUD-99'), 'Full text must include plan bookingRef');
+    assert(fullText.includes('Ubud, Gianyar'), 'Full text must include plan location');
+    assert(fullText.includes('Finns Beach Club'), 'Full text must include wishlist items');
+    assert(fullText.includes('Universal Power Adapter'), 'Full text must include packing list items');
+    assert(fullText.includes('PNR-GA882'), 'Full text must include document ref codes');
+    assert(fullText.includes('[Attached Offline PDF]'), 'Full text must summarize data URI attachments cleanly without base64 bloat');
+    assert(!fullText.includes('JVBERi0xLjQ='), 'Full text must not dump raw base64');
+
+    // Itinerary mode check
+    const itinText = window.LM_TripService.generateWhatsAppText(trip.id, { mode: 'itinerary_only' });
+    assert(itinText.includes('Tegalalang Rice Terrace'), 'Itinerary mode must include plans');
+    assert(itinText.includes('BKG-UBUD-99'), 'Itinerary mode must include bookingRef');
+    assert(itinText.includes('PNR-GA882'), 'Itinerary mode must include booking documents');
+    assert(itinText.includes('Finns Beach Club'), 'Itinerary mode must include wishlist ideas');
+
+    // Packing & Docs mode check
+    const packDocsText = window.LM_TripService.generateWhatsAppText(trip.id, { mode: 'packing_docs' });
+    assert(packDocsText.includes('Reef-Safe Sunscreen'), 'Packing & Docs mode must include packing items');
+    assert(packDocsText.includes('Garuda Flight Ticket'), 'Packing & Docs mode must include documents');
+
+    // Person settlement message check
+    const meeraMsg = window.LM_TripService.generatePersonSettlementWhatsAppMessage(trip.id, 'p2');
+    assert(meeraMsg.includes('Meera'), 'Person message must address companion');
+    assert(meeraMsg.includes('Meera%20to%20Jeeva'), 'Person UPI link must include fromNameHint');
+    assert(meeraMsg.includes('Airport Transfer Cab'), 'Person message must include itemized expense breakdown');
+
+    // iCalendar check
+    const ics = window.LM_TripService.generateICalendar(trip.id);
+    assert(ics.includes('trip_overview_' + trip.id), 'ICS must include trip overview VEVENT');
+    assert(ics.includes('Tegalalang Rice Terrace'), 'ICS must include plan event');
+    assert(ics.includes('BKG-UBUD-99'), 'ICS must include bookingRef');
+    assert(ics.includes('PNR-GA882'), 'ICS must include document event');
+    assert(ics.includes('DTEND;VALUE=DATE:20261224'), 'ICS trip overview must use exclusive DTEND (+1 day)');
+
+    // CSV check
+    const csv = window.LM_TripService.generateExpensesCSV(trip.id);
+    assert(csv.includes('Entry & Swing Tickets') && csv.includes('Credit Card') && csv.includes('Exact ('), 'CSV must include full expense columns');
+
+    // Export/Import package check
+    const pkgStr = window.LM_TripService.exportTripPackage(trip.id, { includeLedgerLinks: false });
+    const pkg = JSON.parse(pkgStr);
+    assert.strictEqual(pkg.trip.vehicleInfo.name, 'Hyundai Creta', 'Export package must include vehicleInfo snapshot');
+    const imported = await window.LM_TripService.importTripPackage(pkgStr);
+    assert.strictEqual(imported.wishlist.length, 1, 'Imported trip must preserve wishlist');
+    assert.strictEqual(imported.packingList.length, 2, 'Imported trip must preserve packingList');
+    assert.strictEqual(imported.documents.length, 1, 'Imported trip must preserve documents');
+    assert.strictEqual(imported.plans[0].expenses.length, 1, 'Imported trip must preserve plan expenses');
+
+    // TripUI Printable Statement DOM check (ensuring ₹0 bug is fixed & all sections present)
+    window.LM_TripUI.openPrintableStatementModal(trip.id);
+    const stmtOverlay = document.getElementById('tp_statementModalOverlay');
+    assert(stmtOverlay && stmtOverlay.innerHTML.includes('tp_printable_statement_content'), 'Printable statement modal content must render');
+    assert(stmtOverlay.innerHTML.includes('80,000'), 'Printable statement must show real Target Budget (not ₹0)');
+    assert(stmtOverlay.innerHTML.includes('5,000'), 'Printable statement must show real Total Spent (not ₹0)');
+    assert(stmtOverlay.innerHTML.includes('Finns Beach Club'), 'Printable statement must include Wishlist section');
+    assert(stmtOverlay.innerHTML.includes('Universal Power Adapter'), 'Printable statement must include Packing Checklist');
+    assert(stmtOverlay.innerHTML.includes('PNR-GA882'), 'Printable statement must include Document Locker');
+    assert(stmtOverlay.innerHTML.includes('Hyundai Creta'), 'Printable statement must include Vehicle info');
+    assert(stmtOverlay.innerHTML.includes('Keep passport copies ready'), 'Printable statement must include Trip notes');
+    stmtOverlay.remove();
+
+    // TripUI WhatsApp Share Modal & Export Hub DOM checks
+    window.LM_TripUI.openWhatsAppShareModal(trip.id);
+    const waOverlay = document.getElementById('tp_waShareModalOverlay');
+    assert(waOverlay && waOverlay.innerHTML.includes('tp_wamode_pack'), 'WhatsApp modal must include Packing, Docs & Ideas mode');
+    waOverlay.remove();
+
+    window.LM_TripUI.exportTripModal(trip.id);
+    const expOverlay = document.getElementById('tp_exportModalOverlay');
+    assert(expOverlay && expOverlay.innerHTML.includes('_downloadExpensesCSV') && expOverlay.innerHTML.includes('_downloadTripPackage'), 'Export modal must include .lm_trip, CSV, TXT, ICS, PDF & WhatsApp options');
+    expOverlay.remove();
+  });
+
+  // ── Phase 1: Editing, Default Share, Wishlist Filters & Analytics ───────
+  await suite.it('Phase 1: supports editing plan & general expenses, defaultShare ratios, wishlist filtering/sorting, and analytics expense details', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Coorg Coffee Trail',
+      destination: 'Madikeri, Coorg',
+      startDate: '2026-12-10',
+      endDate: '2026-12-12',
+      persons: [
+        { id: 'p_me', name: 'Jeeva', defaultShare: 2 },
+        { id: 'p2', name: 'Ananya', defaultShare: 1 }
+      ]
+    });
+
+    const plan = await window.LM_TripService.addPlanItem(trip.id, {
+      title: 'Coffee Estate Tour',
+      dayNumber: 1,
+      category: 'Activity',
+      estimatedCost: 2000
+    });
+
+    const pExp = await window.LM_TripService.addPlanExpense(trip.id, plan.id, {
+      title: 'Tour Tickets',
+      amount: 1500,
+      paidBy: 'p_me',
+      sharedWith: ['p_me', 'p2']
+    });
+
+    await window.LM_TripService.updatePlanExpense(trip.id, plan.id, pExp.id, {
+      title: 'VIP Estate Tour & Tasting',
+      amount: 3000,
+      paymentMethod: 'Credit Card',
+      splitType: 'shares',
+      splitDetails: { p_me: 2, p2: 1 }
+    });
+
+    const updatedTrip = window.LM_TripService.getTrip(trip.id);
+    assert.strictEqual(updatedTrip.plans[0].expenses[0].title, 'VIP Estate Tour & Tasting');
+    assert.strictEqual(updatedTrip.plans[0].expenses[0].amount, 3000);
+    assert.strictEqual(window.LM_TripService.getPersonFinancials(trip.id, 'p_me').totalShare, 2000);
+    assert.strictEqual(window.LM_TripService.getPersonFinancials(trip.id, 'p2').totalShare, 1000);
+
+    const gExp = await window.LM_TripService.addGeneralExpense(trip.id, {
+      title: 'Highway Toll',
+      amount: 300,
+      date: '2026-12-10',
+      paidBy: 'p2'
+    });
+    await window.LM_TripService.updateGeneralExpense(trip.id, gExp.id, {
+      title: 'FASTag & Snacks',
+      amount: 600,
+      date: '2026-12-11',
+      receiptUrl: 'data:image/png;base64,AAAA'
+    });
+    assert.strictEqual(updatedTrip.expenses[0].title, 'FASTag & Snacks');
+    assert.strictEqual(updatedTrip.expenses[0].date, '2026-12-11');
+
+    // Pre-filled Edit Modals + defaultShare attributes
+    window.LM_TripUI.openPlanExpenseModal(trip.id, plan.id, pExp.id);
+    const pOverlay = document.getElementById('tp_planExpModalOverlay');
+    assert(pOverlay && pOverlay.innerHTML.includes('VIP Estate Tour &amp; Tasting'), 'Plan expense edit modal must pre-fill title');
+    assert(pOverlay.innerHTML.includes('data-default-share="2"'), 'Split inputs must expose companion defaultShare');
+    pOverlay.remove();
+
+    window.LM_TripUI.openGeneralExpenseModal(trip.id, gExp.id);
+    const gOverlay = document.getElementById('tp_genExpModalOverlay');
+    assert(gOverlay && gOverlay.innerHTML.includes('tp_gexp_date') && gOverlay.innerHTML.includes('FASTag &amp; Snacks'), 'General expense edit modal must render date input and pre-fill values');
+    gOverlay.remove();
+
+    // Wishlist filtering & sorting
+    await window.LM_TripService.addWishlistItem(trip.id, { title: 'Abbey Falls', category: 'Sightseeing', priority: 'must_do', estimatedCost: 200 });
+    await window.LM_TripService.addWishlistItem(trip.id, { title: 'Raja Seat Cafe', category: 'Food', priority: 'backup', estimatedCost: 900 });
+
+    const wishContainer = document.createElement('div');
+    window.LM_TripUI.activeTripId = trip.id;
+    window.LM_TripUI.wishlistPriorityFilter = 'must_do';
+    window.LM_TripUI.renderWishlistTab(updatedTrip, wishContainer);
+    assert(wishContainer.innerHTML.includes('Abbey Falls') && !wishContainer.innerHTML.includes('Raja Seat Cafe'), 'Wishlist priority filter must show matching items only');
+    window.LM_TripUI.wishlistPriorityFilter = 'all';
+
+    // Analytics general expenses display
+    const analyticsContainer = document.createElement('div');
+    window.LM_TripUI.renderAnalyticsTab(updatedTrip, analyticsContainer);
+    assert(analyticsContainer.innerHTML.includes('Paid by') && analyticsContainer.innerHTML.includes('📎 Bill') && analyticsContainer.innerHTML.includes('openGeneralExpenseModal'), 'Analytics tab must display payer, split info, receipt button, and edit button for general expenses');
+  });
+
+  // ── Phase 2: Date Mapping, Schedule Conflicts & Doc Event Dates ─────────
+  await suite.it('Phase 2: shifts plan dates on trip update, detects schedule time/transit conflicts, and maps doc eventDate/eventTime to iCal', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Mysore & Bangalore Day Plan',
+      startDate: '2026-12-15',
+      endDate: '2026-12-17'
+    });
+
+    const p1 = await window.LM_TripService.addPlanItem(trip.id, {
+      title: 'Bangalore Palace',
+      dayNumber: 1,
+      time: '09:00',
+      lat: 12.9988,
+      lng: 77.5921
+    });
+
+    const p2 = await window.LM_TripService.addPlanItem(trip.id, {
+      title: 'Bannerghatta Park',
+      dayNumber: 1,
+      time: '09:40', // ~22 km away (~38m transit + 20m buffer > 40m gap) -> tight_buffer!
+      lat: 12.8009,
+      lng: 77.5777
+    });
+
+    const p3 = await window.LM_TripService.addPlanItem(trip.id, {
+      title: 'Lalbagh Stop',
+      dayNumber: 1,
+      time: '09:50', // 10 mins after Bannerghatta -> overlap!
+      lat: 12.9507,
+      lng: 77.5848
+    });
+
+    assert.strictEqual(p1.date, '2026-12-15', 'Plan date must auto-compute from trip startDate');
+
+    // Shift trip startDate -> plan dates auto-update
+    await window.LM_TripService.updateTrip(trip.id, { startDate: '2026-12-20', endDate: '2026-12-22' });
+    const shifted = window.LM_TripService.getTrip(trip.id);
+    assert.strictEqual(shifted.plans[0].date, '2026-12-20', 'Plan date must shift when trip startDate updates');
+
+    // Conflict detection
+    const conflicts = window.LM_TripService.detectDayScheduleConflicts(trip.id, 1);
+    assert(conflicts.some(c => c.type === 'tight_buffer'), 'Must detect tight travel buffer between distant stops');
+    assert(conflicts.some(c => c.type === 'overlap'), 'Must detect overlapping plan times');
+
+    // Itinerary tab renders timing alert
+    const itinContainer = document.createElement('div');
+    window.LM_TripUI.renderItineraryTab(shifted, itinContainer);
+    assert(itinContainer.innerHTML.includes('Schedule Timing Alert'), 'Itinerary UI must surface schedule timing alerts');
+
+    // Document eventDate / eventTime / linkedPlanId in iCal & Statement
+    await window.LM_TripService.addDocument(trip.id, {
+      title: 'Return Flight BLR-MAA',
+      type: 'flight',
+      refCode: '6E-441',
+      eventDate: '2026-12-22',
+      eventTime: '18:30',
+      linkedPlanId: p1.id
+    });
+
+    const ics = window.LM_TripService.generateICalendar(trip.id);
+    assert(ics.includes('DTSTART:20261222T183000'), 'iCalendar must place document on its exact eventDate and eventTime');
+
+    const waText = window.LM_TripService.generateWhatsAppText(trip.id, { mode: 'full' });
+    assert(waText.includes('2026-12-22 18:30') && waText.includes('Bangalore Palace'), 'WhatsApp full export must include document eventDate/Time and linked plan');
+  });
+
+  // ── Phase 3: ReceiptVault Resolution, PDF Button & Merge Import ─────────
+  await suite.it('Phase 3: resolves ReceiptVault snapshots on export, supports PDF modal download, and merges .lm_trip packages non-destructively', async () => {
+    window.LM_ReceiptVault = {
+      getReceipts: async () => [
+        { id: 'rcpt_vault_99', fileUrl: 'https://cdn.example.com/receipts/rcpt_99.webp' }
+      ]
+    };
+
+    const baseTrip = await window.LM_TripService.createTrip({
+      name: 'Pondicherry Group Trip',
+      startDate: '2026-12-26',
+      endDate: '2026-12-28',
+      persons: [
+        { id: 'p_me', name: 'Jeeva' },
+        { id: 'p2', name: 'Karthik' }
+      ]
+    });
+
+    await window.LM_TripService.addPlanItem(baseTrip.id, { title: 'Promenade Walk', dayNumber: 1 });
+    await window.LM_TripService.addGeneralExpense(baseTrip.id, {
+      title: 'French Cafe Brunch',
+      amount: 1200,
+      date: '2026-12-26',
+      paidBy: 'p_me',
+      receiptId: 'rcpt_vault_99'
+    });
+    await window.LM_TripService.addPackingItem(baseTrip.id, { item: 'Sunglasses', category: 'gear', packed: false });
+
+    const exportedPkgStr = await window.LM_TripService.exportTripPackageAsync(baseTrip.id);
+    const exportedPkg = JSON.parse(exportedPkgStr);
+    assert.strictEqual(exportedPkg.trip.expenses[0].receiptUrl, 'https://cdn.example.com/receipts/rcpt_99.webp', 'exportTripPackageAsync must resolve ReceiptVault receiptId into receiptUrl');
+
+    // Companion adds a new person, new plan, new wishlist, marks Sunglasses packed, and adds new expense
+    const companionPayload = {
+      trip: {
+        name: 'Pondicherry Group Trip',
+        persons: [
+          { id: 'c_1', name: 'Jeeva' },
+          { id: 'c_2', name: 'Vikram', upiId: 'vikram@upi' }
+        ],
+        plans: [
+          { id: 'cp_1', dayNumber: 1, title: 'Promenade Walk', expenses: [{ id: 'ce_1', title: 'Gelato', amount: 400, date: '2026-12-26', paidBy: 'c_2' }] },
+          { id: 'cp_2', dayNumber: 2, title: 'Auroville Visit', expenses: [] }
+        ],
+        expenses: [
+          { id: 'cg_1', title: 'French Cafe Brunch', amount: 1200, date: '2026-12-26', paidBy: 'c_1' },
+          { id: 'cg_2', title: 'Scooter Rental', amount: 900, date: '2026-12-27', paidBy: 'c_2' }
+        ],
+        wishlist: [{ id: 'cw_1', title: 'Serenity Beach', category: 'Sightseeing' }],
+        packingList: [
+          { id: 'cpk_1', item: 'Sunglasses', category: 'gear', packed: true },
+          { id: 'cpk_2', item: 'Power Bank', category: 'electronics', packed: false }
+        ],
+        documents: [{ id: 'cd_1', title: 'Villa Booking', type: 'hotel', refCode: 'PONDY-77' }]
+      }
+    };
+
+    const merged = await window.LM_TripService.importTripPackage(companionPayload, { mode: 'merge', targetTripId: baseTrip.id });
+    assert.strictEqual(merged.id, baseTrip.id, 'Merge import must update target trip in place');
+    assert.strictEqual(merged.persons.length, 3, 'Merge must add Vikram without duplicating Jeeva');
+    assert.strictEqual(merged.plans.length, 2, 'Merge must add Auroville Visit without duplicating Promenade Walk');
+    assert.strictEqual(merged.plans[0].expenses.length, 1, 'Merge must add Gelato expense under Promenade Walk');
+    assert.strictEqual(merged.expenses.length, 2, 'Merge must add Scooter Rental without duplicating French Cafe Brunch');
+    assert.strictEqual(merged.wishlist.length, 1, 'Merge must add wishlist items');
+    assert.strictEqual(merged.packingList.length, 2, 'Merge must add Power Bank without duplicating Sunglasses');
+    assert.strictEqual(merged.packingList[0].packed, true, 'Merge must preserve packed=true state');
+    assert.strictEqual(merged.documents.length, 1, 'Merge must add documents');
+
+    // UI checks for PDF button and Import Merge selector
+    window.LM_TripUI.openPrintableStatementModal(baseTrip.id);
+    const stmtOverlay = document.getElementById('tp_statementModalOverlay');
+    assert(stmtOverlay && stmtOverlay.innerHTML.includes('_downloadStatementPDF'), 'Printable statement modal must include Download PDF button');
+    stmtOverlay.remove();
+
+    window.LM_TripUI.openImportTripModal();
+    const impOverlay = document.getElementById('tp_importModalOverlay');
+    assert(impOverlay && impOverlay.innerHTML.includes('tp_import_mode') && impOverlay.innerHTML.includes('value="merge"'), 'Import modal must include Merge into Existing Trip option');
+    impOverlay.remove();
+  });
+
+  // ── Accommodations & Hotel Stays Full Integration Tests ─────────────────
+  await suite.it('Accommodations: manages hotel details, split payments, financials, sharing (WhatsApp/PDF/iCal/CSV), merge import, and UI without double-counting', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Ooty Hill Retreat',
+      destination: 'Ooty, Tamil Nadu',
+      startDate: '2026-12-20',
+      endDate: '2026-12-23',
+      budgetCap: 50000,
+      persons: [
+        { id: 'p_me', name: 'Jeeva', upiId: 'jeeva@upi' },
+        { id: 'p2', name: 'Surya', upiId: 'surya@oksbi' }
+      ]
+    });
+
+    // Reject checkOutDate < checkInDate
+    let dateErr = false;
+    try {
+      await window.LM_TripService.addAccommodation(trip.id, {
+        name: 'Invalid Stay',
+        checkInDate: '2026-12-22',
+        checkOutDate: '2026-12-20'
+      });
+    } catch (e) {
+      dateErr = true;
+    }
+    assert(dateErr, 'Must reject check-out date earlier than check-in date');
+
+    // Add hotel stay with all fields
+    const stay = await window.LM_TripService.addAccommodation(trip.id, {
+      name: 'Savoy Heritage Resort',
+      propertyType: 'resort',
+      checkInDate: '2026-12-20',
+      checkOutDate: '2026-12-23',
+      checkInTime: '14:00',
+      checkOutTime: '11:00',
+      address: '77 Sylks Road, Ooty',
+      mapUrl: 'https://www.google.com/maps/@11.4102,76.6950,15z',
+      phone: '+91 98400 12345',
+      alternatePhone: '0423-2225500',
+      contactName: 'Ramesh (Front Desk)',
+      bookingRef: 'SAV-OOTY-552',
+      roomDetails: '2 Heritage Cottages',
+      mealPlan: 'breakfast',
+      status: 'booked',
+      totalAmount: 18000,
+      attachmentUrl: 'https://bookings.example.com/savoy-552.pdf',
+      notes: 'Free early check-in requested; campfire at 8 PM'
+    });
+
+    assert.strictEqual(stay.nights, 3, 'Nights must auto-calculate to 3');
+    assert.strictEqual(stay.pricePerNight, 6000, 'Per night must calculate to 6000');
+    assert.strictEqual(stay.lat, 11.4102, 'Coordinates must extract from Google Maps URL');
+
+    // Log partial payment split equally between Jeeva & Surya
+    const pay1 = await window.LM_TripService.addAccommodationExpense(trip.id, stay.id, {
+      title: 'Hotel Advance 50%',
+      amount: 9000,
+      date: '2026-12-10',
+      paidBy: 'p_me',
+      sharedWith: ['p_me', 'p2'],
+      paymentMethod: 'Credit Card'
+    });
+
+    // Update stay payment
+    await window.LM_TripService.updateAccommodationExpense(trip.id, stay.id, pay1.id, {
+      amount: 10000
+    });
+
+    const af = window.LM_TripService.getAccommodationFinancials(trip.id, stay.id);
+    assert.strictEqual(af.paidTotal, 10000);
+    assert.strictEqual(af.balanceDue, 8000);
+    assert.strictEqual(af.paymentStatus, 'partial');
+
+    // Financial rollup must NOT double-count totalAmount + paidTotal in actuals
+    const fin = window.LM_TripService.getTripFinancials(trip.id);
+    assert.strictEqual(fin.totalPlannedCost, 18000, 'Planned cost must include hotel totalAmount (18,000)');
+    assert.strictEqual(fin.totalActualExpenses, 10000, 'Actual spent must include only logged stay payments (10,000), not double-count');
+    assert.strictEqual(fin.accommodationStats.balanceDue, 8000);
+
+    // Split & settlement math
+    const settlements = window.LM_TripService.calculateSettlements(trip.id);
+    assert.strictEqual(settlements.length, 1);
+    assert.strictEqual(settlements[0].fromId, 'p2');
+    assert.strictEqual(settlements[0].toId, 'p_me');
+    assert.strictEqual(settlements[0].amount, 5000);
+
+    // Safety guard on deletePerson when person paid an accommodation expense
+    let delGuard = false;
+    try {
+      await window.LM_TripService.deletePerson(trip.id, 'p_me');
+    } catch (e) {
+      delGuard = true;
+    }
+    assert(delGuard, 'Cannot remove companion who paid an accommodation expense');
+
+    // Day lookup
+    const day2Stays = window.LM_TripService.getAccommodationForDay(trip.id, 2);
+    assert.strictEqual(day2Stays.length, 1);
+    assert.strictEqual(day2Stays[0].name, 'Savoy Heritage Resort');
+
+    // WhatsApp all modes include hotel details
+    const fullWa = window.LM_TripService.generateWhatsAppText(trip.id, { mode: 'full' });
+    assert(fullWa.includes('Savoy Heritage Resort') && fullWa.includes('+91 98400 12345') && fullWa.includes('SAV-OOTY-552') && fullWa.includes('18,000') && fullWa.includes('Due: *₹8,000*'), 'Full WhatsApp share must contain all hotel details');
+
+    const itinWa = window.LM_TripService.generateWhatsAppText(trip.id, { mode: 'itinerary_only' });
+    assert(itinWa.includes('Savoy Heritage Resort') && itinWa.includes('14:00') && itinWa.includes('11:00') && itinWa.includes('+91 98400 12345'), 'Itinerary WhatsApp share must include hotel check-in/out & mobile');
+
+    // Printable/PDF statement DOM includes hotel table
+    window.LM_TripUI.openPrintableStatementModal(trip.id);
+    const stmtOverlay = document.getElementById('tp_statementModalOverlay');
+    assert(stmtOverlay && stmtOverlay.innerHTML.includes('Accommodations &amp; Hotel Bookings') && stmtOverlay.innerHTML.includes('Savoy Heritage Resort') && stmtOverlay.innerHTML.includes('+91 98400 12345') && stmtOverlay.innerHTML.includes('SAV-OOTY-552'), 'Printable/PDF statement must include full hotel details');
+    stmtOverlay.remove();
+
+    // iCalendar includes Check-In and Check-Out VEVENTs
+    const ics = window.LM_TripService.generateICalendar(trip.id);
+    assert(ics.includes('stay_in_' + stay.id) && ics.includes('DTSTART:20261220T140000'), 'ICS must include hotel check-in event');
+    assert(ics.includes('stay_out_' + stay.id) && ics.includes('DTSTART:20261223T110000'), 'ICS must include hotel check-out event');
+
+    // CSV includes stay expense
+    const csv = window.LM_TripService.generateExpensesCSV(trip.id);
+    assert(csv.includes('accommodation') && csv.includes('Hotel Advance 50%'), 'CSV must include accommodation expenses');
+
+    // Export / Merge Import / Duplicate preserve accommodations
+    const pkgStr = window.LM_TripService.exportTripPackage(trip.id);
+    const importedNew = await window.LM_TripService.importTripPackage(pkgStr);
+    assert.strictEqual(importedNew.accommodations.length, 1, 'Imported trip must preserve accommodations');
+    assert.strictEqual(importedNew.accommodations[0].phone, '+91 98400 12345');
+
+    const cloned = await window.LM_TripService.duplicateTrip(trip.id, { newName: 'Ooty 2027', resetExpenses: true });
+    assert.strictEqual(cloned.accommodations.length, 1, 'Duplicate trip must preserve accommodations');
+    assert.strictEqual(cloned.accommodations[0].expenses.length, 0, 'Duplicate with resetExpenses must clear stay expenses');
+
+    // Merge mode adds new stay without duplicating existing stay
+    await window.LM_TripService.importTripPackage({
+      trip: {
+        name: 'Ooty Hill Retreat',
+        accommodations: [
+          { name: 'Savoy Heritage Resort', checkInDate: '2026-12-20', checkOutDate: '2026-12-23', expenses: [{ title: 'Final Balance', amount: 8000, date: '2026-12-23', paidBy: 'p2' }] },
+          { name: 'Coonoor Tea Bungalow', checkInDate: '2026-12-23', checkOutDate: '2026-12-24', totalAmount: 6000, phone: '+91 90000 33333' }
+        ]
+      }
+    }, { mode: 'merge', targetTripId: trip.id });
+
+    const mergedTrip = window.LM_TripService.getTrip(trip.id);
+    assert.strictEqual(mergedTrip.accommodations.length, 2, 'Merge import must add new stay and merge payment into existing stay');
+    assert.strictEqual(mergedTrip.accommodations[0].expenses.length, 2, 'Merge import must add Final Balance payment to existing stay');
+
+    // UI Stays Tab, Modal, and Itinerary Stay Banner
+    const staysCont = document.createElement('div');
+    window.LM_TripUI.renderStaysTab(mergedTrip, staysCont);
+    assert(staysCont.innerHTML.includes('Savoy Heritage Resort') && staysCont.innerHTML.includes('Coonoor Tea Bungalow') && staysCont.innerHTML.includes('tel:+91 98400 12345'), 'Stays tab must render stay cards with call & map links');
+
+    window.LM_TripUI.openAddStayModal(trip.id, stay.id);
+    const stayModal = document.getElementById('tp_stayModalOverlay');
+    assert(stayModal && stayModal.innerHTML.includes('Savoy Heritage Resort') && stayModal.innerHTML.includes('SAV-OOTY-552'), 'Edit stay modal must pre-fill hotel details');
+    stayModal.remove();
+
+    const itinCont = document.createElement('div');
+    window.LM_TripUI.renderItineraryTab(mergedTrip, itinCont);
+    assert(itinCont.innerHTML.includes('Stay: Savoy Heritage Resort'), 'Itinerary tab must display active stay banner even before plans are added');
+
+    await window.LM_TripService.addPlanItem(trip.id, { title: 'Botanical Gardens', dayNumber: 1, time: '10:00' });
+    const itinContWithPlan = document.createElement('div');
+    window.LM_TripUI.renderItineraryTab(window.LM_TripService.getTrip(trip.id), itinContWithPlan);
+    assert(itinContWithPlan.innerHTML.includes('Check-In: Savoy Heritage Resort'), 'Itinerary tab must display day-level Check-In stay banner alongside plans');
   });
 
   suite.summary();

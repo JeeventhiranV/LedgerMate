@@ -40,6 +40,78 @@
     return '₹' + Math.round(n).toLocaleString('en-IN');
   }
 
+  function _normalizePersonList(rawPersons, existingPersons = []) {
+    const existingById = new Map();
+    const existingByName = new Map();
+    (existingPersons || []).forEach(ep => {
+      if (!ep) return;
+      if (ep.id) existingById.set(String(ep.id), ep);
+      if (ep.name) existingByName.set(String(ep.name).trim().toLowerCase(), ep);
+    });
+
+    let list = [];
+    if (Array.isArray(rawPersons)) {
+      list = rawPersons.map((p, idx) => {
+        if (typeof p === 'string') {
+          const name = p.trim();
+          if (!name) return null;
+          const prev = existingByName.get(name.toLowerCase());
+          return prev ? Object.assign({}, prev, { name }) : { id: 'p_' + (idx + 1), name };
+        }
+        if (p && typeof p === 'object' && p.name) {
+          const name = String(p.name).trim();
+          if (!name) return null;
+          const pid = p.id || ('p_' + (idx + 1));
+          const prev = (p.id && existingById.get(String(p.id))) || existingByName.get(name.toLowerCase()) || {};
+          return Object.assign({}, prev, p, {
+            id: prev.id || pid,
+            name,
+            phone: p.phone !== undefined ? String(p.phone).trim() : (prev.phone || ''),
+            upiId: (p.upiId !== undefined || p.upi !== undefined) ? String(p.upiId || p.upi || '').trim() : (prev.upiId || ''),
+            avatarEmoji: p.avatarEmoji || prev.avatarEmoji || '👤',
+            defaultShare: p.defaultShare !== undefined ? (Number(p.defaultShare) || 1) : (prev.defaultShare || 1)
+          });
+        }
+        return null;
+      }).filter(Boolean);
+    } else if (typeof rawPersons === 'string') {
+      list = rawPersons.split(',').map((s, idx) => {
+        const name = s.trim();
+        if (!name) return null;
+        const prev = existingByName.get(name.toLowerCase());
+        return prev ? Object.assign({}, prev, { name }) : { id: 'p_' + (idx + 1), name };
+      }).filter(Boolean);
+    }
+
+    return list.length ? list : [{ id: 'p1', name: 'You' }];
+  }
+
+  function _computeDayDateISO(startDate, dayNumber) {
+    if (!startDate || typeof startDate !== 'string') return '';
+    const match = startDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return '';
+    const d = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    d.setUTCDate(d.getUTCDate() + Math.max(0, (Number(dayNumber) || 1) - 1));
+    return d.toISOString().split('T')[0];
+  }
+
+  function _escapeICalText(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/\\/g, '\\\\')
+      .replace(/\r?\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
+  }
+
+  function _escapeCsvCell(val) {
+    const s = val === null || val === undefined ? '' : String(val);
+    if (/[",\r\n]/.test(s)) {
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+
   const DEFAULT_FX_RATES = {
     INR: 1.0,
     USD: 86.5,
@@ -249,20 +321,8 @@
       const tripId = data.id || _generateId('trip');
       const now = new Date().toISOString();
 
-      // Normalize persons (support array of strings, objects, or comma-separated string)
-      let persons = [];
-      if (Array.isArray(data.persons)) {
-        persons = data.persons.map((p, idx) => {
-          if (typeof p === 'string') return { id: 'p_' + (idx + 1), name: p.trim() };
-          if (p && typeof p === 'object' && p.name) return { id: p.id || ('p_' + (idx + 1)), name: String(p.name).trim() };
-          return null;
-        }).filter(p => p && p.name);
-      } else if (typeof data.persons === 'string') {
-        persons = data.persons.split(',').map((s, idx) => ({ id: 'p_' + (idx + 1), name: s.trim() })).filter(p => p.name);
-      }
-      if (!persons.length) {
-        persons = [{ id: 'p1', name: 'You' }];
-      }
+      // Normalize persons while preserving phone, upiId, avatarEmoji, defaultShare, isMainUser
+      const persons = _normalizePersonList(data.persons);
 
       const currency = (data.currency || 'INR').toUpperCase();
       const exchangeRate = Number(data.exchangeRate) || DEFAULT_FX_RATES[currency] || 1.0;
@@ -287,6 +347,7 @@
         settlements: Array.isArray(data.settlements) ? data.settlements : [],
         packingList: Array.isArray(data.packingList) ? data.packingList : [],
         documents: Array.isArray(data.documents) ? data.documents : [],
+        accommodations: Array.isArray(data.accommodations) ? data.accommodations : [],
         vehicleId: data.vehicleId || null,
         startOdometer: data.startOdometer !== undefined && data.startOdometer !== null ? Number(data.startOdometer) : null,
         endOdometer: data.endOdometer !== undefined && data.endOdometer !== null ? Number(data.endOdometer) : null,
@@ -299,10 +360,11 @@
       return trip;
     },
 
-    updateTrip: async function (tripId, updates) {
+    updateTrip: async function (tripId, updates, options = {}) {
       const trip = this.getTrip(tripId);
       if (!trip) throw new Error('Trip not found');
 
+      const oldStartDate = trip.startDate;
       if (updates.name !== undefined) trip.name = updates.name.trim();
       if (updates.destination !== undefined) trip.destination = updates.destination.trim();
       if (updates.startDate !== undefined) trip.startDate = updates.startDate;
@@ -322,16 +384,22 @@
       if (updates.endOdometer !== undefined) trip.endOdometer = updates.endOdometer !== null ? Number(updates.endOdometer) : null;
 
       if (updates.persons !== undefined) {
-        if (Array.isArray(updates.persons)) {
-          trip.persons = updates.persons.map((p, idx) => {
-            if (typeof p === 'string') return { id: 'p_' + (idx + 1), name: p.trim() };
-            if (p && typeof p === 'object' && p.name) return { id: p.id || ('p_' + (idx + 1)), name: String(p.name).trim() };
-            return null;
-          }).filter(p => p && p.name);
-        } else if (typeof updates.persons === 'string') {
-          trip.persons = updates.persons.split(',').map((s, idx) => ({ id: 'p_' + (idx + 1), name: s.trim() })).filter(p => p.name);
-        }
-        if (!trip.persons.length) trip.persons = [{ id: 'p1', name: 'You' }];
+        trip.persons = _normalizePersonList(updates.persons, trip.persons);
+      }
+
+      // Keep plan calendar dates aligned when startDate or endDate shifts
+      if ((updates.startDate !== undefined || updates.endDate !== undefined) && Array.isArray(trip.plans) && trip.plans.length) {
+        const totalDays = this.calculateTripDays(trip.startDate, trip.endDate);
+        trip.plans.forEach(p => {
+          const dNum = Number(p.dayNumber) || 1;
+          if (options.clampDays && dNum > totalDays) {
+            p.dayNumber = totalDays;
+          }
+          const prevAutoDate = _computeDayDateISO(oldStartDate, dNum);
+          if (!p.date || p.date === prevAutoDate) {
+            p.date = _computeDayDateISO(trip.startDate, Number(p.dayNumber) || 1) || p.date || '';
+          }
+        });
       }
 
       if (trip.vehicleId && trip.endOdometer !== null && trip.endOdometer !== undefined && typeof window !== 'undefined' && window.LM_VehicleService && typeof window.LM_VehicleService.updateOdometer === 'function') {
@@ -413,10 +481,8 @@
         throw new Error('Trip must have at least one traveler');
       }
 
-      // Check if person has paid any expenses
-      const allExpenses = [];
-      (trip.plans || []).forEach(p => (p.expenses || []).forEach(e => allExpenses.push(e)));
-      (trip.expenses || []).forEach(e => allExpenses.push(e));
+      // Check if person has paid any expenses (plan, accommodation, general)
+      const allExpenses = this._getAllRawExpenseObjects(trip);
 
       const hasPaid = allExpenses.some(e => String(e.paidBy) === String(personId));
       if (hasPaid) {
@@ -451,9 +517,7 @@
       const trip = this.getTrip(tripId);
       if (!trip) return { totalPaid: 0, totalShare: 0, netBalance: 0, expensesCount: 0 };
 
-      const allExpenses = [];
-      (trip.plans || []).forEach(p => (p.expenses || []).forEach(e => allExpenses.push(e)));
-      (trip.expenses || []).forEach(e => allExpenses.push(e));
+      const allExpenses = this._getAllRawExpenseObjects(trip);
 
       let totalPaid = 0;
       let totalShare = 0;
@@ -518,11 +582,15 @@
       const trip = this.getTrip(tripId);
       if (!trip) return '';
 
-      const person = (trip.persons || []).find(p => String(p.id) === String(personId));
+      const persons = trip.persons || [];
+      const person = persons.find(p => String(p.id) === String(personId));
       if (!person) return '';
 
       const pf = this.getPersonFinancials(tripId, personId);
       const settlements = this.calculateSettlements(tripId);
+      const allExpenses = this._collectTripExpenses(trip);
+
+      const resolveName = (pid) => this._resolvePersonName(trip, pid);
 
       // What this person owes to others
       const debtsToPay = settlements.filter(s => String(s.fromId) === String(personId) || String(s.from) === String(person.name) || String(s.from) === String(personId));
@@ -530,32 +598,55 @@
       const creditsToReceive = settlements.filter(s => String(s.toId) === String(personId) || String(s.to) === String(person.name) || String(s.to) === String(personId));
 
       let msg = `👋 *Hey ${person.name}!*\n`;
-      msg += `Here is your spending & settlement summary for *${trip.name}* (${trip.destination || ''}):\n\n`;
-      msg += `💰 *Total You Paid:* ${_fmtINR(pf.totalPaid)}\n`;
+      msg += `Here is your spending & settlement summary for *${trip.name}* (${trip.destination || 'Unspecified'}):\n`;
+      msg += `📅 *Dates:* ${trip.startDate || '?'} → ${trip.endDate || '?'}\n`;
+      if (trip.currency && trip.currency !== 'INR') {
+        msg += `💱 *Currency:* ${trip.currency} (1 = ₹${trip.exchangeRate || 1})\n`;
+      }
+      msg += `\n💰 *Total You Paid:* ${_fmtINR(pf.totalPaid)}\n`;
       msg += `📊 *Your Calculated Share:* ${_fmtINR(pf.totalShare)}\n`;
 
-      if (pf.netBalance > 0) {
+      if (pf.netBalance > 0.01) {
         msg += `🟢 *Net Position:* You are owed *${_fmtINR(pf.netBalance)}*\n\n`;
         if (creditsToReceive.length) {
-          msg += `*Pending settlements to receive from:*\n`;
+          msg += `*Settlements to receive from:*\n`;
           creditsToReceive.forEach(c => {
-            msg += `• *${c.fromName}*: ${_fmtINR(c.amount)}\n`;
+            const statusTag = c.status === 'settled' ? ' ✅ [Settled]' : ' ⏳ [Pending]';
+            msg += `• *${c.fromName}*: ${_fmtINR(c.amount)}${statusTag}\n`;
           });
         }
-      } else if (pf.netBalance < 0) {
+      } else if (pf.netBalance < -0.01) {
         msg += `🔴 *Net Position:* You owe *${_fmtINR(Math.abs(pf.netBalance))}*\n\n`;
         if (debtsToPay.length) {
-          msg += `*Please settle with:*\n`;
+          msg += `*Settlement transfers:*\n`;
           debtsToPay.forEach(d => {
-            const upiUrl = this.getUpiIntentUrl(tripId, d.toId || d.to, d.amount);
-            msg += `• *${d.toName}*: ${_fmtINR(d.amount)}\n`;
-            if (upiUrl) {
-              msg += `  👉 Pay via UPI: ${upiUrl}\n`;
+            const statusTag = d.status === 'settled' ? ' ✅ [Settled]' : ' ⏳ [Pending]';
+            msg += `• *${d.toName}*: ${_fmtINR(d.amount)}${statusTag}\n`;
+            if (d.status !== 'settled') {
+              const upiUrl = this.getUpiIntentUrl(tripId, d.toId || d.to, d.amount, trip.name, person.name);
+              if (upiUrl) {
+                msg += `  👉 Pay via UPI: ${upiUrl}\n`;
+              }
             }
           });
         }
       } else {
         msg += `✅ *All Settled:* Your balance is zero!\n`;
+      }
+
+      const relevantExpenses = allExpenses.filter(e => {
+        const isPayer = String(e.paidBy) === String(person.id) || String(e.paidBy).toLowerCase() === person.name.toLowerCase();
+        const isShared = (e.sharedWithIds || []).some(id => String(id) === String(person.id)) ||
+          (e.splitDetails && e.splitDetails[person.id] !== undefined);
+        return isPayer || isShared;
+      });
+
+      if (relevantExpenses.length > 0) {
+        msg += `\n🧾 *Your Expense Breakdown (${relevantExpenses.length} items):*\n`;
+        relevantExpenses.forEach((e, idx) => {
+          const fxStr = (e.currency && e.currency !== 'INR' && e.localAmount) ? ` (${_fmtCurrency(e.localAmount, e.currency)})` : '';
+          msg += `${idx + 1}. [${e.date || ''}] ${e.title} — *${_fmtINR(e.amount)}*${fxStr} (Paid by ${resolveName(e.paidBy)} · ${e.splitSummary})\n`;
+        });
       }
 
       msg += `\n_Generated via LedgerMate Travel Financial Intelligence_ ✈️`;
@@ -600,6 +691,17 @@
       });
       (cloned.documents || []).forEach(d => {
         d.id = _generateId('doc');
+      });
+      (cloned.accommodations || []).forEach(a => {
+        a.id = _generateId('stay');
+        if (resetExpenses) {
+          a.expenses = [];
+        } else {
+          (a.expenses || []).forEach(e => {
+            e.id = _generateId('sexp');
+            delete e.linkedTxId;
+          });
+        }
       });
 
       await this.saveTripToDB(cloned);
@@ -715,10 +817,23 @@
       if (!Array.isArray(trip.plans)) trip.plans = [];
 
       const planId = planData.id || _generateId('plan');
+      let dayNum = Number(planData.dayNumber) || 1;
+      let planDate = (planData.date || '').trim();
+      if (planDate && !planData.dayNumber && trip.startDate) {
+        const startMs = Date.parse(trip.startDate);
+        const targetMs = Date.parse(planDate);
+        if (!isNaN(startMs) && !isNaN(targetMs)) {
+          dayNum = Math.max(1, Math.floor((targetMs - startMs) / 864e5) + 1);
+        }
+      }
+      if (!planDate && trip.startDate) {
+        planDate = _computeDayDateISO(trip.startDate, dayNum);
+      }
+
       const planItem = {
         id: planId,
-        dayNumber: Number(planData.dayNumber) || 1,
-        date: planData.date || '',
+        dayNumber: dayNum,
+        date: planDate,
         timeSlot: planData.timeSlot || 'all_day', // 'morning' | 'afternoon' | 'evening' | 'night' | 'all_day'
         time: planData.time || '',
         title: planData.title.trim(),
@@ -731,6 +846,10 @@
         estimatedCost: _round2(planData.estimatedCost || 0),
         expenses: Array.isArray(planData.expenses) ? planData.expenses : []
       };
+      if (planData.lat !== undefined && planData.lng !== undefined && planData.lat !== null && planData.lng !== null) {
+        planItem.lat = Number(planData.lat);
+        planItem.lng = Number(planData.lng);
+      }
 
       trip.plans.push(planItem);
       // Sort plans by dayNumber then time
@@ -750,9 +869,21 @@
       const plan = trip.plans.find(p => String(p.id) === String(planId));
       if (!plan) throw new Error('Plan item not found');
 
+      const prevDay = Number(plan.dayNumber) || 1;
       if (updates.title !== undefined) plan.title = updates.title.trim();
       if (updates.dayNumber !== undefined) plan.dayNumber = Number(updates.dayNumber) || 1;
-      if (updates.date !== undefined) plan.date = updates.date;
+      if (updates.date !== undefined) {
+        plan.date = updates.date;
+        if (updates.date && updates.dayNumber === undefined && trip.startDate) {
+          const startMs = Date.parse(trip.startDate);
+          const targetMs = Date.parse(updates.date);
+          if (!isNaN(startMs) && !isNaN(targetMs)) {
+            plan.dayNumber = Math.max(1, Math.floor((targetMs - startMs) / 864e5) + 1);
+          }
+        }
+      } else if (updates.dayNumber !== undefined && updates.dayNumber !== prevDay && trip.startDate) {
+        plan.date = _computeDayDateISO(trip.startDate, plan.dayNumber);
+      }
       if (updates.timeSlot !== undefined) plan.timeSlot = updates.timeSlot;
       if (updates.time !== undefined) plan.time = updates.time;
       if (updates.category !== undefined) plan.category = updates.category;
@@ -764,6 +895,8 @@
       if (updates.bookingRef !== undefined) plan.bookingRef = updates.bookingRef.trim();
       if (updates.status !== undefined) plan.status = updates.status;
       if (updates.estimatedCost !== undefined) plan.estimatedCost = _round2(updates.estimatedCost);
+      if (updates.lat !== undefined) plan.lat = updates.lat !== null ? Number(updates.lat) : undefined;
+      if (updates.lng !== undefined) plan.lng = updates.lng !== null ? Number(updates.lng) : undefined;
 
       trip.plans.sort((a, b) => {
         if (a.dayNumber !== b.dayNumber) return a.dayNumber - b.dayNumber;
@@ -772,6 +905,66 @@
 
       await this.saveTripToDB(trip);
       return plan;
+    },
+
+    detectDayScheduleConflicts: function (tripId, dayNumber) {
+      const trip = this.getTrip(tripId);
+      if (!trip || !Array.isArray(trip.plans)) return [];
+      const dNum = Number(dayNumber) || 1;
+
+      const parseMins = (t) => {
+        if (!t || !/^\d{1,2}:\d{2}$/.test(t.trim())) return null;
+        const [hh, mm] = t.trim().split(':').map(Number);
+        return (hh * 60) + mm;
+      };
+
+      const timedPlans = trip.plans
+        .filter(p => (Number(p.dayNumber) || 1) === dNum)
+        .map(p => ({ plan: p, mins: parseMins(p.time) }))
+        .filter(item => item.mins !== null)
+        .sort((a, b) => a.mins - b.mins);
+
+      const conflicts = [];
+      for (let i = 0; i < timedPlans.length - 1; i++) {
+        const cur = timedPlans[i];
+        const next = timedPlans[i + 1];
+        const gapMins = next.mins - cur.mins;
+
+        let transitMins = 0;
+        const c1 = this.extractCoordinates(cur.plan);
+        const c2 = this.extractCoordinates(next.plan);
+        if (c1 && c2) {
+          const distKm = this.calculateHaversineDistance(c1.lat, c1.lng, c2.lat, c2.lng);
+          transitMins = Math.max(10, Math.round((distKm / 35) * 60));
+        }
+
+        if (gapMins < 30) {
+          conflicts.push({
+            type: 'overlap',
+            dayNumber: dNum,
+            planAId: cur.plan.id,
+            planBId: next.plan.id,
+            planATitle: cur.plan.title,
+            planBTitle: next.plan.title,
+            gapMinutes: gapMins,
+            requiredMinutes: 30,
+            message: `"${cur.plan.title}" (${cur.plan.time}) and "${next.plan.title}" (${next.plan.time}) are only ${gapMins}m apart`
+          });
+        } else if (transitMins > 0 && gapMins < (transitMins + 20)) {
+          conflicts.push({
+            type: 'tight_buffer',
+            dayNumber: dNum,
+            planAId: cur.plan.id,
+            planBId: next.plan.id,
+            planATitle: cur.plan.title,
+            planBTitle: next.plan.title,
+            gapMinutes: gapMins,
+            requiredMinutes: transitMins + 20,
+            message: `Tight travel buffer (${gapMins}m gap vs ~${transitMins}m transit) between "${cur.plan.title}" and "${next.plan.title}"`
+          });
+        }
+      }
+      return conflicts;
     },
 
     togglePlanStatus: async function (tripId, planId) {
@@ -1026,6 +1219,75 @@
       return expense;
     },
 
+    _applyExpenseUpdates: function (trip, expense, updates, fallbackCategory = 'General') {
+      const resolvePerson = (identifier) => {
+        if (!identifier) return trip.persons[0]?.id || 'p1';
+        const p = (trip.persons || []).find(x => x.id === identifier || x.name === identifier || (x.name && x.name.toLowerCase() === String(identifier).toLowerCase()));
+        return p ? p.id : identifier;
+      };
+
+      if (updates.title !== undefined) expense.title = String(updates.title).trim() || expense.title;
+      const expenseCurrency = (updates.currency || expense.currency || trip.currency || 'INR').toUpperCase();
+      expense.currency = expenseCurrency;
+
+      if (updates.exchangeRate !== undefined) {
+        const rate = Number(updates.exchangeRate);
+        if (rate > 0) expense.exchangeRate = rate;
+      } else if (!expense.exchangeRate) {
+        expense.exchangeRate = expenseCurrency === trip.currency ? (trip.exchangeRate || 1.0) : (DEFAULT_FX_RATES[expenseCurrency] || 1.0);
+      }
+
+      if (updates.localAmount !== undefined || updates.amount !== undefined) {
+        let localAmt;
+        let inrAmt;
+        if (expenseCurrency === 'INR') {
+          inrAmt = _round2(updates.amount !== undefined ? updates.amount : updates.localAmount);
+          localAmt = inrAmt;
+        } else {
+          if (updates.localAmount !== undefined) {
+            localAmt = _round2(updates.localAmount);
+            inrAmt = updates.amount !== undefined ? _round2(updates.amount) : _round2(localAmt * (expense.exchangeRate || 1));
+          } else {
+            inrAmt = _round2(updates.amount);
+            localAmt = _round2(inrAmt / (expense.exchangeRate || 1));
+          }
+        }
+        if (inrAmt <= 0) throw new Error('Amount must be greater than zero');
+        expense.localAmount = localAmt;
+        expense.amount = inrAmt;
+      }
+
+      if (updates.date !== undefined) expense.date = updates.date || _todayISO();
+      if (updates.paidBy !== undefined) expense.paidBy = resolvePerson(updates.paidBy);
+      if (updates.paymentMethod !== undefined) expense.paymentMethod = updates.paymentMethod || 'Cash';
+      if (updates.category !== undefined) expense.category = updates.category || fallbackCategory;
+      if (updates.receiptUrl !== undefined) expense.receiptUrl = updates.receiptUrl || null;
+      if (updates.receiptId !== undefined) expense.receiptId = updates.receiptId || null;
+      if (updates.splitType !== undefined) expense.splitType = updates.splitType || 'equal';
+      if (updates.splitDetails !== undefined) {
+        expense.splitDetails = (updates.splitDetails && typeof updates.splitDetails === 'object') ? updates.splitDetails : null;
+      }
+      if (Array.isArray(updates.sharedWith) && updates.sharedWith.length) {
+        expense.sharedWith = updates.sharedWith.map(resolvePerson);
+      }
+      return expense;
+    },
+
+    updatePlanExpense: async function (tripId, planId, expId, updates) {
+      const trip = this.getTrip(tripId);
+      if (!trip || !Array.isArray(trip.plans)) throw new Error('Trip or plans not found');
+
+      const plan = trip.plans.find(p => String(p.id) === String(planId));
+      if (!plan || !Array.isArray(plan.expenses)) throw new Error('Plan item not found');
+
+      const exp = plan.expenses.find(e => String(e.id) === String(expId));
+      if (!exp) throw new Error('Plan expense not found');
+
+      this._applyExpenseUpdates(trip, exp, updates, plan.category || 'General');
+      await this.saveTripToDB(trip);
+      return exp;
+    },
+
     deletePlanExpense: async function (tripId, planId, expId, shouldRollbackTx = true) {
       const trip = this.getTrip(tripId);
       if (!trip || !Array.isArray(trip.plans)) return false;
@@ -1172,6 +1434,18 @@
       return expense;
     },
 
+    updateGeneralExpense: async function (tripId, expId, updates) {
+      const trip = this.getTrip(tripId);
+      if (!trip || !Array.isArray(trip.expenses)) throw new Error('Trip or expenses not found');
+
+      const exp = trip.expenses.find(e => String(e.id) === String(expId));
+      if (!exp) throw new Error('General expense not found');
+
+      this._applyExpenseUpdates(trip, exp, updates, 'General');
+      await this.saveTripToDB(trip);
+      return exp;
+    },
+
     deleteGeneralExpense: async function (tripId, expId, shouldRollbackTx = true) {
       const trip = this.getTrip(tripId);
       if (!trip || !Array.isArray(trip.expenses)) return false;
@@ -1253,10 +1527,28 @@
         categoryBreakdown[cat].actual += (Number(e.amount) || 0);
       });
 
-      const totalActual = totalPlanActual + totalGeneral;
+      // Add accommodations (stays) planned commitments and actual logged payments
+      const accommodations = Array.isArray(trip.accommodations) ? trip.accommodations : [];
+      let totalAccomPlanned = 0;
+      let totalAccomActual = 0;
+      let totalStayNights = 0;
+      accommodations.forEach(acc => {
+        if (acc.status === 'cancelled') return;
+        const est = Number(acc.totalAmount) || 0;
+        const actual = (acc.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        totalAccomPlanned += est;
+        totalAccomActual += actual;
+        totalStayNights += Number(acc.nights) || 0;
+        if (!categoryBreakdown.Stay) categoryBreakdown.Stay = { planned: 0, actual: 0 };
+        categoryBreakdown.Stay.planned += est;
+        categoryBreakdown.Stay.actual += actual;
+      });
+      totalPlanned += totalAccomPlanned;
+
+      const totalActual = totalPlanActual + totalAccomActual + totalGeneral;
       const targetBudget = budgetCap > 0 ? budgetCap : totalPlanned;
       const remainingBudget = _round2(targetBudget - totalActual);
-      const plannedVariance = _round2(totalPlanned - totalPlanActual);
+      const plannedVariance = _round2(totalPlanned - (totalPlanActual + totalAccomActual));
       const usagePct = targetBudget > 0 ? _round2((totalActual / targetBudget) * 100) : 0;
 
       // Pacing & Burn Velocity
@@ -1278,6 +1570,8 @@
         totalPlannedCost: _round2(totalPlanned),
         plannedTotal: _round2(totalPlanned),
         totalPlanExpenses: _round2(totalPlanActual),
+        totalAccommodationCost: _round2(totalAccomPlanned),
+        totalAccommodationExpenses: _round2(totalAccomActual),
         totalGeneralExpenses: _round2(totalGeneral),
         totalActualExpenses: _round2(totalActual),
         actualTotal: _round2(totalActual),
@@ -1298,6 +1592,14 @@
         planItemsCount: plans.length,
         wishlistCount: (trip.wishlist || []).length,
         documentsCount: (trip.documents || []).length,
+        accommodationsCount: accommodations.length,
+        accommodationStats: {
+          count: accommodations.filter(a => a.status !== 'cancelled').length,
+          totalNights: totalStayNights,
+          totalCost: _round2(totalAccomPlanned),
+          paidTotal: _round2(totalAccomActual),
+          balanceDue: _round2(Math.max(0, totalAccomPlanned - totalAccomActual))
+        },
         packingStats: this.getPackingStats(tripId)
       };
     },
@@ -1319,12 +1621,8 @@
         return p ? p.id : identifier;
       }
 
-      // Collect all expenses (plan expenses + general expenses)
-      const allExpenses = [];
-      (trip.plans || []).forEach(p => {
-        (p.expenses || []).forEach(e => allExpenses.push(e));
-      });
-      (trip.expenses || []).forEach(e => allExpenses.push(e));
+      // Collect all expenses (plan expenses + accommodation expenses + general expenses)
+      const allExpenses = this._getAllRawExpenseObjects(trip);
 
       allExpenses.forEach(e => {
         const amt = Number(e.amount) || 0;
@@ -1707,6 +2005,9 @@
         title: docData.title.trim(),
         type: docData.type || 'other', // 'flight' | 'hotel' | 'visa' | 'insurance' | 'contact' | 'other'
         refCode: (docData.refCode || '').trim(),
+        eventDate: (docData.eventDate || '').trim(),
+        eventTime: (docData.eventTime || '').trim(),
+        linkedPlanId: docData.linkedPlanId || null,
         notes: (docData.notes || '').trim(),
         attachmentUrl: docData.attachmentUrl || null,
         createdAt: new Date().toISOString()
@@ -1727,6 +2028,9 @@
       if (updates.title !== undefined) doc.title = updates.title.trim();
       if (updates.type !== undefined) doc.type = updates.type;
       if (updates.refCode !== undefined) doc.refCode = updates.refCode.trim();
+      if (updates.eventDate !== undefined) doc.eventDate = (updates.eventDate || '').trim();
+      if (updates.eventTime !== undefined) doc.eventTime = (updates.eventTime || '').trim();
+      if (updates.linkedPlanId !== undefined) doc.linkedPlanId = updates.linkedPlanId || null;
       if (updates.notes !== undefined) doc.notes = updates.notes.trim();
       if (updates.attachmentUrl !== undefined) doc.attachmentUrl = updates.attachmentUrl;
 
@@ -1741,6 +2045,324 @@
       trip.documents = trip.documents.filter(d => String(d.id) !== String(docId));
       await this.saveTripToDB(trip);
       return true;
+    },
+
+    // ─────────────────────────────────────────────────────────────
+    // 11B. ACCOMMODATIONS & HOTEL STAY MANAGEMENT
+    // ─────────────────────────────────────────────────────────────
+    calculateNights: function (checkInDate, checkOutDate) {
+      if (!checkInDate || !checkOutDate) return 1;
+      const s = Date.parse(checkInDate);
+      const e = Date.parse(checkOutDate);
+      if (isNaN(s) || isNaN(e)) return 1;
+      return Math.max(1, Math.round((e - s) / 864e5));
+    },
+
+    getAccommodationFinancials: function (stayOrTripId, maybeStayId) {
+      let stay = stayOrTripId;
+      if (typeof stayOrTripId === 'string' && maybeStayId) {
+        const trip = this.getTrip(stayOrTripId);
+        stay = (trip?.accommodations || []).find(a => String(a.id) === String(maybeStayId));
+      }
+      if (!stay) return { totalAmount: 0, paidTotal: 0, balanceDue: 0, paymentStatus: 'unpaid', nights: 1, perNight: 0 };
+      const totalAmount = _round2(stay.totalAmount || 0);
+      const paidTotal = _round2((stay.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0));
+      const balanceDue = _round2(Math.max(0, totalAmount - paidTotal));
+      let paymentStatus = 'unpaid';
+      if (totalAmount > 0 && paidTotal >= totalAmount - 0.01) paymentStatus = 'paid';
+      else if (paidTotal > 0) paymentStatus = 'partial';
+      const nights = Number(stay.nights) || this.calculateNights(stay.checkInDate, stay.checkOutDate);
+      const perNight = stay.pricePerNight ? _round2(stay.pricePerNight) : (nights > 0 ? _round2(totalAmount / nights) : 0);
+      return { totalAmount, paidTotal, balanceDue, paymentStatus, nights, perNight };
+    },
+
+    addAccommodation: async function (tripId, stayData) {
+      const trip = this.getTrip(tripId);
+      if (!trip) throw new Error('Trip not found');
+      const name = (stayData && (stayData.name || stayData.hotelName || stayData.title || '')).trim();
+      if (!name) throw new Error('Hotel / accommodation name is required');
+
+      if (!Array.isArray(trip.accommodations)) trip.accommodations = [];
+
+      const checkInDate = (stayData.checkInDate || trip.startDate || _todayISO()).trim();
+      const checkOutDate = (stayData.checkOutDate || trip.endDate || checkInDate).trim();
+      if (checkInDate && checkOutDate && checkOutDate < checkInDate) {
+        throw new Error('Check-out date cannot be before check-in date');
+      }
+      const nights = this.calculateNights(checkInDate, checkOutDate);
+
+      const currency = (stayData.currency || trip.currency || 'INR').toUpperCase();
+      let exchangeRate = Number(stayData.exchangeRate);
+      if (!exchangeRate || exchangeRate <= 0) {
+        exchangeRate = currency === trip.currency ? (trip.exchangeRate || 1.0) : (DEFAULT_FX_RATES[currency] || 1.0);
+      }
+
+      let localAmount = _round2(stayData.localAmount !== undefined && stayData.localAmount !== '' ? stayData.localAmount : (stayData.totalAmount || 0));
+      let totalAmount = currency === 'INR'
+        ? _round2(stayData.totalAmount !== undefined && stayData.totalAmount !== '' ? stayData.totalAmount : localAmount)
+        : _round2(stayData.totalAmount !== undefined && stayData.totalAmount !== '' && stayData.localAmount === undefined
+          ? stayData.totalAmount
+          : localAmount * exchangeRate);
+      if (totalAmount === 0 && Number(stayData.pricePerNight) > 0) {
+        totalAmount = _round2(Number(stayData.pricePerNight) * nights);
+        localAmount = currency === 'INR' ? totalAmount : _round2(totalAmount / exchangeRate);
+      }
+      const pricePerNight = stayData.pricePerNight ? _round2(stayData.pricePerNight) : (nights > 0 ? _round2(totalAmount / nights) : 0);
+
+      const stay = {
+        id: stayData.id || _generateId('stay'),
+        name: name,
+        propertyType: stayData.propertyType || 'hotel', // 'hotel' | 'resort' | 'homestay' | 'villa' | 'hostel' | 'other'
+        checkInDate: checkInDate,
+        checkOutDate: checkOutDate,
+        checkInTime: (stayData.checkInTime || '14:00').trim(),
+        checkOutTime: (stayData.checkOutTime || '11:00').trim(),
+        nights: nights,
+        address: (stayData.address || stayData.location || '').trim(),
+        mapUrl: (stayData.mapUrl || stayData.mapsUrl || stayData.mapsLink || '').trim(),
+        phone: (stayData.phone || stayData.mobile || stayData.mobileNo || '').trim(),
+        alternatePhone: (stayData.alternatePhone || '').trim(),
+        contactName: (stayData.contactName || stayData.hostName || '').trim(),
+        bookingRef: (stayData.bookingRef || stayData.refCode || '').trim(),
+        roomDetails: (stayData.roomDetails || '').trim(),
+        mealPlan: stayData.mealPlan || 'room_only', // 'room_only' | 'breakfast' | 'half_board' | 'full_board' | 'all_inclusive'
+        status: stayData.status || 'booked', // 'shortlisted' | 'booked' | 'checked_in' | 'checked_out' | 'cancelled'
+        currency: currency,
+        exchangeRate: exchangeRate,
+        localAmount: localAmount,
+        totalAmount: totalAmount,
+        pricePerNight: pricePerNight,
+        attachmentUrl: stayData.attachmentUrl || null,
+        notes: (stayData.notes || '').trim(),
+        expenses: Array.isArray(stayData.expenses) ? stayData.expenses : [],
+        createdAt: new Date().toISOString()
+      };
+
+      const coords = this.extractCoordinates(stay) || (stayData.lat !== undefined && stayData.lng !== undefined ? { lat: Number(stayData.lat), lng: Number(stayData.lng) } : null);
+      if (coords) {
+        stay.lat = coords.lat;
+        stay.lng = coords.lng;
+      }
+
+      trip.accommodations.push(stay);
+      trip.accommodations.sort((a, b) => (a.checkInDate || '').localeCompare(b.checkInDate || ''));
+
+      await this.saveTripToDB(trip);
+      return stay;
+    },
+
+    updateAccommodation: async function (tripId, stayId, updates) {
+      const trip = this.getTrip(tripId);
+      if (!trip || !Array.isArray(trip.accommodations)) throw new Error('Trip or accommodations not found');
+
+      const stay = trip.accommodations.find(a => String(a.id) === String(stayId));
+      if (!stay) throw new Error('Accommodation not found');
+
+      if (updates.name !== undefined) stay.name = updates.name.trim() || stay.name;
+      if (updates.propertyType !== undefined) stay.propertyType = updates.propertyType;
+      if (updates.checkInDate !== undefined) stay.checkInDate = updates.checkInDate;
+      if (updates.checkOutDate !== undefined) stay.checkOutDate = updates.checkOutDate;
+      if (stay.checkInDate && stay.checkOutDate && stay.checkOutDate < stay.checkInDate) {
+        throw new Error('Check-out date cannot be before check-in date');
+      }
+      stay.nights = this.calculateNights(stay.checkInDate, stay.checkOutDate);
+
+      if (updates.checkInTime !== undefined) stay.checkInTime = updates.checkInTime.trim();
+      if (updates.checkOutTime !== undefined) stay.checkOutTime = updates.checkOutTime.trim();
+      if (updates.address !== undefined) stay.address = updates.address.trim();
+      if (updates.mapUrl !== undefined || updates.mapsUrl !== undefined) {
+        stay.mapUrl = (updates.mapUrl !== undefined ? updates.mapUrl : updates.mapsUrl || '').trim();
+      }
+      if (updates.phone !== undefined || updates.mobile !== undefined) {
+        stay.phone = (updates.phone !== undefined ? updates.phone : updates.mobile || '').trim();
+      }
+      if (updates.alternatePhone !== undefined) stay.alternatePhone = updates.alternatePhone.trim();
+      if (updates.contactName !== undefined) stay.contactName = updates.contactName.trim();
+      if (updates.bookingRef !== undefined) stay.bookingRef = updates.bookingRef.trim();
+      if (updates.roomDetails !== undefined) stay.roomDetails = updates.roomDetails.trim();
+      if (updates.mealPlan !== undefined) stay.mealPlan = updates.mealPlan;
+      if (updates.status !== undefined) stay.status = updates.status;
+      if (updates.currency !== undefined) stay.currency = updates.currency.toUpperCase();
+      if (updates.exchangeRate !== undefined) stay.exchangeRate = Number(updates.exchangeRate) || stay.exchangeRate || 1;
+      if (updates.localAmount !== undefined) stay.localAmount = _round2(updates.localAmount);
+      if (updates.totalAmount !== undefined) stay.totalAmount = _round2(updates.totalAmount);
+      if (updates.pricePerNight !== undefined) stay.pricePerNight = _round2(updates.pricePerNight);
+      else if (stay.nights > 0) stay.pricePerNight = _round2((stay.totalAmount || 0) / stay.nights);
+      if (updates.attachmentUrl !== undefined) stay.attachmentUrl = updates.attachmentUrl;
+      if (updates.notes !== undefined) stay.notes = updates.notes.trim();
+
+      const coords = this.extractCoordinates(stay);
+      if (coords) {
+        stay.lat = coords.lat;
+        stay.lng = coords.lng;
+      }
+
+      trip.accommodations.sort((a, b) => (a.checkInDate || '').localeCompare(b.checkInDate || ''));
+      await this.saveTripToDB(trip);
+      return stay;
+    },
+
+    deleteAccommodation: async function (tripId, stayId, shouldRollbackTxs = true) {
+      const trip = this.getTrip(tripId);
+      if (!trip || !Array.isArray(trip.accommodations)) return false;
+
+      const stay = trip.accommodations.find(a => String(a.id) === String(stayId));
+      if (stay && Array.isArray(stay.expenses) && shouldRollbackTxs) {
+        for (const exp of stay.expenses) {
+          if (exp.linkedTxId && window.LM_InterlinkEngine?.revertInterlinkedTx) {
+            try {
+              await window.LM_InterlinkEngine.revertInterlinkedTx(exp.linkedTxId, true);
+            } catch (e) {
+              console.warn('[TripService] Error rolling back stay linked tx:', e);
+            }
+          }
+        }
+      }
+
+      trip.accommodations = trip.accommodations.filter(a => String(a.id) !== String(stayId));
+      await this.saveTripToDB(trip);
+      return true;
+    },
+
+    addAccommodationExpense: async function (tripId, stayId, expenseData, options = {}) {
+      const trip = this.getTrip(tripId);
+      if (!trip || !Array.isArray(trip.accommodations)) throw new Error('Trip or accommodations not found');
+
+      const stay = trip.accommodations.find(a => String(a.id) === String(stayId));
+      if (!stay) throw new Error('Accommodation not found');
+
+      const title = (expenseData && (expenseData.title || expenseData.description || `${stay.name} Payment`)).trim();
+      const expenseCurrency = (expenseData.currency || stay.currency || trip.currency || 'INR').toUpperCase();
+      let exchangeRate = Number(expenseData.exchangeRate);
+      if (!exchangeRate || exchangeRate <= 0) {
+        exchangeRate = expenseCurrency === trip.currency ? (trip.exchangeRate || 1.0) : (DEFAULT_FX_RATES[expenseCurrency] || 1.0);
+      }
+
+      const localAmount = _round2(expenseData.localAmount !== undefined ? expenseData.localAmount : expenseData.amount);
+      if (localAmount <= 0) throw new Error('Amount must be greater than zero');
+      const amount = expenseCurrency === 'INR' ? localAmount : _round2(localAmount * exchangeRate);
+
+      if (!Array.isArray(stay.expenses)) stay.expenses = [];
+      const expId = expenseData.id || _generateId('sexp');
+      let linkedTxId = null;
+
+      const shouldLink = Boolean(options.linkToCentralLedger || expenseData.linkToCentralLedger);
+      const chosenAccount = options.account || expenseData.paymentMode || expenseData.account || 'Bank';
+
+      if (shouldLink && window.LM_InterlinkEngine?.recordInterlinkedTx) {
+        try {
+          const recorded = await window.LM_InterlinkEngine.recordInterlinkedTx({
+            sourceModule: 'trips',
+            refType: 'trip_expense',
+            sourceId: stay.id,
+            tripId: trip.id,
+            entityName: `${trip.name} - ${stay.name}`,
+            amount: amount,
+            date: expenseData.date || stay.checkInDate || _todayISO(),
+            type: 'out',
+            category: 'Travel',
+            account: chosenAccount,
+            note: `Trip Stay: ${trip.name} · ${stay.name} · ${title}`,
+            subDetails: {
+              tripId: trip.id,
+              tripName: trip.name,
+              stayId: stay.id,
+              stayName: stay.name,
+              currency: expenseCurrency,
+              localAmount: localAmount
+            }
+          });
+          if (recorded && recorded.id) linkedTxId = recorded.id;
+        } catch (e) {
+          console.warn('[TripService] Failed to record stay expense interlink:', e);
+        }
+      }
+
+      const resolvePerson = (identifier) => {
+        if (!identifier) return trip.persons[0]?.id || 'p1';
+        const p = (trip.persons || []).find(x => x.id === identifier || x.name === identifier || (x.name && x.name.toLowerCase() === String(identifier).toLowerCase()));
+        return p ? p.id : identifier;
+      };
+
+      const rawShared = Array.isArray(expenseData.sharedWith) && expenseData.sharedWith.length
+        ? expenseData.sharedWith
+        : (Array.isArray(expenseData.splitBetween) && expenseData.splitBetween.length ? expenseData.splitBetween : (trip.persons || []).map(p => p.id));
+
+      const expense = {
+        id: expId,
+        title: title,
+        amount: amount,
+        currency: expenseCurrency,
+        localAmount: localAmount,
+        exchangeRate: exchangeRate,
+        receiptId: expenseData.receiptId || null,
+        receiptUrl: expenseData.receiptUrl || null,
+        date: expenseData.date || stay.checkInDate || _todayISO(),
+        paidBy: resolvePerson(expenseData.paidBy),
+        sharedWith: rawShared.map(resolvePerson),
+        paymentMethod: expenseData.paymentMethod || expenseData.paymentMode || 'UPI',
+        category: 'Stay',
+        splitType: expenseData.splitType || 'equal',
+        splitDetails: (expenseData.splitDetails && typeof expenseData.splitDetails === 'object') ? expenseData.splitDetails : null,
+        linkedTxId: linkedTxId
+      };
+
+      stay.expenses.push(expense);
+      await this.saveTripToDB(trip);
+      return expense;
+    },
+
+    updateAccommodationExpense: async function (tripId, stayId, expId, updates) {
+      const trip = this.getTrip(tripId);
+      if (!trip || !Array.isArray(trip.accommodations)) throw new Error('Trip or accommodations not found');
+
+      const stay = trip.accommodations.find(a => String(a.id) === String(stayId));
+      if (!stay || !Array.isArray(stay.expenses)) throw new Error('Accommodation not found');
+
+      const exp = stay.expenses.find(e => String(e.id) === String(expId));
+      if (!exp) throw new Error('Stay expense not found');
+
+      this._applyExpenseUpdates(trip, exp, updates, 'Stay');
+      await this.saveTripToDB(trip);
+      return exp;
+    },
+
+    deleteAccommodationExpense: async function (tripId, stayId, expId, shouldRollbackTx = true) {
+      const trip = this.getTrip(tripId);
+      if (!trip || !Array.isArray(trip.accommodations)) return false;
+
+      const stay = trip.accommodations.find(a => String(a.id) === String(stayId));
+      if (!stay || !Array.isArray(stay.expenses)) return false;
+
+      const exp = stay.expenses.find(e => String(e.id) === String(expId));
+      if (exp && exp.linkedTxId && shouldRollbackTx && window.LM_InterlinkEngine?.revertInterlinkedTx) {
+        try {
+          await window.LM_InterlinkEngine.revertInterlinkedTx(exp.linkedTxId, true);
+        } catch (e) {
+          console.warn('[TripService] Error rolling back stay linked tx:', e);
+        }
+      }
+
+      stay.expenses = stay.expenses.filter(e => String(e.id) !== String(expId));
+      await this.saveTripToDB(trip);
+      return true;
+    },
+
+    getAccommodationForDate: function (tripId, dateStr) {
+      const trip = this.getTrip(tripId);
+      if (!trip || !Array.isArray(trip.accommodations) || !dateStr) return [];
+      return trip.accommodations.filter(a => {
+        if (a.status === 'cancelled' || !a.checkInDate) return false;
+        const end = a.checkOutDate || a.checkInDate;
+        return a.checkInDate <= dateStr && dateStr <= end;
+      });
+    },
+
+    getAccommodationForDay: function (tripId, dayNumber) {
+      const trip = this.getTrip(tripId);
+      if (!trip || !trip.startDate) return [];
+      const dateStr = _computeDayDateISO(trip.startDate, dayNumber);
+      return this.getAccommodationForDate(tripId, dateStr);
     },
 
     // ─────────────────────────────────────────────────────────────
@@ -1796,64 +2418,397 @@
     },
 
     // ─────────────────────────────────────────────────────────────
-    // 13. EXPORT & SHARE SUMMARY
+    // 13. EXPORT & SHARE SUMMARY (SHARED HELPERS + REPORTS)
     // ─────────────────────────────────────────────────────────────
+    _getAllRawExpenseObjects: function (trip) {
+      const all = [];
+      if (!trip) return all;
+      (trip.plans || []).forEach(p => (p.expenses || []).forEach(e => all.push(e)));
+      (trip.accommodations || []).forEach(a => (a.expenses || []).forEach(e => all.push(e)));
+      (trip.expenses || []).forEach(e => all.push(e));
+      return all;
+    },
+
+    _resolvePersonName: function (trip, pid) {
+      const persons = (trip && trip.persons) || [];
+      if (!pid) return persons[0]?.name || 'Partner';
+      const found = persons.find(p => String(p.id) === String(pid) || (p.name && p.name.toLowerCase() === String(pid).toLowerCase()));
+      return found ? found.name : String(pid);
+    },
+
+    _formatSplitSummary: function (trip, expense) {
+      const persons = (trip && trip.persons) || [];
+      const resolveName = (pid) => this._resolvePersonName(trip, pid);
+      const shared = (Array.isArray(expense.sharedWith) && expense.sharedWith.length
+        ? expense.sharedWith
+        : (Array.isArray(expense.splitBetween) && expense.splitBetween.length ? expense.splitBetween : persons.map(p => p.id))
+      );
+
+      if (expense.splitType === 'exact' && expense.splitDetails && typeof expense.splitDetails === 'object') {
+        const parts = Object.entries(expense.splitDetails)
+          .filter(([, val]) => Number(val) > 0)
+          .map(([k, val]) => `${resolveName(k)}: ${_fmtINR(val)}`);
+        return parts.length ? `Exact (${parts.join(', ')})` : 'Exact split';
+      }
+      if (expense.splitType === 'shares' && expense.splitDetails && typeof expense.splitDetails === 'object') {
+        const parts = Object.entries(expense.splitDetails)
+          .filter(([, val]) => Number(val) > 0)
+          .map(([k, val]) => `${resolveName(k)}: ${val}x`);
+        return parts.length ? `Shares (${parts.join(', ')})` : 'By shares';
+      }
+      if (persons.length > 0 && shared.length >= persons.length) {
+        return `Equal (${persons.length} travelers)`;
+      }
+      const names = shared.map(resolveName);
+      return names.length ? `Equal (${names.join(', ')})` : 'Equal split';
+    },
+
+    _collectTripExpenses: function (trip) {
+      if (!trip) return [];
+      const persons = trip.persons || [];
+      const all = [];
+
+      const pushExp = (e, sourceLabel, planTitle, fallbackCat, fallbackDate) => {
+        const sharedIds = (Array.isArray(e.sharedWith) && e.sharedWith.length
+          ? e.sharedWith
+          : (Array.isArray(e.splitBetween) && e.splitBetween.length ? e.splitBetween : persons.map(p => p.id))
+        ).map(String);
+
+        all.push({
+          id: e.id,
+          source: sourceLabel,
+          planTitle: planTitle || '',
+          title: planTitle ? `${planTitle} · ${e.title || 'Expense'}` : (e.title || 'General Expense'),
+          rawTitle: e.title || 'Expense',
+          amount: Number(e.amount) || 0,
+          currency: e.currency || trip.currency || 'INR',
+          localAmount: e.localAmount,
+          exchangeRate: e.exchangeRate,
+          paidBy: e.paidBy,
+          paidByName: this._resolvePersonName(trip, e.paidBy),
+          paymentMethod: e.paymentMethod || 'Cash',
+          category: e.category || fallbackCat || 'General',
+          date: e.date || fallbackDate || trip.startDate || '',
+          splitType: e.splitType || 'equal',
+          splitDetails: e.splitDetails || null,
+          sharedWithIds: sharedIds,
+          sharedWithNames: sharedIds.map(id => this._resolvePersonName(trip, id)),
+          splitSummary: this._formatSplitSummary(trip, e),
+          hasReceipt: Boolean(e.receiptUrl || e.receiptId),
+          receiptUrl: e.receiptUrl || null,
+          linkedTxId: e.linkedTxId || null
+        });
+      };
+
+      (trip.plans || []).forEach(p => {
+        const pDate = p.date || _computeDayDateISO(trip.startDate, p.dayNumber);
+        (p.expenses || []).forEach(e => pushExp(e, 'plan', p.title, p.category, pDate));
+      });
+      (trip.accommodations || []).forEach(a => {
+        (a.expenses || []).forEach(e => pushExp(e, 'accommodation', `🏨 ${a.name}`, 'Stay', a.checkInDate));
+      });
+      (trip.expenses || []).forEach(e => pushExp(e, 'general', '', 'General', trip.startDate));
+
+      all.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      return all;
+    },
+
+    _getVehicleDisplayInfo: function (trip) {
+      if (!trip) return null;
+      let veh = trip.vehicleInfo || null;
+      if (!veh && trip.vehicleId && typeof window !== 'undefined' && window.LM_VehicleService && typeof window.LM_VehicleService.getVehicleById === 'function') {
+        const v = window.LM_VehicleService.getVehicleById(trip.vehicleId);
+        if (v) veh = { name: v.name || 'Vehicle', regNumber: v.regNumber || '', type: v.type || '' };
+      }
+      const hasOdo = (trip.startOdometer !== null && trip.startOdometer !== undefined) || (trip.endOdometer !== null && trip.endOdometer !== undefined);
+      if (!veh && !trip.vehicleId && !hasOdo) return null;
+
+      const startOdo = (trip.startOdometer !== null && trip.startOdometer !== undefined) ? Number(trip.startOdometer) : null;
+      const endOdo = (trip.endOdometer !== null && trip.endOdometer !== undefined) ? Number(trip.endOdometer) : null;
+      const distanceKm = (startOdo !== null && endOdo !== null && endOdo >= startOdo) ? (endOdo - startOdo) : null;
+
+      return {
+        vehicleId: trip.vehicleId || null,
+        name: veh?.name || (trip.vehicleId ? `Vehicle (${trip.vehicleId})` : 'Road Trip Odometer'),
+        regNumber: veh?.regNumber || '',
+        type: veh?.type || '',
+        startOdometer: startOdo,
+        endOdometer: endOdo,
+        distanceKm: distanceKm
+      };
+    },
+
+    _formatAttachmentDisplay: function (attachmentUrl) {
+      if (!attachmentUrl || typeof attachmentUrl !== 'string') return '';
+      const trimmed = attachmentUrl.trim();
+      if (trimmed.startsWith('data:')) {
+        if (trimmed.startsWith('data:application/pdf')) return '[Attached Offline PDF]';
+        if (trimmed.startsWith('data:image/')) return '[Attached Offline Image]';
+        return '[Attached Offline File]';
+      }
+      return trimmed;
+    },
+
+    computeDayDate: function (startDate, dayNumber) {
+      return _computeDayDateISO(startDate, dayNumber);
+    },
+
+    generateExpensesCSV: function (tripId) {
+      const trip = this.getTrip(tripId);
+      if (!trip) return '';
+      const expenses = this._collectTripExpenses(trip);
+      const headers = ['Date', 'Source', 'Plan', 'Title', 'Category', 'Amount (INR)', 'Currency', 'Local Amount', 'Paid By', 'Payment Method', 'Split Type', 'Split Breakdown', 'Has Receipt'];
+      const rows = [headers.map(_escapeCsvCell).join(',')];
+      expenses.forEach(e => {
+        rows.push([
+          e.date,
+          e.source,
+          e.planTitle,
+          e.rawTitle,
+          e.category,
+          e.amount,
+          e.currency || 'INR',
+          e.localAmount !== undefined && e.localAmount !== null ? e.localAmount : e.amount,
+          e.paidByName,
+          e.paymentMethod,
+          e.splitType,
+          e.splitSummary,
+          e.hasReceipt ? 'Yes' : 'No'
+        ].map(_escapeCsvCell).join(','));
+      });
+      return rows.join('\r\n');
+    },
+
     generateWhatsAppText: function (tripId, options = {}) {
       const trip = this.getTrip(tripId);
       if (!trip) return '';
 
-      const mode = (options && options.mode) ? options.mode : 'full'; // 'full' | 'settlement_only' | 'itinerary_only'
+      const mode = (options && options.mode) ? options.mode : 'full'; // 'full' | 'settlement_only' | 'itinerary_only' | 'packing_docs'
       const fin = this.getTripFinancials(tripId);
       const days = this.calculateTripDays(trip.startDate, trip.endDate);
       const persons = trip.persons || [];
       const settlements = this.calculateSettlements(tripId);
+      const allExpenses = this._collectTripExpenses(trip);
+      const plans = Array.isArray(trip.plans) ? trip.plans : [];
+      const accommodations = Array.isArray(trip.accommodations) ? trip.accommodations : [];
+      const wishlist = Array.isArray(trip.wishlist) ? trip.wishlist : [];
+      const packingList = Array.isArray(trip.packingList) ? trip.packingList : [];
+      const documents = Array.isArray(trip.documents) ? trip.documents : [];
+      const vehicleInfo = this._getVehicleDisplayInfo(trip);
+      const itinStats = this.getItineraryStats(tripId);
+      const packStats = this.getPackingStats(tripId);
 
-      // Collect all expenses
-      const allExpenses = [];
-      (trip.plans || []).forEach(p => {
-        (p.expenses || []).forEach(e => {
-          allExpenses.push({
-            title: `${p.title} · ${e.title || 'Expense'}`,
-            amount: Number(e.amount) || 0,
-            currency: e.currency || 'INR',
-            localAmount: e.localAmount,
-            paidBy: e.paidBy,
-            category: p.category || 'Plan',
-            date: e.date || p.date || trip.startDate
+      const modeLabels = {
+        car: '🚗 Car / Roadtrip', bike: '🏍️ Motorcycle', flight: '✈️ Flight',
+        train: '🚆 Train', bus: '🚌 Bus', mixed: '🗺️ Mixed Mode'
+      };
+      const slotLabels = {
+        morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night', all_day: 'All Day'
+      };
+      const prioLabels = {
+        must_do: '🔥 Must Do', recommended: '✨ Recommended', backup: '📌 Backup'
+      };
+
+      const appendTripHeader = (subtitle) => {
+        let h = `${trip.coverEmoji || '✈️'} *${trip.name} · ${subtitle}*\n`;
+        h += `📍 *Destination:* ${trip.destination || 'Unspecified'}\n`;
+        h += `📅 *Dates:* ${trip.startDate || '?'} → ${trip.endDate || '?'} (${days} Days)\n`;
+        h += `🏷️ *Status:* ${(trip.status || 'planning').toUpperCase()} · ${modeLabels[trip.travelMode] || trip.travelMode || 'Trip'}\n`;
+        if (trip.currency && trip.currency !== 'INR') {
+          h += `💱 *Currency:* ${trip.currency} (1 ${trip.currency} = ₹${trip.exchangeRate || 1})\n`;
+        }
+        h += `👥 *Travelers (${persons.length}):* ${persons.map(p => p.name).join(', ')}\n`;
+        if (vehicleInfo) {
+          let vLine = `🚗 *Vehicle:* ${vehicleInfo.name}${vehicleInfo.regNumber ? ` (${vehicleInfo.regNumber})` : ''}`;
+          if (vehicleInfo.startOdometer !== null || vehicleInfo.endOdometer !== null) {
+            vLine += ` · Odo: ${vehicleInfo.startOdometer ?? '?'} → ${vehicleInfo.endOdometer ?? '?'} km`;
+            if (vehicleInfo.distanceKm !== null) vLine += ` (${vehicleInfo.distanceKm} km)`;
+          }
+          h += `${vLine}\n`;
+        }
+        if (trip.notes) {
+          h += `📝 *Trip Notes:* ${trip.notes}\n`;
+        }
+        h += `\n`;
+        return h;
+      };
+
+      const appendItinerarySection = (includeFinancials) => {
+        let s = `🗺️ *ITINERARY SCHEDULE (${itinStats.visited}/${itinStats.total} visited · ${itinStats.percent}%):*\n`;
+        if (!plans.length) {
+          s += `_No itinerary plans added yet._\n\n`;
+          return s;
+        }
+        let curDay = -1;
+        plans.forEach(plan => {
+          const dNum = plan.dayNumber || 1;
+          if (dNum !== curDay) {
+            curDay = dNum;
+            const dDate = plan.date || _computeDayDateISO(trip.startDate, dNum);
+            s += `\n*── DAY ${curDay}${dDate ? ` (${dDate})` : ''} ──*\n`;
+          }
+          const isDone = plan.status === 'completed' || plan.status === 'visited';
+          const statusMark = isDone ? '✅ [Visited]' : (plan.status === 'booked' ? '🎫 [Booked]' : '⏳ [Pending]');
+          const slotStr = plan.timeSlot ? (slotLabels[plan.timeSlot] || plan.timeSlot) : '';
+          const timeParts = [slotStr, plan.time ? `⏰ ${plan.time}` : ''].filter(Boolean).join(' · ');
+          s += `• ${statusMark} *${plan.title}* [${plan.category || 'Activity'}]${timeParts ? ` (${timeParts})` : ''}\n`;
+          if (plan.location) s += `  📍 Location: ${plan.location}\n`;
+          const planMapUrl = this.getMapsUrl(plan);
+          if (planMapUrl) s += `  🧭 Maps: ${planMapUrl}\n`;
+          if (plan.bookingRef) s += `  🎫 Booking Ref: ${plan.bookingRef}\n`;
+          if (includeFinancials) {
+            const pf = this.getPlanFinancials(plan);
+            if (pf.estimatedCost > 0 || pf.actualTotal > 0) {
+              s += `  💰 Est: ${_fmtINR(pf.estimatedCost)} · Actual: ${_fmtINR(pf.actualTotal)}\n`;
+            }
+          } else if (Number(plan.estimatedCost) > 0) {
+            s += `  💰 Est. Cost: ${_fmtINR(plan.estimatedCost)}\n`;
+          }
+          if (plan.notes) s += `  📝 Notes: ${plan.notes}\n`;
+        });
+        s += `\n`;
+        return s;
+      };
+
+      const appendWishlistSection = () => {
+        let s = `💡 *SEEN & WISHLIST PLACES (${wishlist.length}):*\n`;
+        if (!wishlist.length) {
+          s += `_No wishlist spots saved._\n\n`;
+          return s;
+        }
+        wishlist.forEach((w, idx) => {
+          const prio = prioLabels[w.priority] || '✨ Recommended';
+          const statusTag = w.status === 'scheduled' ? '✅ In Itinerary' : '💡 Idea';
+          s += `${idx + 1}. *${w.title}* [${w.category || 'Spot'}] · ${prio} · ${statusTag}\n`;
+          if (w.location) s += `   📍 Location: ${w.location}\n`;
+          const wMapUrl = this.getMapsUrl(w);
+          if (wMapUrl) s += `   🧭 Maps: ${wMapUrl}\n`;
+          if (w.sourceUrl && w.sourceUrl !== wMapUrl) s += `   🔗 Inspiration: ${w.sourceUrl}\n`;
+          if (Number(w.estimatedCost) > 0) s += `   💰 Est. Cost: ${_fmtINR(w.estimatedCost)}\n`;
+          if (w.notes) s += `   📝 Notes: ${w.notes}\n`;
+        });
+        s += `\n`;
+        return s;
+      };
+
+      const appendPackingSection = () => {
+        let s = `🎒 *PACKING CHECKLIST (${packStats.packed}/${packStats.total} packed · ${packStats.percent}%):*\n`;
+        if (!packingList.length) {
+          s += `_No packing items added._\n\n`;
+          return s;
+        }
+        packingList.forEach(item => {
+          s += `• [${item.packed ? 'x' : ' '}] ${item.item} (${item.category || 'general'})\n`;
+        });
+        s += `\n`;
+        return s;
+      };
+
+      const appendAccommodationsSection = (includeFinancials) => {
+        let s = `🏨 *ACCOMMODATIONS & STAYS (${accommodations.length}):*\n`;
+        if (!accommodations.length) {
+          s += `_No hotel/stay bookings added._\n\n`;
+          return s;
+        }
+        const mealLabels = {
+          room_only: 'Room Only', breakfast: 'Breakfast Included', half_board: 'Half Board (B+D)',
+          full_board: 'Full Board', all_inclusive: 'All Inclusive'
+        };
+        accommodations.forEach((acc, idx) => {
+          const af = this.getAccommodationFinancials(acc);
+          const fxTotal = (acc.currency && acc.currency !== 'INR' && acc.localAmount) ? ` (${_fmtCurrency(acc.localAmount, acc.currency)})` : '';
+          s += `${idx + 1}. *${acc.name}* [${(acc.propertyType || 'hotel').toUpperCase()} · ${(acc.status || 'booked').toUpperCase()}]\n`;
+          s += `   📅 Stay: ${acc.checkInDate || '?'} → ${acc.checkOutDate || '?'} (${af.nights} ${af.nights === 1 ? 'Night' : 'Nights'})\n`;
+          s += `   ⏰ Check-in: ${acc.checkInTime || '14:00'} · Check-out: ${acc.checkOutTime || '11:00'}\n`;
+          if (acc.phone) s += `   📞 Mobile: ${acc.phone}${acc.alternatePhone ? ` / ${acc.alternatePhone}` : ''}${acc.contactName ? ` (${acc.contactName})` : ''}\n`;
+          if (acc.address) s += `   📍 Address: ${acc.address}\n`;
+          const stayMapUrl = this.getMapsUrl({ mapUrl: acc.mapUrl, location: acc.address, title: acc.name, lat: acc.lat, lng: acc.lng });
+          if (stayMapUrl) s += `   🧭 Maps: ${stayMapUrl}\n`;
+          if (acc.bookingRef) s += `   🎫 Booking Ref: \`${acc.bookingRef}\`\n`;
+          if (acc.roomDetails || acc.mealPlan) {
+            s += `   🛏️ Room: ${acc.roomDetails || 'Standard'} · 🍽️ ${mealLabels[acc.mealPlan] || acc.mealPlan || 'Room Only'}\n`;
+          }
+          if (includeFinancials || af.totalAmount > 0) {
+            s += `   💰 Total: *${_fmtINR(af.totalAmount)}*${fxTotal}`;
+            if (includeFinancials) {
+              s += ` · Paid: ${_fmtINR(af.paidTotal)} · Due: *${_fmtINR(af.balanceDue)}* (${af.paymentStatus.toUpperCase()})`;
+            }
+            s += `\n`;
+          }
+          if (acc.attachmentUrl) s += `   📎 Voucher: ${this._formatAttachmentDisplay(acc.attachmentUrl)}\n`;
+          if (acc.notes) s += `   📝 Notes: ${acc.notes}\n`;
+        });
+        s += `\n`;
+        return s;
+      };
+
+      const appendDocumentsSection = () => {
+        let s = `🔒 *BOOKING DOCUMENTS & CONTACTS (${documents.length}):*\n`;
+        if (!documents.length) {
+          s += `_No documents saved._\n\n`;
+          return s;
+        }
+        documents.forEach((doc, idx) => {
+          s += `${idx + 1}. *${doc.title}* [${(doc.type || 'other').toUpperCase()}]`;
+          if (doc.refCode) s += ` · Ref: \`${doc.refCode}\``;
+          if (doc.eventDate) s += ` · 📅 ${doc.eventDate}${doc.eventTime ? ` ${doc.eventTime}` : ''}`;
+          s += `\n`;
+          if (doc.linkedPlanId) {
+            const lp = plans.find(p => String(p.id) === String(doc.linkedPlanId));
+            if (lp) s += `   🗺️ Linked Plan: ${lp.title} (Day ${lp.dayNumber || 1})\n`;
+          }
+          if (doc.notes) s += `   📝 ${doc.notes}\n`;
+          if (doc.attachmentUrl) {
+            s += `   📎 Attachment: ${this._formatAttachmentDisplay(doc.attachmentUrl)}\n`;
+          }
+        });
+        s += `\n`;
+        return s;
+      };
+
+      const appendSettlementsSection = (includeUpi) => {
+        let s = '';
+        if (settlements.length > 0) {
+          s += `💸 *SETTLEMENT TRANSFERS (Minimum Cash Flow):*\n`;
+          settlements.forEach((st, idx) => {
+            const statusTag = st.status === 'settled' ? ' ✅ [Settled]' : ' ⏳ [Pending]';
+            s += `${idx + 1}. *${st.fromName}* owes *${st.toName}*: *${_fmtINR(st.amount)}*${statusTag}\n`;
+            if (includeUpi && st.status !== 'settled' && st.upiUrl) {
+              s += `   👉 1-Tap UPI: ${st.upiUrl}\n`;
+            }
           });
-        });
-      });
-      (trip.expenses || []).forEach(e => {
-        allExpenses.push({
-          title: e.title || 'General Expense',
-          amount: Number(e.amount) || 0,
-          currency: e.currency || 'INR',
-          localAmount: e.localAmount,
-          paidBy: e.paidBy,
-          category: e.category || 'General',
-          date: e.date || trip.startDate
-        });
-      });
+        } else {
+          s += `🎉 *All group expenses are completely balanced and settled!*\n`;
+        }
+        s += `\n`;
+        return s;
+      };
 
-      function resolveName(pid) {
-        const found = persons.find(p => String(p.id) === String(pid) || p.name === pid);
-        return found ? found.name : (pid || 'Partner');
-      }
+      const appendItemizedExpensesSection = () => {
+        if (!allExpenses.length) return `📝 *ITEMIZED EXPENSE LEDGER:* _No expenses logged yet._\n\n`;
+        let s = `📝 *ITEMIZED EXPENSE LEDGER (${allExpenses.length} transactions):*\n`;
+        allExpenses.forEach((e, idx) => {
+          const fxStr = (e.currency && e.currency !== 'INR' && e.localAmount) ? ` (${_fmtCurrency(e.localAmount, e.currency)})` : '';
+          const receiptStr = e.hasReceipt ? ' 📎' : '';
+          s += `${idx + 1}. [${e.date || '—'}] *${e.title}* [${e.category}] — *${_fmtINR(e.amount)}*${fxStr}${receiptStr}\n`;
+          s += `   💳 Paid by *${e.paidByName}* via ${e.paymentMethod} · Split: ${e.splitSummary}\n`;
+        });
+        s += `\n`;
+        return s;
+      };
 
       if (mode === 'settlement_only') {
-        let text = `✈️ *${trip.name} · Group Settlement & Math Summary*\n`;
-        text += `📍 *Destination:* ${trip.destination || 'Unspecified'}\n`;
-        text += `📅 *Dates:* ${trip.startDate} → ${trip.endDate}\n\n`;
+        let text = appendTripHeader('Group Settlement & Math Summary');
 
         text += `💰 *FINANCIAL OVERVIEW:*\n`;
         text += `• Total Group Spend: *${_fmtINR(fin.totalActualExpenses)}*\n`;
-        text += `• Total Expenses Logged: *${allExpenses.length}*\n`;
-        text += `• Travelers (${persons.length}): ${persons.map(p => p.name).join(', ')}\n\n`;
+        text += `• Total Expenses Logged: *${allExpenses.length}*\n\n`;
 
         text += `💳 *WHO PAID WHAT:*\n`;
         persons.forEach(p => {
           const pf = this.getPersonFinancials(tripId, p.id);
-          text += `• *${p.name}:* ${_fmtINR(pf.totalPaid)} (${pf.expensesCount} items)\n`;
+          const contactBits = [p.phone ? `📱 ${p.phone}` : '', p.upiId ? `⚡ ${p.upiId}` : ''].filter(Boolean).join(' · ');
+          text += `• *${p.name}:* ${_fmtINR(pf.totalPaid)} (${pf.expensesCount} items)${contactBits ? ` [${contactBits}]` : ''}\n`;
         });
         text += `\n`;
 
@@ -1861,66 +2816,48 @@
         persons.forEach(p => {
           const pf = this.getPersonFinancials(tripId, p.id);
           const sign = pf.netBalance >= 0 ? '+' : '';
-          const statusEmoji = pf.netBalance > 0 ? '🟢 Gets back' : (pf.netBalance < 0 ? '🔴 Owes' : '✅ Settled');
+          const statusEmoji = pf.netBalance > 0.01 ? '🟢 Gets back' : (pf.netBalance < -0.01 ? '🔴 Owes' : '✅ Settled');
           text += `• *${p.name}:* Paid ${_fmtINR(pf.totalPaid)} · Share ${_fmtINR(pf.totalShare)} ➔ *${sign}${_fmtINR(pf.netBalance)}* (${statusEmoji})\n`;
         });
         text += `\n`;
 
-        if (settlements.length > 0) {
-          text += `💸 *SETTLEMENT TRANSFERS (Minimum Cash Flow):*\n`;
-          settlements.forEach((s, idx) => {
-            text += `${idx + 1}. *${s.fromName}* owes *${s.toName}*: *${_fmtINR(s.amount)}*\n`;
-            if (s.upiUrl) {
-              text += `   👉 1-Tap UPI: ${s.upiUrl}\n`;
-            }
-          });
-        } else {
-          text += `🎉 *All group expenses are completely balanced and settled!*\n`;
-        }
-
-        text += `\n_Generated via LedgerMate Travel Financial Intelligence_ 🌴`;
+        text += appendSettlementsSection(true);
+        text += appendItemizedExpensesSection();
+        text += `_Generated via LedgerMate Travel Financial Intelligence_ 🌴`;
         return text;
       }
 
       if (mode === 'itinerary_only') {
-        let text = `✈️ *${trip.name} · Complete Itinerary*\n`;
-        text += `📍 *Destination:* ${trip.destination || 'Unspecified'}\n`;
-        text += `📅 *Dates:* ${trip.startDate} → ${trip.endDate} (${days} Days)\n\n`;
-
-        const plans = Array.isArray(trip.plans) ? trip.plans : [];
-        let currentDay = -1;
-
-        plans.forEach(plan => {
-          if (plan.dayNumber !== currentDay) {
-            currentDay = plan.dayNumber;
-            text += `\n*── DAY ${currentDay} ──*\n`;
-          }
-          const isDone = plan.status === 'completed' || plan.status === 'visited';
-          const statusMark = isDone ? '✅ [Visited]' : '⏳ [Pending]';
-          const timeStr = plan.time ? ` ⏰ ${plan.time}` : '';
-          text += `• ${statusMark} *${plan.title}* [${plan.category || 'Activity'}]${timeStr}\n`;
-          if (plan.location) text += `  📍 Location: ${plan.location}\n`;
-          const planMapUrl = this.getMapsUrl(plan);
-          if (planMapUrl) text += `  🧭 Maps: ${planMapUrl}\n`;
-          if (plan.notes) text += `  📝 Notes: ${plan.notes}\n`;
-        });
-
-        text += `\n_Generated via LedgerMate Travel Financial Intelligence_ 🌴`;
+        let text = appendTripHeader('Complete Itinerary & Travel Guide');
+        if (accommodations.length > 0) text += appendAccommodationsSection(false);
+        text += appendItinerarySection(false);
+        if (documents.length > 0) text += appendDocumentsSection();
+        if (wishlist.length > 0) text += appendWishlistSection();
+        text += `_Generated via LedgerMate Travel Financial Intelligence_ 🌴`;
         return text;
       }
 
-      // Default: Mode 'full'
-      let text = `✈️ *${trip.name} · Executive Travel & Financial Audit Report*\n`;
-      text += `📍 *Destination:* ${trip.destination || 'Unspecified'}\n`;
-      text += `📅 *Dates:* ${trip.startDate} → ${trip.endDate} (${days} Days)\n`;
-      text += `👥 *Travelers (${persons.length}):* ${persons.map(p => p.name).join(', ')}\n\n`;
+      if (mode === 'packing_docs') {
+        let text = appendTripHeader('Packing Checklist, Docs & Ideas');
+        if (accommodations.length > 0) text += appendAccommodationsSection(false);
+        text += appendPackingSection();
+        text += appendDocumentsSection();
+        text += appendWishlistSection();
+        text += `_Generated via LedgerMate Travel Financial Intelligence_ 🌴`;
+        return text;
+      }
+
+      // Default: Mode 'full' — includes 100% of Trip Data
+      let text = appendTripHeader('Executive Travel & Financial Audit Report');
 
       text += `💰 *EXECUTIVE FINANCIAL SUMMARY:*\n`;
-      text += `• Total Budget: *${_fmtINR(fin.budgetCap || fin.totalPlannedCost)}*\n`;
-      text += `• Total Spent: *${_fmtINR(fin.totalActualExpenses)}*\n`;
-      text += `• Remaining Safe Balance: *${_fmtINR(fin.remainingBudget)}*\n`;
+      text += `• Target Budget: *${_fmtINR(fin.budgetCap || fin.totalPlannedCost)}*\n`;
+      text += `• Planned Itinerary & Stays: *${_fmtINR(fin.totalPlannedCost)}*\n`;
+      text += `• Total Spent: *${_fmtINR(fin.totalActualExpenses)}* (Plans: ${_fmtINR(fin.totalPlanExpenses)} · Stays: ${_fmtINR(fin.totalAccommodationExpenses || 0)} · General: ${_fmtINR(fin.totalGeneralExpenses)})\n`;
+      text += `• Remaining Safe Balance: *${_fmtINR(fin.remainingBudget)}* (${fin.budgetUsagePercent}% used)\n`;
+      text += `• Plan Variance: *${fin.plannedVariance >= 0 ? `+${_fmtINR(fin.plannedVariance)} under` : `-${_fmtINR(Math.abs(fin.plannedVariance))} over`}*\n`;
       if (fin.dailyBudgetCap > 0) {
-        text += `• Daily Burn Allowance: *${_fmtINR(fin.dailyBudgetCap)}/day*\n`;
+        text += `• Daily Burn Cap: *${_fmtINR(fin.dailyBudgetCap)}/day* · Avg Spend: *${_fmtINR(fin.avgDailySpend)}/day* · Projected: *${_fmtINR(fin.projectedTotal)}*\n`;
       }
       text += `\n`;
 
@@ -1928,7 +2865,7 @@
         text += `📊 *SPENDING BY CATEGORY:*\n`;
         Object.keys(fin.categoryBreakdown).forEach(cat => {
           const item = fin.categoryBreakdown[cat];
-          text += `• ${cat}: *${_fmtINR(item.actual || 0)}*\n`;
+          text += `• ${cat}: *${_fmtINR(item.actual || 0)}* (Planned: ${_fmtINR(item.planned || 0)})\n`;
         });
         text += `\n`;
       }
@@ -1936,7 +2873,8 @@
       text += `💳 *WHO PAID WHAT:*\n`;
       persons.forEach(p => {
         const pf = this.getPersonFinancials(tripId, p.id);
-        text += `• *${p.name}:* ${_fmtINR(pf.totalPaid)} (${pf.expensesCount} expenses)\n`;
+        const contactBits = [p.phone ? `📱 ${p.phone}` : '', p.upiId ? `⚡ ${p.upiId}` : ''].filter(Boolean).join(' · ');
+        text += `• *${p.name}:* ${_fmtINR(pf.totalPaid)} (${pf.expensesCount} expenses)${contactBits ? ` [${contactBits}]` : ''}\n`;
       });
       text += `\n`;
 
@@ -1944,50 +2882,20 @@
       persons.forEach(p => {
         const pf = this.getPersonFinancials(tripId, p.id);
         const sign = pf.netBalance >= 0 ? '+' : '';
-        const statusEmoji = pf.netBalance > 0 ? '🟢 Gets back' : (pf.netBalance < 0 ? '🔴 Owes' : '✅ Settled');
+        const statusEmoji = pf.netBalance > 0.01 ? '🟢 Gets back' : (pf.netBalance < -0.01 ? '🔴 Owes' : '✅ Settled');
         text += `• *${p.name}:* Paid ${_fmtINR(pf.totalPaid)} · Share ${_fmtINR(pf.totalShare)} ➔ *${sign}${_fmtINR(pf.netBalance)}* (${statusEmoji})\n`;
       });
       text += `\n`;
 
-      if (settlements.length > 0) {
-        text += `💸 *SETTLEMENT TRANSFERS:*\n`;
-        settlements.forEach((s, idx) => {
-          text += `${idx + 1}. *${s.fromName}* owes *${s.toName}*: *${_fmtINR(s.amount)}*\n`;
-          if (s.upiUrl) {
-            text += `   👉 UPI Intent: ${s.upiUrl}\n`;
-          }
-        });
-        text += `\n`;
-      }
+      text += appendSettlementsSection(true);
+      text += appendItemizedExpensesSection();
+      text += appendAccommodationsSection(true);
+      text += appendItinerarySection(true);
+      text += appendWishlistSection();
+      text += appendPackingSection();
+      text += appendDocumentsSection();
 
-      if (allExpenses.length > 0) {
-        text += `📝 *ITEMIZED EXPENSE LEDGER (${allExpenses.length} transactions):*\n`;
-        allExpenses.forEach((e, idx) => {
-          const payer = resolveName(e.paidBy);
-          const fxStr = (e.currency && e.currency !== 'INR' && e.localAmount) ? ` (${window.LM_TripService.fmtCurrency(e.localAmount, e.currency)})` : '';
-          text += `${idx + 1}. [${e.date || ''}] ${e.title} [${e.category}] - *${_fmtINR(e.amount)}*${fxStr} (Paid by ${payer})\n`;
-        });
-        text += `\n`;
-      }
-
-      text += `🗺️ *ITINERARY SCHEDULE:*\n`;
-      const plans = Array.isArray(trip.plans) ? trip.plans : [];
-      let curDay = -1;
-      plans.forEach(plan => {
-        if (plan.dayNumber !== curDay) {
-          curDay = plan.dayNumber;
-          text += `\n*── DAY ${curDay} ──*\n`;
-        }
-        const isDone = plan.status === 'completed' || plan.status === 'visited';
-        const statusMark = isDone ? '✅' : '⏳';
-        const timeStr = plan.time ? ` ⏰ ${plan.time}` : '';
-        text += `• ${statusMark} ${plan.title}${timeStr}`;
-        const planMapUrl = this.getMapsUrl(plan);
-        if (planMapUrl) text += `\n  📍 Maps: ${planMapUrl}`;
-        text += `\n`;
-      });
-
-      text += `\n_Report generated via LedgerMate Travel Financial Intelligence_ 🌴`;
+      text += `_Report generated via LedgerMate Travel Financial Intelligence_ 🌴`;
       return text;
     },
 
@@ -1999,7 +2907,7 @@
       if (!trip) return '';
 
       const nowUtc = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-      const cleanTripName = (trip.name || 'Trip').replace(/[^\w\s-]/g, '');
+      const cleanTripName = _escapeICalText(trip.name || 'Trip');
       const lines = [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
@@ -2031,24 +2939,44 @@
         return `${y}${m}${day}T${h}${min}00`;
       }
 
-      const tripStartDate = trip.startDate || new Date().toISOString().split('T')[0];
+      const tripStartDate = trip.startDate || _todayISO();
+      const tripEndDate = trip.endDate || tripStartDate;
+      const tripDays = this.calculateTripDays(tripStartDate, tripEndDate);
+      const exclusiveEnd = _computeDayDateISO(tripEndDate, 2) || tripEndDate;
+      const travelers = (trip.persons || []).map(p => p.name).join(', ');
+      const fin = this.getTripFinancials(tripId);
+      const packStats = this.getPackingStats(tripId);
+
+      // Trip Overview all-day spanning event
+      let overviewDesc = `Destination: ${trip.destination || 'Unspecified'}\nStatus: ${trip.status || 'planning'}\nTravel Mode: ${trip.travelMode || 'car'}\nTravelers: ${travelers}\nBudget: ${_fmtINR(fin.budgetCap || fin.totalPlannedCost)} · Spent: ${_fmtINR(fin.totalActualExpenses)}\nPacking: ${packStats.packed}/${packStats.total}`;
+      if (trip.notes) overviewDesc += `\nNotes: ${trip.notes}`;
+      lines.push('BEGIN:VEVENT');
+      lines.push(`UID:trip_overview_${trip.id}@ledgermate`);
+      lines.push(`DTSTAMP:${nowUtc}`);
+      lines.push(`DTSTART;VALUE=DATE:${tripStartDate.replace(/-/g, '')}`);
+      lines.push(`DTEND;VALUE=DATE:${exclusiveEnd.replace(/-/g, '')}`);
+      lines.push(`SUMMARY:${_escapeICalText(`${trip.coverEmoji || '✈️'} ${trip.name} (${tripDays} Days)`)}`);
+      lines.push(`DESCRIPTION:${_escapeICalText(overviewDesc)}`);
+      if (trip.destination) lines.push(`LOCATION:${_escapeICalText(trip.destination)}`);
+      lines.push('END:VEVENT');
 
       // Add Plans
       (trip.plans || []).forEach(p => {
         const dayNum = Number(p.dayNumber) || 1;
-        const planDateObj = new Date(tripStartDate);
-        planDateObj.setDate(planDateObj.getDate() + (dayNum - 1));
-        const planDate = planDateObj.toISOString().split('T')[0];
+        const planDate = (p.date && /^\d{4}-\d{2}-\d{2}$/.test(p.date))
+          ? p.date
+          : (_computeDayDateISO(tripStartDate, dayNum) || tripStartDate);
 
         const hasTime = Boolean(p.time && /^\d{2}:\d{2}$/.test(p.time));
         const dtStart = hasTime ? formatIcalDate(planDate, p.time) : formatIcalDate(planDate);
-        const dtEnd = hasTime ? addMinutes(planDate, p.time, 120) : formatIcalDate(planDate);
+        const dtEnd = hasTime ? addMinutes(planDate, p.time, 120) : formatIcalDate(_computeDayDateISO(planDate, 2) || planDate);
 
         const mapUrl = this.getMapsUrl(p);
-        let desc = `Category: ${p.category || 'Activity'}\\nEstimated Cost: ₹${p.estimatedCost || 0}`;
-        if (p.bookingRef) desc += `\\nBooking Ref: ${p.bookingRef}`;
-        if (p.notes) desc += `\\nNotes: ${p.notes.replace(/\n/g, '\\n')}`;
-        if (mapUrl) desc += `\\nMaps Link: ${mapUrl}`;
+        const pf = this.getPlanFinancials(p);
+        let desc = `Day ${dayNum} (${p.timeSlot || 'all_day'}) · Status: ${p.status || 'planned'}\nCategory: ${p.category || 'Activity'}\nEstimated Cost: ${_fmtINR(pf.estimatedCost)} · Actual Spent: ${_fmtINR(pf.actualTotal)}`;
+        if (p.bookingRef) desc += `\nBooking Ref: ${p.bookingRef}`;
+        if (p.notes) desc += `\nNotes: ${p.notes}`;
+        if (mapUrl) desc += `\nMaps Link: ${mapUrl}`;
 
         lines.push('BEGIN:VEVENT');
         lines.push(`UID:plan_${p.id}_${trip.id}@ledgermate`);
@@ -2060,30 +2988,103 @@
           lines.push(`DTSTART;VALUE=DATE:${dtStart}`);
           lines.push(`DTEND;VALUE=DATE:${dtEnd}`);
         }
-        lines.push(`SUMMARY:${(p.title || 'Plan').replace(/[^\w\s-]/g, '')} [${p.category || 'Plan'}]`);
-        if (desc) lines.push(`DESCRIPTION:${desc}`);
-        if (p.location) lines.push(`LOCATION:${p.location.replace(/[^\w\s,-]/g, '')}`);
+        lines.push(`SUMMARY:${_escapeICalText(`${p.title || 'Plan'} [${p.category || 'Plan'}]`)}`);
+        if (desc) lines.push(`DESCRIPTION:${_escapeICalText(desc)}`);
+        if (p.location) lines.push(`LOCATION:${_escapeICalText(p.location)}`);
         if (mapUrl) lines.push(`URL:${mapUrl}`);
 
         // 1-hour alarm before activity
         lines.push('BEGIN:VALARM');
         lines.push('TRIGGER:-PT60M');
         lines.push('ACTION:DISPLAY');
-        lines.push(`DESCRIPTION:Reminder: ${p.title} in 1 hour`);
+        lines.push(`DESCRIPTION:${_escapeICalText(`Reminder: ${p.title} in 1 hour`)}`);
         lines.push('END:VALARM');
 
         lines.push('END:VEVENT');
       });
 
-      // Add Flight / Booking documents as calendar events
+      // Add all Documents & Bookings on their eventDate/eventTime (falling back to tripStartDate)
+      const docTypeIcons = {
+        flight: '✈️ Flight', hotel: '🏨 Hotel', ticket: '🎟️ Ticket', visa: '🛂 Visa',
+        insurance: '🛡️ Insurance', rental: '🚗 Rental', contact: '📞 Contact', other: '📄 Doc'
+      };
       (trip.documents || []).forEach(doc => {
-        if (doc.type === 'flight' || doc.type === 'hotel') {
+        const dDate = (doc.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(doc.eventDate)) ? doc.eventDate : tripStartDate;
+        const hasDocTime = Boolean(doc.eventTime && /^\d{2}:\d{2}$/.test(doc.eventTime));
+        const docEnd = _computeDayDateISO(dDate, 2) || dDate;
+        let dDesc = `Type: ${doc.type || 'other'}\nRef Code: ${doc.refCode || 'N/A'}`;
+        if (doc.notes) dDesc += `\nNotes: ${doc.notes}`;
+        if (doc.attachmentUrl) dDesc += `\nAttachment: ${this._formatAttachmentDisplay(doc.attachmentUrl)}`;
+
+        lines.push('BEGIN:VEVENT');
+        lines.push(`UID:doc_${doc.id}_${trip.id}@ledgermate`);
+        lines.push(`DTSTAMP:${nowUtc}`);
+        if (hasDocTime) {
+          lines.push(`DTSTART:${formatIcalDate(dDate, doc.eventTime)}`);
+          lines.push(`DTEND:${addMinutes(dDate, doc.eventTime, 60)}`);
+        } else {
+          lines.push(`DTSTART;VALUE=DATE:${dDate.replace(/-/g, '')}`);
+          lines.push(`DTEND;VALUE=DATE:${docEnd.replace(/-/g, '')}`);
+        }
+        lines.push(`SUMMARY:${_escapeICalText(`${docTypeIcons[doc.type] || '📄 Doc'}: ${doc.title || 'Booking'}${doc.refCode ? ` (Ref: ${doc.refCode})` : ''}`)}`);
+        lines.push(`DESCRIPTION:${_escapeICalText(dDesc)}`);
+        if (doc.attachmentUrl && /^https?:\/\//i.test(doc.attachmentUrl)) {
+          lines.push(`URL:${doc.attachmentUrl.trim()}`);
+        }
+        lines.push('END:VEVENT');
+      });
+
+      // Add Accommodation Check-In & Check-Out events
+      (trip.accommodations || []).forEach(acc => {
+        if (acc.status === 'cancelled') return;
+        const af = this.getAccommodationFinancials(acc);
+        const mapUrl = this.getMapsUrl({ mapUrl: acc.mapUrl, location: acc.address, title: acc.name, lat: acc.lat, lng: acc.lng });
+        const baseDesc = [
+          `Hotel: ${acc.name} (${acc.propertyType || 'hotel'})`,
+          `Stay: ${acc.checkInDate || '?'} to ${acc.checkOutDate || '?'} (${af.nights} nights)`,
+          acc.phone ? `Mobile: ${acc.phone}` : '',
+          acc.bookingRef ? `Booking Ref: ${acc.bookingRef}` : '',
+          acc.roomDetails ? `Room: ${acc.roomDetails}` : '',
+          `Total: ${_fmtINR(af.totalAmount)} · Paid: ${_fmtINR(af.paidTotal)} · Due: ${_fmtINR(af.balanceDue)}`,
+          acc.notes ? `Notes: ${acc.notes}` : '',
+          mapUrl ? `Maps: ${mapUrl}` : ''
+        ].filter(Boolean).join('\n');
+
+        if (acc.checkInDate && /^\d{4}-\d{2}-\d{2}$/.test(acc.checkInDate)) {
+          const ciTime = (acc.checkInTime && /^\d{2}:\d{2}$/.test(acc.checkInTime)) ? acc.checkInTime : '14:00';
           lines.push('BEGIN:VEVENT');
-          lines.push(`UID:doc_${doc.id}_${trip.id}@ledgermate`);
+          lines.push(`UID:stay_in_${acc.id}_${trip.id}@ledgermate`);
           lines.push(`DTSTAMP:${nowUtc}`);
-          lines.push(`DTSTART;VALUE=DATE:${tripStartDate.replace(/-/g, '')}`);
-          lines.push(`SUMMARY:${doc.type === 'flight' ? '✈️ Flight' : '🏨 Hotel'}: ${(doc.title || 'Booking').replace(/[^\w\s-]/g, '')}${doc.refCode ? ` (Ref: ${doc.refCode})` : ''}`);
-          lines.push(`DESCRIPTION:${(doc.notes || '').replace(/\n/g, '\\n')}\\nRef Code: ${doc.refCode || 'N/A'}`);
+          lines.push(`DTSTART:${formatIcalDate(acc.checkInDate, ciTime)}`);
+          lines.push(`DTEND:${addMinutes(acc.checkInDate, ciTime, 60)}`);
+          lines.push(`SUMMARY:${_escapeICalText(`🏨 Check-In: ${acc.name}${acc.bookingRef ? ` (${acc.bookingRef})` : ''}`)}`);
+          lines.push(`DESCRIPTION:${_escapeICalText(baseDesc)}`);
+          if (acc.address) lines.push(`LOCATION:${_escapeICalText(acc.address)}`);
+          if (mapUrl) lines.push(`URL:${mapUrl}`);
+          lines.push('BEGIN:VALARM');
+          lines.push('TRIGGER:-PT60M');
+          lines.push('ACTION:DISPLAY');
+          lines.push(`DESCRIPTION:${_escapeICalText(`Hotel Check-In: ${acc.name} in 1 hour`)}`);
+          lines.push('END:VALARM');
+          lines.push('END:VEVENT');
+        }
+
+        if (acc.checkOutDate && /^\d{4}-\d{2}-\d{2}$/.test(acc.checkOutDate)) {
+          const coTime = (acc.checkOutTime && /^\d{2}:\d{2}$/.test(acc.checkOutTime)) ? acc.checkOutTime : '11:00';
+          lines.push('BEGIN:VEVENT');
+          lines.push(`UID:stay_out_${acc.id}_${trip.id}@ledgermate`);
+          lines.push(`DTSTAMP:${nowUtc}`);
+          lines.push(`DTSTART:${formatIcalDate(acc.checkOutDate, coTime)}`);
+          lines.push(`DTEND:${addMinutes(acc.checkOutDate, coTime, 60)}`);
+          lines.push(`SUMMARY:${_escapeICalText(`🧳 Check-Out: ${acc.name}`)}`);
+          lines.push(`DESCRIPTION:${_escapeICalText(baseDesc)}`);
+          if (acc.address) lines.push(`LOCATION:${_escapeICalText(acc.address)}`);
+          if (mapUrl) lines.push(`URL:${mapUrl}`);
+          lines.push('BEGIN:VALARM');
+          lines.push('TRIGGER:-PT60M');
+          lines.push('ACTION:DISPLAY');
+          lines.push(`DESCRIPTION:${_escapeICalText(`Hotel Check-Out: ${acc.name} in 1 hour`)}`);
+          lines.push('END:VALARM');
           lines.push('END:VEVENT');
         }
       });
@@ -2185,31 +3186,241 @@
     // ─────────────────────────────────────────────────────────────
     // 17. PORTABLE TRIP PACKAGE EXPORT & IMPORT (.LM_TRIP)
     // ─────────────────────────────────────────────────────────────
+    resolveTripReceipts: async function (tripId) {
+      const trip = this.getTrip(tripId);
+      if (!trip) return {};
+      const resolvedMap = {};
+      if (typeof window === 'undefined' || !window.LM_ReceiptVault || typeof window.LM_ReceiptVault.getReceipts !== 'function') {
+        return resolvedMap;
+      }
+      try {
+        const receipts = await window.LM_ReceiptVault.getReceipts();
+        if (!Array.isArray(receipts) || !receipts.length) return resolvedMap;
+        const byId = new Map();
+        receipts.forEach(r => {
+          if (!r) return;
+          const id = r.id || r.receipt_id;
+          const url = r.fileUrl || r.file_url || r.localBlobUrl || r.dataUrl || null;
+          if (id && url) byId.set(String(id), url);
+        });
+
+        const patchExpense = (e) => {
+          if (e && e.receiptId && !e.receiptUrl && byId.has(String(e.receiptId))) {
+            const url = byId.get(String(e.receiptId));
+            resolvedMap[e.receiptId] = url;
+            e.receiptUrl = url;
+          }
+        };
+        (trip.plans || []).forEach(p => (p.expenses || []).forEach(patchExpense));
+        (trip.accommodations || []).forEach(a => (a.expenses || []).forEach(patchExpense));
+        (trip.expenses || []).forEach(patchExpense);
+      } catch (e) {
+        console.warn('[TripService] ReceiptVault resolution warning:', e);
+      }
+      return resolvedMap;
+    },
+
+    exportTripPackageAsync: async function (tripId, options = {}) {
+      await this.resolveTripReceipts(tripId);
+      return this.exportTripPackage(tripId, options);
+    },
+
     exportTripPackage: function (tripId, options = {}) {
       const trip = this.getTrip(tripId);
       if (!trip) throw new Error('Trip not found');
 
       const clone = JSON.parse(JSON.stringify(trip));
+      delete clone._itineraryBackup;
+
+      const vehInfo = this._getVehicleDisplayInfo(trip);
+      if (vehInfo) {
+        clone.vehicleInfo = {
+          name: vehInfo.name,
+          regNumber: vehInfo.regNumber,
+          type: vehInfo.type
+        };
+      }
+
       if (!options.includeLedgerLinks) {
         (clone.plans || []).forEach(p => {
           (p.expenses || []).forEach(e => {
             delete e.linkedTxId;
           });
         });
+        (clone.accommodations || []).forEach(a => {
+          (a.expenses || []).forEach(e => {
+            delete e.linkedTxId;
+          });
+        });
         (clone.expenses || []).forEach(e => {
           delete e.linkedTxId;
+        });
+        (clone.settlements || []).forEach(s => {
+          delete s.linkedTxId;
         });
       }
 
       return JSON.stringify({
         format: 'ledgermate_trip_v1',
-        version: '2.0',
+        version: '2.1',
         exportedAt: new Date().toISOString(),
         trip: clone
       }, null, 2);
     },
 
-    importTripPackage: async function (rawContent) {
+    _mergeImportedTripIntoTarget: async function (targetTrip, importedTrip) {
+      const personIdMap = new Map();
+      if (!Array.isArray(targetTrip.persons)) targetTrip.persons = [];
+
+      (importedTrip.persons || []).forEach(impP => {
+        if (!impP || !impP.name) return;
+        const existing = targetTrip.persons.find(tp =>
+          String(tp.id) === String(impP.id) ||
+          (tp.name && tp.name.trim().toLowerCase() === String(impP.name).trim().toLowerCase())
+        );
+        if (existing) {
+          personIdMap.set(String(impP.id), existing.id);
+          if (!existing.phone && impP.phone) existing.phone = impP.phone;
+          if (!existing.upiId && impP.upiId) existing.upiId = impP.upiId;
+        } else {
+          const newPid = _generateId('p');
+          personIdMap.set(String(impP.id), newPid);
+          targetTrip.persons.push(Object.assign({}, impP, { id: newPid }));
+        }
+      });
+
+      const remapPid = (pid) => personIdMap.get(String(pid)) || pid;
+      const remapExpense = (exp, prefix) => {
+        const clone = JSON.parse(JSON.stringify(exp));
+        clone.id = _generateId(prefix);
+        delete clone.linkedTxId;
+        clone.paidBy = remapPid(clone.paidBy);
+        if (Array.isArray(clone.sharedWith)) clone.sharedWith = clone.sharedWith.map(remapPid);
+        if (clone.splitDetails && typeof clone.splitDetails === 'object') {
+          const mapped = {};
+          Object.entries(clone.splitDetails).forEach(([k, v]) => { mapped[remapPid(k)] = v; });
+          clone.splitDetails = mapped;
+        }
+        return clone;
+      };
+
+      const expKey = (e) => `${(e.title || '').trim().toLowerCase()}|${Number(e.amount) || 0}|${e.date || ''}`;
+
+      // Merge plans & nested expenses
+      if (!Array.isArray(targetTrip.plans)) targetTrip.plans = [];
+      const planIdMap = {};
+      (importedTrip.plans || []).forEach(impPlan => {
+        const existingPlan = targetTrip.plans.find(tp =>
+          (Number(tp.dayNumber) || 1) === (Number(impPlan.dayNumber) || 1) &&
+          (tp.title || '').trim().toLowerCase() === (impPlan.title || '').trim().toLowerCase()
+        );
+        if (existingPlan) {
+          planIdMap[impPlan.id] = existingPlan.id;
+          if (!Array.isArray(existingPlan.expenses)) existingPlan.expenses = [];
+          const existingKeys = new Set(existingPlan.expenses.map(expKey));
+          (impPlan.expenses || []).forEach(e => {
+            if (!existingKeys.has(expKey(e))) {
+              existingPlan.expenses.push(remapExpense(e, 'pexp'));
+            }
+          });
+        } else {
+          const clonedPlan = JSON.parse(JSON.stringify(impPlan));
+          const oldId = clonedPlan.id;
+          clonedPlan.id = _generateId('plan');
+          planIdMap[oldId] = clonedPlan.id;
+          clonedPlan.expenses = (clonedPlan.expenses || []).map(e => remapExpense(e, 'pexp'));
+          targetTrip.plans.push(clonedPlan);
+        }
+      });
+      targetTrip.plans.sort((a, b) => {
+        if ((a.dayNumber || 1) !== (b.dayNumber || 1)) return (a.dayNumber || 1) - (b.dayNumber || 1);
+        return (a.time || '99:99').localeCompare(b.time || '99:99');
+      });
+
+      // Merge general expenses
+      if (!Array.isArray(targetTrip.expenses)) targetTrip.expenses = [];
+      const genKeys = new Set(targetTrip.expenses.map(expKey));
+      (importedTrip.expenses || []).forEach(e => {
+        if (!genKeys.has(expKey(e))) {
+          targetTrip.expenses.push(remapExpense(e, 'gexp'));
+        }
+      });
+
+      // Merge wishlist
+      if (!Array.isArray(targetTrip.wishlist)) targetTrip.wishlist = [];
+      const wishTitles = new Set(targetTrip.wishlist.map(w => (w.title || '').trim().toLowerCase()));
+      (importedTrip.wishlist || []).forEach(w => {
+        const key = (w.title || '').trim().toLowerCase();
+        if (key && !wishTitles.has(key)) {
+          const cw = JSON.parse(JSON.stringify(w));
+          cw.id = _generateId('wish');
+          if (cw.scheduledPlanId && planIdMap[cw.scheduledPlanId]) cw.scheduledPlanId = planIdMap[cw.scheduledPlanId];
+          targetTrip.wishlist.push(cw);
+          wishTitles.add(key);
+        }
+      });
+
+      // Merge packingList
+      if (!Array.isArray(targetTrip.packingList)) targetTrip.packingList = [];
+      (importedTrip.packingList || []).forEach(item => {
+        const key = (item.item || '').trim().toLowerCase();
+        if (!key) return;
+        const existingItem = targetTrip.packingList.find(p => (p.item || '').trim().toLowerCase() === key);
+        if (existingItem) {
+          existingItem.packed = Boolean(existingItem.packed || item.packed);
+        } else {
+          targetTrip.packingList.push(Object.assign({}, item, { id: _generateId('pack') }));
+        }
+      });
+
+      // Merge documents
+      if (!Array.isArray(targetTrip.documents)) targetTrip.documents = [];
+      const docKey = (d) => `${(d.title || '').trim().toLowerCase()}|${(d.refCode || '').trim().toLowerCase()}`;
+      const existingDocs = new Set(targetTrip.documents.map(docKey));
+      (importedTrip.documents || []).forEach(d => {
+        if (!existingDocs.has(docKey(d))) {
+          const cd = JSON.parse(JSON.stringify(d));
+          cd.id = _generateId('doc');
+          if (cd.linkedPlanId && planIdMap[cd.linkedPlanId]) cd.linkedPlanId = planIdMap[cd.linkedPlanId];
+          targetTrip.documents.push(cd);
+          existingDocs.add(docKey(d));
+        }
+      });
+
+      if (importedTrip.notes && !targetTrip.notes) {
+        targetTrip.notes = importedTrip.notes;
+      }
+
+      // Merge accommodations & stay expenses
+      if (!Array.isArray(targetTrip.accommodations)) targetTrip.accommodations = [];
+      (importedTrip.accommodations || []).forEach(impStay => {
+        const stayName = (impStay.name || '').trim().toLowerCase();
+        const existingStay = targetTrip.accommodations.find(a =>
+          (a.name || '').trim().toLowerCase() === stayName &&
+          (a.checkInDate || '') === (impStay.checkInDate || '')
+        );
+        if (existingStay) {
+          if (!Array.isArray(existingStay.expenses)) existingStay.expenses = [];
+          const existingKeys = new Set(existingStay.expenses.map(expKey));
+          (impStay.expenses || []).forEach(e => {
+            if (!existingKeys.has(expKey(e))) {
+              existingStay.expenses.push(remapExpense(e, 'sexp'));
+            }
+          });
+        } else {
+          const clonedStay = JSON.parse(JSON.stringify(impStay));
+          clonedStay.id = _generateId('stay');
+          clonedStay.expenses = (clonedStay.expenses || []).map(e => remapExpense(e, 'sexp'));
+          targetTrip.accommodations.push(clonedStay);
+        }
+      });
+      targetTrip.accommodations.sort((a, b) => (a.checkInDate || '').localeCompare(b.checkInDate || ''));
+
+      await this.saveTripToDB(targetTrip);
+      return targetTrip;
+    },
+
+    importTripPackage: async function (rawContent, options = {}) {
       let payload;
       if (typeof rawContent === 'string') {
         payload = JSON.parse(rawContent);
@@ -2222,41 +3433,76 @@
         throw new Error('Invalid trip package payload');
       }
 
+      if (options && options.mode === 'merge' && options.targetTripId) {
+        const target = this.getTrip(options.targetTripId);
+        if (!target) throw new Error('Target trip for merge not found');
+        return this._mergeImportedTripIntoTarget(target, importedTrip);
+      }
+
       const newTripId = _generateId('trip');
       importedTrip.id = newTripId;
       importedTrip.name = (importedTrip.name + ' (Imported)').trim();
+      importedTrip.currency = (importedTrip.currency || 'INR').toUpperCase();
+      importedTrip.exchangeRate = Number(importedTrip.exchangeRate) || DEFAULT_FX_RATES[importedTrip.currency] || 1.0;
+      importedTrip.status = importedTrip.status || 'planning';
+      importedTrip.persons = _normalizePersonList(importedTrip.persons);
+      importedTrip.plans = Array.isArray(importedTrip.plans) ? importedTrip.plans : [];
+      importedTrip.wishlist = Array.isArray(importedTrip.wishlist) ? importedTrip.wishlist : [];
+      importedTrip.documents = Array.isArray(importedTrip.documents) ? importedTrip.documents : [];
+      importedTrip.packingList = Array.isArray(importedTrip.packingList) ? importedTrip.packingList : [];
+      importedTrip.expenses = Array.isArray(importedTrip.expenses) ? importedTrip.expenses : [];
+      importedTrip.settlements = Array.isArray(importedTrip.settlements) ? importedTrip.settlements : [];
+      importedTrip.accommodations = Array.isArray(importedTrip.accommodations) ? importedTrip.accommodations : [];
+      delete importedTrip._itineraryBackup;
       importedTrip.createdAt = new Date().toISOString();
       importedTrip.updatedAt = new Date().toISOString();
 
       const planIdMap = {};
-      (importedTrip.plans || []).forEach(p => {
+      importedTrip.plans.forEach(p => {
         const oldId = p.id;
         p.id = _generateId('plan');
         planIdMap[oldId] = p.id;
-        (p.expenses || []).forEach(e => {
+        if (!Array.isArray(p.expenses)) p.expenses = [];
+        p.expenses.forEach(e => {
           e.id = _generateId('pexp');
           delete e.linkedTxId;
         });
       });
 
-      (importedTrip.wishlist || []).forEach(w => {
+      importedTrip.wishlist.forEach(w => {
         w.id = _generateId('wish');
         if (w.scheduledPlanId && planIdMap[w.scheduledPlanId]) {
           w.scheduledPlanId = planIdMap[w.scheduledPlanId];
         }
       });
 
-      (importedTrip.documents || []).forEach(d => {
+      importedTrip.documents.forEach(d => {
         d.id = _generateId('doc');
+        if (d.linkedPlanId && planIdMap[d.linkedPlanId]) {
+          d.linkedPlanId = planIdMap[d.linkedPlanId];
+        }
       });
 
-      (importedTrip.packingList || []).forEach(item => {
+      importedTrip.packingList.forEach(item => {
         item.id = _generateId('pack');
       });
 
-      (importedTrip.expenses || []).forEach(e => {
+      importedTrip.expenses.forEach(e => {
         e.id = _generateId('gexp');
         delete e.linkedTxId;
+      });
+
+      importedTrip.settlements.forEach(s => {
+        delete s.linkedTxId;
+      });
+
+      importedTrip.accommodations.forEach(a => {
+        a.id = _generateId('stay');
+        if (!Array.isArray(a.expenses)) a.expenses = [];
+        a.expenses.forEach(e => {
+          e.id = _generateId('sexp');
+          delete e.linkedTxId;
+        });
       });
 
       const trips = this.getTrips();
@@ -2629,13 +3875,30 @@
         const foundIdx = withCoords.findIndex(item => String(item.plan.id) === String(options.startPlanId));
         if (foundIdx !== -1) startIdx = foundIdx;
       } else {
-        // Look for stay/hotel category
+        // Look for stay/hotel category in day plans, else fallback to active accommodation for that day
         const stayIdx = withCoords.findIndex(item => {
           const cat = (item.plan.category || '').toLowerCase();
           const title = (item.plan.title || '').toLowerCase();
           return cat === 'stay' || cat === 'hotel' || title.includes('hotel') || title.includes('resort');
         });
-        if (stayIdx !== -1) startIdx = stayIdx;
+        if (stayIdx !== -1) {
+          startIdx = stayIdx;
+        } else {
+          const dayStays = this.getAccommodationForDay(tripId, dNum);
+          if (dayStays.length > 0) {
+            const stayCoords = this.extractCoordinates(dayStays[0]);
+            if (stayCoords) {
+              let bestDist = Infinity;
+              withCoords.forEach((wc, idx) => {
+                const dist = this.calculateHaversineDistance(stayCoords.lat, stayCoords.lng, wc.coords.lat, wc.coords.lng);
+                if (dist < bestDist) {
+                  bestDist = dist;
+                  startIdx = idx;
+                }
+              });
+            }
+          }
+        }
       }
 
       // Nearest Neighbor Greedy Selection

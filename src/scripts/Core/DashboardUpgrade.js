@@ -372,7 +372,16 @@
       var daysUntil = tripData.daysUntil;
       var totalDays = window.LM_TripService.calculateTripDays ? window.LM_TripService.calculateTripDays(trip.startDate, trip.endDate) : 1;
 
-      var fin = window.LM_TripService.calculateFinancials ? window.LM_TripService.calculateFinancials(trip) : { budgetCap: 0, spentTotal: 0, balance: 0 };
+      var rawFin = window.LM_TripService.getTripFinancials
+        ? window.LM_TripService.getTripFinancials(trip.id)
+        : (window.LM_TripService.calculateFinancials ? window.LM_TripService.calculateFinancials(trip) : null);
+      var fin = rawFin
+        ? {
+            budgetCap: rawFin.budgetCap || rawFin.totalPlannedCost || 0,
+            spentTotal: rawFin.totalActualExpenses !== undefined ? rawFin.totalActualExpenses : (rawFin.spentTotal || 0),
+            balance: rawFin.remainingBudget !== undefined ? rawFin.remainingBudget : (rawFin.balance || 0)
+          }
+        : { budgetCap: 0, spentTotal: 0, balance: 0 };
 
       var badgeText = status === 'active' 
         ? `🌴 ONGOING TRIP · Day ${currentDay} of ${totalDays}` 
@@ -398,12 +407,13 @@
       // Next itinerary activity for current or start day
       var nextPlanHtml = '';
       var targetDay = status === 'active' ? currentDay : 1;
-      var targetPlans = (trip.plans || []).filter(function (p) { return Number(p.day) === Number(targetDay); });
+      var targetPlans = (trip.plans || []).filter(function (p) { return Number(p.dayNumber || p.day || 1) === Number(targetDay); });
       if (targetPlans.length > 0) {
         var nextPlan = targetPlans[0];
         var mapsBtn = '';
-        if (nextPlan.mapsLink) {
-          mapsBtn = `<a href="${nextPlan.mapsLink}" target="_blank" rel="noopener noreferrer" class="dash-trip-maps-link" title="Open in Google Maps">📍 Open Map</a>`;
+        var directMapUrl = (window.LM_TripService.getMapsUrl && window.LM_TripService.getMapsUrl(nextPlan)) || nextPlan.mapUrl || nextPlan.mapsLink || '';
+        if (directMapUrl) {
+          mapsBtn = `<a href="${directMapUrl}" target="_blank" rel="noopener noreferrer" class="dash-trip-maps-link" title="Open in Google Maps">📍 Open Map</a>`;
         } else if (nextPlan.location || trip.destination) {
           var query = encodeURIComponent((nextPlan.location || trip.destination) + ' ' + (nextPlan.title || ''));
           mapsBtn = `<a href="https://www.google.com/maps/search/?api=1&query=${query}" target="_blank" rel="noopener noreferrer" class="dash-trip-maps-link" title="Search in Google Maps">📍 Map</a>`;
@@ -423,6 +433,28 @@
         `;
       }
 
+      var activeStayHtml = '';
+      if (window.LM_TripService.getAccommodationForDay) {
+        var staysForDay = window.LM_TripService.getAccommodationForDay(trip.id, targetDay);
+        if (staysForDay.length > 0) {
+          var activeStay = staysForDay[0];
+          var stayMap = window.LM_TripService.getMapsUrl ? window.LM_TripService.getMapsUrl({ mapUrl: activeStay.mapUrl, location: activeStay.address, title: activeStay.name, lat: activeStay.lat, lng: activeStay.lng }) : '';
+          activeStayHtml = `
+            <div class="dash-trip-plan-highlight" style="margin-top:6px;">
+              <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; letter-spacing:0.5px; font-weight:700;">
+                🏨 Accommodation (${activeStay.checkInDate || ''} → ${activeStay.checkOutDate || ''})
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-top:3px; gap:8px; flex-wrap:wrap;">
+                <span style="font-size:13px; font-weight:600; color:var(--text);">
+                  ${activeStay.name}${activeStay.phone ? ' · 📞 ' + activeStay.phone : ''}${activeStay.bookingRef ? ' · Ref: ' + activeStay.bookingRef : ''}
+                </span>
+                ${stayMap ? `<a href="${stayMap}" target="_blank" rel="noopener noreferrer" class="dash-trip-maps-link">📍 Hotel Map</a>` : ''}
+              </div>
+            </div>
+          `;
+        }
+      }
+
       var html = `
         <div class="dash-active-trip-card">
           <div class="dash-active-trip-header">
@@ -434,7 +466,7 @@
               <button type="button" class="dash-trip-btn-sec" onclick="if(window.LM_TripUI)LM_TripUI.openGeneralExpenseModal('${trip.id}')" title="Log Trip Expense">
                 ⚡ + Expense
               </button>
-              <button type="button" class="dash-trip-btn-primary" onclick="if(typeof showPage==='function')showPage('trips'); if(window.LM_TripUI)LM_TripUI.openTripWorkspace('${trip.id}');" title="Open Full Trip Workspace">
+              <button type="button" class="dash-trip-btn-primary" onclick="if(typeof showPage==='function')showPage('trips'); if(window.LM_TripUI)(window.LM_TripUI.openTrip ? LM_TripUI.openTrip('${trip.id}') : LM_TripUI.renderTripWorkspace('${trip.id}'));" title="Open Full Trip Workspace">
                 Trip Hub →
               </button>
             </div>
@@ -463,6 +495,7 @@
             </div>
 
             ${nextPlanHtml}
+            ${activeStayHtml}
             ${cardTip}
           </div>
         </div>
