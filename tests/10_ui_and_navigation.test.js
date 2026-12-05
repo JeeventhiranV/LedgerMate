@@ -13,12 +13,13 @@ const ROOT = path.resolve(__dirname, '..');
 // Setup mock browser environment
 setupMockBrowser();
 
-// Provide state
+// Provide state with current-month dates matching SankeyCashFlow's UTC month filter
+const curMonth = new Date().toISOString().slice(0, 7);
 window.state = {
   transactions: [
-    { id: 'tx1', type: 'in', amount: 100000, category: 'Salary', date: '2026-11-01' },
-    { id: 'tx2', type: 'out', amount: 30000, category: 'Rent', date: '2026-11-05' },
-    { id: 'tx3', type: 'out', amount: 15000, category: 'Groceries', date: '2026-11-10' }
+    { id: 'tx1', type: 'in', amount: 100000, category: 'Salary', date: `${curMonth}-01` },
+    { id: 'tx2', type: 'out', amount: 30000, category: 'Rent', date: `${curMonth}-05` },
+    { id: 'tx3', type: 'out', amount: 15000, category: 'Groceries', date: `${curMonth}-10` }
   ]
 };
 
