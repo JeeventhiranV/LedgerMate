@@ -1527,8 +1527,11 @@
               <button class="tp-btn-secondary" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}')" title="Add a new friend or companion to this trip">
                 <span>＋</span> Add Friend
               </button>
-              <button class="tp-btn-secondary" onclick="window.LM_TripUI.openWhatsAppShareModal('${trip.id}')" title="Share settlement breakdown on WhatsApp">
-                <span>💬</span> WhatsApp Audit
+              <button class="tp-btn-secondary" onclick="window.LM_TripUI.openWhatsAppShareModal('${trip.id}', { mode: 'settlement_only' })" title="Share split details & who needs to pay via WhatsApp or Link">
+                <span>💬</span> Share Split
+              </button>
+              <button class="tp-btn-secondary" onclick="window.LM_TripUI.openPrintableStatementModal('${trip.id}', { focus: 'splits' })" title="View, print or download Split & Debt Settlement PDF">
+                <span>📄</span> Split PDF
               </button>
               <button class="tp-btn-secondary" onclick="window.LM_TripUI.markAllSettled('${trip.id}')" title="Mark all debts settled">
                 <span>✅</span> Mark All Settled
@@ -1644,12 +1647,23 @@
           <div style="margin-bottom:28px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
               <div>
-                <h4 style="font-size:14px; font-weight:700; color:var(--text); margin:0;">⚡ Optimized Debt Settlements</h4>
-                <p style="font-size:11.5px; color:var(--text-3); margin:2px 0 0;">Minimum cash flow transfers that settle everyone's balances with fewest transactions</p>
+                <h4 style="font-size:14px; font-weight:700; color:var(--text); margin:0;">⚡ Who Needs to Pay Whom (Debt Settlements)</h4>
+                <p style="font-size:11.5px; color:var(--text-3); margin:2px 0 0;">Minimum cash-flow transfers showing exact payer, payee, UPI details &amp; remaining balances</p>
               </div>
+              ${payments.length > 0 ? `
+                <div class="tp-settlement-summary-strip">
+                  <span style="color:${pendingTransfers.length > 0 ? 'var(--amber, #f59e0b)' : 'var(--emerald)'}; font-weight:700;">
+                    ${pendingTransfers.length > 0 ? `⏳ ${pendingTransfers.length} Pending (${_fmtINR(pendingTotal)})` : '✅ All Settled'}
+                  </span>
+                  ${payments.filter(x => x.status === 'settled').length > 0 ? `
+                    <span style="color:var(--text-3);">·</span>
+                    <span style="color:var(--emerald); font-weight:600;">✅ ${payments.filter(x => x.status === 'settled').length} Confirmed</span>
+                  ` : ''}
+                </div>
+              ` : ''}
             </div>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap:12px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap:12px;">
               ${payments.length === 0 ? `
                 <div style="grid-column:1/-1; text-align:center; padding:32px; background:var(--surface-card); border-radius:12px; color:var(--text-3); font-size:13px;">
                   🎉 All balances are settled or no shared expenses logged yet!
@@ -1659,21 +1673,32 @@
                 const isPartial = p.status === 'partial';
                 const payAmt = isPartial ? p.remainingAmount : p.amount;
                 const upiUrl = window.LM_TripService.getUpiIntentUrl(trip.id, p.toId || p.to, payAmt, trip.name, p.fromName);
+                const statusPillCls = isSettled ? 'settled' : (isPartial ? 'partial' : 'pending');
+                const statusPillLabel = isSettled ? 'SETTLED' : (isPartial ? 'PARTIAL PAID' : 'NEEDS TO PAY');
 
                 return `
-                  <div class="tp-settlement-card">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
-                      <div style="font-size:13.5px; font-weight:700; color:var(--text);">
-                        ${_esc(p.fromName)} <span style="color:var(--text-3);">➔</span> ${_esc(p.toName)}
+                  <div class="tp-settlement-card ${statusPillCls}">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; gap:8px;">
+                      <div style="min-width:0;">
+                        <span class="tp-settlement-status-pill ${statusPillCls}">${statusPillLabel}</span>
+                        <div style="font-size:13.5px; font-weight:700; color:var(--text); margin-top:5px;">
+                          ${_esc(p.fromName)} <span style="color:var(--text-3); font-weight:500;">${isSettled ? 'paid' : 'needs to pay'}</span> <span style="color:var(--teal);">${_esc(p.toName)}</span>
+                        </div>
+                        ${(p.toUpiId || p.toPhone) && !isSettled ? `
+                          <div style="font-size:11px; color:var(--text-3); margin-top:3px; display:flex; gap:8px; flex-wrap:wrap;">
+                            ${p.toUpiId ? `<span>⚡ ${_esc(p.toUpiId)}</span>` : ''}
+                            ${p.toPhone ? `<span>📱 ${_esc(p.toPhone)}</span>` : ''}
+                          </div>
+                        ` : ''}
                       </div>
-                      <div style="text-align:right;">
-                        <div style="font-family:var(--font-m); font-size:15px; font-weight:700; color:var(--teal);">
+                      <div style="text-align:right; flex-shrink:0;">
+                        <div style="font-family:var(--font-m); font-size:16px; font-weight:800; color:${isSettled ? 'var(--emerald)' : 'var(--teal)'};">
                           ${_fmtINR(payAmt)}
                         </div>
                         ${isPartial ? `<div style="font-size:10.5px; color:var(--text-3);">of ${_fmtINR(p.amount)} (${_fmtINR(p.settledAmount)} paid)</div>` : ''}
                       </div>
                     </div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-top:10px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.08);">
                       ${isSettled ? `
                         <span style="font-size:11.5px; font-weight:700; color:var(--emerald);">
                           ✅ Confirmed Settled${p.settledAt ? ` · ${_esc(_formatDateTimeStamp('', '', p.settledAt))}` : ''}
@@ -1682,12 +1707,15 @@
                           ↩ Undo
                         </button>
                       ` : `
-                        <div style="display:flex; align-items:center; gap:6px;">
+                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
                           <a href="${upiUrl}" class="tp-btn-primary" style="padding:5px 10px; font-size:11px; text-decoration:none; display:inline-flex; align-items:center; gap:4px;">
                             ⚡ Pay UPI
                           </a>
                           <button type="button" class="tp-btn-secondary" style="padding:5px 8px; font-size:11px;" onclick="window.LM_TripUI.openUpiQrModal('${_esc(p.fromName)}', '${_esc(p.toName)}', ${payAmt}, '${_esc(trip.name)}', '${trip.id}', '${p.toId || p.to}')">
                             📱 QR
+                          </button>
+                          <button type="button" class="tp-btn-secondary" style="padding:5px 8px; font-size:11px;" onclick="window.LM_TripUI.sendFriendSettlementWhatsApp('${trip.id}', '${p.fromId || p.from}')" title="Send reminder to ${_esc(p.fromName)}">
+                            💬 Remind
                           </button>
                         </div>
                         <button class="tp-btn-secondary" style="padding:5px 10px; font-size:11px;" onclick="window.LM_TripUI.confirmSettlement('${trip.id}', '${p.fromId || p.from}', '${p.toId || p.to}', ${payAmt}, ${isPartial ? 'true' : 'false'})">
@@ -1895,6 +1923,13 @@
       }
     },
 
+    _buildWhatsAppUrl: function (phone, msg) {
+      let cleanPhone = (phone || '').replace(/[^0-9]/g, '');
+      if (cleanPhone.length === 10) cleanPhone = '91' + cleanPhone;
+      const base = cleanPhone ? `https://wa.me/${cleanPhone}?text=` : 'https://wa.me/?text=';
+      return `${base}${encodeURIComponent(String(msg || '').substring(0, 12000))}`;
+    },
+
     sendFriendSettlementWhatsApp: function (tripId, personId) {
       const msg = window.LM_TripService.generatePersonSettlementWhatsAppMessage(tripId, personId);
       if (!msg) {
@@ -1902,13 +1937,8 @@
         return;
       }
       const trip = window.LM_TripService.getTrip(tripId);
-      const person = (trip?.persons || []).find(p => p.id === personId);
-      const cleanPhone = (person?.phone || '').replace(/[^0-9]/g, '');
-
-      let waUrl = `https://wa.me/?text=${encodeURIComponent(msg)}`;
-      if (cleanPhone) {
-        waUrl = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(msg)}`;
-      }
+      const person = (trip?.persons || []).find(p => String(p.id) === String(personId));
+      const waUrl = this._buildWhatsAppUrl(person?.phone || '', msg);
       window.open(waUrl, '_blank', 'noopener,noreferrer');
     },
 
@@ -4473,9 +4503,15 @@
     // ─────────────────────────────────────────────────────────────
     // 15.1 ENTERPRISE WHATSAPP AUDIT & SHARE MODAL
     // ─────────────────────────────────────────────────────────────
-    openWhatsAppShareModal: function (tripId) {
+    openWhatsAppShareModal: function (tripId, options = {}) {
       const trip = window.LM_TripService.getTrip(tripId);
       if (!trip) return;
+
+      document.getElementById('tp_waShareModalOverlay')?.remove();
+      const initialMode = (options && options.mode) || 'full';
+      const initialPersonId = (options && options.personId) || '';
+      const persons = Array.isArray(trip.persons) ? trip.persons : [];
+      this._waShareState = { tripId: trip.id, mode: initialMode, personId: initialPersonId };
 
       const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
       const modal = document.createElement('div');
@@ -4484,22 +4520,22 @@
       modal.style.zIndex = '99999';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:620px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
+        <div class="modal" style="max-width:650px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
-            <h3 class="modal-title font-bold text-lg">💬 Share Complete Trip Details</h3>
+            <h3 class="modal-title font-bold text-lg">💬 Share Trip &amp; Split Details</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
           <div class="modal-body space-y-3" style="padding:16px; overflow-y:auto; flex:1;">
-            <p style="font-size:12.5px; color:var(--text-2); margin-bottom:10px;">
-              Choose a share format. <strong>Full Audit &amp; Split</strong> includes every trip detail (itinerary, wishlist ideas, packing list, documents, vehicle odometer, expenses, splits &amp; UPI links):
+            <p style="font-size:12.5px; color:var(--text-2); margin-bottom:8px;">
+              Choose a format or select a specific traveler to preview their exact <strong>who needs to pay whom</strong> breakdown, UPI links &amp; itemized shares:
             </p>
 
-            <div class="tp-wa-mode-strip" style="display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap;">
-              <button type="button" class="tp-tab-btn active" id="tp_wamode_full" onclick="window.LM_TripUI._switchWhatsAppMode('${trip.id}', 'full')">
+            <div class="tp-wa-mode-strip" style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
+              <button type="button" class="tp-tab-btn" id="tp_wamode_full" onclick="window.LM_TripUI._switchWhatsAppMode('${trip.id}', 'full')">
                 📊 Full Trip &amp; Audit
               </button>
               <button type="button" class="tp-tab-btn" id="tp_wamode_settle" onclick="window.LM_TripUI._switchWhatsAppMode('${trip.id}', 'settlement_only')">
-                👥 Split Math &amp; UPI
+                👥 Who Pays Whom &amp; UPI
               </button>
               <button type="button" class="tp-tab-btn" id="tp_wamode_itin" onclick="window.LM_TripUI._switchWhatsAppMode('${trip.id}', 'itinerary_only')">
                 📅 Itinerary &amp; Docs
@@ -4509,24 +4545,51 @@
               </button>
             </div>
 
+            ${persons.length > 0 ? `
+              <div style="margin-bottom:10px;">
+                <div style="font-size:11px; font-weight:700; color:var(--text-3); text-transform:uppercase; margin-bottom:5px;">Target Recipient (Personalized Debt &amp; Share View)</div>
+                <div class="tp-wa-person-strip" style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="tp-filter-pill ${!initialPersonId ? 'active' : ''}" data-person-id="" onclick="window.LM_TripUI._switchWhatsAppPerson('${trip.id}', '')">
+                    👥 Full Group Summary
+                  </button>
+                  ${persons.map(p => `
+                    <button type="button" class="tp-filter-pill ${String(initialPersonId) === String(p.id) ? 'active' : ''}" data-person-id="${_esc(p.id)}" onclick="window.LM_TripUI._switchWhatsAppPerson('${trip.id}', '${_esc(p.id)}')">
+                      ${_esc(p.avatarEmoji || '👤')} ${_esc(p.name)}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
             <div>
-              <label class="text-xs font-semibold text-muted" style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                <span>Message Preview</span>
-                <span id="tp_wa_char_count" style="font-weight:normal; color:var(--text-3);">0 chars</span>
-              </label>
-              <textarea id="tp_wa_preview_box" class="form-input w-full" rows="12" style="font-family:var(--font-m); font-size:11.5px; line-height:1.45; white-space:pre-wrap; background:rgba(0,0,0,0.25);"></textarea>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <button type="button" class="tp-filter-pill active" id="tp_wa_view_rendered_btn" onclick="window.LM_TripUI._toggleSharePreviewMode('rendered')">
+                    👁️ Clickable Links Preview
+                  </button>
+                  <button type="button" class="tp-filter-pill" id="tp_wa_view_raw_btn" onclick="window.LM_TripUI._toggleSharePreviewMode('raw')">
+                    ✏️ Edit Raw Text
+                  </button>
+                </div>
+                <span id="tp_wa_char_count" style="font-size:11px; color:var(--text-3);">0 chars</span>
+              </div>
+              <div id="tp_wa_rendered_preview" class="tp-wa-rendered-preview"></div>
+              <textarea id="tp_wa_preview_box" class="form-input w-full" rows="12" style="display:none; font-family:var(--font-m); font-size:11.5px; line-height:1.45; white-space:pre-wrap; background:rgba(0,0,0,0.25);" oninput="window.LM_TripUI._syncRawSharePreview()"></textarea>
               <div id="tp_wa_length_hint" style="display:none; font-size:11px; color:var(--amber, #f59e0b); margin-top:4px;">
-                ⚠️ Long report: WhatsApp URL links can truncate very long texts on some devices. Use <strong>Copy</strong>, <strong>Download .txt</strong>, or <strong>Share</strong> to ensure 0 data loss.
+                ⚠️ Long report: WhatsApp URL links can truncate very long texts on some devices. Use <strong>Copy</strong>, <strong>Download .txt</strong>, <strong>Split PDF</strong>, or <strong>Share App</strong> to ensure 0 data loss.
               </div>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:16px;">
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="tp-btn-secondary" onclick="window.LM_TripUI._copyWhatsAppText()">
-                  📋 Copy Message
+                  📋 Copy
                 </button>
                 <button type="button" class="tp-btn-secondary" onclick="window.LM_TripUI._downloadShareText('${trip.id}')">
-                  ⬇️ Download .txt
+                  ⬇️ .txt
+                </button>
+                <button type="button" class="tp-btn-secondary" style="color:var(--teal);" onclick="document.getElementById('tp_waShareModalOverlay')?.remove(); window.LM_TripUI.openPrintableStatementModal('${trip.id}', { focus: 'splits' })">
+                  📄 Split PDF
                 </button>
                 ${canNativeShare ? `
                   <button type="button" class="tp-btn-secondary" style="color:var(--teal);" onclick="window.LM_TripUI._nativeShareText('${trip.id}')">
@@ -4548,26 +4611,98 @@
       document.body.appendChild(modal);
       setTimeout(() => {
         modal.classList.add('show');
-        this._switchWhatsAppMode(trip.id, 'full');
+        this._refreshWhatsAppSharePreview();
       }, 10);
     },
 
-    _switchWhatsAppMode: function (tripId, mode) {
-      document.querySelectorAll('.tp-wa-mode-strip .tp-tab-btn').forEach(b => b.classList.remove('active'));
-      if (mode === 'full') document.getElementById('tp_wamode_full')?.classList.add('active');
-      else if (mode === 'settlement_only') document.getElementById('tp_wamode_settle')?.classList.add('active');
-      else if (mode === 'itinerary_only') document.getElementById('tp_wamode_itin')?.classList.add('active');
-      else if (mode === 'packing_docs') document.getElementById('tp_wamode_pack')?.classList.add('active');
+    _formatSharePreviewHtml: function (rawText) {
+      if (!rawText) return '';
+      const links = [];
+      const tokenized = String(rawText).replace(/(https?:\/\/[^\s<>"'`]+|upi:\/\/[^\s<>"'`]+)/gi, (match) => {
+        const idx = links.length;
+        links.push(match);
+        return `@@LMLINK_${idx}@@`;
+      });
+      let html = _esc(tokenized)
+        .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
+        .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>')
+        .replace(/\n/g, '<br/>');
 
-      const text = window.LM_TripService.generateWhatsAppText(tripId, { mode }) || '';
-      const txtBox = document.getElementById('tp_wa_preview_box');
-      if (txtBox) {
-        txtBox.value = text;
-        const cnt = document.getElementById('tp_wa_char_count');
-        if (cnt) cnt.textContent = `${text.length} characters`;
-        const hint = document.getElementById('tp_wa_length_hint');
-        if (hint) hint.style.display = text.length > 3800 ? 'block' : 'none';
+      html = html.replace(/@@LMLINK_(\d+)@@/g, (_, i) => {
+        const url = links[Number(i)] || '';
+        const isUpi = /^upi:\/\//i.test(url);
+        const safeUrl = _esc(url);
+        return `<a href="${safeUrl}" ${isUpi ? '' : 'target="_blank" rel="noopener noreferrer" '}class="tp-share-clickable-link">${safeUrl} ↗</a>`;
+      });
+      return html;
+    },
+
+    _toggleSharePreviewMode: function (viewMode) {
+      const renderedEl = document.getElementById('tp_wa_rendered_preview');
+      const rawEl = document.getElementById('tp_wa_preview_box');
+      const btnRendered = document.getElementById('tp_wa_view_rendered_btn');
+      const btnRaw = document.getElementById('tp_wa_view_raw_btn');
+      const showRaw = viewMode === 'raw';
+      if (renderedEl) {
+        if (!showRaw && rawEl) renderedEl.innerHTML = this._formatSharePreviewHtml(rawEl.value);
+        renderedEl.style.display = showRaw ? 'none' : 'block';
       }
+      if (rawEl) rawEl.style.display = showRaw ? 'block' : 'none';
+      btnRendered?.classList.toggle('active', !showRaw);
+      btnRaw?.classList.toggle('active', showRaw);
+    },
+
+    _syncRawSharePreview: function () {
+      const rawEl = document.getElementById('tp_wa_preview_box');
+      const renderedEl = document.getElementById('tp_wa_rendered_preview');
+      if (!rawEl) return;
+      const text = rawEl.value || '';
+      if (renderedEl) renderedEl.innerHTML = this._formatSharePreviewHtml(text);
+      const cnt = document.getElementById('tp_wa_char_count');
+      if (cnt) cnt.textContent = `${text.length} characters`;
+      const hint = document.getElementById('tp_wa_length_hint');
+      if (hint) hint.style.display = text.length > 3800 ? 'block' : 'none';
+    },
+
+    _refreshWhatsAppSharePreview: function () {
+      const st = this._waShareState || {};
+      const tripId = st.tripId;
+      if (!tripId) return;
+      const mode = st.mode || 'full';
+      const personId = st.personId || '';
+
+      document.querySelectorAll('.tp-wa-mode-strip .tp-tab-btn').forEach(b => b.classList.remove('active'));
+      if (!personId) {
+        if (mode === 'full') document.getElementById('tp_wamode_full')?.classList.add('active');
+        else if (mode === 'settlement_only') document.getElementById('tp_wamode_settle')?.classList.add('active');
+        else if (mode === 'itinerary_only') document.getElementById('tp_wamode_itin')?.classList.add('active');
+        else if (mode === 'packing_docs') document.getElementById('tp_wamode_pack')?.classList.add('active');
+      }
+
+      document.querySelectorAll('.tp-wa-person-strip .tp-filter-pill').forEach(btn => {
+        btn.classList.toggle('active', String(btn.getAttribute('data-person-id') || '') === String(personId));
+      });
+
+      const text = window.LM_TripService.generateWhatsAppText(tripId, personId ? { personId } : { mode }) || '';
+      const txtBox = document.getElementById('tp_wa_preview_box');
+      const renderedEl = document.getElementById('tp_wa_rendered_preview');
+      if (txtBox) txtBox.value = text;
+      if (renderedEl) renderedEl.innerHTML = this._formatSharePreviewHtml(text);
+      const cnt = document.getElementById('tp_wa_char_count');
+      if (cnt) cnt.textContent = `${text.length} characters`;
+      const hint = document.getElementById('tp_wa_length_hint');
+      if (hint) hint.style.display = text.length > 3800 ? 'block' : 'none';
+    },
+
+    _switchWhatsAppMode: function (tripId, mode) {
+      this._waShareState = { tripId, mode, personId: '' };
+      this._refreshWhatsAppSharePreview();
+    },
+
+    _switchWhatsAppPerson: function (tripId, personId) {
+      const curMode = (this._waShareState && this._waShareState.mode) || 'settlement_only';
+      this._waShareState = { tripId, mode: curMode, personId: personId || '' };
+      this._refreshWhatsAppSharePreview();
     },
 
     _downloadShareText: function (tripId) {
@@ -4630,15 +4765,26 @@
     _sendWhatsAppNow: function () {
       const txt = document.getElementById('tp_wa_preview_box')?.value || '';
       if (!txt) return;
-      window.open(`https://wa.me/?text=${encodeURIComponent(txt.substring(0, 12000))}`, '_blank');
+      const st = this._waShareState || {};
+      let phone = '';
+      if (st.tripId && st.personId) {
+        const trip = window.LM_TripService.getTrip(st.tripId);
+        const person = (trip?.persons || []).find(p => String(p.id) === String(st.personId));
+        if (person && person.phone) phone = person.phone;
+      }
+      window.open(this._buildWhatsAppUrl(phone, txt), '_blank', 'noopener,noreferrer');
     },
 
     // ─────────────────────────────────────────────────────────────
     // 15.2 PRINTABLE EXECUTIVE FINANCIAL STATEMENT & AUDIT (PDF)
     // ─────────────────────────────────────────────────────────────
-    openPrintableStatementModal: function (tripId) {
+    openPrintableStatementModal: function (tripId, options = {}) {
       const trip = window.LM_TripService.getTrip(tripId);
       if (!trip) return;
+
+      document.getElementById('tp_statementModalOverlay')?.remove();
+      const focus = (options && options.focus) === 'splits' ? 'splits' : 'full';
+      this._activeStatementFocus = focus;
 
       const fin = window.LM_TripService.getTripFinancials(trip.id);
       const settlements = window.LM_TripService.calculateSettlements(trip.id);
@@ -4651,7 +4797,24 @@
       const persons = Array.isArray(trip.persons) ? trip.persons : [];
       const ledger = window.LM_TripService._collectTripExpenses(trip);
       const vehicleInfo = window.LM_TripService._getVehicleDisplayInfo(trip);
+      const fullRouteMapUrl = plans.length > 0 && typeof window.LM_TripService.buildMultiStopRouteUrl === 'function'
+        ? window.LM_TripService.buildMultiStopRouteUrl(plans)
+        : '';
       const targetBudget = fin.budgetCap > 0 ? fin.budgetCap : fin.totalPlannedCost;
+
+      const pendingSettlements = settlements.filter(s => s.status !== 'settled');
+      const settledSettlements = settlements.filter(s => s.status === 'settled');
+      const pendingSettlementTotal = pendingSettlements.reduce((sum, s) => sum + (Number(s.remainingAmount ?? s.amount) || 0), 0);
+      const settledSettlementTotal = settlements.reduce((sum, s) => sum + (Number(s.settledAmount) || (s.status === 'settled' ? (Number(s.amount) || 0) : 0)), 0);
+
+      let sumPersonPaid = 0;
+      let sumPersonShare = 0;
+      const personFinRows = persons.map(p => {
+        const pf = window.LM_TripService.getPersonFinancials(trip.id, p.id);
+        sumPersonPaid += Number(pf.paidTotal) || 0;
+        sumPersonShare += Number(pf.shareTotal) || 0;
+        return { person: p, pf };
+      });
 
       const modal = document.createElement('div');
       modal.className = 'modal-overlay';
@@ -4660,13 +4823,21 @@
 
       modal.innerHTML = `
         <div class="modal tp-statement-modal" style="max-width:920px; width:95vw; max-height:92vh; display:flex; flex-direction:column; background:var(--bg-main, #0f172a); color:var(--text, #f8fafc);">
-          <div class="modal-header" style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding:12px 16px;">
-            <div style="display:flex; align-items:center; gap:8px;">
+          <div class="modal-header tp-stmt-modal-header" style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding:12px 16px; flex-wrap:wrap; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
               <span style="font-size:20px;">📄</span>
-              <h3 class="modal-title font-bold text-lg" style="margin:0;">Executive Trip &amp; Financial Statement</h3>
+              <h3 class="modal-title font-bold text-lg" style="margin:0;">${focus === 'splits' ? 'Split &amp; Debt Settlement Statement' : 'Executive Trip &amp; Financial Statement'}</h3>
+              <div class="tp-stmt-mode-strip">
+                <button type="button" class="tp-filter-pill ${focus === 'full' ? 'active' : ''}" onclick="window.LM_TripUI.openPrintableStatementModal('${trip.id}', { focus: 'full' })">
+                  📊 Full Audit
+                </button>
+                <button type="button" class="tp-filter-pill ${focus === 'splits' ? 'active' : ''}" onclick="window.LM_TripUI.openPrintableStatementModal('${trip.id}', { focus: 'splits' })">
+                  ⚖️ Split &amp; Settlements
+                </button>
+              </div>
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <button type="button" class="tp-btn-secondary" onclick="window.LM_TripUI._downloadStatementPDF('${trip.id}')" style="display:inline-flex; align-items:center; gap:6px; color:var(--teal);">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="tp-btn-secondary" onclick="window.LM_TripUI._downloadStatementPDF('${trip.id}', '${focus}')" style="display:inline-flex; align-items:center; gap:6px; color:var(--teal);">
                 <span>⬇️</span> Download PDF
               </button>
               <button type="button" class="tp-btn-primary" onclick="window.LM_TripUI._printStatementNow()" style="display:inline-flex; align-items:center; gap:6px;">
@@ -4704,41 +4875,136 @@
                       📝 <strong>Trip Notes:</strong> ${_esc(trip.notes)}
                     </div>
                   ` : ''}
+                  ${(focus !== 'splits' && fullRouteMapUrl) ? `
+                    <div style="font-size:12px; margin-top:6px;">
+                      <a href="${_esc(fullRouteMapUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--teal); font-weight:600; text-decoration:underline;">🧭 Open Full Trip Route on Google Maps ↗</a>
+                    </div>
+                  ` : ''}
                 </div>
                 <div style="text-align:right;">
-                  <div style="font-size:11px; text-transform:uppercase; color:var(--text-3); font-weight:700; letter-spacing:0.5px;">LEDGERMATE AUDIT STATEMENT</div>
+                  <div style="font-size:11px; text-transform:uppercase; color:var(--text-3); font-weight:700; letter-spacing:0.5px;">${focus === 'splits' ? 'LEDGERMATE SPLIT & DEBT STATEMENT' : 'LEDGERMATE AUDIT STATEMENT'}</div>
                   <div style="font-size:12px; color:var(--teal); font-weight:600; margin-top:2px;">Generated on ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
-                  <div style="font-size:11px; color:var(--text-3);">${persons.length} Travel Companions</div>
+                  <div style="font-size:11px; color:var(--text-3);">${persons.length} Travel Companions · ${ledger.length} Expense(s)</div>
                 </div>
               </div>
             </div>
 
             <!-- KPI SUMMARY STRIP -->
             <div class="tp-stmt-kpi-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:12px; margin-bottom:24px;">
-              <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
-                <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Target Budget</div>
-                <div style="font-size:18px; font-weight:800; color:var(--text); font-family:var(--font-m); margin-top:4px;">${_fmtINR(targetBudget)}</div>
-                <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">Planned Est: ${_fmtINR(fin.totalPlannedCost)}</div>
-              </div>
-              <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
-                <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Total Spent</div>
-                <div style="font-size:18px; font-weight:800; color:var(--emerald); font-family:var(--font-m); margin-top:4px;">${_fmtINR(fin.totalActualExpenses)}</div>
-                <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">${fin.budgetUsagePercent || 0}% utilized</div>
-              </div>
-              <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
-                <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Budget Balance</div>
-                <div style="font-size:18px; font-weight:800; color:${fin.remainingBudget >= 0 ? 'var(--emerald)' : 'var(--rose)'}; font-family:var(--font-m); margin-top:4px;">
-                  ${fin.remainingBudget >= 0 ? `+${_fmtINR(fin.remainingBudget)}` : `-${_fmtINR(Math.abs(fin.remainingBudget))}`}
+              ${focus === 'splits' ? `
+                <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
+                  <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Total Group Spend</div>
+                  <div style="font-size:18px; font-weight:800; color:var(--emerald); font-family:var(--font-m); margin-top:4px;">${_fmtINR(fin.totalActualExpenses)}</div>
+                  <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">${ledger.length} logged expense(s)</div>
                 </div>
-                <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">Avg: ${_fmtINR(fin.avgDailySpend || 0)}/day</div>
-              </div>
-              <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
-                <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Itinerary &amp; Packing</div>
-                <div style="font-size:18px; font-weight:800; color:var(--teal); font-family:var(--font-m); margin-top:4px;">
-                  ${itinStats.visited}/${itinStats.total} (${itinStats.percent}%)
+                <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
+                  <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Travelers &amp; Shares</div>
+                  <div style="font-size:18px; font-weight:800; color:var(--text); font-family:var(--font-m); margin-top:4px;">${_fmtINR(sumPersonShare)}</div>
+                  <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">Split across ${persons.length} people</div>
                 </div>
-                <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">Packed: ${packStats.packed}/${packStats.total}</div>
+                <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
+                  <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Pending to Settle</div>
+                  <div style="font-size:18px; font-weight:800; color:${pendingSettlementTotal > 0 ? 'var(--amber, #f59e0b)' : 'var(--emerald)'}; font-family:var(--font-m); margin-top:4px;">${_fmtINR(pendingSettlementTotal)}</div>
+                  <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">${pendingSettlements.length} pending transfer(s)</div>
+                </div>
+                <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
+                  <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Confirmed Settled</div>
+                  <div style="font-size:18px; font-weight:800; color:var(--teal); font-family:var(--font-m); margin-top:4px;">${_fmtINR(settledSettlementTotal)}</div>
+                  <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">${settledSettlements.length} settled transfer(s)</div>
+                </div>
+              ` : `
+                <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
+                  <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Target Budget</div>
+                  <div style="font-size:18px; font-weight:800; color:var(--text); font-family:var(--font-m); margin-top:4px;">${_fmtINR(targetBudget)}</div>
+                  <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">Planned Est: ${_fmtINR(fin.totalPlannedCost)}</div>
+                </div>
+                <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
+                  <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Total Spent</div>
+                  <div style="font-size:18px; font-weight:800; color:var(--emerald); font-family:var(--font-m); margin-top:4px;">${_fmtINR(fin.totalActualExpenses)}</div>
+                  <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">${fin.budgetUsagePercent || 0}% utilized</div>
+                </div>
+                <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
+                  <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Budget Balance</div>
+                  <div style="font-size:18px; font-weight:800; color:${fin.remainingBudget >= 0 ? 'var(--emerald)' : 'var(--rose)'}; font-family:var(--font-m); margin-top:4px;">
+                    ${fin.remainingBudget >= 0 ? `+${_fmtINR(fin.remainingBudget)}` : `-${_fmtINR(Math.abs(fin.remainingBudget))}`}
+                  </div>
+                  <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">Avg: ${_fmtINR(fin.avgDailySpend || 0)}/day</div>
+                </div>
+                <div class="tp-stmt-kpi-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:10px; padding:12px;">
+                  <div style="font-size:11px; color:var(--text-3); text-transform:uppercase; font-weight:600;">Pending Settlements</div>
+                  <div style="font-size:18px; font-weight:800; color:${pendingSettlementTotal > 0 ? 'var(--amber, #f59e0b)' : 'var(--emerald)'}; font-family:var(--font-m); margin-top:4px;">
+                    ${_fmtINR(pendingSettlementTotal)}
+                  </div>
+                  <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">${pendingSettlements.length} pending · Itin ${itinStats.visited}/${itinStats.total}</div>
+                </div>
+              `}
+            </div>
+
+            <!-- WHO NEEDS TO PAY WHOM (DEBT SETTLEMENTS MATRIX) -->
+            <div style="margin-bottom:24px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <h3 style="font-size:14px; font-weight:700; color:var(--text); margin:0; text-transform:uppercase; letter-spacing:0.5px;">
+                  ⚡ Who Needs to Pay Whom (Debt Settlements)
+                </h3>
+                <div style="font-size:11.5px; font-weight:600; color:${pendingSettlements.length > 0 ? 'var(--amber, #f59e0b)' : 'var(--emerald)'};">
+                  ${pendingSettlements.length > 0
+                    ? `${pendingSettlements.length} Pending Transfer(s) · Remaining Due: ${_fmtINR(pendingSettlementTotal)}`
+                    : '✅ All Group Balances Settled (₹0 Pending)'}
+                </div>
               </div>
+              ${settlements.length === 0 ? `
+                <div style="padding:14px; font-size:12.5px; color:var(--emerald); border:1px dashed rgba(16,185,129,0.4); border-radius:8px; text-align:center; background:rgba(16,185,129,0.06);">
+                  🎉 Every traveler's paid total matches their split share — no pending transfers!
+                </div>
+              ` : `
+                <div style="overflow-x:auto; -webkit-overflow-scrolling:touch;">
+                <table style="width:100%; border-collapse:collapse; font-size:12.5px; border:1px solid var(--border);">
+                  <thead>
+                    <tr style="background:rgba(255,255,255,0.05); text-align:left;">
+                      <th style="padding:8px 12px; border:1px solid var(--border);">Who Needs to Pay</th>
+                      <th style="padding:8px 12px; border:1px solid var(--border);">Pay To (Creditor &amp; UPI)</th>
+                      <th style="padding:8px 12px; border:1px solid var(--border); text-align:right;">Total Debt</th>
+                      <th style="padding:8px 12px; border:1px solid var(--border); text-align:right;">Balance Due</th>
+                      <th style="padding:8px 12px; border:1px solid var(--border);">Instruction &amp; Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${settlements.map(s => {
+                      const isSettled = s.status === 'settled';
+                      const isPartial = s.status === 'partial';
+                      const remAmt = isSettled ? 0 : (Number(s.remainingAmount ?? s.amount) || 0);
+                      const creditorContact = [s.toUpiId ? `⚡ ${s.toUpiId}` : '', s.toPhone ? `📱 ${s.toPhone}` : ''].filter(Boolean).join(' · ');
+                      const statusText = isSettled
+                        ? `✅ Settled${s.settledAt ? ` (${_formatDateTimeStamp('', '', s.settledAt)})` : ''}`
+                        : (isPartial
+                          ? `🔄 Partial: ${_fmtINR(s.settledAmount)} paid · Pay ${_fmtINR(remAmt)} to ${s.toName}`
+                          : `👉 ${s.fromName} needs to pay ${_fmtINR(remAmt)} to ${s.toName}`);
+                      const sharePayUrl = !isSettled && typeof window.LM_TripService.getShareablePayUrl === 'function'
+                        ? window.LM_TripService.getShareablePayUrl(trip.id, s.toId || s.to, remAmt > 0 ? remAmt : s.amount, trip.name, s.fromName)
+                        : '';
+                      return `
+                        <tr>
+                          <td style="padding:8px 12px; border:1px solid var(--border); font-weight:700;">
+                            ${_esc(s.fromName)}
+                            ${s.fromPhone ? `<div style="font-size:10.5px; font-weight:400; color:var(--text-3);">📱 ${_esc(s.fromPhone)}</div>` : ''}
+                          </td>
+                          <td style="padding:8px 12px; border:1px solid var(--border); font-weight:700; color:var(--teal);">
+                            ${_esc(s.toName)}
+                            ${creditorContact ? `<div style="font-size:10.5px; font-weight:400; color:var(--text-2); font-family:var(--font-m);">${_esc(creditorContact)}</div>` : ''}
+                          </td>
+                          <td style="padding:8px 12px; border:1px solid var(--border); text-align:right; font-family:var(--font-m);">${_fmtINR(s.amount)}</td>
+                          <td style="padding:8px 12px; border:1px solid var(--border); text-align:right; font-weight:800; font-family:var(--font-m); color:${isSettled ? 'var(--emerald)' : 'var(--amber, #f59e0b)'};">${_fmtINR(remAmt)}</td>
+                          <td style="padding:8px 12px; border:1px solid var(--border); color:${isSettled ? 'var(--emerald)' : (isPartial ? '#38bdf8' : 'var(--amber, #f59e0b)')}; font-weight:600;">
+                            <div>${_esc(statusText)}</div>
+                            ${sharePayUrl ? `<a href="${_esc(sharePayUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block; margin-top:3px; font-size:11px; color:var(--teal); text-decoration:underline;">💳 1-Tap Pay ${_fmtINR(remAmt)} ↗</a>` : ''}
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+                </div>
+              `}
             </div>
 
             <!-- COMPANIONS & NET SPLIT BALANCES TABLE -->
@@ -4755,12 +5021,15 @@
                     <th style="padding:8px 12px; border:1px solid var(--border); text-align:right;">Total Paid</th>
                     <th style="padding:8px 12px; border:1px solid var(--border); text-align:right;">Their Share</th>
                     <th style="padding:8px 12px; border:1px solid var(--border); text-align:right;">Net Balance</th>
+                    <th style="padding:8px 12px; border:1px solid var(--border);">Action / Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${persons.map(p => {
-                    const pf = window.LM_TripService.getPersonFinancials(trip.id, p.id);
+                  ${personFinRows.map(({ person: p, pf }) => {
                     const contactText = [p.upiId, p.phone].filter(Boolean).join(' · ') || '—';
+                    const actionLabel = pf.isOwed
+                      ? `🟢 Gets Back ${_fmtINR(pf.netBalance)}`
+                      : (pf.owes ? `🔴 Needs to Pay ${_fmtINR(Math.abs(pf.netBalance))}` : '✅ Even / Settled');
                     return `
                       <tr>
                         <td style="padding:8px 12px; border:1px solid var(--border); font-weight:600;">
@@ -4778,49 +5047,25 @@
                         <td style="padding:8px 12px; border:1px solid var(--border); text-align:right; font-family:var(--font-m); font-weight:700; color:${pf.isOwed ? 'var(--emerald)' : (pf.owes ? 'var(--rose)' : 'var(--text-3)')};">
                           ${pf.isOwed ? `+${_fmtINR(pf.netBalance)}` : (pf.owes ? `-${_fmtINR(Math.abs(pf.netBalance))}` : '₹0')}
                         </td>
+                        <td style="padding:8px 12px; border:1px solid var(--border); font-size:11.5px; font-weight:600; color:${pf.isOwed ? 'var(--emerald)' : (pf.owes ? 'var(--rose)' : 'var(--text-3)')};">
+                          ${actionLabel}
+                        </td>
                       </tr>
                     `;
                   }).join('')}
+                  <tr style="background:rgba(255,255,255,0.05); font-weight:700;">
+                    <td colspan="2" style="padding:8px 12px; border:1px solid var(--border); text-align:right;">GROUP TOTALS:</td>
+                    <td style="padding:8px 12px; border:1px solid var(--border); text-align:right; font-family:var(--font-m); color:var(--emerald);">${_fmtINR(sumPersonPaid)}</td>
+                    <td style="padding:8px 12px; border:1px solid var(--border); text-align:right; font-family:var(--font-m);">${_fmtINR(sumPersonShare)}</td>
+                    <td style="padding:8px 12px; border:1px solid var(--border); text-align:right; font-family:var(--font-m);">₹0</td>
+                    <td style="padding:8px 12px; border:1px solid var(--border); font-size:11.5px; color:${Math.abs(sumPersonPaid - sumPersonShare) <= 0.05 ? 'var(--emerald)' : 'var(--amber)'};">
+                      ${Math.abs(sumPersonPaid - sumPersonShare) <= 0.05 ? '✅ Math Balanced' : '⚠️ Review Splits'}
+                    </td>
+                  </tr>
                 </tbody>
               </table>
               </div>
             </div>
-
-            <!-- SIMPLIFIED DEBTS MATRIX -->
-            ${settlements.length > 0 ? `
-              <div style="margin-bottom:24px;">
-                <h3 style="font-size:14px; font-weight:700; color:var(--text); margin:0 0 10px; text-transform:uppercase; letter-spacing:0.5px;">
-                  ⚡ Minimum Cash-Flow Debt Settlements
-                </h3>
-                <div style="overflow-x:auto; -webkit-overflow-scrolling:touch;">
-                <table style="width:100%; border-collapse:collapse; font-size:12.5px; border:1px solid var(--border);">
-                  <thead>
-                    <tr style="background:rgba(255,255,255,0.05); text-align:left;">
-                      <th style="padding:8px 12px; border:1px solid var(--border);">Debtor (From)</th>
-                      <th style="padding:8px 12px; border:1px solid var(--border);">Creditor (To)</th>
-                      <th style="padding:8px 12px; border:1px solid var(--border); text-align:right;">Amount</th>
-                      <th style="padding:8px 12px; border:1px solid var(--border);">Settlement Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${settlements.map(s => {
-                      const isSettled = s.status === 'settled';
-                      return `
-                        <tr>
-                          <td style="padding:8px 12px; border:1px solid var(--border); font-weight:600;">${_esc(s.fromName)}</td>
-                          <td style="padding:8px 12px; border:1px solid var(--border); font-weight:600; color:var(--teal);">${_esc(s.toName)}</td>
-                          <td style="padding:8px 12px; border:1px solid var(--border); text-align:right; font-weight:700; font-family:var(--font-m);">${_fmtINR(s.amount)}</td>
-                          <td style="padding:8px 12px; border:1px solid var(--border); color:${isSettled ? 'var(--emerald)' : 'var(--amber)'}; font-weight:600;">
-                            ${isSettled ? '✅ Confirmed Paid' : '⏳ Pending'}
-                          </td>
-                        </tr>
-                      `;
-                    }).join('')}
-                  </tbody>
-                </table>
-                </div>
-              </div>
-            ` : ''}
 
             <!-- COMPLETE ITEMIZED LEDGER -->
             <div style="margin-bottom:24px;">
@@ -4848,6 +5093,10 @@
                         ? `<div style="font-size:10.5px; color:var(--text-3);">${_esc(window.LM_TripService.fmtCurrency(row.localAmount, row.currency))}</div>`
                         : '';
                       const dtStamp = _formatDateTimeStamp(row.date, row.time, row.createdAt);
+                      const perPersonSplit = Object.entries(row.splitAmounts || {})
+                        .filter(([, val]) => Number(val) > 0)
+                        .map(([pid, val]) => `${window.LM_TripService._resolvePersonName(trip, pid)}: ${_fmtINR(val)}`)
+                        .join(' · ');
                       return `
                         <tr>
                           <td style="padding:6px 10px; border:1px solid var(--border); white-space:nowrap; font-family:var(--font-m);">${_esc(dtStamp)}</td>
@@ -4856,8 +5105,8 @@
                           </td>
                           <td style="padding:6px 10px; border:1px solid var(--border); color:var(--teal);">${_esc(row.category)}</td>
                           <td style="padding:6px 10px; border:1px solid var(--border);">
-                            <strong>${_esc(row.paidByName)}</strong>
-                            <div style="font-size:10.5px; color:var(--text-3);">${_esc(row.splitSummary)}</div>
+                            <strong>${_esc(row.paidByName)}</strong> <span style="font-size:10.5px; color:var(--text-3);">(${_esc(row.splitType || 'equal')})</span>
+                            <div style="font-size:10.5px; color:var(--text-3);">${_esc(perPersonSplit || row.splitSummary)}</div>
                           </td>
                           <td style="padding:6px 10px; border:1px solid var(--border);">${_esc(row.paymentMethod)}</td>
                           <td style="padding:6px 10px; border:1px solid var(--border); text-align:right; font-family:var(--font-m); font-weight:700;">
@@ -4877,7 +5126,7 @@
             </div>
 
             <!-- ACCOMMODATIONS & HOTEL BOOKINGS -->
-            ${(Array.isArray(trip.accommodations) && trip.accommodations.length > 0) ? `
+            ${(focus !== 'splits' && Array.isArray(trip.accommodations) && trip.accommodations.length > 0) ? `
               <div style="margin-bottom:24px;">
                 <h3 style="font-size:14px; font-weight:700; color:var(--text); margin:0 0 10px; text-transform:uppercase; letter-spacing:0.5px;">
                   🏨 Accommodations &amp; Hotel Bookings (${trip.accommodations.length})
@@ -4931,6 +5180,7 @@
             ` : ''}
 
             <!-- ITINERARY SCHEDULE OVERVIEW -->
+            ${focus !== 'splits' ? `
             <div style="margin-bottom:24px;">
               <h3 style="font-size:14px; font-weight:700; color:var(--text); margin:0 0 10px; text-transform:uppercase; letter-spacing:0.5px;">
                 🗺️ Itinerary Schedule &amp; Completion Status (${plans.length} Plans)
@@ -4989,9 +5239,10 @@
                 </table>
               `}
             </div>
+            ` : ''}
 
             <!-- SEEN & WISHLIST PLACES -->
-            ${wishlist.length > 0 ? `
+            ${(focus !== 'splits' && wishlist.length > 0) ? `
               <div style="margin-bottom:24px;">
                 <h3 style="font-size:14px; font-weight:700; color:var(--text); margin:0 0 10px; text-transform:uppercase; letter-spacing:0.5px;">
                   💡 Seen &amp; Wishlist Places (${wishlist.length})
@@ -5034,7 +5285,7 @@
             ` : ''}
 
             <!-- PACKING CHECKLIST -->
-            ${packingList.length > 0 ? `
+            ${(focus !== 'splits' && packingList.length > 0) ? `
               <div style="margin-bottom:24px;">
                 <h3 style="font-size:14px; font-weight:700; color:var(--text); margin:0 0 10px; text-transform:uppercase; letter-spacing:0.5px;">
                   🎒 Packing Checklist (${packStats.packed}/${packStats.total} Packed · ${packStats.percent}%)
@@ -5051,7 +5302,7 @@
             ` : ''}
 
             <!-- DIGITAL DOCUMENT LOCKER -->
-            ${documents.length > 0 ? `
+            ${(focus !== 'splits' && documents.length > 0) ? `
               <div>
                 <h3 style="font-size:14px; font-weight:700; color:var(--text); margin:0 0 10px; text-transform:uppercase; letter-spacing:0.5px;">
                   🔒 Digital Document Locker (${documents.length})
@@ -5079,7 +5330,12 @@
                         <td style="padding:6px 10px; border:1px solid var(--border); font-family:var(--font-m); font-weight:700;">${_esc(doc.refCode || '—')}</td>
                         <td style="padding:6px 10px; border:1px solid var(--border);">
                           ${doc.notes ? `<div>${_esc(doc.notes)}</div>` : ''}
-                          ${doc.attachmentUrl ? `<div style="font-size:10.5px; color:var(--text-3);">${_esc(window.LM_TripService._formatAttachmentDisplay(doc.attachmentUrl))}</div>` : ''}
+                          ${doc.attachmentUrl ? (() => {
+                            const attDisp = window.LM_TripService._formatAttachmentDisplay(doc.attachmentUrl);
+                            return /^https?:\/\//i.test(attDisp)
+                              ? `<a href="${_esc(attDisp)}" target="_blank" rel="noopener noreferrer" style="font-size:11px; color:var(--teal); text-decoration:underline;">📎 Open Attachment ↗</a>`
+                              : `<div style="font-size:10.5px; color:var(--text-3);">${_esc(attDisp)}</div>`;
+                          })() : ''}
                         </td>
                       </tr>
                     `;
@@ -5101,7 +5357,7 @@
       window.print();
     },
 
-    _downloadStatementPDF: async function (tripId) {
+    _downloadStatementPDF: async function (tripId, focusMode) {
       const trip = window.LM_TripService.getTrip(tripId);
       const contentEl = document.getElementById('tp_printable_statement_content');
       if (!contentEl) {
@@ -5111,12 +5367,25 @@
 
       const jsPdfCtor = window.jspdf && window.jspdf.jsPDF;
       if (typeof window.html2canvas === 'function' && typeof jsPdfCtor === 'function') {
+        const modalEl = contentEl.closest('.tp-statement-modal');
+        const prevOverflow = contentEl.style.overflowY;
+        const prevFlex = contentEl.style.flex;
+        const prevModalMaxH = modalEl ? modalEl.style.maxHeight : '';
         try {
           if (typeof showToast === 'function') showToast('📄 Generating PDF document...', 'info');
+          const isLight = document.documentElement.getAttribute('data-theme') === 'light' || document.body.getAttribute('data-theme') === 'light';
+          const bgColor = isLight ? '#ffffff' : '#0f172a';
+
+          contentEl.style.overflowY = 'visible';
+          contentEl.style.flex = 'none';
+          if (modalEl) modalEl.style.maxHeight = 'none';
+
           const canvas = await window.html2canvas(contentEl, {
             scale: 2,
-            backgroundColor: '#0f172a',
-            useCORS: true
+            backgroundColor: bgColor,
+            useCORS: true,
+            windowWidth: Math.max(contentEl.scrollWidth || 860, 860),
+            windowHeight: contentEl.scrollHeight || undefined
           });
           const imgData = canvas.toDataURL('image/png');
           const pdf = new jsPdfCtor('p', 'mm', 'a4');
@@ -5138,11 +5407,16 @@
           }
 
           const fileBase = (trip?.name || 'Trip').replace(/[^a-z0-9]/gi, '_');
-          pdf.save(`${fileBase}_statement.pdf`);
+          const suffix = (focusMode === 'splits' || this._activeStatementFocus === 'splits') ? 'split_settlements' : 'statement';
+          pdf.save(`${fileBase}_${suffix}.pdf`);
           if (typeof showToast === 'function') showToast('✅ PDF downloaded!', 'success');
           return;
         } catch (e) {
           console.warn('[TripUI] PDF generation fallback to print():', e);
+        } finally {
+          contentEl.style.overflowY = prevOverflow;
+          contentEl.style.flex = prevFlex;
+          if (modalEl) modalEl.style.maxHeight = prevModalMaxH;
         }
       }
       this._printStatementNow();
@@ -5483,13 +5757,16 @@
               </button>
 
               <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px;">
-                <button type="button" class="tp-btn-secondary" onclick="document.getElementById('tp_exportModalOverlay')?.remove(); window.LM_TripUI.openPrintableStatementModal('${trip.id}')">
-                  📄 Printable / PDF
+                <button type="button" class="tp-btn-secondary" onclick="document.getElementById('tp_exportModalOverlay')?.remove(); window.LM_TripUI.openPrintableStatementModal('${trip.id}', { focus: 'splits' })">
+                  ⚖️ Split &amp; Debt PDF
                 </button>
-                <button type="button" class="tp-btn-secondary" onclick="document.getElementById('tp_exportModalOverlay')?.remove(); window.LM_TripUI.openWhatsAppShareModal('${trip.id}')">
-                  💬 WhatsApp Share
+                <button type="button" class="tp-btn-secondary" onclick="document.getElementById('tp_exportModalOverlay')?.remove(); window.LM_TripUI.openPrintableStatementModal('${trip.id}', { focus: 'full' })">
+                  📄 Full Audit PDF
                 </button>
               </div>
+              <button type="button" class="tp-btn-secondary" style="justify-content:center;" onclick="document.getElementById('tp_exportModalOverlay')?.remove(); window.LM_TripUI.openWhatsAppShareModal('${trip.id}', { mode: 'settlement_only' })">
+                💬 Share Split &amp; Trip Details (WhatsApp / Copy / App)
+              </button>
 
               ${canNativeShare ? `
                 <button type="button" class="tp-btn-secondary" style="color:var(--teal);" onclick="window.LM_TripUI._nativeShareTripPackage('${trip.id}')">

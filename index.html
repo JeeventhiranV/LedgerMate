@@ -2483,8 +2483,72 @@ function setGreeting() {
     });
   }
 
+  /* ── Shared HTTPS UPI Payment Landing (?pay=upi&pa=...&am=...) ─── */
+  function _handleSharedUpiPayLink() {
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('pay') !== 'upi') return false;
+      const pa = (qs.get('pa') || '').trim();
+      const am = parseFloat(qs.get('am') || '0');
+      if (!pa || !pa.includes('@') || !(am > 0)) return false;
+
+      const pn = (qs.get('pn') || 'Recipient').trim();
+      const tn = (qs.get('tn') || 'LedgerMate Trip Settlement').trim();
+      const escHtml = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${encodeURIComponent(String(Math.round(am * 100) / 100))}&tn=${encodeURIComponent(tn)}&cu=INR`;
+
+      window.LM_hidePageLoader();
+      const wrap = document.createElement('div');
+      wrap.id = 'lmSharedUpiPayOverlay';
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(10,15,30,0.94);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:18px;font-family:system-ui,-apple-system,sans-serif;color:#f8fafc;';
+      const qrHtml = (window.LM_QRCode && typeof window.LM_QRCode.generateSVG === 'function')
+        ? `<div style="background:#fff;padding:12px;border-radius:14px;display:inline-block;margin:10px auto;">${window.LM_QRCode.generateSVG(upiUrl, 176)}</div>`
+        : '';
+
+      wrap.innerHTML = `
+        <div style="max-width:410px;width:100%;background:#0f172a;border:1px solid rgba(255,255,255,0.12);border-radius:20px;padding:24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.5);">
+          <div style="font-size:30px;margin-bottom:6px;">⚡💳</div>
+          <h2 style="margin:0;font-size:19px;font-weight:800;color:#f8fafc;">Trip Settlement UPI Payment</h2>
+          <p style="margin:6px 0 14px;font-size:13px;color:#94a3b8;">Pay <strong style="color:#38bdf8;">${escHtml(pn)}</strong> (${escHtml(pa)})</p>
+          <div style="font-size:30px;font-weight:900;color:#10b981;font-family:monospace;margin-bottom:6px;">₹${Math.round(am).toLocaleString('en-IN')}</div>
+          <div style="font-size:12px;color:#cbd5e1;margin-bottom:14px;">📝 ${escHtml(tn)}</div>
+          ${qrHtml}
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px;">
+            <a href="${escHtml(upiUrl)}" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:13px 16px;border-radius:12px;background:linear-gradient(135deg,#00d4b4,#3b82f6);color:#041018;font-weight:800;font-size:14px;text-decoration:none;">
+              ⚡ Open UPI App (GPay / PhonePe / Paytm)
+            </a>
+            <button type="button" id="lmCopySharedUpiBtn" style="padding:10px 14px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">
+              📋 Copy UPI ID (${escHtml(pa)})
+            </button>
+            <button type="button" id="lmContinueAppBtn" style="padding:9px 14px;border-radius:10px;background:transparent;border:none;color:#94a3b8;font-size:12.5px;cursor:pointer;text-decoration:underline;">
+              Continue to LedgerMate App →
+            </button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(wrap);
+      document.getElementById('lmCopySharedUpiBtn')?.addEventListener('click', () => {
+        navigator.clipboard?.writeText(pa).then(() => {
+          const b = document.getElementById('lmCopySharedUpiBtn');
+          if (b) b.textContent = '✅ Copied UPI ID: ' + pa;
+        }).catch(() => {});
+      });
+      document.getElementById('lmContinueAppBtn')?.addEventListener('click', async () => {
+        wrap.remove();
+        try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
+        if (window.LM_Auth && typeof window.LM_Auth.init === 'function') {
+          await window.LM_Auth.init();
+        }
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   /* ── Bootstrap auth on DOMContentLoaded ─────────── */
   document.addEventListener('DOMContentLoaded', async function() {
+    if (_handleSharedUpiPayLink()) return;
     if (window.LM_Auth && typeof window.LM_Auth.init === 'function') {
       try {
         await window.LM_Auth.init();

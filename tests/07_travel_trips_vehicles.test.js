@@ -1138,5 +1138,94 @@ require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripUI.js'));
     splitModal.remove();
   });
 
+  await suite.it('Split Share & PDF: clearly reports who needs to pay whom, partial dues, UPI/phone, and per-person splits', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Coorg Roadtrip',
+      destination: 'Coorg',
+      startDate: '2026-12-06',
+      endDate: '2026-12-08',
+      persons: [
+        { id: 'c1', name: 'Jeeva', phone: '9876543210', upiId: 'jeeva@okaxis', isMainUser: true },
+        { id: 'c2', name: 'Arjun', phone: '9123456789', upiId: 'arjun@ybl' },
+        { id: 'c3', name: 'Kiran' }
+      ]
+    });
+
+    await window.LM_TripService.addGeneralExpense(trip.id, {
+      title: 'Homestay',
+      amount: 3000,
+      date: '2026-12-06',
+      time: '12:00',
+      paidBy: 'c1',
+      sharedWith: ['c1', 'c2', 'c3']
+    });
+    await window.LM_TripService.updateSettlementPayment(trip.id, 'c2', 'c1', 400);
+
+    const settles = window.LM_TripService.calculateSettlements(trip.id);
+    const arjunDebt = settles.find(s => s.fromId === 'c2');
+    assert(arjunDebt, 'Arjun settlement row must exist');
+    assert.strictEqual(arjunDebt.status, 'partial');
+    assert.strictEqual(arjunDebt.remainingAmount, 600);
+    assert.strictEqual(arjunDebt.toUpiId, 'jeeva@okaxis', 'Settlement must include creditor UPI ID');
+    assert.strictEqual(arjunDebt.toPhone, '9876543210', 'Settlement must include creditor phone');
+
+    const groupShare = window.LM_TripService.generateWhatsAppText(trip.id, { mode: 'settlement_only' });
+    assert(groupShare.includes('WHO NEEDS TO PAY WHOM'), 'Group share text must have explicit Who Needs to Pay Whom section');
+    assert(groupShare.includes('*Arjun* needs to pay *₹600* to *Jeeva*'), 'Group share text must highlight Arjun remaining ₹600 due to Jeeva');
+    assert(groupShare.includes('jeeva@okaxis'), 'Group share text must show payee UPI ID');
+    assert(groupShare.includes('PARTIAL: Paid ₹400 of ₹1,000'), 'Group share text must show partial payment breakdown');
+
+    const arjunMsg = window.LM_TripService.generatePersonSettlementWhatsAppMessage(trip.id, 'c2');
+    assert(arjunMsg.includes('WHO YOU NEED TO PAY'), 'Person share message must include Who You Need To Pay');
+    assert(arjunMsg.includes('Pay *₹600* to *Jeeva*'), 'Person share message must request remaining ₹600');
+    assert(arjunMsg.includes('https://') && arjunMsg.includes('pay=upi') && arjunMsg.includes('am=600'), 'Shared pay link must be clickable https:// URL with remaining ₹600');
+    assert(arjunMsg.includes('Your Share: ₹1,000'), 'Itemized breakdown must show person exact share');
+
+    // Verify URL normalization & clickable links in Share modal preview + Trip Route links
+    assert.strictEqual(
+      window.LM_TripService.getMapsUrl({ mapUrl: 'maps.app.goo.gl/abc123' }),
+      'https://maps.app.goo.gl/abc123',
+      'Maps URLs without protocol must normalize to https://'
+    );
+    await window.LM_TripService.addPlanItem(trip.id, {
+      title: 'Abbey Falls',
+      dayNumber: 1,
+      location: 'Madikeri',
+      mapUrl: 'maps.app.goo.gl/abbey'
+    });
+    const fullShare = window.LM_TripService.generateWhatsAppText(trip.id, { mode: 'full' });
+    assert(fullShare.includes('Full Trip Google Maps Route'), 'Full share text must include multi-stop Google Maps route');
+    assert(fullShare.includes('https://maps.app.goo.gl/abbey'), 'Plan map link must be normalized to https://');
+
+    // Split Tab UI: Verify Split PDF button & rich settlement card
+    const splitCont = document.createElement('div');
+    window.LM_TripUI.renderSplitTab(window.LM_TripService.getTrip(trip.id), splitCont);
+    assert(splitCont.innerHTML.includes('Split PDF'), 'Split tab must offer direct Split PDF button');
+    assert(splitCont.innerHTML.includes('needs to pay'), 'Settlement card must clearly display needs to pay');
+    assert(splitCont.innerHTML.includes('jeeva@okaxis'), 'Settlement card must surface creditor UPI ID');
+    assert(splitCont.innerHTML.includes('Remind'), 'Settlement card must include Remind debtor button');
+
+    // Share Modal UI: Verify recipient switcher, Split PDF shortcut & rendered clickable hyperlinks
+    window.LM_TripUI.openWhatsAppShareModal(trip.id, { mode: 'settlement_only' });
+    const shareModal = document.getElementById('tp_waShareModalOverlay');
+    assert(shareModal, 'Share modal must open');
+    assert(shareModal.innerHTML.includes('tp-wa-person-strip'), 'Share modal must include recipient switcher strip');
+    assert(shareModal.innerHTML.includes('Split PDF'), 'Share modal must link to Split PDF');
+    assert(shareModal.innerHTML.includes('tp_wa_rendered_preview'), 'Share modal must include clickable links preview container');
+    const previewHtml = window.LM_TripUI._formatSharePreviewHtml(fullShare);
+    assert(previewHtml.includes('<a href="https://') && previewHtml.includes('tp-share-clickable-link'), 'Share modal formatter must convert URLs into clickable <a> hyperlinks');
+    shareModal.remove();
+
+    // Printable / PDF Modal: Verify Splits focus mode renders detailed tables
+    window.LM_TripUI.openPrintableStatementModal(trip.id, { focus: 'splits' });
+    const stmtModal = document.getElementById('tp_statementModalOverlay');
+    assert(stmtModal, 'Statement modal must open');
+    assert(stmtModal.innerHTML.includes('Who Needs to Pay Whom'), 'PDF statement must include Who Needs to Pay Whom section');
+    assert(stmtModal.innerHTML.includes('GROUP TOTALS:'), 'PDF statement must show GROUP TOTALS reconciliation row');
+    assert(stmtModal.innerHTML.includes('Partial: ₹400 paid'), 'PDF statement must show partial settlement details');
+    assert(stmtModal.innerHTML.includes('jeeva@okaxis'), 'PDF statement must display creditor UPI ID');
+    stmtModal.remove();
+  });
+
   suite.summary();
 })();

@@ -2872,6 +2872,120 @@
   color: #0284c7;
 }
 
+.tp-settlement-summary-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  font-size: 12px;
+}
+
+.tp-settlement-status-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.tp-settlement-status-pill.pending {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.tp-settlement-status-pill.partial {
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.tp-settlement-status-pill.settled {
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.tp-settlement-card.pending {
+  border-left: 3px solid rgba(245, 158, 11, 0.75);
+}
+
+.tp-settlement-card.partial {
+  border-left: 3px solid rgba(56, 189, 248, 0.85);
+}
+
+.tp-settlement-card.settled {
+  border-left: 3px solid rgba(16, 185, 129, 0.75);
+  opacity: 0.92;
+}
+
+.tp-stmt-mode-strip {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-theme="light"] .tp-settlement-summary-strip {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+[data-theme="light"] .tp-settlement-status-pill.pending {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: #f59e0b;
+}
+
+[data-theme="light"] .tp-settlement-status-pill.partial {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #38bdf8;
+}
+
+[data-theme="light"] .tp-settlement-status-pill.settled {
+  background: #d1fae5;
+  color: #047857;
+  border-color: #10b981;
+}
+
+.tp-wa-rendered-preview {
+  max-height: 310px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text, #f8fafc);
+  word-break: break-word;
+}
+
+.tp-share-clickable-link {
+  color: var(--teal, #00f0ff);
+  text-decoration: underline;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.tp-share-clickable-link:hover {
+  opacity: 0.85;
+}
+
+[data-theme="light"] .tp-wa-rendered-preview {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+
+[data-theme="light"] .tp-share-clickable-link {
+  color: #0284c7;
+}
+
 
 
 
