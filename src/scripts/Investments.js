@@ -516,7 +516,16 @@
           </div>
 
           <!-- ─── Holdings Cards Grid ─── -->
-          ${filteredInvs.length === 0 ? this.renderEmptyStateHTML() : `
+          ${filteredInvs.length === 0 ? (invs.length === 0 ? this.renderEmptyStateHTML() : `
+            <div class="inv-empty-state">
+              <div class="inv-empty-icon">🔍</div>
+              <h2 class="inv-empty-title">No Matching Investments</h2>
+              <p class="inv-empty-desc">No holdings match your current filter or search term.</p>
+              <button class="inv-add-btn" onclick="window.LM_InvestmentsUI.setFilter('all');window.LM_InvestmentsUI.handleSearch('');">
+                Show All Investments
+              </button>
+            </div>
+          `) : `
             <div class="inv-grid">
               ${filteredInvs.map(inv => this.renderInvestmentCardHTML(inv)).join('')}
             </div>
@@ -540,7 +549,7 @@
     renderSimulatorHTML: function () {
       return `
         <div class="inv-simulator-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 18px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom: 18px;">
             <div>
               <h3 style="font-size:1.15rem; font-weight:700; color:var(--text); margin:0; font-family:var(--font-h);">
                 🚀 Smart SIP &amp; Wealth Compounding Simulator
@@ -851,6 +860,9 @@
 
       var bgColors = labels.map(l => colors[l] || '#64748b');
 
+      var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      var isCompact = typeof window !== 'undefined' && window.innerWidth < 640;
+
       _chartInstance = new Chart(canvas, {
         type: 'doughnut',
         data: {
@@ -858,7 +870,7 @@
           datasets: [{
             data: data,
             backgroundColor: bgColors,
-            borderColor: 'rgba(7, 9, 20, 0.8)',
+            borderColor: isLight ? '#ffffff' : 'rgba(7, 9, 20, 0.8)',
             borderWidth: 2,
             hoverOffset: 6
           }]
@@ -868,10 +880,10 @@
           maintainAspectRatio: false,
           plugins: {
             legend: {
-              position: 'right',
+              position: isCompact ? 'bottom' : 'right',
               labels: {
                 boxWidth: 12,
-                color: document.documentElement.getAttribute('data-theme') === 'light' ? '#334155' : '#94a3b8',
+                color: isLight ? '#334155' : '#94a3b8',
                 font: { size: 11, family: 'Plus Jakarta Sans' }
               }
             },

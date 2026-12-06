@@ -1004,32 +1004,7 @@ textarea:focus-visible,
     font-size: 14px !important;
     padding: 12px !important;
   }
-/* ===================================
-   FIX: Editor Text Visibility
-=================================== */
 
-#noteContentEditor,
-#noteRichEditor {
-  color: #111827;           /* Dark text */
-  background-color: #ffffff;
-  caret-color: #4f46e5;     /* Cursor color */
-}
-
-/* Dark mode */
-.dark #noteContentEditor,
-.dark #noteRichEditor {
-  color: #f3f4f6;           /* Light text */
-  background-color: #1f2937;
-}
-.notes-editor:focus {
-  outline: none;
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
-}
-textarea,
-[contenteditable="true"] {
-  color: inherit;
-}
   #richTextToolbar {
     padding: 6px !important;
   }
@@ -1047,37 +1022,64 @@ textarea,
   }
 }
 
-/* Touch device optimizations */
+/* ===================================
+   FIX: Editor Text Visibility (Global Dark/Light Theme)
+=================================== */
+#noteContentEditor,
+#noteRichEditor {
+  color: var(--lm-text-primary, #f1f5f9);
+  background-color: var(--lm-input-bg, #111736);
+  caret-color: var(--teal, #00f0ff);
+}
+
+[data-theme="light"] #noteContentEditor,
+[data-theme="light"] #noteRichEditor {
+  color: #111827;
+  background-color: #ffffff;
+  caret-color: #0284c7;
+}
+
+.notes-editor:focus {
+  outline: none;
+  border-color: var(--border-focus, #4f46e5);
+  box-shadow: var(--lm-input-focus-glow, 0 0 0 3px rgba(79, 70, 229, 0.1));
+}
+.notes-modal-panel textarea,
+.notes-modal-panel [contenteditable="true"] {
+  color: inherit;
+}
+
+/* Touch device optimizations (scoped strictly to Notes module) */
 @media (hover: none) and (pointer: coarse) {
   /* Larger touch targets */
-  button,
-  .note-item,
-  .folder-item,
-  .tag-badge,
-  .toolbar-btn {
-    min-height: 44px;
-    min-width: 44px;
+  .notes-modal-panel button,
+  .notes-modal-panel .note-item,
+  .notes-modal-panel .folder-item,
+  .notes-modal-panel .tag-badge,
+  .notes-modal-panel .toolbar-btn {
+    min-height: 40px;
+    min-width: 40px;
   }
 
   /* Disable hover transforms on touch */
-  .note-item:hover,
-  .folder-item:hover,
-  .tag-badge:hover,
-  .toolbar-btn:hover {
+  .notes-modal-panel .note-item:hover,
+  .notes-modal-panel .folder-item:hover,
+  .notes-modal-panel .tag-badge:hover,
+  .notes-modal-panel .toolbar-btn:hover {
     transform: none;
   }
 
   /* Better touch feedback */
-  .note-item:active,
-  .folder-item:active,
-  button:active,
-  .toolbar-btn:active {
+  .notes-modal-panel .note-item:active,
+  .notes-modal-panel .folder-item:active,
+  .notes-modal-panel button:active,
+  .notes-modal-panel .toolbar-btn:active {
     opacity: 0.7;
     transform: scale(0.98);
   }
 
-  /* Prevent accidental selection */
-  * {
+  /* Prevent accidental selection inside Notes UI */
+  .notes-modal-panel {
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
   }
@@ -1086,8 +1088,8 @@ textarea,
   #noteContentEditor,
   #noteRichEditor,
   .markdown-preview,
-  input,
-  textarea {
+  .notes-modal-panel input,
+  .notes-modal-panel textarea {
     -webkit-touch-callout: default;
     -webkit-user-select: text;
     user-select: text;

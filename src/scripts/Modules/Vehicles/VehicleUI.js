@@ -138,25 +138,25 @@
                   style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:20px;font-size:13px;font-weight:600;white-space:nowrap;transition:all 0.2s ease;cursor:pointer;
                     ${isActive 
                       ? 'background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;border:1px solid #38bdf8;box-shadow:0 4px 12px rgba(2,132,199,0.3);' 
-                      : 'background:rgba(255,255,255,0.05);color:var(--text2,#cbd5e1);border:1px solid rgba(255,255,255,0.1);'}">
+                      : 'background:var(--surface,rgba(255,255,255,0.05));color:var(--text-2,var(--text2,#cbd5e1));border:1px solid var(--border,rgba(255,255,255,0.1));'}">
                   <span>${icon}</span>
                   <span>${_esc(v.name)}</span>
-                  ${v.regNumber ? `<span style="font-size:10px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,0.3);font-family:'JetBrains Mono',monospace;">${_esc(v.regNumber)}</span>` : ''}
+                  ${v.regNumber ? `<span style="font-size:10px;padding:1px 6px;border-radius:6px;background:${isActive ? 'rgba(0,0,0,0.28)' : 'var(--bg3,rgba(0,0,0,0.3))'};font-family:var(--font-m,monospace);">${_esc(v.regNumber)}</span>` : ''}
                 </button>
               `;
             }).join('')}
           </div>
 
           <!-- ── HERO VEHICLE BANNER CARD ── -->
-          <div class="card" style="background:linear-gradient(145deg,rgba(15,23,42,0.85),rgba(30,41,59,0.7));border:1px solid var(--border,#334155);border-radius:18px;padding:20px;margin-bottom:20px;box-shadow:0 10px 25px -5px rgba(0,0,0,0.3);position:relative;overflow:hidden;">
+          <div class="card lm-card" style="background:var(--surface-card,rgba(15,23,42,0.85));border:1px solid var(--border);border-radius:18px;padding:20px;margin-bottom:20px;box-shadow:var(--shadow-card);position:relative;overflow:hidden;">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;">
               <div style="display:flex;align-items:center;gap:14px;">
-                <div style="width:62px;height:62px;border-radius:16px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.25);display:flex;align-items:center;justify-content:center;font-size:32px;">
+                <div style="width:62px;height:62px;border-radius:16px;background:rgba(2,132,199,0.12);border:1px solid rgba(56,189,248,0.25);display:flex;align-items:center;justify-content:center;font-size:32px;flex-shrink:0;">
                   ${activeVehicle.type === 'scooter' ? '🛵' : (activeVehicle.type === 'electric' ? '⚡' : (activeVehicle.type === 'car' ? '🚗' : '🏍️'))}
                 </div>
                 <div>
                   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <h2 style="font-size:20px;font-weight:800;color:var(--text,#fff);margin:0;">${_esc(activeVehicle.name)}</h2>
+                    <h2 style="font-size:20px;font-weight:800;color:var(--text);margin:0;">${_esc(activeVehicle.name)}</h2>
                     ${activeVehicle.regNumber ? `
                       <span style="display:inline-flex;align-items:center;background:#fff;color:#000;border:1.5px solid #000;border-radius:4px;padding:1px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:900;letter-spacing:0.5px;">
                         <span style="color:#0033cc;font-size:8px;margin-right:4px;">IND</span>${_esc(activeVehicle.regNumber)}
@@ -166,18 +166,18 @@
                       ✏️ Edit
                     </button>
                   </div>
-                  <div style="font-size:12.5px;color:var(--text3,#94a3b8);margin-top:3px;">
+                  <div style="font-size:12.5px;color:var(--text-3);margin-top:3px;">
                     ${_esc(activeVehicle.brand || '')} ${_esc(activeVehicle.model || '')} ${activeVehicle.year ? '· ' + activeVehicle.year : ''} ${activeVehicle.engineCC ? '· ' + activeVehicle.engineCC + 'cc' : ''}
                   </div>
                 </div>
               </div>
 
               <!-- Odometer Pill & Quick Update -->
-              <div style="display:flex;align-items:center;gap:10px;background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:8px 14px;">
+              <div style="display:flex;align-items:center;gap:10px;background:var(--bg3,rgba(0,0,0,0.35));border:1px solid var(--border);border-radius:14px;padding:8px 14px;">
                 <div>
-                  <div style="font-size:10px;color:var(--text3,#94a3b8);text-transform:uppercase;letter-spacing:0.5px;font-weight:700;">Current Odometer</div>
-                  <div style="font-size:18px;font-weight:900;color:var(--text,#f8fafc);font-family:'JetBrains Mono',monospace;">
-                    ${(activeVehicle.currentOdometer || 0).toLocaleString('en-IN')} <span style="font-size:12px;font-weight:600;color:var(--text3,#94a3b8);">KM</span>
+                  <div style="font-size:10px;color:var(--text-3);text-transform:uppercase;letter-spacing:0.5px;font-weight:700;">Current Odometer</div>
+                  <div style="font-size:18px;font-weight:900;color:var(--text);font-family:var(--font-m,monospace);">
+                    ${(activeVehicle.currentOdometer || 0).toLocaleString('en-IN')} <span style="font-size:12px;font-weight:600;color:var(--text-3);">KM</span>
                   </div>
                 </div>
                 <button class="btn-secondary" style="font-size:11px;padding:5px 10px;border-radius:8px;" onclick="window.LM_VehicleUI.openUpdateOdometerModal('${activeVehicle.id}')" title="Quick Update Odometer">
@@ -187,7 +187,7 @@
             </div>
 
             <!-- Quick Action Bar -->
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;border-top:1px solid rgba(255,255,255,0.07);padding-top:14px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;border-top:1px solid var(--border);padding-top:14px;">
               <button class="btn-primary" style="font-size:12px;padding:6px 14px;border-radius:10px;" onclick="window.LM_VehicleUI.openLogServiceModal('${activeVehicle.id}', 'oil_change')">
                 🛢️ Log Oil Change
               </button>
@@ -210,11 +210,11 @@
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-bottom:24px;">
 
             <!-- 1. ENGINE OIL HEALTH CARD -->
-            <div class="card" style="background:rgba(15,23,42,0.65);border:1px solid ${oilInfo.isOverdue ? '#f43f5e' : (oilInfo.isDueSoon ? '#fbbf24' : 'var(--border,#334155)')};border-radius:16px;padding:16px;">
+            <div class="card lm-card" style="background:var(--surface-card);border:1px solid ${oilInfo.isOverdue ? '#f43f5e' : (oilInfo.isDueSoon ? '#fbbf24' : 'var(--border)')};border-radius:16px;padding:16px;">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
                 <div style="display:flex;align-items:center;gap:8px;">
                   <span style="font-size:20px;">🛢️</span>
-                  <strong style="font-size:14px;color:var(--text,#fff);">Engine Oil Health</strong>
+                  <strong style="font-size:14px;color:var(--text);">Engine Oil Health</strong>
                 </div>
                 <span class="v-badge ${oilInfo.isOverdue ? 'v-badge-danger' : (oilInfo.isDueSoon ? 'v-badge-warning' : 'v-badge-success')}">
                   ${oilInfo.isOverdue ? '🚨 OVERDUE' : (oilInfo.isDueSoon ? '⏳ DUE SOON' : '✅ HEALTHY')}
@@ -223,31 +223,31 @@
 
               <!-- Health Progress Bar -->
               <div style="margin:12px 0 6px;">
-                <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px;color:var(--text2,#cbd5e1);">
+                <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px;color:var(--text-2);">
                   <span>Oil Life Remaining</span>
                   <strong style="color:${oilInfo.percentRemaining < 20 ? '#f43f5e' : (oilInfo.percentRemaining < 40 ? '#fbbf24' : '#10b981')};">
                     ${oilInfo.percentRemaining}%
                   </strong>
                 </div>
-                <div style="height:8px;border-radius:4px;background:rgba(255,255,255,0.08);overflow:hidden;">
+                <div style="height:8px;border-radius:4px;background:var(--bg3);overflow:hidden;">
                   <div style="height:100%;width:${oilInfo.percentRemaining}%;background:${oilInfo.percentRemaining < 20 ? '#f43f5e' : (oilInfo.percentRemaining < 40 ? '#fbbf24' : '#10b981')};transition:width 0.4s ease;"></div>
                 </div>
               </div>
 
-              <div style="font-size:12px;color:var(--text3,#94a3b8);line-height:1.6;margin-top:8px;">
-                <div>Remaining: <strong style="color:var(--text,#fff);">${oilInfo.kmRemaining <= 0 ? '0 km (' + Math.abs(oilInfo.kmRemaining) + ' km past due)' : oilInfo.kmRemaining.toLocaleString('en-IN') + ' km'}</strong></div>
-                <div>Target Odo: <strong style="color:var(--text,#fff);">${oilInfo.targetOdometer.toLocaleString('en-IN')} km</strong></div>
-                ${oilInfo.targetDate ? `<div>Due Forecast: <strong style="color:var(--text,#fff);">${oilInfo.targetDate}</strong></div>` : ''}
-                <div style="font-size:11px;margin-top:4px;color:var(--text3,#94a3b8);">Spec: ${_esc(oilInfo.grade || benchmark.oilTypeLabel)}</div>
+              <div style="font-size:12px;color:var(--text-3);line-height:1.6;margin-top:8px;">
+                <div>Remaining: <strong style="color:var(--text);">${oilInfo.kmRemaining <= 0 ? '0 km (' + Math.abs(oilInfo.kmRemaining) + ' km past due)' : oilInfo.kmRemaining.toLocaleString('en-IN') + ' km'}</strong></div>
+                <div>Target Odo: <strong style="color:var(--text);">${oilInfo.targetOdometer.toLocaleString('en-IN')} km</strong></div>
+                ${oilInfo.targetDate ? `<div>Due Forecast: <strong style="color:var(--text);">${oilInfo.targetDate}</strong></div>` : ''}
+                <div style="font-size:11px;margin-top:4px;color:var(--text-3);">Spec: ${_esc(oilInfo.grade || benchmark.oilTypeLabel)}</div>
               </div>
             </div>
 
             <!-- 2. INSURANCE EXPIRY CARD -->
-            <div class="card" style="background:rgba(15,23,42,0.65);border:1px solid ${insInfo.isExpired ? '#f43f5e' : (insInfo.isExpiringSoon ? '#fbbf24' : 'var(--border,#334155)')};border-radius:16px;padding:16px;">
+            <div class="card lm-card" style="background:var(--surface-card);border:1px solid ${insInfo.isExpired ? '#f43f5e' : (insInfo.isExpiringSoon ? '#fbbf24' : 'var(--border)')};border-radius:16px;padding:16px;">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
                 <div style="display:flex;align-items:center;gap:8px;">
                   <span style="font-size:20px;">🛡️</span>
-                  <strong style="font-size:14px;color:var(--text,#fff);">Insurance Policy</strong>
+                  <strong style="font-size:14px;color:var(--text);">Insurance Policy</strong>
                 </div>
                 <span class="v-badge ${!insInfo.hasPolicy ? 'v-badge-neutral' : (insInfo.isExpired ? 'v-badge-danger' : (insInfo.isExpiringSoon ? 'v-badge-warning' : 'v-badge-success'))}">
                   ${!insInfo.hasPolicy ? 'NO POLICY' : (insInfo.isExpired ? '🚨 EXPIRED' : (insInfo.isExpiringSoon ? '⏳ EXPIRING SOON' : '✅ ACTIVE'))}
@@ -255,63 +255,63 @@
               </div>
 
               ${insInfo.hasPolicy ? `
-                <div style="font-size:12px;color:var(--text3,#94a3b8);line-height:1.6;margin-top:6px;">
-                  <div>Provider: <strong style="color:var(--text,#fff);">${_esc(insInfo.provider)}</strong></div>
-                  ${insInfo.policyNumber ? `<div>Policy #: <strong style="color:var(--text,#fff);font-family:'JetBrains Mono';">${_esc(insInfo.policyNumber)}</strong></div>` : ''}
-                  <div>Expires: <strong style="color:var(--text,#fff);">${insInfo.expiryDate}</strong></div>
+                <div style="font-size:12px;color:var(--text-3);line-height:1.6;margin-top:6px;">
+                  <div>Provider: <strong style="color:var(--text);">${_esc(insInfo.provider)}</strong></div>
+                  ${insInfo.policyNumber ? `<div>Policy #: <strong style="color:var(--text);font-family:'JetBrains Mono';">${_esc(insInfo.policyNumber)}</strong></div>` : ''}
+                  <div>Expires: <strong style="color:var(--text);">${insInfo.expiryDate}</strong></div>
                   <div style="margin-top:6px;font-size:13px;font-weight:700;color:${insInfo.isExpired ? '#f43f5e' : (insInfo.isExpiringSoon ? '#fbbf24' : '#10b981')};">
                     ${insInfo.isExpired ? 'Expired ' + Math.abs(insInfo.daysRemaining) + ' days ago!' : insInfo.daysRemaining + ' days remaining'}
                   </div>
                 </div>
               ` : `
-                <div style="padding:16px 0;text-align:center;font-size:12px;color:var(--text3,#94a3b8);">
+                <div style="padding:16px 0;text-align:center;font-size:12px;color:var(--text-3);">
                   No policy on file.<br/>Add policy details to get expiry alerts.
                 </div>
               `}
             </div>
 
             <!-- 3. PERIODIC SERVICE CARD -->
-            <div class="card" style="background:rgba(15,23,42,0.65);border:1px solid ${srvInfo.isOverdue ? '#f43f5e' : (srvInfo.isDueSoon ? '#fbbf24' : 'var(--border,#334155)')};border-radius:16px;padding:16px;">
+            <div class="card lm-card" style="background:var(--surface-card);border:1px solid ${srvInfo.isOverdue ? '#f43f5e' : (srvInfo.isDueSoon ? '#fbbf24' : 'var(--border)')};border-radius:16px;padding:16px;">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
                 <div style="display:flex;align-items:center;gap:8px;">
                   <span style="font-size:20px;">🔧</span>
-                  <strong style="font-size:14px;color:var(--text,#fff);">General Service</strong>
+                  <strong style="font-size:14px;color:var(--text);">General Service</strong>
                 </div>
                 <span class="v-badge ${srvInfo.isOverdue ? 'v-badge-danger' : (srvInfo.isDueSoon ? 'v-badge-warning' : 'v-badge-success')}">
                   ${srvInfo.isOverdue ? '🚨 OVERDUE' : (srvInfo.isDueSoon ? '⏳ DUE SOON' : '✅ ON TRACK')}
                 </span>
               </div>
 
-              <div style="font-size:12px;color:var(--text3,#94a3b8);line-height:1.6;margin-top:6px;">
-                <div>Target Odo: <strong style="color:var(--text,#fff);">${srvInfo.targetOdometer.toLocaleString('en-IN')} km</strong></div>
-                <div>Due In: <strong style="color:var(--text,#fff);">${srvInfo.kmRemaining <= 0 ? '0 km (past due)' : srvInfo.kmRemaining.toLocaleString('en-IN') + ' km'}</strong></div>
-                ${srvInfo.targetDate ? `<div>Date Due: <strong style="color:var(--text,#fff);">${srvInfo.targetDate}</strong></div>` : ''}
-                ${activeVehicle.service?.serviceCenter ? `<div>Center: <strong style="color:var(--text,#fff);">${_esc(activeVehicle.service.serviceCenter)}</strong></div>` : ''}
+              <div style="font-size:12px;color:var(--text-3);line-height:1.6;margin-top:6px;">
+                <div>Target Odo: <strong style="color:var(--text);">${srvInfo.targetOdometer.toLocaleString('en-IN')} km</strong></div>
+                <div>Due In: <strong style="color:var(--text);">${srvInfo.kmRemaining <= 0 ? '0 km (past due)' : srvInfo.kmRemaining.toLocaleString('en-IN') + ' km'}</strong></div>
+                ${srvInfo.targetDate ? `<div>Date Due: <strong style="color:var(--text);">${srvInfo.targetDate}</strong></div>` : ''}
+                ${activeVehicle.service?.serviceCenter ? `<div>Center: <strong style="color:var(--text);">${_esc(activeVehicle.service.serviceCenter)}</strong></div>` : ''}
               </div>
             </div>
 
             <!-- 4. PUC & TYRE PRESSURE CARD -->
-            <div class="card" style="background:rgba(15,23,42,0.65);border:1px solid ${pucInfo.hasPuc && pucInfo.isExpired ? '#f43f5e' : (pucInfo.hasPuc && pucInfo.isExpiringSoon ? '#fbbf24' : 'var(--border,#334155)')};border-radius:16px;padding:16px;">
+            <div class="card lm-card" style="background:var(--surface-card);border:1px solid ${pucInfo.hasPuc && pucInfo.isExpired ? '#f43f5e' : (pucInfo.hasPuc && pucInfo.isExpiringSoon ? '#fbbf24' : 'var(--border)')};border-radius:16px;padding:16px;">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
                 <div style="display:flex;align-items:center;gap:8px;">
                   <span style="font-size:20px;">💨</span>
-                  <strong style="font-size:14px;color:var(--text,#fff);">PUC &amp; Tyre Specs</strong>
+                  <strong style="font-size:14px;color:var(--text);">PUC &amp; Tyre Specs</strong>
                 </div>
                 <span class="v-badge ${!pucInfo.hasPuc ? 'v-badge-neutral' : (pucInfo.isExpired ? 'v-badge-danger' : (pucInfo.isExpiringSoon ? 'v-badge-warning' : 'v-badge-success'))}">
                   ${!pucInfo.hasPuc ? (activeVehicle.fuelType === 'electric' ? '⚡ EV EXEMPT' : 'OPTIONAL') : (pucInfo.isExpired ? '🚨 PUC EXPIRED' : (pucInfo.isExpiringSoon ? '⏳ DUE SOON' : '✅ PUC OK'))}
                 </span>
               </div>
 
-              <div style="font-size:12px;color:var(--text3,#94a3b8);line-height:1.6;margin-top:6px;">
-                <div>PUC Expiry: <strong style="color:var(--text,#fff);">${pucInfo.hasPuc ? pucInfo.expiryDate : (activeVehicle.fuelType === 'electric' ? 'Not Required (EV)' : 'Not set (Optional)')}</strong></div>
+              <div style="font-size:12px;color:var(--text-3);line-height:1.6;margin-top:6px;">
+                <div>PUC Expiry: <strong style="color:var(--text);">${pucInfo.hasPuc ? pucInfo.expiryDate : (activeVehicle.fuelType === 'electric' ? 'Not Required (EV)' : 'Not set (Optional)')}</strong></div>
                 <div style="margin-top:6px;display:flex;gap:12px;">
-                  <div style="background:rgba(255,255,255,0.05);padding:4px 8px;border-radius:8px;">
+                  <div style="background:var(--bg3);padding:4px 8px;border-radius:8px;">
                     <span style="font-size:10px;display:block;">Front Tyre</span>
-                    <strong style="font-size:13px;color:#38bdf8;">${activeVehicle.tyres?.frontPressurePsi || benchmark.tyrePressureFront} PSI</strong>
+                    <strong style="font-size:13px;color:var(--blue, #38bdf8);">${activeVehicle.tyres?.frontPressurePsi || benchmark.tyrePressureFront} PSI</strong>
                   </div>
-                  <div style="background:rgba(255,255,255,0.05);padding:4px 8px;border-radius:8px;">
+                  <div style="background:var(--bg3);padding:4px 8px;border-radius:8px;">
                     <span style="font-size:10px;display:block;">Rear Tyre</span>
-                    <strong style="font-size:13px;color:#38bdf8;">${activeVehicle.tyres?.rearPressurePsi || benchmark.tyrePressureRear} PSI</strong>
+                    <strong style="font-size:13px;color:var(--blue, #38bdf8);">${activeVehicle.tyres?.rearPressurePsi || benchmark.tyrePressureRear} PSI</strong>
                   </div>
                 </div>
               </div>
@@ -320,7 +320,7 @@
           </div>
 
           <!-- ── SUB-TABS NAVIGATION ── -->
-          <div style="display:flex;gap:8px;border-bottom:1px solid var(--border,#334155);margin-bottom:18px;">
+          <div class="lm-tab-bar" style="border-bottom:1px solid var(--border);margin-bottom:18px;">
             <button onclick="window.LM_VehicleUI.setTab('overview')"
               style="padding:8px 16px;font-size:13px;font-weight:700;border:none;background:none;cursor:pointer;
                 color:${_activeTab === 'overview' ? '#38bdf8' : 'var(--text3,#94a3b8)'};
@@ -587,19 +587,19 @@
       var presets = service.getBenchmarkPresets();
 
       return `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 280px),1fr));gap:16px;">
           ${Object.values(presets).map(function (b) {
             return `
-              <div class="card" style="background:rgba(15,23,42,0.6);border:1px solid var(--border,#334155);border-radius:16px;padding:18px;">
+              <div class="card lm-card" style="background:var(--surface-card);border:1px solid var(--border);border-radius:16px;padding:18px;">
                 <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
                   <span style="font-size:26px;">${b.icon}</span>
                   <div>
-                    <h4 style="font-size:15px;font-weight:800;color:var(--text,#fff);margin:0;">${b.label}</h4>
-                    <div style="font-size:11px;color:var(--text3,#94a3b8);">${b.subtitle}</div>
+                    <h4 style="font-size:15px;font-weight:800;color:var(--text);margin:0;">${b.label}</h4>
+                    <div style="font-size:11px;color:var(--text-3);">${b.subtitle}</div>
                   </div>
                 </div>
 
-                <div style="background:rgba(0,0,0,0.25);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.7;color:var(--text2,#cbd5e1);margin-bottom:12px;">
+                <div style="background:var(--bg3);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.7;color:var(--text-2);margin-bottom:12px;">
                   <div>🛢️ <strong>Oil Spec:</strong> ${b.oilTypeLabel}</div>
                   <div>⏳ <strong>Oil Interval:</strong> Every ${b.oilIntervalKm.toLocaleString('en-IN')} km or ${b.oilIntervalMonths} months</div>
                   <div>🔧 <strong>Service Interval:</strong> Every ${b.serviceIntervalKm.toLocaleString('en-IN')} km or ${b.serviceIntervalMonths} months</div>
@@ -754,7 +754,7 @@
               <!-- 2. Vehicle Identification -->
               <div class="loan-form-section">
                 <label class="loan-form-label">VEHICLE DETAILS</label>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+                <div class="lm-grid-2" style="gap:12px;margin-bottom:12px;">
                   <div>
                     <label class="loan-form-label">Vehicle Nickname / Title *</label>
                     <input type="text" id="vName" class="loan-input font-bold" value="${_esc(v?.name || '')}" placeholder="e.g. My Yamaha MT-15" required />
@@ -765,7 +765,7 @@
                   </div>
                 </div>
 
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+                <div class="lm-grid-3" style="gap:12px;">
                   <div>
                     <label class="loan-form-label">Brand / Make</label>
                     <input type="text" id="vBrand" class="loan-input" value="${_esc(v?.brand || '')}" placeholder="e.g. Yamaha, Honda" />

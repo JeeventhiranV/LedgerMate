@@ -428,7 +428,7 @@
       .reduce((s, t) => s + parseFloat(t.amount || 0), 0);
 
     el.innerHTML = `
-      <div style="display:flex; gap:8px; margin-bottom:16px; border-bottom:1px solid var(--border,rgba(255,255,255,0.08)); padding-bottom:10px;">
+      <div class="lm-tab-bar" style="gap:8px; margin-bottom:16px; border-bottom:1px solid var(--border,rgba(255,255,255,0.08)); padding-bottom:10px;">
         <button class="lm-tax-tab-btn active" data-tax-tab="comparator" style="padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; border:1px solid rgba(0,240,255,0.3); background:rgba(0,240,255,0.15); color:var(--teal,#00f0ff); cursor:pointer;">
           📊 Income Tax Comparator (Budget 2024)
         </button>
@@ -450,7 +450,7 @@
       content.innerHTML = `
         <div class="tx-card" style="margin-bottom:16px; background:var(--bg2,#0d122b); border:1px solid var(--border,rgba(255,255,255,0.08)); border-radius:12px; padding:18px;">
           <div class="section-heading" style="margin-bottom:14px;">
-            <div class="section-title" style="font-size:15px; font-weight:700; color:#fff;">
+            <div class="section-title" style="font-size:15px; font-weight:700; color:var(--text,#fff);">
               <span class="dot" style="background:var(--gold,#fbbf24)"></span>Income &amp; Deductions (FY ${fy}-${fy + 1})
             </div>
           </div>
@@ -523,10 +523,10 @@
         var diff = res.comparison.taxSavings;
 
         resEl.innerHTML = `
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+          <div class="lm-grid-2" style="gap:16px; margin-bottom:16px;">
             <div class="tx-card" style="padding:16px; border-radius:12px; background:var(--bg2,#0d122b); border: ${rec === 'new' ? '2px solid var(--emerald,#10b981)' : '1px solid var(--border,rgba(255,255,255,0.08))'};">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                <h3 style="margin:0; font-size:15px; font-weight:700; color:#fff;">📗 New Regime (Budget 2024)</h3>
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+                <h3 style="margin:0; font-size:15px; font-weight:700; color:var(--text,#fff);">📗 New Regime (Budget 2024)</h3>
                 ${rec === 'new' ? `<span style="font-size:11px; font-weight:700; padding:2px 8px; border-radius:6px; background:rgba(16,185,129,0.15); color:var(--emerald,#10b981);">✓ Saves ${fmtMoney(diff)}</span>` : ''}
               </div>
               <div style="font-size:12px; color:var(--text-3); margin-bottom:12px;">
@@ -546,8 +546,8 @@
             </div>
 
             <div class="tx-card" style="padding:16px; border-radius:12px; background:var(--bg2,#0d122b); border: ${rec === 'old' ? '2px solid var(--emerald,#10b981)' : '1px solid var(--border,rgba(255,255,255,0.08))'};">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                <h3 style="margin:0; font-size:15px; font-weight:700; color:#fff;">📘 Old Regime (With Deductions)</h3>
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+                <h3 style="margin:0; font-size:15px; font-weight:700; color:var(--text,#fff);">📘 Old Regime (With Deductions)</h3>
                 ${rec === 'old' ? `<span style="font-size:11px; font-weight:700; padding:2px 8px; border-radius:6px; background:rgba(16,185,129,0.15); color:var(--emerald,#10b981);">✓ Saves ${fmtMoney(diff)}</span>` : ''}
               </div>
               <div style="font-size:12px; color:var(--text-3); margin-bottom:12px;">
@@ -624,7 +624,7 @@
         </div>
 
         <div class="tx-card" style="padding:16px; border-radius:12px; background:var(--bg2,#0d122b); border:1px solid var(--border);">
-          <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:8px;">💡 Tax-Gain Harvesting Strategy</div>
+          <div style="font-size:14px; font-weight:700; color:var(--text,#fff); margin-bottom:8px;">💡 Tax-Gain Harvesting Strategy</div>
           <p style="font-size:12px; color:var(--text-2); margin:0 0 10px; line-height:1.5;">
             By selling and immediately repurchasing long-term equity holdings before March 31 up to the <b>₹1,25,000 exemption limit</b>, you step up your purchase cost basis without paying any capital gains tax.
           </p>
@@ -643,14 +643,14 @@
 
       content.innerHTML = `
         <div style="background:var(--bg2,#0d122b); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:16px;">
-          <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:4px;">Quarterly Advance Tax Schedule</div>
+          <div style="font-size:14px; font-weight:700; color:var(--text,#fff); margin-bottom:4px;">Quarterly Advance Tax Schedule</div>
           <p style="font-size:12px; color:var(--text-3); margin:0 0 14px;">Mandatory for individuals if net annual tax liability exceeds ₹10,000.</p>
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
             ${sched.installments.map(inst => `
               <div style="background:var(--bg3,#111736); padding:14px; border-radius:10px; border:1px solid var(--border);">
                 <div style="font-size:12px; font-weight:700; color:var(--teal);">${inst.name}</div>
                 <div style="font-size:11px; color:var(--text-3); margin-top:2px;">Due: ${inst.displayDate}</div>
-                <div style="font-size:16px; font-weight:700; font-family:var(--font-m,monospace); color:#fff; margin-top:6px;">
+                <div style="font-size:16px; font-weight:700; font-family:var(--font-m,monospace); color:var(--text,#fff); margin-top:6px;">
                   ${fmtMoney(inst.targetAmount)}
                 </div>
               </div>

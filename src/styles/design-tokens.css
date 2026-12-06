@@ -123,6 +123,19 @@
   --lm-ease-spring:       cubic-bezier(0.16, 1, 0.3, 1);
   --lm-ease-smooth:       cubic-bezier(0.4, 0, 0.2, 1);
 
+  /* Elevation & Z-Index Tiers */
+  --lm-z-base:          1;
+  --lm-z-sticky:        90;
+  --lm-z-topbar:        100;
+  --lm-z-bottom-nav:    110;
+  --lm-z-fab:           120;
+  --lm-z-sidebar:       300;
+  --lm-z-dropdown:      350;
+  --lm-z-modal:         400;
+  --lm-z-modal-nested:  450;
+  --lm-z-command:       500;
+  --lm-z-toast:         600;
+
   /* ── 7. Theme-Specific Tokens: DARK THEME (Default) ── */
   --lm-theme-mode:        dark;
 
@@ -155,6 +168,7 @@
   --lm-brand-primary:     var(--lm-cyan-500);
   --lm-brand-hover:       var(--lm-cyan-400);
   --lm-brand-dark:        var(--lm-cyan-600);
+  --lm-btn-primary-text:  #070914;
 
   --lm-status-success:    var(--lm-emerald-500);
   --lm-status-danger:     var(--lm-rose-500);
@@ -223,6 +237,33 @@
   --input-border:         var(--lm-input-border);
   --btn-green:            var(--lm-status-success);
   --text-muted:           var(--lm-text-tertiary);
+
+  /* Extended App & Module Compatibility Aliases */
+  --accent:               var(--lm-brand-primary);
+  --accent-gradient:      linear-gradient(135deg, var(--teal), var(--violet));
+  --card-shadow:          var(--lm-elevation-card);
+  --input-focus-shadow:   var(--lm-input-focus-glow);
+  --transition-fast:      0.15s cubic-bezier(.4,0,.2,1);
+  --transition-std:       0.25s cubic-bezier(.4,0,.2,1);
+  --income-color:         #34d399;
+  --expense-color:        #fb7185;
+  --text1:                var(--lm-text-primary);
+  --text-1:               var(--lm-text-primary);
+  --text2:                var(--lm-text-secondary);
+  --text3:                var(--lm-text-tertiary);
+  --bg1:                  var(--lm-bg-canvas);
+  --bg-card:              var(--lm-surface-card);
+  --card:                 var(--lm-surface-card);
+  --card-bg:              var(--lm-surface-card);
+  --border2:              var(--lm-border-hover);
+  --z-topbar:             var(--lm-z-topbar);
+  --z-bottom-nav:         var(--lm-z-bottom-nav);
+  --z-fab:                var(--lm-z-fab);
+  --z-sidebar:            var(--lm-z-sidebar);
+  --z-modal:              var(--lm-z-modal);
+  --z-modal-nested:       var(--lm-z-modal-nested);
+  --z-command:            var(--lm-z-command);
+  --z-toast:              var(--lm-z-toast);
 }
 
 /* ── 9. LIGHT THEME OVERRIDES ── */
@@ -248,16 +289,17 @@
   --lm-border-hover:      rgba(2, 132, 199, 0.50);
   --lm-border-focus:      #0284c7;
 
-  /* Text & Foreground */
+  /* Text & Foreground (WCAG AA on light canvas) */
   --lm-text-primary:      #0f172a;
-  --lm-text-secondary:    #475569;
-  --lm-text-tertiary:     #94a3b8;
+  --lm-text-secondary:    #334155;
+  --lm-text-tertiary:     #64748b;
   --lm-text-inverse:      #ffffff;
 
   /* Semantic Theme Mappings */
   --lm-brand-primary:     #0284c7;
   --lm-brand-hover:       #0369a1;
   --lm-brand-dark:        #075985;
+  --lm-btn-primary-text:  #ffffff;
 
   --lm-status-success:    #059669;
   --lm-status-danger:     #e11d48;
@@ -281,7 +323,7 @@
   --lm-input-bg:          #ffffff;
   --lm-input-border:      rgba(15, 23, 42, 0.12);
   --lm-input-text:        #0f172a;
-  --lm-input-placeholder: #94a3b8;
+  --lm-input-placeholder: #64748b;
   --lm-input-focus-glow:  0 0 0 3px rgba(2, 132, 199, 0.18);
 
   /* ── Backward Compatibility Aliases for Light Mode ── */
@@ -317,4 +359,21 @@
   --input-border:         var(--lm-input-border);
   --btn-green:            var(--lm-status-success);
   --text-muted:           var(--lm-text-tertiary);
+
+  /* Extended App & Module Compatibility Aliases (Light) */
+  --accent:               var(--lm-brand-primary);
+  --accent-gradient:      linear-gradient(135deg, var(--teal), var(--violet));
+  --card-shadow:          var(--lm-elevation-card);
+  --input-focus-shadow:   var(--lm-input-focus-glow);
+  --income-color:         #059669;
+  --expense-color:        #e11d48;
+  --text1:                var(--lm-text-primary);
+  --text-1:               var(--lm-text-primary);
+  --text2:                var(--lm-text-secondary);
+  --text3:                var(--lm-text-tertiary);
+  --bg1:                  var(--lm-bg-canvas);
+  --bg-card:              var(--lm-surface-card);
+  --card:                 var(--lm-surface-card);
+  --card-bg:              var(--lm-surface-card);
+  --border2:              var(--lm-border-hover);
 }

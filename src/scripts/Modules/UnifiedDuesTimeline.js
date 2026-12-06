@@ -100,7 +100,7 @@
         id: 'tx_due_' + Date.now(),
         title: item.title,
         amount: item.amount,
-        type: 'expense',
+        type: 'out',
         category: item.type === 'Credit Card' ? 'Credit Card' : (item.type === 'Loan EMI' ? 'Loan / EMI' : 'Utilities'),
         mode: item.type === 'Credit Card' ? 'Bank Transfer' : 'UPI',
         date: new Date().toISOString().slice(0, 10),

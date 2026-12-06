@@ -1927,6 +1927,49 @@ function renderCharts(){
   renderBudgetChart();
 }
 
+/**
+ * Syncs global Chart.js defaults & active charts with the active Light/Dark theme.
+ * @param {string} [theme]
+ */
+window.LM_applyChartTheme = function(theme) {
+  if (typeof Chart === 'undefined') return;
+  const activeTheme = theme || document.documentElement.getAttribute('data-theme') || 'dark';
+  const isLight = activeTheme === 'light';
+  const textColor = isLight ? '#334155' : '#94a3b8';
+  const gridColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.07)';
+  const tooltipBg = isLight ? 'rgba(15, 23, 42, 0.92)' : 'rgba(11, 15, 31, 0.94)';
+
+  if (Chart.defaults) {
+    Chart.defaults.color = textColor;
+    Chart.defaults.borderColor = gridColor;
+    if (Chart.defaults.plugins && Chart.defaults.plugins.tooltip) {
+      Chart.defaults.plugins.tooltip.backgroundColor = tooltipBg;
+      Chart.defaults.plugins.tooltip.titleColor = '#f8fafc';
+      Chart.defaults.plugins.tooltip.bodyColor = '#e2e8f0';
+    }
+  }
+  if (Chart.instances) {
+    Object.values(Chart.instances).forEach(function(inst) {
+      try {
+        if (inst && inst.options) {
+          if (inst.options.scales) {
+            Object.values(inst.options.scales).forEach(function(sc) {
+              if (!sc) return;
+              if (sc.ticks) sc.ticks.color = textColor;
+              if (sc.grid) sc.grid.color = gridColor;
+            });
+          }
+          if (inst.options.plugins && inst.options.plugins.legend && inst.options.plugins.legend.labels) {
+            inst.options.plugins.legend.labels.color = textColor;
+          }
+          inst.update('none');
+        }
+      } catch (e) {}
+    });
+  }
+};
+window.LM_applyChartTheme();
+
 window.LM_setCashflowMode = function(mode) {
   state.cashflowMode = mode;
   const btnBal = document.getElementById('btnCfBalance');
@@ -4191,6 +4234,13 @@ function onKpiRangeChange(e) {
   }
 
   saveSettingsToStore();
+  if (typeof window.LM_applyChartTheme === 'function') window.LM_applyChartTheme(newTheme);
+  if (window.LM_AppBus && typeof window.LM_AppBus.emit === 'function') {
+    window.LM_AppBus.emit('theme:changed', newTheme);
+  }
+  if (typeof renderCashflow === 'function') renderCashflow();
+  if (typeof renderDoughnut === 'function') renderDoughnut();
+  if (typeof renderBudgetChart === 'function') renderBudgetChart();
 }
 
 /* ═══════════════════════════════════════════════

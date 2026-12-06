@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>LedgerMate - Personal Finance</title>
 <!-- Last-page resume: redirect before any CSS/JS loads so there is no flash -->
 <script>
@@ -551,20 +551,20 @@
         </a>
 
         <!-- ⊞ Executive Apps Hub -->
-        <button class="icon-btn" title="All Modules & Tools Hub (⌘M)" onclick="showPage('modules')" style="font-size:15px;color:var(--teal,#00f0ff);font-weight:700;">⊞</button>
+        <button class="icon-btn topbar-hub-btn" title="All Modules & Tools Hub (⌘M)" onclick="showPage('modules')" aria-label="Modules Hub" style="font-size:15px;color:var(--teal,#00f0ff);font-weight:700;">⊞</button>
 
         <!-- 🔍 Search -->
-        <button class="icon-btn srch-trigger-btn" title="Search (Ctrl+K)" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch()">🔍</button>
+        <button class="icon-btn srch-trigger-btn" title="Search (Ctrl+K)" aria-label="Search LedgerMate" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch()">🔍</button>
 
         <!-- 🔔 Notifications -->
-        <button id="notifBell" class="icon-btn notif-bell-btn" title="Notifications" onclick="toggleNotifPanel(event)">
+        <button id="notifBell" class="icon-btn notif-bell-btn" title="Notifications" aria-label="Notifications" onclick="toggleNotifPanel(event)">
           🔔
           <span id="notifDot" class="notif-dot" style="display:none"></span>
           <span id="notifCount" class="notif-count-badge">0</span>
         </button>
 
         <!-- ☁️ / 💾 Dynamic Sync / Backup Pill with Health Cockpit -->
-        <div id="cloudSyncPill" class="topbar-sync-pill" title="Cloud Sync Cockpit · Click for sync status" onclick="window.LM_SyncHealthModal ? window.LM_SyncHealthModal.show() : (window.LM_handleTopbarSyncClick && window.LM_handleTopbarSyncClick())" role="button" tabindex="0">
+        <div id="cloudSyncPill" class="topbar-sync-pill" title="Cloud Sync Cockpit · Click for sync status" onclick="window.LM_SyncHealthModal ? window.LM_SyncHealthModal.open() : (window.LM_handleTopbarSyncClick && window.LM_handleTopbarSyncClick())" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" role="button" tabindex="0" aria-label="Cloud Sync Status">
           <span class="sync-pill-dot synced" id="cloudSyncDot"></span>
           <span class="sync-pill-icon" id="cloudSyncIcon">☁️</span>
           <span class="sync-pill-text" id="cloudSyncText">Synced</span>
@@ -1167,7 +1167,7 @@
           <div class="page-greeting">Financial Safety Net</div>
           <h1 class="page-title">Emergency Fund</h1>
         </div>
-        <div id="emergencyFundContent" class="fade-up fade-up-2" style="max-width:520px;margin:0 auto;"></div>
+        <div id="emergencyFundContent" class="fade-up fade-up-2" style="max-width:860px;width:100%;margin:0 auto;"></div>
       </div>
 
       <!-- ─── WEALTH & GOALS PAGE ──────────────────────────── -->
@@ -1240,7 +1240,7 @@
 
   <!-- LIST (IMPORTANT: ID SAME) -->
   <div id="recentTxSection" class="transition-all duration-300">
-    <div id="recentList" class="tx-list max-h-100 overflow-auto text-sm"></div>
+    <div id="recentList" class="tx-list lm-recent-scroll text-sm"></div>
   </div>
 
 </div>
@@ -1275,14 +1275,14 @@
         <div class="charts-grid fade-up fade-up-2" style="grid-template-columns:1fr;">
           <div class="chart-card">
             <div class="chart-card-title"><span style="color:var(--violet)">●</span> Budget vs Actual</div>
-            <div class="chart-wrap"><canvas id="budgetChart" style="max-height:260px;"></canvas></div>
+            <div class="chart-wrap" style="position:relative;height:260px;"><canvas id="budgetChart"></canvas></div>
           </div>
         </div>
 
         <div class="two-col fade-up fade-up-3">
           <div class="chart-card">
             <div class="chart-card-title"><span style="color:var(--blue)">●</span> Income vs Expense (Monthly)</div>
-            <div class="chart-wrap"><canvas id="monthlyBarChart" style="max-height:220px;"></canvas></div>
+            <div class="chart-wrap" style="position:relative;height:240px;"><canvas id="monthlyBarChart"></canvas></div>
           </div>
           <div>
             <div class="section-heading">
@@ -1359,36 +1359,28 @@
 </div>
 
 <!-- ─── FAB ─────────────────────────────────────────── -->
- <button id="voiceTxBtn"class="" title="Add Transaction via Voice" aria-label="Add Transaction via Voice">🎤</button>
-<button id="fabAddTx"  title="Add Transaction">＋</button>
+<button id="voiceTxBtn" title="Add Transaction via Voice" aria-label="Add Transaction via Voice">🎤</button>
+<button id="fabAddTx" title="Add Transaction" aria-label="Add Transaction">＋</button>
 
-<!-- ─── BOTTOM NAV ───────────────────────────────────── -->
-  <nav id="bottomNav">
-  <button class="bnav-item active" id="bnav-dashboard">
+<!-- ─── BOTTOM NAV (5 Balanced Thumb-Friendly Slots) ── -->
+<nav id="bottomNav" aria-label="Mobile Primary Navigation">
+  <button class="bnav-item active" id="bnav-dashboard" aria-label="Dashboard">
     <span class="bnav-icon">📊</span>
-    <span class="bnav-label">Dashboard</span>
+    <span class="bnav-label">Home</span>
   </button>
-  <button class="bnav-item" id="bnav-transactions">
+  <button class="bnav-item" id="bnav-transactions" aria-label="Transactions">
     <span class="bnav-icon">↕️</span>
-    <span class="bnav-label">Transactions</span>
+    <span class="bnav-label">Activity</span>
   </button>
-  <button class="bnav-item hub-center-btn" id="bnav-modules" onclick="showPage('modules')">
+  <button class="bnav-item hub-center-btn" id="bnav-modules" aria-label="All Modules Hub">
     <span class="bnav-icon">⊞</span>
     <span class="bnav-label">Modules</span>
   </button>
-  <button class="bnav-item" id="bnav-loans">
-    <span class="bnav-icon">💰</span>
-    <span class="bnav-label">Loans</span>
+  <button class="bnav-item" id="bnav-credit-cards" aria-label="Credit Cards">
+    <span class="bnav-icon">💳</span>
+    <span class="bnav-label">Cards</span>
   </button>
-  <button class="bnav-item" id="bnav-stocks">
-    <span class="bnav-icon">📈</span>
-    <span class="bnav-label">Stocks</span>
-  </button> 
-  <button class="bnav-item" id="bnav-gold">
-    <span class="bnav-icon">🪙</span>
-    <span class="bnav-label">Gold</span>
-  </button> 
-  <button class="bnav-item" id="bnav-more">
+  <button class="bnav-item" id="bnav-more" aria-label="More Tools &amp; Menu">
     <span class="bnav-icon">⋯</span>
     <span class="bnav-label">More</span>
   </button>

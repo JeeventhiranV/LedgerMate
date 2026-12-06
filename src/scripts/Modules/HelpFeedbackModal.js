@@ -539,7 +539,7 @@
       .lm-help-overlay {
         position: fixed !important;
         inset: 0 !important;
-        z-index: 2147483645 !important;
+        z-index: var(--lm-z-modal, 400) !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
@@ -1070,6 +1070,21 @@
       @keyframes lmHelpSlideUp {
         0% { opacity: 0; transform: translateY(16px) scale(0.97); }
         100% { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @media (max-width: 640px) {
+        .lm-help-overlay {
+          align-items: flex-end !important;
+          padding: 0 !important;
+        }
+        .lm-help-card {
+          max-width: 100% !important;
+          max-height: 90dvh !important;
+          border-radius: 24px 24px 0 0 !important;
+          padding-bottom: env(safe-area-inset-bottom, 12px) !important;
+        }
+        .lm-help-topbar {
+          padding: 16px 16px 12px !important;
+        }
       }
     `;
     document.head.appendChild(style);

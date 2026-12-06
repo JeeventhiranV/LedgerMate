@@ -518,8 +518,9 @@ async function renderHealthTab(container) {
       ctx.clearRect(0, 0, 90, 90);
 
       // Track
+      const isLightGauge = document.documentElement.getAttribute('data-theme') === 'light';
       ctx.beginPath(); ctx.arc(cx, cy, r, startAngle, endAngle);
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.stroke();
+      ctx.strokeStyle = isLightGauge ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.08)'; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.stroke();
 
       // Colored arc
       ctx.beginPath(); ctx.arc(cx, cy, r, startAngle, curAngle);
@@ -531,7 +532,7 @@ async function renderHealthTab(container) {
       ctx.fillStyle = col; ctx.font = 'bold 16px sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(score, cx, cy - 4);
-      ctx.font = '9px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.font = '9px sans-serif'; ctx.fillStyle = isLightGauge ? '#475569' : 'rgba(255,255,255,0.55)';
       ctx.fillText('/10', cx, cy + 10);
       ctx.globalAlpha = 1;
 
@@ -686,7 +687,7 @@ function buildDebtCard(m) {
       <div style="background:var(--bg3);border-radius:99px;height:8px;overflow:hidden;margin:8px 0;">
         <div class="anim-bar" data-bar-pct="${pct}" style="width:0%;height:100%;border-radius:99px;background:${col};"></div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+      <div class="lm-grid-3" style="gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
         <div><div class="kpi-label">TOTAL ASSETS</div><div style="font-family:var(--font-m);font-size:12px;">${fmtINR(m.totalAssets)}</div></div>
         <div><div class="kpi-label">EMI LOANS</div><div style="font-family:var(--font-m);font-size:12px;color:var(--rose);">${fmtINR(m.emiLiab)}</div></div>
         <div><div class="kpi-label">PERSONAL DEBT</div><div style="font-family:var(--font-m);font-size:12px;color:var(--rose);">${fmtINR(m.personalDebt)}</div></div>
@@ -897,7 +898,7 @@ async function renderGoalsTab(container) {
 
   container.innerHTML = `
     ${goals.length === 0 ? `<div class="empty-state"><div class="empty-state-icon">🎯</div><div class="empty-state-text">No goals yet</div><div class="empty-state-sub">Set financial goals to track milestones.</div></div>` :
-    `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-bottom:24px;">
+    `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%, 280px),1fr));gap:16px;margin-bottom:24px;">
        ${goals.map(buildGoalCardEnhanced).join('')}
      </div>`}
     <div class="section-heading">
@@ -1038,7 +1039,7 @@ function renderRetirementTab(container) {
       </div>
       <button class="btn-submit" style="width:auto;padding:9px 20px;margin-top:12px;font-size:13px;" onclick="updateRetirementSettings()">Update Projection</button>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;">
+    <div class="lm-grid-3" style="gap:12px;margin-bottom:16px;">
       <div class="kpi-card"><div class="kpi-label">CORPUS NEEDED</div><div class="kpi-value" style="font-size:clamp(13px,2vw,18px);">${fmtINR(corpusNeeded)}</div><div class="kpi-change">4% withdrawal rule</div></div>
       <div class="kpi-card ${onTrack?'green':'red'}"><div class="kpi-label">MONTHLY SIP NEEDED</div><div class="kpi-value" style="color:${onTrack?'var(--emerald)':'var(--rose)'};font-size:clamp(13px,2vw,18px);">${fmtINR(requiredMonthly)}</div><div class="kpi-change">Current: ${fmtINR(monthlySIP)} ${onTrack?'✅':'(-'+fmtINR(gap)+')' }</div></div>
       <div class="kpi-card"><div class="kpi-label">FUTURE EXPENSE</div><div class="kpi-value" style="font-size:clamp(13px,2vw,18px);">${fmtINR(futureMonthlyExpense)}</div><div class="kpi-change">At ${inflation}% inflation/yr</div></div>
@@ -1052,6 +1053,9 @@ function renderRetirementTab(container) {
       const existing = Chart.getChart(canvas);
       if (existing) { try { existing.destroy(); } catch(e){} }
     }
+    const isLightRet = document.documentElement.getAttribute('data-theme') === 'light';
+    const retGrid = isLightRet ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.06)';
+    const retTick = isLightRet ? '#475569' : '#94a3b8';
     const mo = yearsToRetire * 12;
     let cur = nw;
     const pts = [{ y: currentAge, v: cur }];
@@ -1063,7 +1067,7 @@ function renderRetirementTab(container) {
         { label: 'Projected NW', data: pts.map(p=>p.v), borderColor:'rgba(0,212,180,1)', backgroundColor:'rgba(0,212,180,0.1)', fill:true, tension:0.3, pointRadius:0 },
         { label: 'Corpus Target', data: pts.map(()=>corpusNeeded), borderColor:'rgba(251,113,133,0.5)', borderDash:[6,3], fill:false, pointRadius:0 }
       ]},
-      options: { responsive:true, maintainAspectRatio:false, plugins: { legend:{labels:{font:{size:10},color:'#9ca3af'}}, tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmtINR(c.raw)}} }, scales: { x:{grid:{display:false},ticks:{font:{size:10}}}, y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{font:{size:10},callback:v=>'₹'+(v>=10000000?(v/10000000).toFixed(1)+'Cr':v>=100000?(v/100000).toFixed(1)+'L':'')}} } }
+      options: { responsive:true, maintainAspectRatio:false, plugins: { legend:{labels:{font:{size:10},color:retTick}}, tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmtINR(c.raw)}} }, scales: { x:{grid:{display:false},ticks:{font:{size:10},color:retTick}}, y:{grid:{color:retGrid},ticks:{font:{size:10},color:retTick,callback:v=>'₹'+(v>=10000000?(v/10000000).toFixed(1)+'Cr':v>=100000?(v/100000).toFixed(1)+'L':'')}} } }
     });
   }, 80);
 }
@@ -1092,7 +1096,7 @@ function renderDebtPayoffTab(container) {
   const totalInterest = debts.reduce((s,d)=>s+(d.balance*(d.rate/100/12)*12),0);
 
   container.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;">
+    <div class="lm-grid-3" style="gap:12px;margin-bottom:16px;">
       <div class="kpi-card rose"><div class="kpi-label">TOTAL DEBT</div><div class="kpi-value" style="color:var(--rose);font-size:clamp(13px,2vw,18px);">${fmtINR(totalBalance)}</div><div class="kpi-change">${loans.length} loans</div></div>
       <div class="kpi-card"><div class="kpi-label">MONTHLY EMI</div><div class="kpi-value" style="font-size:clamp(13px,2vw,18px);">${fmtINR(totalMin)}</div><div class="kpi-change">minimum payments</div></div>
       <div class="kpi-card"><div class="kpi-label">ANNUAL INTEREST</div><div class="kpi-value" style="color:var(--rose);font-size:clamp(13px,2vw,18px);">${fmtINR(totalInterest)}</div><div class="kpi-change">approx cost/yr</div></div>

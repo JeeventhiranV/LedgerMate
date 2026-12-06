@@ -654,6 +654,9 @@
         if (window._bizPnlChartInstance) {
           try { window._bizPnlChartInstance.destroy(); } catch (e) {}
         }
+        var isLightBiz = document.documentElement.getAttribute('data-theme') === 'light';
+        var bizTextColor = isLightBiz ? '#334155' : '#94a3b8';
+        var bizGridColor = isLightBiz ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.06)';
         window._bizPnlChartInstance = new window.Chart(canvas1, {
           type: 'bar',
           data: {
@@ -668,11 +671,11 @@
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-              legend: { position: 'bottom', labels: { boxWidth: 10, color: '#94a3b8', font: { size: 10.5 } } }
+              legend: { position: 'bottom', labels: { boxWidth: 10, color: bizTextColor, font: { size: 10.5 } } }
             },
             scales: {
-              x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } },
-              y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: { size: 10 } } }
+              x: { grid: { display: false }, ticks: { color: bizTextColor, font: { size: 10 } } },
+              y: { grid: { color: bizGridColor }, ticks: { color: bizTextColor, font: { size: 10 } } }
             }
           }
         });
@@ -680,6 +683,8 @@
 
       var canvas2 = document.getElementById('bizCategoryChartCanvas');
       if (canvas2 && window.Chart) {
+        var isLightBiz2 = document.documentElement.getAttribute('data-theme') === 'light';
+        var bizTextColor2 = isLightBiz2 ? '#334155' : '#94a3b8';
         var dist = service.getCategoryDistribution(_activeBusinessId, 'debit');
         if (window._bizCatChartInstance) {
           try { window._bizCatChartInstance.destroy(); } catch (e) {}
@@ -692,7 +697,7 @@
               data: dist.values.length > 0 ? dist.values : [1],
               backgroundColor: dist.values.length > 0
                 ? ['#00d4b4', '#8b5cf6', '#3b82f6', '#f59e0b', '#f43f5e', '#10b981', '#ec4899', '#6366f1']
-                : ['rgba(255,255,255,0.1)'],
+                : [isLightBiz2 ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.1)'],
               borderWidth: 0
             }]
           },
@@ -700,7 +705,7 @@
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-              legend: { position: 'bottom', labels: { boxWidth: 10, color: '#94a3b8', font: { size: 10 } } }
+              legend: { position: 'bottom', labels: { boxWidth: 10, color: bizTextColor2, font: { size: 10 } } }
             },
             cutout: '70%'
           }
@@ -1338,7 +1343,8 @@
             </div>
 
             <!-- Line Item Table -->
-            <table style="width:100%;border-collapse:collapse;margin-bottom:20px;">
+            <div class="lm-table-scroll" style="margin-bottom:20px;">
+            <table style="width:100%;border-collapse:collapse;">
               <thead>
                 <tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0;text-align:left;">
                   <th style="padding:10px;font-size:11.5px;color:#64748b;">Description / Category</th>
@@ -1355,6 +1361,7 @@
                 </tr>
               </tbody>
             </table>
+            </div>
 
             <!-- Total -->
             <div style="display:flex;justify-content:flex-end;margin-bottom:24px;">

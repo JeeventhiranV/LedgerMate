@@ -19,12 +19,12 @@
     div.id = 'syncHealthModalOverlay';
     div.className = 'modal-overlay';
     div.style.display = 'none';
-    div.style.zIndex = '99999';
+    div.style.zIndex = 'var(--lm-z-modal, 400)';
 
     div.innerHTML = `
-      <div class="modal-card sync-health-card" style="max-width:520px;width:92%;background:var(--bg2,#0f172a);border:1px solid var(--border,#1e293b);border-radius:18px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.5);overflow:hidden;animation:modalScaleIn 0.22s cubic-bezier(0.16,1,0.3,1);">
+      <div class="modal-card modal-box sync-modal-dialog sync-health-card" style="max-width:520px;width:92%;background:var(--bg2,#0f172a);border:1px solid var(--border,#1e293b);border-radius:18px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.5);overflow:hidden;animation:modalScaleIn 0.22s cubic-bezier(0.16,1,0.3,1);">
         <!-- Header -->
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--border,#1e293b);background:rgba(255,255,255,0.02);">
+        <div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--border,#1e293b);background:var(--surface,rgba(255,255,255,0.02));">
           <div style="display:flex;align-items:center;gap:10px;">
             <div style="width:34px;height:34px;border-radius:10px;background:rgba(0,240,255,0.1);display:flex;align-items:center;justify-content:center;font-size:18px;">☁️</div>
             <div>
@@ -38,7 +38,7 @@
         <!-- Body -->
         <div style="padding:22px;display:flex;flex-direction:column;gap:18px;max-height:75vh;overflow-y:auto;">
           <!-- Status Grid -->
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div class="lm-grid-2" style="gap:12px;">
             <div style="background:var(--bg3,#1e293b);padding:14px;border-radius:12px;border:1px solid var(--border2,rgba(255,255,255,0.06));">
               <div style="font-size:11px;color:var(--text-3,#94a3b8);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.5px;">Cloud State</div>
               <div id="shmCloudState" style="font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;color:#10b981;">
@@ -79,7 +79,7 @@
               <span>⚡ Force Full Cloud Sync</span>
             </button>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="lm-grid-2" style="gap:10px;">
               <button class="admin-btn" onclick="window.LM_SyncHealthModal.downloadBackup()" style="display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;font-size:12px;border-radius:9px;background:var(--bg3,#1e293b);color:var(--text,#f8fafc);border:1px solid var(--border,#334155);cursor:pointer;">
                 <span>📦 Export Backup</span>
               </button>

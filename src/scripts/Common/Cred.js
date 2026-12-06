@@ -278,7 +278,6 @@ function openCredentialActions(credId) {
         onclick="deleteCredential('${credId}')">
         🗑️ Delete
       </button>
-    </div>
     `
   );
 }
@@ -320,10 +319,10 @@ const rows = creds.map(c => `
         onclick="copyPrimaryDecryptedPassword('${c.id}')">
         📋 Copy
       </button> 
-</div>
-
     </div>
   </div>
+</div>
+</div>
 `).join('');
 
   showSimpleModal(

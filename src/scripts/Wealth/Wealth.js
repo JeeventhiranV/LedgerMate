@@ -941,7 +941,7 @@ function renderWealthLiabilities(container) {
             <div style="font-size:11px;color:var(--text-3);">${pct}% of total</div>
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 0;border-top:1px solid var(--border);">
+        <div class="lm-grid-3" style="gap:8px;padding:8px 0;border-top:1px solid var(--border);">
           <div><div class="kpi-label">INTEREST</div><div style="font-size:13px;font-family:var(--font-m);">${toNum(l.interestRate)}%</div></div>
           <div><div class="kpi-label">EMI</div><div style="font-size:13px;font-family:var(--font-m);">${emi > 0 ? fmtINR(emi) : '—'}</div></div>
           <div><div class="kpi-label">STARTED</div><div style="font-size:13px;font-family:var(--font-m);">${l.startDate || '—'}</div></div>
@@ -957,7 +957,7 @@ function renderWealthLiabilities(container) {
   }).join('');
 
   container.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;">
+    <div class="lm-grid-3" style="gap:12px;margin-bottom:16px;">
       <div class="kpi-card rose">
         <div class="kpi-label">TOTAL LIABILITIES</div>
         <div class="kpi-value" style="color:var(--rose);">${fmtINR(totalOutst)}</div>
@@ -1852,7 +1852,7 @@ function openRepayLoanModal(loanId) {
               </div>
               <span style="font-size:12px;color:var(--text-3);">${loan.dueDate ? `Due: ${loan.dueDate}` : ''}</span>
             </div>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;">
+            <div class="lm-grid-3" style="gap:8px;font-size:12px;">
               <div>
                 <div style="color:var(--text-3);font-size:10px;text-transform:uppercase;">Principal</div>
                 <div style="font-weight:600;color:var(--text);">${fmtINR(fin.principal)}</div>
@@ -2230,7 +2230,7 @@ function openAddLoanModal(prefill = {}) {
 
             <!-- 5. Timeline (Start & Due Date) -->
             <div class="loan-form-section">
-              <div class="loan-dates-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <div class="loan-dates-grid lm-grid-2" style="gap:12px;">
                 <div>
                   <label class="loan-form-label">START DATE</label>
                   <input id="loanStartDate" type="date" value="${todayStr}" class="loan-input" oninput="updateLoanFormState('')" />
@@ -2253,7 +2253,7 @@ function openAddLoanModal(prefill = {}) {
             </div>
 
             <!-- 6. Account & Category -->
-            <div class="loan-form-section" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="loan-form-section lm-grid-2" style="gap:12px;">
               <div>
                 <label class="loan-form-label">PAYMENT ACCOUNT</label>
                 <select id="loanAccountPopup" class="loan-select">
@@ -2538,7 +2538,7 @@ function openEditLoanModal(loan, onSaveCallback) {
 
             <!-- 5. Dates -->
             <div class="loan-form-section">
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <div class="lm-grid-2" style="gap:12px;">
                 <div>
                   <label class="loan-form-label">START DATE</label>
                   <input id="edit_loanStartDate" type="date" value="${startVal}" class="loan-input" oninput="updateLoanFormState('edit_')" />
@@ -2560,7 +2560,7 @@ function openEditLoanModal(loan, onSaveCallback) {
             </div>
 
             <!-- 6. Account & Category -->
-            <div class="loan-form-section" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="loan-form-section lm-grid-2" style="gap:12px;">
               <div>
                 <label class="loan-form-label">PAYMENT ACCOUNT</label>
                 <select id="editLoanAccount" class="loan-select">
@@ -2848,7 +2848,7 @@ function renderWealthNetWorth(container) {
           ${fiTarget>0?`<div style="font-size:11px;color:var(--text-3);margin-top:4px;">FI Target: ${fmtINR(fiTarget)}</div>`:''}
         </div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px;
+      <div class="lm-grid-3" style="gap:12px;margin-top:16px;
                   padding-top:16px;border-top:1px solid var(--border);">
         <div class="card-enter ce-1">
           <div class="kpi-label">ASSETS</div>
@@ -3205,7 +3205,7 @@ function openAddAssetModal(prefill = {}) {
 
             <!-- Live P&L Preview -->
             <div id="ast_preview" style="display:none;background:var(--bg3);border-radius:10px;padding:12px;">
-              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">
+              <div class="lm-grid-3" style="gap:8px;text-align:center;">
                 <div><div class="kpi-label" style="font-size:9px;">INVESTED</div>
                   <div id="prev_invested" style="font-family:var(--font-m);font-size:13px;font-weight:600;"></div></div>
                 <div><div class="kpi-label" style="font-size:9px;">CURRENT VALUE</div>
@@ -3489,15 +3489,15 @@ window.openLoanPrepaymentModal = function (loanId) {
   modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.82);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);';
 
   modal.innerHTML = `
-    <div class="modal-box glass" style="background:var(--card,#151922);border:1px solid var(--border,#262f45);border-radius:18px;max-width:540px;width:96%;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.6);color:var(--text,#e8eaf6);font-family:Inter,sans-serif;">
+    <div class="modal-box lm-prepay-card glass" style="background:var(--card,#151922);border:1px solid var(--border,#262f45);border-radius:18px;max-width:540px;width:96%;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.6);color:var(--text,#e8eaf6);font-family:var(--font-b,sans-serif);">
       <div style="padding:14px 20px;border-bottom:1px solid var(--border,#262f45);display:flex;justify-content:space-between;align-items:center;">
         <h3 style="font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px;margin:0;">🧮 Loan Prepayment & Savings Simulator</h3>
         <button id="lm-prepay-close" style="background:none;border:none;color:var(--text2,#8896b8);font-size:24px;cursor:pointer;line-height:1;" title="Close">&times;</button>
       </div>
       <div style="padding:18px 20px;overflow-y:auto;">
-        <div style="background:rgba(255,255,255,0.03);border:1px solid var(--border,#262f45);border-radius:10px;padding:12px;margin-bottom:16px;">
+        <div style="background:var(--surface,rgba(255,255,255,0.03));border:1px solid var(--border,#262f45);border-radius:10px;padding:12px;margin-bottom:16px;">
           <div style="font-weight:700;font-size:14px;color:var(--text,#e8eaf6);">${escapeHtml(loan.name || 'Loan')}</div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;font-size:12px;">
+          <div class="lm-grid-3" style="gap:8px;margin-top:8px;font-size:12px;">
             <div><span style="color:var(--text3,#8896b8);">Outstanding:</span> <b style="color:var(--rose,#f43f5e);">${fmtINR(p)}</b></div>
             <div><span style="color:var(--text3,#8896b8);">Interest:</span> <b>${r}% p.a.</b></div>
             <div><span style="color:var(--text3,#8896b8);">Current EMI:</span> <b>${fmtINR(emi)}</b></div>
@@ -3820,7 +3820,7 @@ function renderWealthDashboard() {
       <div class="section-title"><span class="dot" style="background:var(--violet)"></span>Wealth Overview</div>
       <button class="section-action" onclick="showPage('wealth')">View All →</button>
     </div>
-    <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px;">
+    <div class="kpi-grid lm-grid-3" style="margin-bottom:14px;">
       <div class="kpi-card blue" style="cursor:pointer;" onclick="showPage('wealth')">
         <div class="kpi-label">NET WORTH</div>
         <div class="kpi-value" style="color:${nw>=0?'var(--teal)':'var(--rose)'};font-size:clamp(13px,2vw,18px);">${fmtINR(nw)}</div>

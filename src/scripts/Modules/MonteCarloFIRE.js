@@ -117,9 +117,9 @@
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);';
 
     modal.innerHTML = `
-      <div style="background:var(--card-bg, #111420);border:1px solid var(--border, #262f45);border-radius:20px;max-width:760px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.8);overflow:hidden;color:var(--text, #f1f4fd);font-family:Inter,-apple-system,sans-serif;">
+      <div class="modal-box" style="background:var(--card-bg, #111420);border:1px solid var(--border, #262f45);border-radius:20px;max-width:760px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.55);overflow:hidden;color:var(--text, #f1f4fd);font-family:var(--font-b,sans-serif);">
         <!-- Header -->
-        <div style="padding:16px 20px;border-bottom:1px solid var(--border, #262f45);display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.02);">
+        <div class="modal-header" style="padding:16px 20px;border-bottom:1px solid var(--border, #262f45);display:flex;justify-content:space-between;align-items:center;background:var(--surface,rgba(255,255,255,0.02));">
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="font-size:22px;">🎲</span>
             <div>
@@ -133,30 +133,30 @@
         <!-- Body -->
         <div style="padding:20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:16px;-webkit-overflow-scrolling:touch;">
           <!-- Controls Grid -->
-          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:12px;background:rgba(255,255,255,0.01);padding:14px;border-radius:12px;border:1px solid var(--border,#262f45);">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:12px;background:var(--surface,rgba(255,255,255,0.01));padding:14px;border-radius:12px;border:1px solid var(--border,#262f45);">
             <div>
               <label style="font-size:10px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:3px;">Current Net Worth (₹)</label>
-              <input type="number" id="fireNetWorth" value="${autoNetWorth}" style="width:100%;background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:6px;padding:6px 8px;color:#10b981;font-weight:700;font-size:12px;" />
+              <input type="number" id="fireNetWorth" value="${autoNetWorth}" style="width:100%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px 8px;color:var(--emerald,#10b981);font-weight:700;font-size:12px;" />
             </div>
             <div>
               <label style="font-size:10px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:3px;">Monthly Savings (₹)</label>
-              <input type="number" id="fireMonthlySavings" value="35000" style="width:100%;background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:6px;padding:6px 8px;color:#4f8ef7;font-weight:700;font-size:12px;" />
+              <input type="number" id="fireMonthlySavings" value="35000" style="width:100%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px 8px;color:var(--blue,#4f8ef7);font-weight:700;font-size:12px;" />
             </div>
             <div>
               <label style="font-size:10px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:3px;">Annual Expenses (₹)</label>
-              <input type="number" id="fireAnnualExpenses" value="600000" style="width:100%;background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:6px;padding:6px 8px;color:#f59e0b;font-weight:700;font-size:12px;" />
+              <input type="number" id="fireAnnualExpenses" value="600000" style="width:100%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px 8px;color:var(--gold,#f59e0b);font-weight:700;font-size:12px;" />
             </div>
             <div>
               <label style="font-size:10px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:3px;">Current Age / Target Age</label>
               <div style="display:flex;gap:4px;">
-                <input type="number" id="fireAge" value="25" style="width:50%;background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:6px;padding:6px;color:#fff;font-size:12px;" />
-                <input type="number" id="fireTargetAge" value="48" style="width:50%;background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:6px;padding:6px;color:#fff;font-size:12px;" />
+                <input type="number" id="fireAge" value="25" style="width:50%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px;color:var(--input-text,var(--text));font-size:12px;" />
+                <input type="number" id="fireTargetAge" value="48" style="width:50%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px;color:var(--input-text,var(--text));font-size:12px;" />
               </div>
             </div>
           </div>
 
           <!-- Probability Score Card -->
-          <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:10px;">
+          <div class="lm-grid-3" style="gap:10px;">
             <div style="background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.3);border-radius:12px;padding:12px;text-align:center;">
               <div style="font-size:10px;color:var(--text-3,#8896b8);">FIRE Probability</div>
               <div id="fireProbValue" style="font-size:22px;font-weight:800;color:#10b981;margin-top:2px;">88%</div>
@@ -172,11 +172,11 @@
           </div>
 
           <!-- Canvas Simulation Plot -->
-          <div style="background:rgba(0,0,0,0.3);border:1px solid var(--border,#262f45);border-radius:14px;padding:12px;position:relative;height:240px;">
+          <div style="background:var(--bg3,rgba(0,0,0,0.3));border:1px solid var(--border,#262f45);border-radius:14px;padding:12px;position:relative;height:240px;">
             <canvas id="fireChartCanvas" style="width:100%;height:100%;"></canvas>
           </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <div style="font-size:10px;color:var(--text-3,#8896b8);">
               🟢 90th %ile (Optimistic) · 🔵 50th %ile (Median) · 🔴 10th %ile (Market Bear)
             </div>
@@ -222,21 +222,26 @@
       const canvas = document.getElementById('fireChartCanvas');
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
-      const w = canvas.parentElement.clientWidth - 24;
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(240, (canvas.parentElement?.clientWidth || 320) - 24);
       const h = 216;
-      canvas.width = w;
-      canvas.height = h;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       ctx.clearRect(0, 0, w, h);
 
+      const isLightFire = document.documentElement.getAttribute('data-theme') === 'light';
       const maxVal = Math.max(...res.p90, res.targetFIRECorpus * 1.2, 1000);
       const points = res.labels.length;
 
-      function getX(idx) { return 40 + (idx / (points - 1)) * (w - 60); }
+      function getX(idx) { return 40 + (idx / Math.max(1, points - 1)) * (w - 60); }
       function getY(val) { return h - 25 - (val / maxVal) * (h - 45); }
 
       // Gridlines
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.strokeStyle = isLightFire ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.06)';
       ctx.lineWidth = 1;
       for (let g = 0; g < 4; g++) {
         const y = 20 + g * (h - 45) / 3;

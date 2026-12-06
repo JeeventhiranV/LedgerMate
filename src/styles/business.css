@@ -10,10 +10,12 @@
 
 :root {
   --biz-teal: var(--teal, #00d4b4);
-  --biz-blue: #3b82f6;
-  --biz-rose: #fb7185;
-  --biz-amber: #fbbf24;
-  --biz-purple: #c084fc;
+  --biz-blue: var(--blue, #3b82f6);
+  --biz-rose: var(--rose, #fb7185);
+  --biz-amber: var(--gold, #fbbf24);
+  --biz-purple: var(--violet, #c084fc);
+  --biz-surface: var(--surface-card, rgba(19, 24, 43, 0.72));
+  --biz-surface-sub: var(--bg3, rgba(0, 0, 0, 0.25));
 }
 
 /* ── CONTAINER ─────────────────────────────────────────────── */
@@ -637,7 +639,7 @@
   background: rgba(0, 0, 0, 0.75);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  z-index: 99999;
+  z-index: var(--lm-z-modal, 400);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1055,4 +1057,45 @@
   button {
     display: none !important;
   }
+}
+
+/* ── LIGHT THEME PARITY FOR BUSINESS HUB ────────────────────── */
+[data-theme="light"] .biz-title,
+[data-theme="light"] .biz-party-name,
+[data-theme="light"] .biz-modal-title {
+  color: #0f172a;
+}
+[data-theme="light"] .biz-select,
+[data-theme="light"] .biz-btn-secondary,
+[data-theme="light"] .biz-icon-btn,
+[data-theme="light"] .biz-party-card,
+[data-theme="light"] .biz-modal {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+[data-theme="light"] .biz-date-pill,
+[data-theme="light"] .biz-party-type-badge {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.1);
+  color: #334155;
+}
+[data-theme="light"] .biz-date-bar,
+[data-theme="light"] .biz-tabs,
+[data-theme="light"] .biz-chart-box {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+[data-theme="light"] .biz-tab-btn.active {
+  background: #ffffff !important;
+  color: #0284c7 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+[data-theme="light"] .biz-icon-btn:hover,
+[data-theme="light"] .biz-btn-secondary:hover {
+  background: #f1f5f9;
+  border-color: rgba(2, 132, 199, 0.35);
+}
+[data-theme="light"] .biz-modal-overlay {
+  background: rgba(15, 23, 42, 0.45);
 }

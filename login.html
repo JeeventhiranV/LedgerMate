@@ -503,6 +503,10 @@ body {
   background: rgba(0, 0, 0, 0.3);
   box-shadow: 0 0 0 3px var(--accent-glow);
 }
+[data-theme="light"] .field-input:focus {
+  background: #ffffff;
+  border-color: #0284c7;
+}
 .field-input:focus ~ .input-icon {
   color: var(--accent);
 }
@@ -516,13 +520,19 @@ body {
   resize: vertical;
 }
 
-/* Browser autofill override to preserve dark mode */
+/* Browser autofill override to preserve dark & light modes cleanly */
 .field-input:-webkit-autofill,
 .field-input:-webkit-autofill:hover, 
 .field-input:-webkit-autofill:focus {
   -webkit-text-fill-color: var(--text) !important;
   -webkit-box-shadow: 0 0 0px 1000px #0e1322 inset !important;
   transition: background-color 5000s ease-in-out 0s;
+}
+[data-theme="light"] .field-input:-webkit-autofill,
+[data-theme="light"] .field-input:-webkit-autofill:hover,
+[data-theme="light"] .field-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #0f172a !important;
+  -webkit-box-shadow: 0 0 0px 1000px #ffffff inset !important;
 }
 
 /* Password Toggle */

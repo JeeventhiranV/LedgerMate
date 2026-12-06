@@ -16,8 +16,8 @@
     let liquidCash = 0;
     for (const t of txs) {
       const amt = parseFloat(t.amount) || 0;
-      if (t.type === 'income') liquidCash += amt;
-      else if (t.type === 'expense') liquidCash -= amt;
+      if (t.type === 'in' || t.type === 'income') liquidCash += amt;
+      else if (t.type === 'out' || t.type === 'expense') liquidCash -= amt;
     }
 
     // 2. Calculate pending credit card dues

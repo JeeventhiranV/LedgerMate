@@ -170,23 +170,23 @@
           </div>
 
           <!-- Comparison Cards (Responsive Auto-Fit) -->
-          <div style="padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;background:rgba(0,0,0,0.2);">
+          <div style="padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 240px), 1fr));gap:12px;background:var(--bg3,rgba(0,0,0,0.2));">
             <!-- Snowball -->
-            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(79,142,247,0.3);border-radius:12px;padding:14px;">
+            <div style="background:var(--surface-card,rgba(255,255,255,0.03));border:1px solid rgba(79,142,247,0.3);border-radius:12px;padding:14px;">
               <div style="font-size:11px;font-weight:700;color:#4f8ef7;letter-spacing:0.5px;">❄️ DEBT SNOWBALL</div>
-              <div style="font-size:10px;color:var(--text2,#8896b8);margin-top:2px;">Lowest balance first (Behavioral wins)</div>
+              <div style="font-size:10px;color:var(--text-2,#8896b8);margin-top:2px;">Lowest balance first (Behavioral wins)</div>
               <div style="margin-top:10px;">
-                <div style="font-size:20px;font-weight:800;color:#ffffff;">${snowball.totalMonths} months</div>
-                <div style="font-size:11px;color:var(--text2,#8896b8);margin-top:2px;">Total Interest: <strong style="color:#f43f5e;">${fmt(snowball.totalInterest)}</strong></div>
+                <div style="font-size:20px;font-weight:800;color:var(--text,#ffffff);">${snowball.totalMonths} months</div>
+                <div style="font-size:11px;color:var(--text-2,#8896b8);margin-top:2px;">Total Interest: <strong style="color:#f43f5e;">${fmt(snowball.totalInterest)}</strong></div>
               </div>
             </div>
 
             <!-- Avalanche -->
-            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(0,212,180,0.3);border-radius:12px;padding:14px;">
-              <div style="font-size:11px;font-weight:700;color:#00d4b4;letter-spacing:0.5px;">⚡ DEBT AVALANCHE (Optimal)</div>
-              <div style="font-size:10px;color:var(--text2,#8896b8);margin-top:2px;">Highest interest rate first (Saves most money)</div>
+            <div style="background:var(--surface-card,rgba(255,255,255,0.03));border:1px solid rgba(0,212,180,0.3);border-radius:12px;padding:14px;">
+              <div style="font-size:11px;font-weight:700;color:var(--teal,#00d4b4);letter-spacing:0.5px;">⚡ DEBT AVALANCHE (Optimal)</div>
+              <div style="font-size:10px;color:var(--text-2,#8896b8);margin-top:2px;">Highest interest rate first (Saves most money)</div>
               <div style="margin-top:10px;">
-                <div style="font-size:20px;font-weight:800;color:#ffffff;">${avalanche.totalMonths} months</div>
+                <div style="font-size:20px;font-weight:800;color:var(--text,#ffffff);">${avalanche.totalMonths} months</div>
                 <div style="font-size:11px;color:var(--text2,#8896b8);margin-top:2px;">Total Interest: <strong style="color:#10b981;">${fmt(avalanche.totalInterest)}</strong></div>
               </div>
             </div>

@@ -670,7 +670,7 @@
 /* ── Analytics & Charts Grid ─────────────────────────────────── */
 .stocks-analytics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
   gap: 16px;
   margin-bottom: 24px;
 }
@@ -1004,7 +1004,9 @@
 /* ── Responsive Breakpoints ──────────────────────────────────── */
 @media (max-width: 768px) {
   .stocks-table-container {
-    display: none; /* Hide table on mobile/tablet */
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .stocks-mobile-cards {
     display: flex; /* Show card list */

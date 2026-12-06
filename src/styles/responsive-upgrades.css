@@ -11,11 +11,11 @@
   --safe-right: env(safe-area-inset-right, 0px);
 }
 
-/* Global Viewport & Container Bounds */
+/* Global Viewport & Container Bounds (overflow-x: clip preserves position: sticky) */
 html, body {
   max-width: 100vw !important;
   width: 100% !important;
-  overflow-x: hidden !important;
+  overflow-x: clip !important;
   box-sizing: border-box !important;
 }
 
@@ -31,8 +31,8 @@ html, body {
   width: 100% !important;
   box-sizing: border-box !important;
   min-width: 0 !important;
-  overflow-x: hidden !important;
-  padding-bottom: calc(68px + env(safe-area-inset-bottom, 10px)) !important;
+  overflow-x: clip !important;
+  padding-bottom: calc(74px + env(safe-area-inset-bottom, 10px)) !important;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -396,14 +396,18 @@ html, body {
   z-index: 10 !important;
 }
 
-/* Mobile topbar compact & Profile Visibility */
+/* Mobile topbar compact & Safe-Area / Profile Visibility */
 @media (max-width: 768px) {
   #topbar, .topbar {
-    padding: 8px 10px !important;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px !important;
     gap: 6px !important;
-    height: 52px !important;
+    min-height: calc(52px + env(safe-area-inset-top, 0px)) !important;
+    height: auto !important;
     overflow: visible !important;
     justify-content: space-between !important;
+  }
+  .topbar-hub-btn {
+    display: none !important; /* Already docked prominently in 5-slot mobile bottomNav */
   }
   /* Remove text LedgerMate so all icons and profile chip will be visible */
   .topbar-brand-name {
@@ -455,7 +459,14 @@ html, body {
 
 @media (max-width: 480px) {
   .topbar-actions {
-    gap: 3px !important;
+    gap: 4px !important;
+  }
+  .topbar-sync-pill .sync-pill-text {
+    display: none !important;
+  }
+  .topbar-sync-pill {
+    padding: 4px 7px !important;
+    gap: 4px !important;
   }
   .topbar-actions .icon-btn,
   #menuBtn {
@@ -684,7 +695,15 @@ html, body {
   .modal-overlay,
   .inv-modal-overlay,
   .notes-backdrop,
-  .cd-modal-overlay {
+  .cd-modal-overlay,
+  #ccHistoryModal,
+  #ccSimulatorModal,
+  #lm-prepay-modal,
+  #helpFeedbackOverlay,
+  #syncHealthOverlay,
+  #bizTxModal,
+  #bizEntityModal,
+  #bizPartyModal {
     align-items: flex-end !important;
     padding: 0 !important;
   }
@@ -694,10 +713,17 @@ html, body {
   .tp-modal-box,
   .notes-modal-panel,
   .sync-modal-dialog,
-  .cd-modal-box {
+  .sync-modal-card,
+  .cd-modal-box,
+  .cc-modal,
+  .lm-prepay-card,
+  .hf-modal,
+  #bizTxModal > div,
+  #bizEntityModal > div,
+  #bizPartyModal > div {
     max-width: 100% !important;
     width: 100% !important;
-    max-height: 88vh !important;
+    max-height: 90dvh !important;
     border-radius: 24px 24px 0 0 !important;
     border-bottom: none !important;
     margin: 0 !important;
@@ -738,58 +764,61 @@ html, body {
   }
 }
 
-  /* ─── Modal Overlays & Bottom Nav Layering ─── */
-  /* Ensure all modals & popups across all modules display with highest z-index cleanly above bottomNav */
-  .modal-overlay,
-  .popup-overlay,
-  .cd-modal-overlay,
-  .inv-modal-overlay,
-  #investmentModals .inv-modal-overlay,
-  #creditCardModals .modal-overlay,
-  #stockModalContainer .modal-overlay,
-  #lm-sankey-modal,
-  #addTxOverlay,
-  #editTxOverlay,
-  #commandPaletteModal,
-  #helpModal,
-  #savingsGoalModal,
-  #emiCalculatorModal,
-  #whatIfModal,
-  #tripPlannerModal,
-  #dropdownManagerModal,
-  #categoryRulesModal,
-  #dashboardCustomizerModal,
-  #adminPanelOverlay,
-  #ccFormModal,
-  #ccPayModal,
-  #invFormModal,
-  #modals {
-    z-index: 99999 !important;
-  }
+/* ─── Modal Overlays & Bottom Nav Layering (Unified Z-Index Tiers) ─── */
+.modal-overlay,
+.popup-overlay,
+.cd-modal-overlay,
+.inv-modal-overlay,
+#investmentModals .inv-modal-overlay,
+#creditCardModals .modal-overlay,
+#stockModalContainer .modal-overlay,
+#lm-sankey-modal,
+#addTxOverlay,
+#editTxOverlay,
+#helpModal,
+#savingsGoalModal,
+#emiCalculatorModal,
+#whatIfModal,
+#tripPlannerModal,
+#dropdownManagerModal,
+#categoryRulesModal,
+#dashboardCustomizerModal,
+#adminPanelOverlay,
+#ccFormModal,
+#ccPayModal,
+#invFormModal,
+#modals {
+  z-index: var(--lm-z-modal, 400) !important;
+}
 
-  .modal,
-  .modal-box,
-  .inv-modal-box {
-    z-index: 100000 !important;
-  }
+.modal,
+.modal-box,
+.inv-modal-box {
+  z-index: calc(var(--lm-z-modal, 400) + 1) !important;
+}
 
-  /* Admin Command Center Sub-Modals & Notifications (must always appear on top of #adminPanelOverlay) */
-  #lm-approval-modal,
-  #lm-configure-user-modal,
-  #lm-finance-modal,
-  #lm-study-modal,
-  #lm-del-modal,
-  #lm-admin-rt-toast {
-    z-index: 2147483647 !important;
-  }
+/* Command Palette sits above standard modals */
+#commandPaletteModal {
+  z-index: var(--lm-z-command, 500) !important;
+}
 
-  /* Safe bottomNav hidden class (only if explicitly triggered) */
-  #bottomNav.hidden-nav {
-    display: none !important;
-    opacity: 0 !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-  }
+/* Nested Admin Sub-Modals & Toasts sit cleanly above standard modals */
+#lm-approval-modal,
+#lm-configure-user-modal,
+#lm-finance-modal,
+#lm-study-modal,
+#lm-del-modal,
+#lm-admin-rt-toast {
+  z-index: var(--lm-z-toast, 600) !important;
+}
+
+/* Safe bottomNav hidden class (only if explicitly triggered) */
+#bottomNav.hidden-nav {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 
   /* Tables horizontal touch scrolling */
 .table-responsive,
@@ -4099,6 +4128,121 @@ body.privacy-mode [data-amount]:active {
 
 [data-theme="light"] .bpm-footer-meta {
   color: #64748b !important;
+}
+
+/* Additional Bank Profile Controls (Consolidated from style.css) */
+.bank-profile-vault-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--teal);
+  margin-top: 3px;
+  font-weight: 500;
+}
+.bpm-matrix-action {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--teal);
+  background: rgba(0, 212, 180, 0.12);
+  padding: 1px 6px;
+  border-radius: 99px;
+  margin-top: 2px;
+}
+.bpm-matrix-arrow {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.bpm-toggle-indicator {
+  width: 22px;
+  height: 12px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.15);
+  position: relative;
+  transition: background 0.2s ease;
+  margin-top: 2px;
+}
+.bpm-toggle-indicator::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.2s ease;
+}
+.bpm-toggle-indicator.active {
+  background: var(--teal);
+}
+.bpm-toggle-indicator.active::after {
+  transform: translateX(10px);
+}
+.overview-tool-btn .bpm-switch-pill {
+  margin-top: 0;
+  padding: 1.5px 6px 1.5px 5px;
+  font-size: 9px;
+  pointer-events: none;
+}
+.bpm-theme-segmented {
+  display: flex;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+[data-theme="light"] .bpm-theme-segmented {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: rgba(15, 23, 42, 0.08);
+}
+.bpm-theme-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.bpm-theme-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+.bpm-theme-btn.active {
+  background: var(--surface, #131b2e);
+  color: var(--teal, #00f0ff);
+  border-color: rgba(0, 212, 180, 0.35);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  font-weight: 700;
+}
+[data-theme="light"] .bpm-theme-btn.active {
+  background: #ffffff;
+  color: var(--teal, #0284c7);
+  border-color: rgba(2, 132, 199, 0.35);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+.bpm-sync-mode-tag {
+  font-size: 8.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 212, 180, 0.15);
+  color: var(--teal, #00d4b4);
+}
+.bpm-sync-mode-tag.offline {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--gold, #f59e0b);
 }
 
 /* ══════════════════════════════════════════════════════════════

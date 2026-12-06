@@ -118,9 +118,9 @@
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);';
 
     modal.innerHTML = `
-      <div style="background:var(--card-bg, #111420);border:1px solid var(--border, #262f45);border-radius:20px;max-width:620px;width:100%;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.8);overflow:hidden;color:var(--text, #f1f4fd);font-family:Inter,-apple-system,sans-serif;">
+      <div class="modal-box" style="background:var(--card-bg, #111420);border:1px solid var(--border, #262f45);border-radius:20px;max-width:620px;width:100%;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.5);overflow:hidden;color:var(--text, #f1f4fd);font-family:var(--font-b,sans-serif);">
         <!-- Header -->
-        <div style="padding:16px 20px;border-bottom:1px solid var(--border, #262f45);display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.02);">
+        <div class="modal-header" style="padding:16px 20px;border-bottom:1px solid var(--border, #262f45);display:flex;justify-content:space-between;align-items:center;background:var(--surface,rgba(255,255,255,0.02));">
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="font-size:20px;">👥</span>
             <div>
@@ -133,14 +133,14 @@
 
         <!-- Body -->
         <div style="padding:20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:16px;-webkit-overflow-scrolling:touch;">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div class="lm-grid-2" style="gap:12px;">
             <div>
               <label style="font-size:11px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:4px;">Group / Expense Name:</label>
-              <input type="text" id="bsGroupName" value="${initialExpense?.description || 'Weekend Outing'}" style="width:100%;background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:8px;padding:8px 10px;color:#fff;font-size:12px;" />
+              <input type="text" id="bsGroupName" value="${initialExpense?.description || 'Weekend Outing'}" style="width:100%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:8px;padding:8px 10px;color:var(--input-text,var(--text));font-size:12px;" />
             </div>
             <div>
               <label style="font-size:11px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:4px;">Total Amount (₹):</label>
-              <input type="number" id="bsTotalAmount" value="${initialExpense?.amount || '3000'}" style="width:100%;background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:8px;padding:8px 10px;color:#10b981;font-weight:700;font-size:13px;" />
+              <input type="number" id="bsTotalAmount" value="${initialExpense?.amount || '3000'}" style="width:100%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:8px;padding:8px 10px;color:var(--emerald,#10b981);font-weight:700;font-size:13px;" />
             </div>
           </div>
 
@@ -191,13 +191,13 @@
       container.innerHTML = '';
       members.forEach((m, idx) => {
         const row = document.createElement('div');
-        row.style.cssText = 'display:grid;grid-template-columns:1.5fr 1.2fr 1fr 1fr auto;gap:6px;align-items:center;background:rgba(255,255,255,0.01);padding:6px 8px;border-radius:8px;border:1px solid var(--border,#262f45);';
+        row.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit, minmax(110px, 1fr));gap:6px;align-items:center;background:var(--surface,rgba(255,255,255,0.01));padding:8px;border-radius:8px;border:1px solid var(--border,#262f45);';
         row.innerHTML = `
-          <input type="text" placeholder="Name" value="${m.name}" data-idx="${idx}" class="bs-m-name" style="background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:6px;padding:6px 8px;color:#fff;font-size:11px;" />
-          <input type="text" placeholder="UPI ID (e.g. name@upi)" value="${m.upi}" data-idx="${idx}" class="bs-m-upi" style="background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:6px;padding:6px 8px;color:#fff;font-size:11px;" />
-          <input type="number" placeholder="Paid ₹" value="${m.paid}" data-idx="${idx}" class="bs-m-paid" style="background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:6px;padding:6px 8px;color:#10b981;font-weight:600;font-size:11px;" />
-          <input type="number" placeholder="Share ₹" value="${m.share}" data-idx="${idx}" class="bs-m-share" style="background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:6px;padding:6px 8px;color:#f59e0b;font-weight:600;font-size:11px;" />
-          <button data-idx="${idx}" class="bs-m-del" style="background:none;border:none;color:#ef4444;font-size:16px;cursor:pointer;padding:0 4px;">&times;</button>
+          <input type="text" placeholder="Name" value="${m.name}" data-idx="${idx}" class="bs-m-name" style="min-width:0;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px 8px;color:var(--input-text,var(--text));font-size:11px;" />
+          <input type="text" placeholder="UPI ID (e.g. name@upi)" value="${m.upi}" data-idx="${idx}" class="bs-m-upi" style="min-width:0;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px 8px;color:var(--input-text,var(--text));font-size:11px;" />
+          <input type="number" placeholder="Paid ₹" value="${m.paid}" data-idx="${idx}" class="bs-m-paid" style="min-width:0;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px 8px;color:var(--emerald,#10b981);font-weight:600;font-size:11px;" />
+          <input type="number" placeholder="Share ₹" value="${m.share}" data-idx="${idx}" class="bs-m-share" style="min-width:0;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px 8px;color:var(--gold,#f59e0b);font-weight:600;font-size:11px;" />
+          <button data-idx="${idx}" class="bs-m-del" style="background:none;border:none;color:var(--rose,#ef4444);font-size:16px;cursor:pointer;padding:2px 6px;justify-self:end;">&times;</button>
         `;
         container.appendChild(row);
       });
@@ -242,7 +242,7 @@
             <div>
               <span style="font-weight:700;color:#ef4444;">${s.fromName}</span> owes
               <span style="font-weight:700;color:#10b981;">${s.toName}</span>:
-              <strong style="font-size:14px;color:#f1f4fd;margin-left:4px;">₹${s.amount.toFixed(2)}</strong>
+              <strong style="font-size:14px;color:var(--text,#f1f4fd);margin-left:4px;">₹${s.amount.toFixed(2)}</strong>
               ${s.toUpi ? `<div style="font-size:10px;color:var(--text-3,#8896b8);">UPI: ${s.toUpi}</div>` : ''}
             </div>
             <div>
@@ -251,7 +251,7 @@
                   <span>⚡ Pay via UPI</span>
                 </a>
               ` : `
-                <button onclick="navigator.clipboard.writeText('Please pay ₹${s.amount.toFixed(2)} to ${s.toName}');if(typeof showToast==='function')showToast('Settlement text copied!','success');" style="padding:6px 10px;background:var(--surface,#1a2234);border:1px solid var(--border,#262f45);border-radius:6px;color:#fff;font-size:11px;cursor:pointer;">
+                <button onclick="navigator.clipboard.writeText('Please pay ₹${s.amount.toFixed(2)} to ${s.toName}');if(typeof showToast==='function')showToast('Settlement text copied!','success');" style="padding:6px 10px;background:var(--surface,#1a2234);border:1px solid var(--border,#262f45);border-radius:6px;color:var(--text,#fff);font-size:11px;cursor:pointer;">
                   📋 Copy Request
                 </button>
               `}

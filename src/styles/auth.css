@@ -610,32 +610,7 @@
   line-height: 1.6;
 }
 
-/* ═══════════════════════════════════════════════
-   TOAST IMPROVEMENTS
-═══════════════════════════════════════════════ */
-#toastContainer {
-  position: fixed !important;
-  top: calc(58px + env(safe-area-inset-top, 0px)) !important;
-  right: 12px !important;
-  left: auto !important;
-  bottom: auto !important;
-  transform: none !important;
-  z-index: 999999 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: flex-end !important;
-  gap: 6px !important;
-  pointer-events: none !important;
-  max-width: 280px !important;
-  width: auto !important;
-}
-@media (max-width: 480px) {
-  #toastContainer {
-    top: calc(56px + env(safe-area-inset-top, 0px)) !important;
-    right: 10px !important;
-    max-width: 260px !important;
-  }
-}
+/* Toast container layout handled in responsive-upgrades.css; item rules retained here */
 .toast {
   pointer-events: auto;
   min-width: 180px;

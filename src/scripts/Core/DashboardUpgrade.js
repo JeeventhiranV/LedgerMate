@@ -316,7 +316,7 @@
 
             <!-- PILL 2: COMMITMENTS COUNTDOWN -->
             <div class="dash-briefing-item ${hasUrgentDue ? 'urgent' : ''}" onclick="${firstDue ? `window.LM_InterlinkEngine?.handleQuickPayObligation('${firstDue.type}', '${firstDue.title.replace(/'/g, "\\'")}', ${firstDue.amount})` : `window.LM_DashboardUpgrade?.setViewMode('daily')`}">
-              <div class="dash-briefing-icon-wrap" style="background:${dueBadgeColor}1a; color:${dueBadgeColor};">🚨</div>
+              <div class="dash-briefing-icon-wrap" style="background:rgba(244, 63, 94, 0.12); background:color-mix(in srgb, ${dueBadgeColor} 14%, transparent); color:${dueBadgeColor};">🚨</div>
               <div class="dash-briefing-data">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                   <span class="dash-briefing-label">7-Day Dues</span>
@@ -534,11 +534,11 @@
         }
 
         return `
-          <div class="tx-row" style="padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.04);">
-            <div class="tx-left" style="display:flex; align-items:center; gap:8px;">
-              <div class="tx-text">
+          <div class="tx-row" style="padding:8px 0; border-bottom:1px solid var(--border-subtle, rgba(255,255,255,0.04));">
+            <div class="tx-left" style="display:flex; align-items:center; gap:8px; min-width:0;">
+              <div class="tx-text" style="min-width:0;">
                 <div class="tx-title font-bold" style="font-size:13px; color:var(--text);">${note}</div>
-                <div class="tx-meta" style="font-size:11px; color:var(--text-2); display:flex; gap:6px; align-items:center;">
+                <div class="tx-meta" style="font-size:11px; color:var(--text-2); display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center;">
                   <span>${t.category || 'General'}</span>
                   <span>·</span>
                   <span>${t.account || 'Bank'}</span>

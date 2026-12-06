@@ -298,8 +298,8 @@
       el = document.createElement('div');
       el.id = 'lm-command-palette';
       el.style.cssText = `
-        position: fixed; inset: 0; background: rgba(5,7,20,0.85);
-        backdrop-filter: blur(10px); z-index: 99999; display: none;
+        position: fixed; inset: 0; background: var(--lm-surface-overlay, rgba(5,7,20,0.82));
+        backdrop-filter: blur(10px); z-index: var(--lm-z-command, 500); display: none;
         align-items: flex-start; justify-content: center;
         padding: max(6vh, 24px) 16px 16px;
       `;
@@ -365,7 +365,7 @@
           <span style="font-size: 18px; flex-shrink: 0;">${item.icon}</span>
           <div style="flex: 1; overflow: hidden;">
             <div style="display:flex; align-items:center; gap:8px;">
-              <span style="font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+              <span style="font-size: 13px; font-weight: 600; color: var(--text, #fff); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                 ${item.title}
               </span>
               ${item.group ? `<span style="font-size: 9px; font-weight:700; padding:1px 5px; border-radius:4px; background:rgba(255,255,255,0.06); color:var(--text-3,#64748b);">${item.group}</span>` : ''}

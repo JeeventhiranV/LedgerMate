@@ -104,7 +104,7 @@
             <span style="color:#00d4b4;font-weight:600;">🌿 ${zeroSpendDays} Zero-Spend Days</span>
             <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text3,#5a6688);">
               <span>Less</span>
-              <span style="width:10px;height:10px;background:rgba(255,255,255,0.04);border-radius:2px;display:inline-block;"></span>
+              <span style="width:10px;height:10px;background:var(--surface-raised,rgba(255,255,255,0.04));border:1px solid var(--border);border-radius:2px;display:inline-block;"></span>
               <span style="width:10px;height:10px;background:rgba(79,142,247,0.3);border-radius:2px;display:inline-block;"></span>
               <span style="width:10px;height:10px;background:rgba(79,142,247,0.6);border-radius:2px;display:inline-block;"></span>
               <span style="width:10px;height:10px;background:rgba(79,142,247,0.85);border-radius:2px;display:inline-block;"></span>
@@ -113,8 +113,9 @@
             </div>
           </div>
         </div>
+        <div id="lm-heat-selected" style="font-size:11.5px;color:var(--text-2);margin-bottom:8px;min-height:18px;">Tap or hover any day square to inspect daily spending</div>
 
-        <div style="overflow-x:auto;padding-bottom:6px;">
+        <div style="overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch;">
           <div style="display:flex;gap:3px;min-width:700px;">
             ${weeks.map(week => `
               <div style="display:flex;flex-direction:column;gap:3px;">
@@ -125,6 +126,7 @@
                     <div class="lm-heat-cell"
                          title="${tooltip}"
                          data-date="${cell.date}"
+                         onclick="var s=document.getElementById('lm-heat-selected');if(s)s.textContent='📅 ${tooltip}';"
                          style="width:11px;height:11px;border-radius:2px;background:${getColor(cell.total)};cursor:pointer;transition:transform .1s;"
                          onmouseover="this.style.transform='scale(1.35)'"
                          onmouseout="this.style.transform='scale(1)'">

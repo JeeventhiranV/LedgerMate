@@ -410,7 +410,14 @@
 
       <!-- ── Groww-Style Stock Listings ── -->
       <div class="groww-stocks-list">
-        ${filtered.map(function (h) {
+        ${filtered.length === 0 ? `
+          <div class="stocks-empty-state" style="padding:36px 20px;">
+            <div style="font-size:32px;margin-bottom:8px;">🔍</div>
+            <div class="stocks-empty-title">No Matching Holdings</div>
+            <div class="stocks-empty-sub">No stocks matched your search or sector filter.</div>
+            <button class="btn-stock-secondary" onclick="window.LM_StockPortfolioUI.handleSearch('');window.LM_StockPortfolioUI.handleSectorFilter('ALL');">Reset Filters</button>
+          </div>
+        ` : filtered.map(function (h) {
           var m = h.metrics;
           var isPlPos = m.unrealizedPL >= 0;
           var isDayPos = m.dayChange >= 0;
@@ -509,7 +516,7 @@
                         + New Order
                       </button>
                     </div>
-                    <div class="groww-tx-table-wrap">
+                    <div class="groww-tx-table-wrap" style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
                       <table class="groww-tx-table">
                         <thead>
                           <tr>
@@ -756,6 +763,11 @@
       var sectorValues = summary.sectorAllocation.map(s => s.value);
       var colors = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4', '#84cc16', '#64748b'];
 
+      var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      var chartBorder = isLight ? '#ffffff' : '#11151f';
+      var chartText = isLight ? '#334155' : '#94a3b8';
+      var chartGrid = isLight ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)';
+
       _allocationChartInstance = new Chart(sectorCanvas, {
         type: 'doughnut',
         data: {
@@ -764,14 +776,14 @@
             data: sectorValues,
             backgroundColor: colors.slice(0, sectorLabels.length),
             borderWidth: 2,
-            borderColor: '#11151f'
+            borderColor: chartBorder
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           plugins: {
-            legend: { position: 'bottom', labels: { boxWidth: 12, color: '#9ca3af', font: { size: 11 } } }
+            legend: { position: 'bottom', labels: { boxWidth: 12, color: chartText, font: { size: 11 } } }
           }
         }
       });
@@ -784,6 +796,9 @@
         var existingHolding = Chart.getChart(holdingCanvas);
         if (existingHolding) { try { existingHolding.destroy(); } catch(e){} }
       }
+      var isLightH = document.documentElement.getAttribute('data-theme') === 'light';
+      var chartBorderH = isLightH ? '#ffffff' : '#11151f';
+      var chartTextH = isLightH ? '#334155' : '#94a3b8';
       var holdingLabels = holdings.map(h => h.symbol);
       var holdingValues = holdings.map(h => h.metrics.currentValue);
       var hColors = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#06b6d4', '#ec4899', '#14b8a6', '#6366f1', '#f97316'];
@@ -796,14 +811,14 @@
             data: holdingValues,
             backgroundColor: hColors.slice(0, holdingLabels.length),
             borderWidth: 2,
-            borderColor: '#11151f'
+            borderColor: chartBorderH
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           plugins: {
-            legend: { position: 'bottom', labels: { boxWidth: 12, color: '#9ca3af', font: { size: 11 } } }
+            legend: { position: 'bottom', labels: { boxWidth: 12, color: chartTextH, font: { size: 11 } } }
           }
         }
       });
@@ -813,6 +828,9 @@
     var plCanvas = document.getElementById('stockPLBarChart');
     if (plCanvas) {
       if (_plChartInstance) _plChartInstance.destroy();
+      var isLightPL = document.documentElement.getAttribute('data-theme') === 'light';
+      var chartTextPL = isLightPL ? '#334155' : '#94a3b8';
+      var chartGridPL = isLightPL ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)';
 
       var plLabels = holdings.map(h => h.symbol);
       var plValues = holdings.map(h => h.metrics.unrealizedPL);
@@ -836,8 +854,8 @@
             legend: { display: false }
           },
           scales: {
-            x: { grid: { color: '#1e2436' }, ticks: { color: '#9ca3af' } },
-            y: { grid: { color: '#1e2436' }, ticks: { color: '#9ca3af' } }
+            x: { grid: { color: chartGridPL }, ticks: { color: chartTextPL } },
+            y: { grid: { color: chartGridPL }, ticks: { color: chartTextPL } }
           }
         }
       });
@@ -1517,7 +1535,7 @@
             </button>
           </div>
 
-          <div style="max-height:260px;overflow-y:auto;border:1px solid var(--border,#1e2436);border-radius:10px;background:var(--bg2,#11151f);">
+          <div style="max-height:260px;overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border,#1e2436);border-radius:10px;background:var(--bg2,#11151f);">
             <table class="stocks-table" style="font-size:12px;">
               <thead>
                 <tr>

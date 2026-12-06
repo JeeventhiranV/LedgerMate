@@ -182,7 +182,7 @@
 /* ─── Credit Cards Grid ─── */
 .cc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
   gap: 20px;
 }
 
@@ -618,10 +618,12 @@
 }
 
 #ccFormModal,
-#ccPayModal {
+#ccPayModal,
+#ccHistoryModal,
+#ccSimulatorModal {
   position: fixed;
   inset: 0;
-  z-index: 99999 !important;
+  z-index: var(--lm-z-modal, 400) !important;
   background: rgba(0, 0, 0, 0.75);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -633,7 +635,11 @@
 }
 
 #ccFormModal .modal-box,
-#ccPayModal .modal-box {
+#ccPayModal .modal-box,
+#ccHistoryModal .modal-box,
+#ccHistoryModal .cc-modal,
+#ccSimulatorModal .modal-box,
+#ccSimulatorModal .cc-modal {
   background: var(--bg2, #0c1026);
   border: 1px solid var(--border);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
@@ -643,16 +649,22 @@
 
 @media (max-width: 640px) {
   #ccFormModal,
-  #ccPayModal {
+  #ccPayModal,
+  #ccHistoryModal,
+  #ccSimulatorModal {
     align-items: flex-end !important;
     padding: 0 !important;
   }
 
   #ccFormModal .modal-box,
-  #ccPayModal .modal-box {
+  #ccPayModal .modal-box,
+  #ccHistoryModal .modal-box,
+  #ccHistoryModal .cc-modal,
+  #ccSimulatorModal .modal-box,
+  #ccSimulatorModal .cc-modal {
     width: 100% !important;
     max-width: 100% !important;
-    max-height: 88vh !important;
+    max-height: 90dvh !important;
     border-radius: 24px 24px 0 0 !important;
     padding: 20px 18px calc(24px + env(safe-area-inset-bottom, 16px)) 18px !important;
     margin: 0 !important;
@@ -1414,7 +1426,8 @@
   top: 0;
   left: 0;
   width: 100%;
-  height: 100%;
+  min-height: 100%;
+  height: auto;
   z-index: 1;
   transform: rotateY(180deg);
   padding: 16px 20px;
@@ -1798,5 +1811,39 @@
   pointer-events: none;
   animation: ccConfettiBurst 1.2s forwards cubic-bezier(0.25, 0.46, 0.45, 0.94);
   z-index: 1000;
+}
+
+/* ─── Light Theme & Small Phone Parity for Credit Cards ─── */
+[data-theme="light"] .cc-smart-winner-card {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+[data-theme="light"] .cc-perk-box {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+[data-theme="light"] .cc-lounge-dot {
+  background: rgba(15, 23, 42, 0.14);
+}
+[data-theme="light"] #ccFormModal .modal-box,
+[data-theme="light"] #ccPayModal .modal-box,
+[data-theme="light"] #ccHistoryModal .modal-box,
+[data-theme="light"] #ccHistoryModal .cc-modal,
+[data-theme="light"] #ccSimulatorModal .modal-box,
+[data-theme="light"] #ccSimulatorModal .cc-modal {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  color: #0f172a;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.16);
+}
+@media (max-width: 480px) {
+  .cc-perks-widget {
+    grid-template-columns: 1fr;
+  }
+  .cc-card-front,
+  .cc-card-back {
+    padding: 16px;
+  }
 }
 
