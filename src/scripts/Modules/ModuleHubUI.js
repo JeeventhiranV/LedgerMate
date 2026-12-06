@@ -922,10 +922,30 @@
             return { text: holdings.length + ' Stocks', type: 'success' };
           }
         }
+        if (mod.id === 'transactions') {
+          var txs = window.state?.transactions || [];
+          if (Array.isArray(txs) && txs.length > 0) {
+            return { text: txs.length + ' Entries', type: 'info' };
+          }
+        }
+        if (mod.id === 'investments') {
+          var invs = window.state?.investments || [];
+          if (Array.isArray(invs) && invs.length > 0) {
+            return { text: invs.length + ' Holdings', type: 'success' };
+          }
+        }
+        if (mod.id === 'notes') {
+          var nts = window.state?.notes || [];
+          if (Array.isArray(nts) && nts.length > 0) {
+            return { text: nts.length + ' Notes', type: 'info' };
+          }
+        }
         if (mod.id === 'loans') {
-          var loans = window.state?.loans || window.loans;
-          if (Array.isArray(loans) && loans.length > 0) {
-            return { text: loans.length + ' Loans', type: 'danger' };
+          var pLoans = (window.state?.loans || window.loans || []).filter(function (l) { return !l.settled && !l.deleted; });
+          var eLoans = (window.state?.emi_loans || []).filter(function (l) { return !l.deleted && (parseFloat(l.outstanding) || 0) > 0; });
+          var totalLoansCount = pLoans.length + eLoans.length;
+          if (totalLoansCount > 0) {
+            return { text: totalLoansCount + ' Active Loan' + (totalLoansCount > 1 ? 's' : ''), type: 'warning' };
           }
         }
       } catch (e) {}
@@ -1225,32 +1245,107 @@
         categoriesToRender.push({ def: { label: label, icon: icon }, items: sorted });
       }
 
-      // Recent chips
+      // Recent chips & pinned spotlight items
       var recentItems = recents.map(function (id) {
         return MODULES.find(function (m) { return m.id === id; });
       }).filter(Boolean);
 
+      var pinnedItems = pinned.map(function (id) {
+        return MODULES.find(function (m) { return m.id === id; });
+      }).filter(Boolean);
+
+      var alertCount = 0;
+      MODULES.forEach(function (m) {
+        var t = self.getLiveTelemetry(m);
+        if (t && (t.type === 'danger' || t.type === 'warning')) alertCount++;
+      });
+
       var html = `
         <div class="mod-hub-container">
-          <!-- ── COMMAND HERO HEADER ── -->
-          <div class="mod-hub-header">
-            <div class="mod-hub-header-left">
-              <div class="mod-hub-avatar">⊞</div>
-              <div>
-                <h1 class="mod-hub-title">Executive Modules &amp; Cockpit</h1>
-                <div class="mod-hub-subtitle">
-                  <span>` + MODULES.length + ` financial tools &amp; intelligence engines</span>
-                  <span class="mod-hub-stat-pill">✨ Modular OS</span>
+          <!-- ── EXECUTIVE HERO COCKPIT BANNER ── -->
+          <div class="mod-hero-card">
+            <div class="mod-hero-glow" aria-hidden="true"></div>
+            <div class="mod-hub-header">
+              <div class="mod-hub-header-left">
+                <div class="mod-hub-avatar">⊞</div>
+                <div>
+                  <div class="mod-hero-eyebrow">
+                    <span class="mod-hub-stat-pill">✨ LEDGERMATE OS</span>
+                    <span class="mod-hero-domain-count">` + (CATEGORIES.length - 2) + ` Financial Pillars</span>
+                  </div>
+                  <h1 class="mod-hub-title">Executive Modules Cockpit</h1>
+                  <div class="mod-hub-subtitle">
+                    <span>Explore all ` + MODULES.length + ` specialized finance trackers, calculators, wealth engines &amp; utilities</span>
+                  </div>
                 </div>
+              </div>
+
+              <div class="mod-hub-header-actions">
+                <button class="mod-hero-cta-btn" onclick="window.LM_CommandPalette?.open()" title="Open Universal Command Palette (⌘K)">
+                  <span>⚡</span>
+                  <span>Command Palette</span>
+                  <kbd class="mod-hero-kbd">⌘K</kbd>
+                </button>
               </div>
             </div>
 
-            <div class="mod-hub-header-actions">
-              <button class="mod-category-pill" onclick="window.LM_CommandPalette?.open()" title="Open Universal Command Palette (⌘K)">
-                <span>⚡</span> Command Palette <span style="font-size:10px;color:var(--text-3);margin-left:4px;">⌘K</span>
+            <!-- Live Ecosystem Pulse Metrics -->
+            <div class="mod-hero-pulse-grid">
+              <button type="button" class="mod-pulse-tile" onclick="window.LM_ModuleHubUI.setCategory('all')">
+                <span class="mod-pulse-icon">🧩</span>
+                <span class="mod-pulse-meta">
+                  <span class="mod-pulse-val">` + MODULES.length + `</span>
+                  <span class="mod-pulse-lbl">Total Modules</span>
+                </span>
+              </button>
+              <button type="button" class="mod-pulse-tile" onclick="window.LM_ModuleHubUI.setCategory('pinned')">
+                <span class="mod-pulse-icon">⭐</span>
+                <span class="mod-pulse-meta">
+                  <span class="mod-pulse-val">` + pinnedItems.length + `</span>
+                  <span class="mod-pulse-lbl">Pinned Favorites</span>
+                </span>
+              </button>
+              <button type="button" class="mod-pulse-tile ` + (alertCount > 0 ? 'has-alerts' : '') + `" onclick="window.LM_ModuleHubUI.setCategory('all'); window.LM_ModuleHubUI.setSortMode('telemetry');">
+                <span class="mod-pulse-icon">` + (alertCount > 0 ? '🔔' : '✅') + `</span>
+                <span class="mod-pulse-meta">
+                  <span class="mod-pulse-val">` + alertCount + `</span>
+                  <span class="mod-pulse-lbl">Active Signals</span>
+                </span>
+              </button>
+              <button type="button" class="mod-pulse-tile" onclick="window.LM_ModuleHubUI.setSortMode('recent')">
+                <span class="mod-pulse-icon">⚡</span>
+                <span class="mod-pulse-meta">
+                  <span class="mod-pulse-val">` + recentItems.length + `</span>
+                  <span class="mod-pulse-lbl">Recent Apps</span>
+                </span>
               </button>
             </div>
           </div>
+
+          <!-- ── PINNED FAVORITES SPOTLIGHT SHELF ── -->
+          ` + (_activeCategory === 'all' && !_searchQuery && pinnedItems.length > 0 ? `
+            <div class="mod-spotlight-section">
+              <div class="mod-spotlight-head">
+                <span class="mod-spotlight-title">⭐ Quick Access Spotlight</span>
+                <span class="mod-spotlight-hint">Your pinned daily drivers · Tap ☆ to customize</span>
+              </div>
+              <div class="mod-spotlight-track">
+                ` + pinnedItems.map(function (pm) {
+                  var pt = self.getLiveTelemetry(pm);
+                  return `
+                    <div class="mod-spotlight-tile cat-` + pm.category + `" onclick="window.LM_ModuleHubUI.launch('` + pm.id + `')" role="button" tabindex="0">
+                      <div class="mod-spotlight-top">
+                        <span class="mod-spotlight-icon">` + pm.icon + `</span>
+                        <span class="mod-card-badge ` + pt.type + `">` + _esc(pt.text) + `</span>
+                      </div>
+                      <div class="mod-spotlight-name">` + _esc(pm.title) + `</div>
+                      <div class="mod-spotlight-open">Launch module →</div>
+                    </div>
+                  `;
+                }).join('') + `
+              </div>
+            </div>
+          ` : '') + `
 
           <!-- ── SEARCH BAR & CONTROLS ── -->
           <div class="mod-hub-controls">
