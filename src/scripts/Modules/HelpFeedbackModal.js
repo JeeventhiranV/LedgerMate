@@ -510,10 +510,17 @@
     const sb = getSupabaseClient();
     if (sb) {
       try {
-        await sb
-          .from('user_feedback')
-          .update({ upvotes: item.upvotes, upvoted_by: item.upvoted_by, updated_at: new Date().toISOString() })
-          .eq('id', feedbackId);
+        const rpcRes = await sb.rpc('toggle_feedback_upvote', { p_feedback_id: feedbackId });
+        if (rpcRes && !rpcRes.error && Array.isArray(rpcRes.data) && rpcRes.data[0]) {
+          item.upvotes = rpcRes.data[0].upvotes;
+          item.upvoted_by = rpcRes.data[0].upvoted_by;
+        } else if (rpcRes && rpcRes.error) {
+          // Fallback for older DB instances without RPC (only works for author/admin)
+          await sb
+            .from('user_feedback')
+            .update({ upvotes: item.upvotes, upvoted_by: item.upvoted_by, updated_at: new Date().toISOString() })
+            .eq('id', feedbackId);
+        }
       } catch (e) {}
     }
 

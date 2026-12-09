@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.32.0';
+const CACHE_VERSION = 'lm-v2.33.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -55,8 +55,20 @@ const STATIC_ASSETS = [
   './src/scripts/Auth/UserStore.js',
   './src/scripts/Auth/StorePatch.js',
   './src/scripts/Auth/Biometrics.js',
-  './src/scripts/Auth/BiometricManager.js',
   './src/scripts/Admin/AdminPanel.js',
+  './study/topic.html',
+  './study/js/StudyCustomWorkspace.js',
+  './study/js/StudyTopicPage.js',
+  './study/js/StudyFileViewer.js',
+  './study/js/StudyMistakeVault.js',
+  './study/js/StudyPlaylists.js',
+  './study/js/StudySearchIndex.js',
+  './study/js/StudySpotlight.js',
+  './study/js/StudyZenMode.js',
+  './study/js/LiveStudyRoom.js',
+  './study/styles/dsa.css',
+  './study/styles/study-responsive.css',
+  './study/styles/study-workspace.css',
   './src/scripts/CloudSync.js',
   './src/scripts/pwa-install.js',
   './src/scripts/pwa-push.js',
@@ -311,7 +323,16 @@ self.addEventListener('push', event => {
 /* ── Notification click: focus or open the target URL ─────── */
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || './';
+  const rawTargetUrl = (event.notification.data && event.notification.data.url) || './';
+  let targetUrl = './';
+  try {
+    const parsed = new URL(String(rawTargetUrl), self.location.origin);
+    if (parsed.origin === self.location.origin && (parsed.protocol === 'https:' || parsed.protocol === 'http:')) {
+      targetUrl = parsed.href;
+    }
+  } catch (e) {
+    targetUrl = './';
+  }
   
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {

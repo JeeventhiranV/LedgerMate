@@ -2204,8 +2204,7 @@ function _applyModuleAccess(profile) {
   try {
     var sess = JSON.parse(localStorage.getItem('lm_session') || '{}');
     var studyMeta = JSON.parse(localStorage.getItem('study_user_meta') || '{}');
-    if (sess.role === 'admin' || studyMeta.role === 'admin' ||
-        (sess.email || studyMeta.email || '').toLowerCase() === 'vjeeventhiran01@gmail.com') {
+    if (sess.role === 'admin' || studyMeta.role === 'admin') {
       isAdmin = true;
     }
   } catch(e) {}

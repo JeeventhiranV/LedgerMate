@@ -113,11 +113,6 @@
       if (studyMeta.role === 'admin') return true;
       if (window._studyProfile && window._studyProfile.role === 'admin') return true;
       if (window._studyUser && window._studyUser.role === 'admin') return true;
-      const email = (sess && (sess.email || sess.username)) ||
-                    (studyMeta && studyMeta.email) ||
-                    (window._studyUser && window._studyUser.email) ||
-                    (window.LM_Auth && typeof window.LM_Auth.getCurrentUser === 'function' && window.LM_Auth.getCurrentUser()?.email) || '';
-      if (email && email.toLowerCase() === 'vjeeventhiran01@gmail.com') return true;
     } catch (e) {}
     return false;
   }
@@ -707,16 +702,18 @@
 
     try {
       /* Batch update access_requests */
-      await sb.from('access_requests').update({
+      const { error: reqErr } = await sb.from('access_requests').update({
         status: 'approved',
         reviewed_at: new Date().toISOString()
       }).eq('status', 'pending');
+      if (reqErr) throw reqErr;
 
       /* Batch update user_profiles */
-      await sb.from('user_profiles').update({
+      const { error: profErr } = await sb.from('user_profiles').update({
         active: true,
         updated_at: new Date().toISOString()
       }).eq('active', false);
+      if (profErr) throw profErr;
 
       if (typeof showToast === 'function') showToast('⚡ All pending users & requests approved!', 'success');
       _loadApprovalsData();
@@ -1176,12 +1173,25 @@
     if (btn) { btn.disabled = true; btn.textContent = '⏳ Creating…'; }
 
     try {
+      // Snapshot admin session before signUp() so admin JWT isn't displaced
+      const { data: prevSessData } = await sb.auth.getSession();
+      const prevSession = prevSessData?.session || null;
+
       const { data, error } = await sb.auth.signUp({
         email,
         password,
         options: { data: { full_name: displayName || email.split('@')[0] } }
       });
       if (error) throw new Error(error.message);
+
+      // Restore admin session immediately if signUp auto-signed in the newly created user
+      if (prevSession && prevSession.access_token && prevSession.refresh_token &&
+          data?.session && data.session.user?.id !== prevSession.user?.id) {
+        await sb.auth.setSession({
+          access_token: prevSession.access_token,
+          refresh_token: prevSession.refresh_token
+        });
+      }
 
       const newUserId = data.user?.id;
       if (!newUserId) throw new Error('User created but ID missing.');

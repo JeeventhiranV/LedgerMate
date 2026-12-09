@@ -670,15 +670,18 @@
       var modal = document.createElement('div');
       modal.id = 'vehicleFormModal';
       modal.className = 'modal-overlay show';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      var escHandler = function (e) {
+        if (e.key === 'Escape') modal.remove();
+      };
+      var _origRemove = modal.remove.bind(modal);
+      modal.remove = function () {
+        document.removeEventListener('keydown', escHandler);
+        _origRemove();
+      };
       modal.onclick = function (e) {
         if (e.target === modal) modal.remove();
-      };
-
-      var escHandler = function (e) {
-        if (e.key === 'Escape') {
-          modal.remove();
-          document.removeEventListener('keydown', escHandler);
-        }
       };
       document.addEventListener('keydown', escHandler);
 
@@ -978,15 +981,18 @@
       var modal = document.createElement('div');
       modal.id = 'updateOdoModal';
       modal.className = 'modal-overlay show';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      var escHandler = function (e) {
+        if (e.key === 'Escape') modal.remove();
+      };
+      var _origRemove = modal.remove.bind(modal);
+      modal.remove = function () {
+        document.removeEventListener('keydown', escHandler);
+        _origRemove();
+      };
       modal.onclick = function (e) {
         if (e.target === modal) modal.remove();
-      };
-
-      var escHandler = function (e) {
-        if (e.key === 'Escape') {
-          modal.remove();
-          document.removeEventListener('keydown', escHandler);
-        }
       };
       document.addEventListener('keydown', escHandler);
 
@@ -1054,15 +1060,18 @@
       var modal = document.createElement('div');
       modal.id = 'serviceLogModal';
       modal.className = 'modal-overlay show';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      var escHandler = function (e) {
+        if (e.key === 'Escape') modal.remove();
+      };
+      var _origRemove = modal.remove.bind(modal);
+      modal.remove = function () {
+        document.removeEventListener('keydown', escHandler);
+        _origRemove();
+      };
       modal.onclick = function (e) {
         if (e.target === modal) modal.remove();
-      };
-
-      var escHandler = function (e) {
-        if (e.key === 'Escape') {
-          modal.remove();
-          document.removeEventListener('keydown', escHandler);
-        }
       };
       document.addEventListener('keydown', escHandler);
 
@@ -1181,15 +1190,18 @@
       var modal = document.createElement('div');
       modal.id = 'fuelLogModal';
       modal.className = 'modal-overlay show';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      var escHandler = function (e) {
+        if (e.key === 'Escape') modal.remove();
+      };
+      var _origRemove = modal.remove.bind(modal);
+      modal.remove = function () {
+        document.removeEventListener('keydown', escHandler);
+        _origRemove();
+      };
       modal.onclick = function (e) {
         if (e.target === modal) modal.remove();
-      };
-
-      var escHandler = function (e) {
-        if (e.key === 'Escape') {
-          modal.remove();
-          document.removeEventListener('keydown', escHandler);
-        }
       };
       document.addEventListener('keydown', escHandler);
 
@@ -1304,15 +1316,18 @@
       var modal = document.createElement('div');
       modal.id = 'deleteVehicleModal';
       modal.className = 'modal-overlay show';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      var escHandler = function (e) {
+        if (e.key === 'Escape') modal.remove();
+      };
+      var _origRemove = modal.remove.bind(modal);
+      modal.remove = function () {
+        document.removeEventListener('keydown', escHandler);
+        _origRemove();
+      };
       modal.onclick = function (e) {
         if (e.target === modal) modal.remove();
-      };
-
-      var escHandler = function (e) {
-        if (e.key === 'Escape') {
-          modal.remove();
-          document.removeEventListener('keydown', escHandler);
-        }
       };
       document.addEventListener('keydown', escHandler);
 

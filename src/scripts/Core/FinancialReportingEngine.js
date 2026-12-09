@@ -64,11 +64,21 @@
 
     // Non-Current Assets (Investments & Stocks)
     var stockHoldingsValue = 0;
-    (state.stocks || []).forEach(function (s) {
-      var qty = parseFloat(s.quantity || s.qty || 0);
-      var curPrice = parseFloat(s.currentPrice || s.price || s.avgBuyPrice || 0);
-      stockHoldingsValue += qty * curPrice;
-    });
+    if (typeof window !== 'undefined' && window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getHoldings === 'function') {
+      try {
+        (window.LM_StockPortfolioService.getHoldings() || []).forEach(function (s) {
+          var qty = parseFloat(s.quantity || s.qty || 0);
+          var curPrice = parseFloat(s.currentPrice || s.ltp || s.price || s.avg_price || s.avgBuyPrice || 0);
+          stockHoldingsValue += qty * curPrice;
+        });
+      } catch (e) {}
+    } else {
+      (state.stocks || state.stock_holdings || []).forEach(function (s) {
+        var qty = parseFloat(s.quantity || s.qty || 0);
+        var curPrice = parseFloat(s.currentPrice || s.ltp || s.price || s.avg_price || s.avgBuyPrice || 0);
+        stockHoldingsValue += qty * curPrice;
+      });
+    }
 
     var mutualFundsAndDeposits = 0;
     (state.investments || []).forEach(function (inv) {
@@ -77,19 +87,46 @@
       mutualFundsAndDeposits += cur;
     });
 
-    var totalCurrentAssets = cashBalance + bankBalance + savingsBalance;
+    // Loans given are receivables (current assets)
+    var loansGivenReceivable = 0;
+    (state.loans || []).forEach(function (l) {
+      if (l.type === 'given') {
+        loansGivenReceivable += parseFloat(l.pendingAmount || l.remainingAmount || l.amount || 0);
+      }
+    });
+
+    var totalCurrentAssets = cashBalance + bankBalance + savingsBalance + loansGivenReceivable;
     var totalNonCurrentAssets = stockHoldingsValue + mutualFundsAndDeposits;
     var totalAssets = totalCurrentAssets + totalNonCurrentAssets;
 
     // Liabilities
     var creditCardDues = 0;
-    (state.creditCards || []).forEach(function (c) {
-      creditCardDues += parseFloat(c.outstandingBalance || c.totalDue || c.amount || 0);
-    });
+    if (typeof state === 'object' && Array.isArray(state.credit_cards) && state.credit_cards.length > 0) {
+      state.credit_cards.forEach(function (c) {
+        if (c && c.is_active !== false) {
+          creditCardDues += parseFloat(c.current_due || c.outstandingBalance || c.totalDue || c.amount || 0);
+        }
+      });
+    } else if (typeof window !== 'undefined' && window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getTotalOutstandingDue === 'function') {
+      try {
+        creditCardDues = parseFloat(window.LM_CreditCardsService.getTotalOutstandingDue() || 0);
+      } catch (e) {}
+    } else {
+      (state.creditCards || []).forEach(function (c) {
+        if (c && c.is_active !== false) {
+          creditCardDues += parseFloat(c.current_due || c.outstandingBalance || c.totalDue || c.amount || 0);
+        }
+      });
+    }
 
     var loanPrincipalRemaining = 0;
     (state.loans || []).forEach(function (l) {
-      loanPrincipalRemaining += parseFloat(l.principalRemaining || l.balance || l.amount || 0);
+      if (!l.type || l.type === 'taken') {
+        loanPrincipalRemaining += parseFloat(l.pendingAmount || l.remainingAmount || l.principalRemaining || l.balance || l.amount || 0);
+      }
+    });
+    (state.emi_loans || []).forEach(function (l) {
+      loanPrincipalRemaining += parseFloat(l.remainingAmount || l.pendingAmount || l.principalRemaining || 0);
     });
 
     var totalCurrentLiabilities = creditCardDues;
@@ -110,7 +147,8 @@
         current: [
           { name: 'Cash on Hand & Wallets', amount: Math.round(cashBalance * 100) / 100 },
           { name: 'Liquid Bank Accounts', amount: Math.round(bankBalance * 100) / 100 },
-          { name: 'Emergency & Savings Reserves', amount: Math.round(savingsBalance * 100) / 100 }
+          { name: 'Emergency & Savings Reserves', amount: Math.round(savingsBalance * 100) / 100 },
+          { name: 'Loans Receivable (Given)', amount: Math.round(loansGivenReceivable * 100) / 100 }
         ],
         nonCurrent: [
           { name: 'Equity Stocks & Securities', amount: Math.round(stockHoldingsValue * 100) / 100 },

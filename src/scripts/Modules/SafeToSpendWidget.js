@@ -11,7 +11,7 @@
   'use strict';
 
   function calculateLiquidity() {
-    // 1. Calculate liquid bank & cash balances
+    // 1. Calculate liquid bank & cash balances (transfers between own accounts are net neutral)
     const txs = (window.state && Array.isArray(window.state.transactions)) ? window.state.transactions : [];
     let liquidCash = 0;
     for (const t of txs) {
@@ -20,36 +20,53 @@
       else if (t.type === 'out' || t.type === 'expense') liquidCash -= amt;
     }
 
-    // 2. Calculate pending credit card dues
+    // 2. Calculate pending credit card dues (prefer live state.credit_cards, fallback to service)
     let ccDues = 0;
-    const cards = (window.state && Array.isArray(window.state.credit_cards)) ? window.state.credit_cards : [];
+    const cards = (window.state && Array.isArray(window.state.credit_cards) && window.state.credit_cards.length > 0)
+      ? window.state.credit_cards
+      : ((window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getAllCards === 'function')
+        ? window.LM_CreditCardsService.getAllCards()
+        : (Array.isArray(window.state?.creditCards) ? window.state.creditCards : []));
     for (const c of cards) {
-      ccDues += (parseFloat(c.currentBalance) || parseFloat(c.statementDue) || 0);
+      if (c && c.is_active !== false) {
+        ccDues += (parseFloat(c.current_due) || parseFloat(c.currentBalance) || parseFloat(c.statementDue) || 0);
+      }
     }
 
     // 3. Calculate upcoming commitments in next 15 days
     let upcomingDues = 0;
     const now = new Date();
-    const future15 = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const future15 = new Date(todayStart.getTime() + 15 * 24 * 60 * 60 * 1000);
 
     // From reminders
     const reminders = (window.state && Array.isArray(window.state.reminders)) ? window.state.reminders : [];
     for (const r of reminders) {
       if (!r.paid && r.dueDate) {
         const d = new Date(r.dueDate);
-        if (d >= now && d <= future15) {
+        if (!isNaN(d.getTime()) && d >= todayStart && d <= future15) {
           upcomingDues += (parseFloat(r.amount) || 0);
         }
       }
     }
 
-    // From loans (EMIs due)
+    // From loans & EMIs (EMIs due)
     const loans = (window.state && Array.isArray(window.state.loans)) ? window.state.loans : [];
     for (const l of loans) {
-      if (l.type === 'taken' && l.pendingAmount > 0 && l.nextDueDate) {
+      if ((!l.type || l.type === 'taken') && (l.pendingAmount > 0 || l.remainingAmount > 0) && l.nextDueDate) {
         const d = new Date(l.nextDueDate);
-        if (d >= now && d <= future15) {
-          upcomingDues += (parseFloat(l.emiAmount) || parseFloat(l.pendingAmount) || 0);
+        if (!isNaN(d.getTime()) && d >= todayStart && d <= future15) {
+          upcomingDues += (parseFloat(l.emiAmount) || parseFloat(l.pendingAmount) || parseFloat(l.remainingAmount) || 0);
+        }
+      }
+    }
+    const emiLoans = (window.state && Array.isArray(window.state.emi_loans)) ? window.state.emi_loans : [];
+    for (const el of emiLoans) {
+      const rem = parseFloat(el.remainingAmount ?? el.pendingAmount ?? 0);
+      if (rem > 0 && el.nextDueDate) {
+        const d = new Date(el.nextDueDate);
+        if (!isNaN(d.getTime()) && d >= todayStart && d <= future15) {
+          upcomingDues += (parseFloat(el.emiAmount) || rem || 0);
         }
       }
     }

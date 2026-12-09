@@ -279,8 +279,23 @@
     },
 
     handleSearch: function (q) {
-      this.searchQuery = q.trim();
-      this.renderDirectory();
+      this.searchQuery = (q || '').trim();
+      var self = this;
+      clearTimeout(self._searchTimer);
+      self._searchTimer = setTimeout(function () {
+        var activeEl = document.activeElement;
+        var wasSearch = !!(activeEl && activeEl.classList && activeEl.classList.contains('tp-search-input'));
+        var s = wasSearch ? activeEl.selectionStart : null;
+        var e = wasSearch ? activeEl.selectionEnd : null;
+        self.renderDirectory();
+        if (wasSearch) {
+          var nextInp = document.querySelector('.tp-search-input');
+          if (nextInp) {
+            nextInp.focus();
+            try { if (s !== null) nextInp.setSelectionRange(s, e); } catch (_) {}
+          }
+        }
+      }, 150);
     },
 
     // ─────────────────────────────────────────────────────────────

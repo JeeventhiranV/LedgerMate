@@ -76,7 +76,7 @@
       } else {
         this.render();
       }
-      if (window.LM_Haptics) window.LM_Haptics.light();
+      if (window.LM_Haptic) window.LM_Haptic.light();
     },
 
     /**
@@ -86,7 +86,7 @@
       var flipper = document.getElementById('ccFlipper_' + cardId);
       if (flipper) {
         flipper.classList.toggle('is-flipped');
-        if (window.LM_Haptics) window.LM_Haptics.selection();
+        if (window.LM_Haptic) window.LM_Haptic.selection();
       }
     },
 
@@ -103,14 +103,14 @@
         el.textContent = '•••';
       } else {
         _revealedCvv[cardId] = true;
-        el.textContent = card.cvv || '842';
+        el.textContent = card.cvv || 'N/A';
         setTimeout(function () {
           delete _revealedCvv[cardId];
           var curEl = document.getElementById('ccCvv_' + cardId);
           if (curEl) curEl.textContent = '•••';
         }, 6000);
       }
-      if (window.LM_Haptics) window.LM_Haptics.light();
+      if (window.LM_Haptic) window.LM_Haptic.light();
     },
 
     /**
@@ -675,7 +675,7 @@
       if (window.LM_CreditCardsService) {
         await window.LM_CreditCardsService.logLoungeVisit(cardId);
         this.render();
-        if (window.LM_Haptics) window.LM_Haptics.success();
+        if (window.LM_Haptic) window.LM_Haptic.success();
       }
     },
 
@@ -1302,7 +1302,7 @@
         // Check if bill has been cleared to 0 for celebration!
         if (res && res.remainingDue <= 0) {
           this._triggerConfetti();
-          if (window.LM_Haptics) window.LM_Haptics.success();
+          if (window.LM_Haptic) window.LM_Haptic.success();
           if (typeof showToast === 'function') {
             showToast('🎉 Outstanding balance cleared to ₹0! Congratulations!', 'success');
           }

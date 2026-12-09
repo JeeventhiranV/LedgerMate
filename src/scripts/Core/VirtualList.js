@@ -89,21 +89,25 @@
         }
       };
 
-      // Determine scroll target (container itself if scrollable, or window)
-      const target = this._getScrollTarget();
-      target.addEventListener('scroll', this._scrollHandler, { passive: true });
+      // Cache scroll target once instead of running getComputedStyle every scroll frame
+      this._scrollTarget = this._computeScrollTarget();
+      this._scrollTarget.addEventListener('scroll', this._scrollHandler, { passive: true });
       if (typeof window !== 'undefined') {
         window.addEventListener('resize', this._scrollHandler, { passive: true });
       }
     }
 
-    _getScrollTarget() {
+    _computeScrollTarget() {
       if (typeof window === 'undefined') return this.container;
       const overflowY = window.getComputedStyle ? window.getComputedStyle(this.container).overflowY : '';
       if (overflowY === 'auto' || overflowY === 'scroll') {
         return this.container;
       }
       return window;
+    }
+
+    _getScrollTarget() {
+      return this._scrollTarget || this.container;
     }
 
     _getScrollTop() {

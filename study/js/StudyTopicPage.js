@@ -661,7 +661,13 @@
     if (window.StudyFileViewer && typeof window.StudyFileViewer.openMaterial === 'function') {
       var state = window.StudyWorkspace ? window.StudyWorkspace.getState() : null;
       window.StudyFileViewer.openMaterial(materialId, state, function (id, st, pct) {
-        cycleMaterialStatus(id);
+        if (window.StudyWorkspace && typeof window.StudyWorkspace.setMaterialStatus === 'function') {
+          window.StudyWorkspace.setMaterialStatus(id, st, pct);
+          renderMainWorkspace();
+          renderSidebar();
+        } else {
+          cycleMaterialStatus(id);
+        }
       });
       return;
     }

@@ -1131,10 +1131,12 @@ async function applyLoanEdit(loan, updates, scope = 'this') {
 // Helper to escape HTML
 function escapeHtml(str) {
   if (!str) return '';
-  return str.replace(/[&<>]/g, function(m) {
+  return String(str).replace(/[&<>"']/g, function(m) {
     if (m === '&') return '&amp;';
     if (m === '<') return '&lt;';
     if (m === '>') return '&gt;';
+    if (m === '"') return '&quot;';
+    if (m === "'") return '&#39;';
     return m;
   });
 }
@@ -2499,11 +2501,12 @@ function openEditTransactionModal(id) {
                 <select id="tx_type" class="form-input">
                   <option value="out" ${t.type === 'out' ? 'selected' : ''}>💸 Expense</option>
                   <option value="in"  ${t.type === 'in'  ? 'selected' : ''}>💰 Income</option>
+                  <option value="transfer" ${t.type === 'transfer' ? 'selected' : ''}>🔄 Transfer</option>
                 </select>
               </div>
               <div>
                 <label class="form-label">Amount</label>
-                <input id="tx_amount" type="number" step="0.01"
+                <input id="tx_amount" type="number" step="0.01" min="0.01"
                   value="${t.amount}"
                   class="form-input"
                   placeholder="0.00" required />
@@ -2511,13 +2514,13 @@ function openEditTransactionModal(id) {
               <div>
                 <label class="form-label">Account</label>
                 <select id="tx_account" class="form-input">
-                  ${state.dropdowns.accounts.map(a => `<option ${a === t.account ? 'selected' : ''}>${a}</option>`).join('')}
+                  ${state.dropdowns.accounts.map(a => `<option ${a === t.account ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
                 </select>
               </div>
               <div>
                 <label class="form-label">Category</label>
                 <select id="tx_category" class="form-input">
-                  ${state.dropdowns.categories.map(c => `<option ${c === t.category ? 'selected' : ''}>${c}</option>`).join('')}
+                  ${state.dropdowns.categories.map(c => `<option ${c === t.category ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
                 </select>
               </div>
               <div>
@@ -2526,7 +2529,7 @@ function openEditTransactionModal(id) {
                   ${recurrences.map(r => {
                     const val = r.toLowerCase();
                     const sel = (t.recurrence || 'none') === val ? 'selected' : '';
-                    return `<option value="${val}" ${sel}>${r}</option>`;
+                    return `<option value="${escapeHtml(val)}" ${sel}>${escapeHtml(r)}</option>`;
                   }).join('')}
                 </select>
               </div>
@@ -2534,7 +2537,7 @@ function openEditTransactionModal(id) {
             <div>
               <label class="form-label">Note</label>
               <input id="tx_note"
-                value="${t.note || ''}"
+                value="${escapeHtml(t.note || '')}"
                 class="form-input"
                 placeholder="Optional note" />
             </div>
@@ -2724,7 +2727,7 @@ function openAddTransactionModal(prefill = {}) {
             <!-- AMOUNT -->
             <div class="atx-amount-wrap">
               <span class="atx-currency-symbol">₹</span>
-              <input id="tx_amount" type="number" step="0.01" inputmode="decimal"
+              <input id="tx_amount" type="number" step="0.01" min="0.01" inputmode="decimal"
                      class="atx-amount-input" placeholder="0.00"
                      value="${prefill.amount || ''}" required autofocus />
             </div>
@@ -2996,10 +2999,10 @@ const endDate = budget.endDate || new Date(new Date(month + '-01').getFullYear()
                                            new Date(month + '-01').getMonth() + 1, 0)
                                       .toISOString().slice(0, 10);
 
-// calculate spent
+// calculate spent (only expenses, not income/transfers)
 const spent = transactions
   .filter(t => {
-    if (!t.date || !t.amount) return false;
+    if (!t.date || !t.amount || t.type !== 'out') return false;
 
     // string comparison works for YYYY-MM-DD format
     return t.category === category &&
@@ -4235,8 +4238,8 @@ function onKpiRangeChange(e) {
 
   saveSettingsToStore();
   if (typeof window.LM_applyChartTheme === 'function') window.LM_applyChartTheme(newTheme);
-  if (window.LM_AppBus && typeof window.LM_AppBus.emit === 'function') {
-    window.LM_AppBus.emit('theme:changed', newTheme);
+  if (window.LM_Bus && typeof window.LM_Bus.emit === 'function') {
+    window.LM_Bus.emit('lm:theme:changed', { theme: newTheme });
   }
   if (typeof renderCashflow === 'function') renderCashflow();
   if (typeof renderDoughnut === 'function') renderDoughnut();
@@ -4701,7 +4704,9 @@ function renderAccountSummaries() {
     const summary = summaries[account];
     const { icon, type } = getAccountMeta(account);
     const balance = Number(summary.balance || 0);
-    const sharePct = Math.min(100, Math.max(0, Math.round((Math.max(0, balance) / totalPositive) * 100)));
+    const sharePct = totalPositive > 0
+      ? Math.min(100, Math.max(0, Math.round((Math.max(0, balance) / totalPositive) * 100)))
+      : 0;
     const safeAccount = (typeof escapeHTML === 'function' ? escapeHTML(account) : account).replace(/'/g, "\\'");
 
     const card = document.createElement('div');
@@ -5878,18 +5883,18 @@ topCatEl.innerHTML = k.topCategories
   .map(cat => {
     const color   = colors[index++ % colors.length];
     const amount  = cat.amount;
-    const percent = ((amount / k.expense) * 100).toFixed(1);
-    const safeCat = cat.category.replace(/'/g, "\\'");
+    const percent = k.expense > 0 ? ((amount / k.expense) * 100).toFixed(1) : '0.0';
+    const safeCatAttr = escapeHtml(cat.category).replace(/'/g, "\\'");
 
     return `
       <div class="glass rounded-md p-2 mb-2"
-           onclick="window.LM_filterTxByCategory('${safeCat}')"
+           onclick="window.LM_filterTxByCategory('${safeCatAttr}')"
            style="background:linear-gradient(135deg, ${color}22, ${color}15); border:1px solid ${color}33; cursor:pointer;"
-           title="Click to view all ${cat.category} transactions">
+           title="Click to view all ${escapeHtml(cat.category)} transactions">
 
         <div class="flex justify-between mb-1">
           <span style="color: var(--text); font-weight:600; font-size:14px;">
-            ${cat.category}
+            ${escapeHtml(cat.category)}
           </span>
           <span style="color: var(--text); font-weight:600;">
             ${fmtINR(amount)}

@@ -1409,7 +1409,13 @@ body {
           email: em
         }));
       }
-    } catch (e) { /* network error — fall through and allow redirect */ }
+    } catch (e) {
+      showMsg('signinMsg', 'Unable to verify account status. Please check your connection and try again.', 'error');
+      try { await _supabase.auth.signOut(); } catch (_) {}
+      setLoading(document.getElementById('signinBtn'), false, BTN_SIGNIN_HTML);
+      _dismissLoader();
+      return;
+    }
     redirect();
   }
 
@@ -1625,7 +1631,7 @@ body {
           id: 'u_' + Math.random().toString(36).substring(2, 9),
           username: email,
           displayName: displayName.charAt(0).toUpperCase() + displayName.slice(1),
-          role: 'admin',
+          role: 'user',
           email: email,
           allowedModules: [],
           loginAt: Date.now()
@@ -1663,7 +1669,7 @@ body {
           id: 'u_google_demo',
           username: 'google_user@ledgermate.app',
           displayName: 'Google User',
-          role: 'admin',
+          role: 'user',
           email: 'google_user@ledgermate.app',
           allowedModules: [],
           loginAt: Date.now()

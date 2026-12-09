@@ -16,7 +16,11 @@
 
     /* ── Current Month Helper ── */
     getCurrentMonth() {
-      return new Date().toISOString().slice(0, 7);
+      if (typeof window !== 'undefined' && window.DateUtils && typeof window.DateUtils.todayISO === 'function') {
+        return window.DateUtils.todayISO().slice(0, 7);
+      }
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
     },
 
     /* ── Category Spend Aggregation ── */

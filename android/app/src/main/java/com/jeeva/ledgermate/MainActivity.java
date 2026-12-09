@@ -398,7 +398,19 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                runOnUiThread(() -> request.grant(request.getResources()));
+                Uri origin = request.getOrigin();
+                String host = (origin != null && origin.getHost() != null) ? origin.getHost().toLowerCase() : "";
+                boolean trustedOrigin = host.equals("jeeventhiranv.github.io") ||
+                        host.endsWith(".github.io") ||
+                        host.equals("localhost") ||
+                        host.equals("127.0.0.1");
+                runOnUiThread(() -> {
+                    if (trustedOrigin) {
+                        request.grant(request.getResources());
+                    } else {
+                        request.deny();
+                    }
+                });
             }
 
     private boolean isStrictlyMediaPicker(String[] acceptTypes) {
@@ -595,8 +607,8 @@ public class MainActivity extends AppCompatActivity {
     private boolean isInternalOrAuthUrl(String url) {
         if (url == null || url.trim().isEmpty()) return false;
 
-        if (url.startsWith("javascript:") || url.startsWith("about:") ||
-            url.startsWith("data:") || url.startsWith("blob:") ||
+        if (url.startsWith("about:") ||
+            url.startsWith("blob:") ||
             url.startsWith("ledgermate://")) {
             return true;
         }
@@ -628,11 +640,10 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             }
 
-            // 3. Google OAuth & Sign-in endpoints (Global + Regional TLDs)
+            // 3. Google OAuth & Sign-in endpoints (strict suffix matching)
             if (lowerHost.equals("accounts.google.com") ||
                 lowerHost.endsWith(".accounts.google.com") ||
-                lowerHost.startsWith("accounts.google.") ||
-                lowerHost.contains(".google.") ||
+                lowerHost.matches("^accounts\\.google\\.[a-z.]{2,8}$") ||
                 lowerHost.endsWith(".google.com") ||
                 lowerHost.equals("google.com") ||
                 lowerHost.endsWith(".gstatic.com") ||
@@ -1636,6 +1647,23 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
+        private boolean isTrustedApkUrl(String rawUrl) {
+            if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
+            try {
+                Uri u = Uri.parse(rawUrl.trim());
+                if (!"https".equalsIgnoreCase(u.getScheme())) return false;
+                String h = u.getHost();
+                if (h == null) return false;
+                String lh = h.toLowerCase();
+                return lh.equals("github.com")
+                    || lh.equals("jeeventhiranv.github.io")
+                    || lh.endsWith(".github.io")
+                    || lh.endsWith(".githubusercontent.com");
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
         @JavascriptInterface
         public void downloadAndInstallApk(String apkUrl, String callbackId) {
             executorService.execute(() -> {
@@ -1644,12 +1672,20 @@ public class MainActivity extends AppCompatActivity {
                 FileOutputStream output = null;
                 File tempApkFile = null;
                 try {
+                    if (!isTrustedApkUrl(apkUrl)) {
+                        sendError(callbackId, "Untrusted APK update source blocked");
+                        return;
+                    }
                     sendProgress(callbackId, "downloading", 0, "Connecting to update server...");
                     String currentUrl = apkUrl;
                     int redirectCount = 0;
                     final int MAX_REDIRECTS = 6;
 
                     while (redirectCount < MAX_REDIRECTS) {
+                        if (!isTrustedApkUrl(currentUrl)) {
+                            sendError(callbackId, "Untrusted APK redirect target blocked");
+                            return;
+                        }
                         URL url = new URL(currentUrl);
                         conn = (HttpURLConnection) url.openConnection();
                         conn.setRequestMethod("GET");

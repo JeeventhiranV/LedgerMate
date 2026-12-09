@@ -57,9 +57,15 @@
     { name: 'bill_splits_store', options: { keyPath: 'id' }, indexes: ['profile'] }
   ];
 
+  var _openPromise = null;
+
   function openDB() {
-    return new Promise(function (resolve, reject) {
+    if (db) return Promise.resolve(db);
+    if (_openPromise) return _openPromise;
+
+    _openPromise = new Promise(function (resolve, reject) {
       if (typeof indexedDB === 'undefined') {
+        _openPromise = null;
         resolve(null);
         return;
       }
@@ -67,6 +73,7 @@
       var req = indexedDB.open(DB_NAME, DB_VERSION);
 
       req.onerror = function (e) {
+        _openPromise = null;
         console.error('❌ IndexedDB error:', e.target.error);
         if (typeof global.showToast === 'function') {
           global.showToast('❌ DB error: ' + (e.target.error ? e.target.error.message : e.target.error), 'error');
@@ -74,10 +81,21 @@
         reject(e.target.error);
       };
 
+      req.onblocked = function () {
+        console.warn('[LedgerDB] Database upgrade blocked by another open tab/connection.');
+      };
+
       req.onsuccess = function (e) {
         db = e.target.result;
         global.db = db;
         global.LM_DB_READY = true;
+        db.onversionchange = function () {
+          try { db.close(); } catch (_) {}
+          db = null;
+          global.db = null;
+          global.LM_DB_READY = false;
+          _openPromise = null;
+        };
         db.onerror = function (err) {
           console.error('DB runtime error:', err.target ? err.target.error : err);
         };
@@ -163,42 +181,50 @@
 
   function put(storeName, obj) {
     var targetDb = db || global.db;
-    if (!targetDb) throw new Error('[LM] IndexedDB not ready');
+    if (!targetDb) return Promise.reject(new Error('[LM] IndexedDB not ready'));
     return new Promise(function (res, rej) {
       try {
         var t = targetDb.transaction(storeName, 'readwrite');
         var s = t.objectStore(storeName);
         var req = s.put(obj);
-        req.onsuccess = function () { res(req.result); };
+        var resultVal;
+        req.onsuccess = function () { resultVal = req.result; };
         req.onerror = function () { rej(req.error); };
+        t.oncomplete = function () { res(resultVal); };
+        t.onerror = function () { rej(t.error); };
+        t.onabort = function () { rej(t.error || new Error('[LM] IndexedDB transaction aborted')); };
       } catch (e) { rej(e); }
     });
   }
 
   function del(storeName, key) {
     var targetDb = db || global.db;
-    if (!targetDb) throw new Error('[LM] IndexedDB not ready');
+    if (!targetDb) return Promise.reject(new Error('[LM] IndexedDB not ready'));
     return new Promise(function (res, rej) {
       try {
         var t = targetDb.transaction(storeName, 'readwrite');
         var s = t.objectStore(storeName);
         var req = s.delete(key);
-        req.onsuccess = function () { res(); };
         req.onerror = function () { rej(req.error); };
+        t.oncomplete = function () { res(); };
+        t.onerror = function () { rej(t.error); };
+        t.onabort = function () { rej(t.error || new Error('[LM] IndexedDB transaction aborted')); };
       } catch (e) { rej(e); }
     });
   }
 
   function clearStore(storeName) {
     var targetDb = db || global.db;
-    if (!targetDb) throw new Error('[LM] IndexedDB not ready');
+    if (!targetDb) return Promise.reject(new Error('[LM] IndexedDB not ready'));
     return new Promise(function (res, rej) {
       try {
         var t = targetDb.transaction(storeName, 'readwrite');
         var s = t.objectStore(storeName);
         var req = s.clear();
-        req.onsuccess = function () { res(); };
         req.onerror = function () { rej(req.error); };
+        t.oncomplete = function () { res(); };
+        t.onerror = function () { rej(t.error); };
+        t.onabort = function () { rej(t.error || new Error('[LM] IndexedDB transaction aborted')); };
       } catch (e) { rej(e); }
     });
   }

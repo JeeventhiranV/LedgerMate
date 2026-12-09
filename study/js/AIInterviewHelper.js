@@ -586,9 +586,10 @@ Please provide:
         var resJson = await response.json();
         var reply = resJson?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response from model';
 
-        var formatted = reply
+        var _escAi = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        var formatted = _escAi(reply)
           .replace(/```html/g, '').replace(/```/g, '')
-          .replace(/## (.*?)\n/g, '<h4 style="color:#4f8ef7;margin:12px 0 4px;">$1</h4>')
+          .replace(/## (.*?)(?:\r?\n|$)/g, '<h4 style="color:#4f8ef7;margin:12px 0 4px;">$1</h4>')
           .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
           .replace(/\n/g, '<br/>');
 

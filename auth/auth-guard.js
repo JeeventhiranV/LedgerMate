@@ -982,7 +982,7 @@
       };
       window._studyProfile = {
         active: true,
-        role: localSess.role || 'admin',
+        role: localSess.role === 'admin' ? 'admin' : 'user',
         study_modules: null
       };
       _revealWhenReady(fakeSession);

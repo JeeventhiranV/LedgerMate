@@ -77,13 +77,14 @@ Deno.serve(async (req: Request) => {
     );
 
     /* ── Send the push ── */
+    const safeUrl = (typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')) ? url : './';
     const payload = JSON.stringify({
-      title: title || 'LedgerMate',
-      body : body  || '',
-      icon : '/assets/icons/icon-192.png',
-      badge: '/assets/icons/icon-192.png',
-      tag  : tag   || 'lm-notif',
-      url  : url   || '/',
+      title: String(title || 'LedgerMate').slice(0, 120),
+      body : String(body  || '').slice(0, 500),
+      icon : './assets/icons/icon-192.png',
+      badge: './assets/icons/icon-192.png',
+      tag  : String(tag   || 'lm-notif').slice(0, 64),
+      url  : safeUrl,
     });
 
     await webpush.sendNotification(
@@ -96,6 +97,6 @@ Deno.serve(async (req: Request) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error('[send-push]', msg);
-    return new Response(JSON.stringify({ error: msg }), { status: 500, headers: CORS });
+    return new Response(JSON.stringify({ error: 'Internal push dispatch error' }), { status: 500, headers: CORS });
   }
 });

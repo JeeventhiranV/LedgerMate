@@ -92,6 +92,14 @@ console.log("Reversed head val:", rev.val, "next:", rev.next.val);
     }
   ];
 
+  function _escCr(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function showRunnerModal(problemIdx = 0) {
     var existing = document.getElementById('study-code-runner-modal');
     if (existing) existing.remove();
@@ -124,15 +132,15 @@ console.log("Reversed head val:", rev.val, "next:", rev.next.val);
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="font-size:18px;">💻</span>
             <select id="study-cr-prob-select" style="background:#1a2030;border:1px solid #2d3650;color:#e8eaf6;border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600;max-width:240px;">
-              ${SAMPLE_PROBLEMS.map((p, i) => `<option value="${i}" ${i === problemIdx ? 'selected' : ''}>${p.title} (${p.difficulty})</option>`).join('')}
+              ${SAMPLE_PROBLEMS.map((p, i) => `<option value="${i}" ${i === problemIdx ? 'selected' : ''}>${_escCr(p.title)} (${_escCr(p.difficulty)})</option>`).join('')}
             </select>
           </div>
-          <button id="study-cr-close" style="background:none;border:none;color:#8896b8;font-size:22px;cursor:pointer;">&times;</button>
+          <button id="study-cr-close" aria-label="Close code runner" style="background:none;border:none;color:#8896b8;font-size:22px;cursor:pointer;">&times;</button>
         </div>
 
         <!-- Problem Description Bar -->
         <div style="padding:8px 18px;background:rgba(255,255,255,0.02);border-bottom:1px solid #262f45;font-size:11px;color:#8896b8;line-height:1.4;">
-          <strong style="color:#e8eaf6;">Problem:</strong> ${currentProblem.desc}
+          <strong style="color:#e8eaf6;">Problem:</strong> ${_escCr(currentProblem.desc)}
         </div>
 
         <!-- Editor & Console Split Body (Responsive) -->
@@ -140,10 +148,10 @@ console.log("Reversed head val:", rev.val, "next:", rev.next.val);
           <!-- Editor Pane -->
           <div style="display:flex;flex-direction:column;border-right:1px solid #262f45;background:#0d111a;min-height:160px;">
             <div style="padding:6px 14px;border-bottom:1px solid #262f45;font-size:11px;color:#8896b8;display:flex;justify-content:space-between;align-items:center;">
-              <span>${(currentProblem.language || 'JavaScript').toUpperCase()} Sandbox</span>
+              <span>${_escCr((currentProblem.language || 'JavaScript').toUpperCase())} Sandbox</span>
               <button id="study-cr-reset" style="background:none;border:none;color:#4f8ef7;font-size:11px;cursor:pointer;">Reset Code</button>
             </div>
-            <textarea id="study-cr-editor" style="flex:1;background:transparent;border:none;color:#e8eaf6;padding:12px;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.5;outline:none;resize:none;tab-size:2;">${currentProblem.starterCode}</textarea>
+            <textarea id="study-cr-editor" style="flex:1;background:transparent;border:none;color:#e8eaf6;padding:12px;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.5;outline:none;resize:none;tab-size:2;">${_escCr(currentProblem.starterCode)}</textarea>
           </div>
 
           <!-- Console & Output Pane -->
@@ -168,8 +176,16 @@ console.log("Reversed head val:", rev.val, "next:", rev.next.val);
 
     document.body.appendChild(modal);
 
+    var _activeWorker = null;
+    function _cleanupWorker() {
+      if (_activeWorker) {
+        try { _activeWorker.terminate(); } catch (_) {}
+        _activeWorker = null;
+      }
+    }
+
     var closeBtn = document.getElementById('study-cr-close');
-    if (closeBtn) closeBtn.onclick = () => modal.remove();
+    if (closeBtn) closeBtn.onclick = () => { _cleanupWorker(); modal.remove(); };
 
     var editor = document.getElementById('study-cr-editor');
     var output = document.getElementById('study-cr-output');
@@ -200,43 +216,83 @@ console.log("Reversed head val:", rev.val, "next:", rev.next.val);
       timeEl.textContent = '';
 
       if (currentProblem.language && currentProblem.language !== 'javascript' && currentProblem.language !== 'js') {
-        timeEl.textContent = `ℹ️ ${currentProblem.language.toUpperCase()}`;
-        output.innerHTML = `<div style="color:#38bdf8;margin-bottom:8px;"><strong>ℹ️ ${currentProblem.language.toUpperCase()} Code Snippet</strong></div><div style="color:#8a93b5;margin-bottom:8px;">Browser runs JavaScript natively. Inspect logic or test with JavaScript code.</div><div style="color:#10b981;">Lines: ${code.split('\n').length} | Characters: ${code.length}</div>`;
+        timeEl.textContent = `ℹ️ ${_escCr(currentProblem.language.toUpperCase())}`;
+        output.innerHTML = `<div style="color:#38bdf8;margin-bottom:8px;"><strong>ℹ️ ${_escCr(currentProblem.language.toUpperCase())} Code Snippet</strong></div><div style="color:#8a93b5;margin-bottom:8px;">Browser executes JavaScript inside an isolated Web Worker. Inspect logic or test with JavaScript code.</div><div style="color:#10b981;">Lines: ${code.split('\n').length} | Characters: ${code.length}</div>`;
         return;
       }
 
-      var logs = [];
-      var customConsole = {
-        log: function (...args) {
-          logs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a, null, 2) : String(a)).join(' '));
-        },
-        error: function (...args) {
-          logs.push('❌ ' + args.join(' '));
-        },
-        warn: function (...args) {
-          logs.push('⚠️ ' + args.join(' '));
+      if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+        output.innerHTML = '<div style="color:#f43f5e;">⚠️ Isolated Web Worker execution is unavailable in this environment.</div>';
+        return;
+      }
+
+      _cleanupWorker();
+      var workerSrc = [
+        '"use strict";',
+        'try { self.fetch = undefined; self.XMLHttpRequest = undefined; self.WebSocket = undefined; self.EventSource = undefined; self.importScripts = undefined; } catch(_) {}',
+        'self.onmessage = function(ev) {',
+        '  var logs = [];',
+        '  var fmt = function(a) {',
+        '    if (typeof a === "object" && a !== null) { try { return JSON.stringify(a, null, 2); } catch(_) { return String(a); } }',
+        '    return String(a);',
+        '  };',
+        '  var safeConsole = {',
+        '    log: function() { logs.push(Array.prototype.slice.call(arguments).map(fmt).join(" ")); },',
+        '    info: function() { logs.push(Array.prototype.slice.call(arguments).map(fmt).join(" ")); },',
+        '    error: function() { logs.push("❌ " + Array.prototype.slice.call(arguments).map(fmt).join(" ")); },',
+        '    warn: function() { logs.push("⚠️ " + Array.prototype.slice.call(arguments).map(fmt).join(" ")); }',
+        '  };',
+        '  var t0 = performance.now();',
+        '  try {',
+        '    var fn = new Function("console", "window", "document", "localStorage", "sessionStorage", "indexedDB", String(ev.data || ""));',
+        '    fn(safeConsole, undefined, undefined, undefined, undefined, undefined);',
+        '    self.postMessage({ ok: true, logs: logs, elapsed: (performance.now() - t0).toFixed(2) });',
+        '  } catch (err) {',
+        '    self.postMessage({ ok: false, error: (err && (err.stack || err.message)) || String(err), elapsed: (performance.now() - t0).toFixed(2) });',
+        '  }',
+        '};'
+      ].join('\n');
+
+      var blobUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'application/javascript' }));
+      var worker = new Worker(blobUrl);
+      _activeWorker = worker;
+      URL.revokeObjectURL(blobUrl);
+
+      output.innerHTML = '<div style="color:#38bdf8;">⏳ Executing in isolated sandbox…</div>';
+      var timeoutId = setTimeout(function () {
+        if (_activeWorker === worker) {
+          _cleanupWorker();
+          timeEl.textContent = '⏱️ Timeout (3.0s)';
+          output.innerHTML = '<div style="color:#f43f5e;font-weight:600;">Execution aborted: exceeded 3000ms limit (possible infinite loop).</div>';
+        }
+      }, 3000);
+
+      worker.onmessage = function (ev) {
+        clearTimeout(timeoutId);
+        if (_activeWorker === worker) _cleanupWorker();
+        var d = ev.data || {};
+        if (d.ok) {
+          timeEl.textContent = `⚡ ${d.elapsed} ms`;
+          var logs = Array.isArray(d.logs) ? d.logs : [];
+          if (logs.length) {
+            output.innerHTML = logs.map(l => `<div style="margin-bottom:4px;color:${String(l).startsWith('❌') ? '#f43f5e' : '#10b981'}">${_escCr(l)}</div>`).join('');
+          } else {
+            output.innerHTML = '<div style="color:#10b981;">✅ Code executed successfully in sandbox (no console output produced).</div>';
+          }
+        } else {
+          timeEl.textContent = `❌ ${d.elapsed} ms`;
+          output.innerHTML = `<div style="color:#f43f5e;font-weight:600;">Runtime Error:</div><div style="color:#f43f5e;">${_escCr(d.error)}</div>`;
         }
       };
 
-      var startTime = performance.now();
+      worker.onerror = function (errEv) {
+        clearTimeout(timeoutId);
+        if (_activeWorker === worker) _cleanupWorker();
+        timeEl.textContent = '❌ Syntax/Sandbox Error';
+        output.innerHTML = `<div style="color:#f43f5e;font-weight:600;">Runtime Error:</div><div style="color:#f43f5e;">${_escCr(errEv.message || 'Execution error')}</div>`;
+      };
 
-      try {
-        // Run safely with overridden console
-        var runnerFn = new Function('console', code);
-        runnerFn(customConsole);
-        var elapsed = (performance.now() - startTime).toFixed(2);
-        timeEl.textContent = `⚡ ${elapsed} ms`;
-
-        if (logs.length) {
-          output.innerHTML = logs.map(l => `<div style="margin-bottom:4px;color:${l.startsWith('❌') ? '#f43f5e' : '#10b981'}">${l}</div>`).join('');
-        } else {
-          output.innerHTML = '<div style="color:#10b981;">✅ Code executed successfully (no console output produced).</div>';
-        }
-      } catch (err) {
-        var elapsedErr = (performance.now() - startTime).toFixed(2);
-        timeEl.textContent = `❌ ${elapsedErr} ms`;
-        output.innerHTML = `<div style="color:#f43f5e;font-weight:600;">Runtime Error:</div><div style="color:#f43f5e;">${err.stack || err.message}</div>`;
-      }
+      worker.postMessage(code);
     };
   }
 }

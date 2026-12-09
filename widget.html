@@ -215,6 +215,7 @@
   </div>
 
   <script>
+  const _escW = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const DB_NAME    = 'ledgermate_db';
   const fmtINR = n => new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', maximumFractionDigits:0 }).format(n || 0);
   const fmtINRShort = n => {
@@ -259,17 +260,18 @@
       const txAll  = await getAll(db, 'transactions');
       const txs    = profile ? txAll.filter(t => !t.profile || t.profile == profile.id) : txAll;
 
-      const today     = new Date().toISOString().slice(0,10);
+      const _d = new Date();
+      const today     = _d.getFullYear() + '-' + String(_d.getMonth() + 1).padStart(2, '0') + '-' + String(_d.getDate()).padStart(2, '0');
       const monthKey  = today.slice(0,7);
       const todayTxs  = txs.filter(t => t.date === today);
       const monthTxs  = txs.filter(t => t.date && t.date.startsWith(monthKey));
 
       const todayIn   = todayTxs.filter(t => t.type==='in').reduce((s,t)=>s+parseFloat(t.amount||0),0);
-      const todayOut  = todayTxs.filter(t => t.type!=='in').reduce((s,t)=>s+parseFloat(t.amount||0),0);
+      const todayOut  = todayTxs.filter(t => t.type==='out').reduce((s,t)=>s+parseFloat(t.amount||0),0);
       const monthIn   = monthTxs.filter(t => t.type==='in').reduce((s,t)=>s+parseFloat(t.amount||0),0);
-      const monthOut  = monthTxs.filter(t => t.type!=='in').reduce((s,t)=>s+parseFloat(t.amount||0),0);
+      const monthOut  = monthTxs.filter(t => t.type==='out').reduce((s,t)=>s+parseFloat(t.amount||0),0);
       const netBalance= txs.filter(t=>t.type==='in').reduce((s,t)=>s+parseFloat(t.amount||0),0)
-                      - txs.filter(t=>t.type!=='in').reduce((s,t)=>s+parseFloat(t.amount||0),0);
+                      - txs.filter(t=>t.type==='out').reduce((s,t)=>s+parseFloat(t.amount||0),0);
       const savings   = monthIn > 0 ? Math.max(0, Math.round(((monthIn-monthOut)/monthIn)*100)) : 0;
 
       const recentTxs = txs.slice().sort((a,b) => new Date(b.createdAt||b.date)-new Date(a.createdAt||a.date)).slice(0,5);
@@ -293,7 +295,7 @@
           <div class="w-today-card expense">
             <div class="w-tc-label">TODAY OUT</div>
             <div class="w-tc-val expense">${todayOut > 0 ? fmtINRShort(todayOut) : '—'}</div>
-            <div class="w-tc-sub">${todayTxs.filter(t=>t.type!=='in').length} txn</div>
+            <div class="w-tc-sub">${todayTxs.filter(t=>t.type==='out').length} txn</div>
           </div>
         </div>
 
@@ -322,10 +324,10 @@
           ${recentTxs.map(t => `
             <div class="w-tx-row">
               <div class="w-tx-left">
-                <div class="w-tx-note">${t.note || '(No note)'}</div>
-                <div class="w-tx-sub">${t.category || '—'} · ${t.date}</div>
+                <div class="w-tx-note">${_escW(t.note || '(No note)')}</div>
+                <div class="w-tx-sub">${_escW(t.category || '—')} · ${_escW(t.date || '')}</div>
               </div>
-              <div class="w-tx-amt ${t.type==='in'?'i':'e'}">${t.type==='in'?'+':'−'}${fmtINRShort(parseFloat(t.amount||0))}</div>
+              <div class="w-tx-amt ${t.type==='in'?'i':(t.type==='transfer'?'':'e')}">${t.type==='in'?'+':(t.type==='transfer'?'⇄':'−')}${fmtINRShort(parseFloat(t.amount||0))}</div>
             </div>`).join('')}
         </div>` : ''}
 
@@ -335,7 +337,7 @@
       root.innerHTML = `<div class="w-loading">
         <div style="font-size:32px;margin-bottom:12px;">⚠️</div>
         <div style="font-size:14px;margin-bottom:4px;">Could not load data</div>
-        <div style="font-size:12px;color:var(--text-3)">${err.message}</div>
+        <div style="font-size:12px;color:var(--text-3)">${_escW(err && err.message ? err.message : 'Unknown error')}</div>
         <div style="margin-top:16px;"><a href="index.html" style="color:var(--teal)">Open LedgerMate →</a></div>
       </div>`;
     } finally {

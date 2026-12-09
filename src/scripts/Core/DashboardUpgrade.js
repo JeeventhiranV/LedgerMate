@@ -392,15 +392,19 @@
 
       // Credit card optimization tip if available
       var cardTip = '';
-      if (typeof state === 'object' && Array.isArray(state.creditCards) && state.creditCards.length > 0) {
-        var travelCards = state.creditCards.filter(function (c) {
-          var name = (c.name || '').toLowerCase();
-          var network = (c.network || '').toLowerCase();
+      var availCards = (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getAllCards === 'function')
+        ? window.LM_CreditCardsService.getAllCards()
+        : ((typeof state === 'object' && Array.isArray(state.credit_cards)) ? state.credit_cards : (state.creditCards || []));
+      if (availCards.length > 0) {
+        var travelCards = availCards.filter(function (c) {
+          var name = (c.card_name || c.name || '').toLowerCase();
+          var network = (c.network || c.bank_name || '').toLowerCase();
           return name.includes('travel') || name.includes('forex') || name.includes('miles') || name.includes('regalia') || name.includes('infinia') || name.includes('magnus') || name.includes('atlas') || network.includes('amex');
         });
-        var recommendedCard = travelCards.length > 0 ? travelCards[0] : state.creditCards[0];
+        var recommendedCard = travelCards.length > 0 ? travelCards[0] : availCards[0];
         if (recommendedCard) {
-          cardTip = `<div class="dash-trip-card-tip">💳 Recommended Card: <strong>${recommendedCard.name}</strong> for ${trip.currency !== 'INR' ? 'lowest forex markup' : 'travel rewards'}</div>`;
+          var recCardLabel = ((recommendedCard.bank_name ? recommendedCard.bank_name + ' ' : '') + (recommendedCard.card_name || recommendedCard.name || 'Card')).trim();
+          cardTip = `<div class="dash-trip-card-tip">💳 Recommended Card: <strong>${recCardLabel}</strong> for ${trip.currency !== 'INR' ? 'lowest forex markup' : 'travel rewards'}</div>`;
         }
       }
 

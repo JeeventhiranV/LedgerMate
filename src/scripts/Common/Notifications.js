@@ -91,31 +91,35 @@
       const cardId = r.cardId || (r.id && String(r.id).startsWith('rem_cc_') ? String(r.id).replace('rem_cc_', '') : null);
       const isVehicleRem = r.vehicleId || (r.id && String(r.id).startsWith('rem_veh_'));
 
+      const _escNotif = (typeof escapeHtml === 'function')
+        ? escapeHtml
+        : (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
       return `
         <div class="nr-item ${r.completed ? 'nr-done' : ''}" style="--accent:${accentColor}">
           <div class="nr-accent-bar"></div>
           <div class="nr-body">
             <div class="nr-top">
               <div class="nr-title-wrap">
-                ${r.tag ? `<span class="nr-tag">${r.tag}</span>` : ''}
-                <span class="nr-title">${r.title}</span>
+                ${r.tag ? `<span class="nr-tag">${_escNotif(r.tag)}</span>` : ''}
+                <span class="nr-title">${_escNotif(r.title)}</span>
                 ${dueLabel}
               </div>
               <span class="nr-priority" style="color:${accentColor}">${PRIORITY_LABELS[priority]}</span>
             </div>
             ${dateStr || r.category ? `<div class="nr-meta">
-              ${dateStr ? `<span>📅 ${dateStr}</span>` : ''}
-              ${r.category ? `<span>🏷️ ${r.category}</span>` : ''}
+              ${dateStr ? `<span>📅 ${_escNotif(dateStr)}</span>` : ''}
+              ${r.category ? `<span>🏷️ ${_escNotif(r.category)}</span>` : ''}
             </div>` : ''}
-            ${r.note ? `<div class="nr-note">${r.note}</div>` : ''}
+            ${r.note ? `<div class="nr-note">${_escNotif(r.note)}</div>` : ''}
             <div class="nr-actions">
               ${cardId && !r.completed ? `
-                <button class="nr-btn payCcBillBtn" data-card-id="${cardId}" style="background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600;" title="Pay Credit Card Bill">💳 Pay Bill</button>
+                <button class="nr-btn payCcBillBtn" data-card-id="${_escNotif(cardId)}" style="background:#0f766e;color:#ffffff;border-color:#0f766e;font-weight:600;" title="Pay Credit Card Bill">💳 Pay Bill</button>
               ` : ''}
               ${isVehicleRem && !r.completed ? `
-                <button class="nr-btn viewVehBtn" onclick="showPage('vehicles'); if(typeof closeNotificationsModal==='function') closeNotificationsModal();" style="background:#0284c7;color:#fff;border-color:#0284c7;font-weight:600;" title="View Vehicle Maintenance">🏍️ View Vehicle</button>
+                <button class="nr-btn viewVehBtn" onclick="showPage('vehicles'); if(typeof closeNotificationsModal==='function') closeNotificationsModal();" style="background:#0284c7;color:#ffffff;border-color:#0284c7;font-weight:600;" title="View Vehicle Maintenance">🏍️ View Vehicle</button>
               ` : ''}
-              <button class="nr-btn markDone ${r.completed ? 'active' : ''}" data-id="${r.id}" title="${r.completed ? 'Mark pending' : 'Mark done'}">
+              <button class="nr-btn markDone ${r.completed ? 'active' : ''}" data-id="${_escNotif(r.id)}" title="${r.completed ? 'Mark pending' : 'Mark done'}">
                 ${r.completed ? '↩ Undo' : '✓ Done'}
               </button>
               <button class="nr-btn snoozeBtn" data-id="${r.id}" title="Snooze 1 day">⏱ Snooze</button>

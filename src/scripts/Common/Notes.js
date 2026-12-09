@@ -495,9 +495,39 @@ function switchEditorMode(mode) {
     previewBtn.classList.remove('border-transparent', 'text-gray-500');
     preview.classList.remove('hidden');
     
-    // Render preview from current mode
-    const content = editorMode === 'rich' ? richEditor.innerHTML : renderMarkdown(markdownEditor.value);
-    preview.innerHTML = content;
+    // Render preview from sanitized content
+    const rawPreview = editorMode === 'rich' ? richEditor.innerHTML : renderMarkdown(markdownEditor.value);
+    preview.innerHTML = _sanitizeRichHtml(rawPreview);
+  }
+}
+
+function _escNote(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function _sanitizeRichHtml(html) {
+  if (!html) return '';
+  try {
+    const doc = new DOMParser().parseFromString(String(html), 'text/html');
+    doc.querySelectorAll('script,style,iframe,object,embed,svg,math,form,meta,link').forEach(el => el.remove());
+    doc.querySelectorAll('*').forEach(el => {
+      Array.from(el.attributes).forEach(attr => {
+        const n = attr.name.toLowerCase();
+        const v = String(attr.value || '').trim().toLowerCase();
+        if (n.startsWith('on') || n === 'srcdoc') {
+          el.removeAttribute(attr.name);
+        } else if ((n === 'href' || n === 'src' || n === 'action') && v && !/^(https?:|mailto:|#)/i.test(v)) {
+          el.removeAttribute(attr.name);
+        }
+      });
+      if (el.tagName === 'A' && el.getAttribute('target') === '_blank') {
+        el.setAttribute('rel', 'noopener noreferrer');
+      }
+    });
+    return doc.body.innerHTML;
+  } catch (e) {
+    return _escNote(html);
   }
 }
 
@@ -599,9 +629,9 @@ const html = `
         📂 All Notes
       </div>
       ${folders.map(folder => `
-        <div class="folder-item px-3 py-2 rounded-lg glass ${currentFolder?.id === folder.id ? 'active' : ''}" data-folder-id="${folder.id}">
-          📁 ${folder.name}
-          <button class="float-right text-xs text-red-500 hover:text-red-700 delete-folder-btn" data-folder-id="${folder.id}">×</button>
+        <div class="folder-item px-3 py-2 rounded-lg glass ${currentFolder?.id === folder.id ? 'active' : ''}" data-folder-id="${_escNote(folder.id)}">
+          📁 ${_escNote(folder.name)}
+          <button class="float-right text-xs text-red-500 hover:text-red-700 delete-folder-btn" data-folder-id="${_escNote(folder.id)}" aria-label="Delete folder">×</button>
         </div>
       `).join('')}
     </div>
@@ -703,11 +733,11 @@ if (toggleBtn && content && arrow) {
               data-note-id="${note.id}">
               
               <div class="font-semibold text-sm truncate">
-                ${note.pinned ? '📌 ' : ''}${note.title || 'Untitled'}
+                ${note.pinned ? '📌 ' : ''}${_escNote(note.title || 'Untitled')}
               </div>
 
               <div class="text-xs text-gray-500 dark:text-gray-400 truncate mt-1">
-                ${excerpt || 'No content'}
+                ${_escNote(excerpt) || 'No content'}
               </div>
 
             </div>
@@ -1113,8 +1143,14 @@ function renderMarkdown(text) {
   html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
   html = html.replace(/_(.*?)_/g, '<em>$1</em>');
 
-  // Links
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+  // Links (block javascript: / data: URIs)
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (_, label, rawHref) {
+    const cleaned = String(rawHref || '').replace(/&amp;/g, '&').trim();
+    if (/^(https?:\/\/|mailto:|#)/i.test(cleaned)) {
+      return '<a href="' + _escNote(cleaned) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+    }
+    return label;
+  });
 
   // Lists
   html = html.replace(/^\* (.+)$/gim, '<li>$1</li>');

@@ -16,6 +16,10 @@ var _supabase = (function () {
     console.error('[LM] supabase-config.js: SUPABASE_URL or SUPABASE_ANON not configured. Edit auth/supabase-config.js with your real credentials.');
     return undefined;
   }
+  if (!window['supabase'] || typeof window['supabase'].createClient !== 'function') {
+    console.warn('[LM] Supabase SDK not loaded (offline/blocked). Falling back to local mode.');
+    return undefined;
+  }
   return window['supabase'].createClient(SUPABASE_URL1, SUPABASE_ANON1, {
     auth: {
       persistSession    : true,

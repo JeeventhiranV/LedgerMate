@@ -60,24 +60,36 @@
     }
   }
 
+  function _isSafeRegex(pat) {
+    if (!pat || typeof pat !== 'string' || pat.length > 400) return false;
+    // Block nested quantifiers like (a+)+, (.*)*, ([a-z]+){2,} that cause ReDoS
+    if (/\([^)]*[+*][^)]*\)[+*{]/.test(pat)) return false;
+    return true;
+  }
+
   // Suggest category for a given payee description and type
   function suggestCategory(desc, txType) {
     if (!desc) return txType === 'in' ? 'Salary' : 'Other';
-    var text = String(desc).trim().toLowerCase();
+    var text = String(desc).trim().slice(0, 500).toLowerCase();
     var rules = getRules();
 
     for (var i = 0; i < rules.length; i++) {
       var r = rules[i];
+      if (!r || !r.pattern) continue;
       if (r.type && txType && r.type !== txType) continue;
-      try {
-        var re = new RegExp(r.pattern, 'i');
-        if (re.test(text)) {
-          return r.category;
-        }
-      } catch (e) {
-        if (text.includes(r.pattern.toLowerCase())) {
-          return r.category;
-        }
+      if (_isSafeRegex(r.pattern)) {
+        try {
+          var re = new RegExp(r.pattern, 'i');
+          if (re.test(text)) {
+            return r.category;
+          }
+          continue;
+        } catch (e) {}
+      }
+      var tokens = String(r.pattern).split('|');
+      for (var j = 0; j < tokens.length; j++) {
+        var tok = tokens[j].trim().toLowerCase();
+        if (tok && text.includes(tok)) return r.category;
       }
     }
 

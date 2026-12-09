@@ -21,6 +21,10 @@
     return 'lm_u_' + (uid || 'guest') + '_stock_portfolio_data';
   }
 
+  function _round2(n) {
+    return Math.round((Number(n) || 0) * 100) / 100;
+  }
+
   function generateUUID() {
     if (typeof crypto !== 'undefined' && crypto.randomUUID) {
       return crypto.randomUUID();

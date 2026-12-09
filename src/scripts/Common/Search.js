@@ -86,10 +86,20 @@
     return fields.some(f => (r[f] || '').toString().toLowerCase().includes(q));
   }
 
+  function _escSearch(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function hl(text, query) {
-    if (!text || !query) return text || '';
-    const esc = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return text.toString().replace(
+    const raw = text == null ? '' : String(text);
+    const safeRaw = _escSearch(raw);
+    if (!raw || !query) return safeRaw;
+    const esc = String(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return safeRaw.replace(
       new RegExp(`(${esc})`, 'gi'),
       '<mark class="srch-mark">$1</mark>'
     );
@@ -241,11 +251,13 @@
       });
     }
 
-    /* global keyboard triggers */
+    /* global keyboard triggers (yield Ctrl+K to CommandPalette if loaded; handle Ctrl+Shift+K and /) */
     document.addEventListener('keydown', e => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-        e.preventDefault(); openSearch();
-      } else if (e.key === '/' && !['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (e.shiftKey || !window.LM_CommandPalette) {
+          e.preventDefault(); openSearch();
+        }
+      } else if (e.key === '/' && !['INPUT','TEXTAREA'].includes(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) {
         e.preventDefault(); openSearch();
       } else if (e.key === 'Escape') {
         const ov = document.getElementById('searchOverlay');

@@ -841,7 +841,17 @@ function _getDomain(url) {
 function _srcIcon(src) { return SOURCE_ICON[src] || '🔗'; }
 function _priColor(p) { return PRIORITY_COLOR[p] || 'gray'; }
 function esc(s) {
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+function _safeQlUrl(raw) {
+  var u = String(raw || '').trim();
+  if (/^https?:\/\//i.test(u) || /^mailto:/i.test(u)) return u;
+  return '';
 }
 
 /* ── Select population ── */
@@ -1246,6 +1256,10 @@ async function saveLink() {
   var title = document.getElementById('linkTitle').value.trim();
   var url   = document.getElementById('linkUrl').value.trim();
   if (!title || !url) { _toast('Title and URL required', 'err'); return; }
+  if (!/^https?:\/\//i.test(url) && !/^mailto:/i.test(url)) {
+    _toast('URL must start with https:// or http://', 'err');
+    return;
+  }
 
   var code = (document.getElementById('linkCode').value.trim() || _slugify(title));
   var payload = {
@@ -1309,7 +1323,12 @@ async function togglePin(id) {
 }
 
 async function trackClick(id, url) {
-  window.open(url, '_blank', 'noopener,noreferrer');
+  var safe = _safeQlUrl(url);
+  if (!safe) {
+    _toast('Blocked unsafe URL protocol', 'err');
+    return;
+  }
+  window.open(safe, '_blank', 'noopener,noreferrer');
   try {
     var rec = _links.find(function (l) { return l.id === id; });
     var newCount = ((rec && rec.usage_count) || 0) + 1;

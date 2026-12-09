@@ -88,10 +88,27 @@
    * @param {string} plaintext
    * @returns {Promise<{_e2ee: boolean, iv: string, ciphertext: string, salt: string}>}
    */
+  function _bytesToBase64(uint8) {
+    var bin = '';
+    var chunkSize = 0x8000;
+    for (var i = 0; i < uint8.length; i += chunkSize) {
+      bin += String.fromCharCode.apply(null, uint8.subarray(i, i + chunkSize));
+    }
+    return btoa(bin);
+  }
+
+  function _base64ToBytes(b64) {
+    var bin = atob(String(b64 || ''));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return bytes;
+  }
+
   async function encryptText(plaintext) {
     if (!_masterKey) {
-      // If master key not explicitly unlocked, return plain text with warning
-      return plaintext;
+      throw new Error('[MasterCrypto] Vault is locked — cannot encrypt plaintext without master key.');
     }
     resetAutoLock();
     try {
@@ -103,19 +120,18 @@
         enc.encode(plaintext)
       );
 
-      var ciphertextArray = Array.from(new Uint8Array(encryptedBuffer));
-      var ivArray = Array.from(iv);
+      var ciphertextBytes = new Uint8Array(encryptedBuffer);
 
       return {
         _e2ee: true,
         v: 1,
         salt: _activeSalt,
-        iv: btoa(String.fromCharCode.apply(null, ivArray)),
-        data: btoa(String.fromCharCode.apply(null, ciphertextArray))
+        iv: _bytesToBase64(iv),
+        data: _bytesToBase64(ciphertextBytes)
       };
     } catch (err) {
       console.error('[MasterCrypto] Encryption failed:', err);
-      return plaintext;
+      throw err;
     }
   }
 
@@ -134,8 +150,8 @@
     }
     resetAutoLock();
     try {
-      var ivBytes = new Uint8Array(atob(encryptedPackage.iv).split('').map(c => c.charCodeAt(0)));
-      var dataBytes = new Uint8Array(atob(encryptedPackage.data).split('').map(c => c.charCodeAt(0)));
+      var ivBytes = _base64ToBytes(encryptedPackage.iv);
+      var dataBytes = _base64ToBytes(encryptedPackage.data);
 
       var decryptedBuffer = await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: ivBytes },

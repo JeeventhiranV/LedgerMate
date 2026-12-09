@@ -179,7 +179,21 @@
 
     setSearch: function (q) {
       _searchQuery = q || '';
-      this.render();
+      var self = this;
+      clearTimeout(self._searchTimer);
+      self._searchTimer = setTimeout(function () {
+        var activeEl = document.activeElement;
+        var selStart = (activeEl && activeEl.classList && activeEl.classList.contains('biz-search-input')) ? activeEl.selectionStart : null;
+        var selEnd = (activeEl && activeEl.classList && activeEl.classList.contains('biz-search-input')) ? activeEl.selectionEnd : null;
+        self.render();
+        if (selStart !== null) {
+          var nextInp = document.querySelector('.biz-search-input');
+          if (nextInp) {
+            nextInp.focus();
+            try { nextInp.setSelectionRange(selStart, selEnd); } catch (e) {}
+          }
+        }
+      }, 150);
     },
 
     /**

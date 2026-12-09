@@ -13,6 +13,10 @@ function renderDropdownManager() {
   const dv = state.dropdowns || { accounts: [], categories: [], persons: [], recurrences: [] };
   if (!dv.defaults) dv.defaults = {};
 
+  const _escDd = (s) => (typeof escapeHtml === 'function')
+    ? escapeHtml(s)
+    : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
   const makeSection = (arrKey) => {
     const meta  = DD_META[arrKey];
     const items = dv[arrKey] || [];
@@ -24,7 +28,7 @@ function renderDropdownManager() {
           return `
             <div class="dd-row" data-key="${arrKey}" data-idx="${idx}">
               <div class="dd-row-left">
-                <span class="dd-row-text">${item}</span>
+                <span class="dd-row-text">${_escDd(item)}</span>
                 ${isDefault ? `<span class="dd-default-badge">DEFAULT</span>` : ''}
               </div>
               <div class="dd-row-actions">
@@ -47,7 +51,7 @@ function renderDropdownManager() {
           <span class="dd-section-label">${meta.label}</span>
           <span class="dd-section-count">${items.length}</span>
         </div>
-        ${def ? `<div class="dd-current-default">Default: <b>${def}</b> — auto-selected in new forms</div>` : ''}
+        ${def ? `<div class="dd-current-default">Default: <b>${_escDd(def)}</b> — auto-selected in new forms</div>` : ''}
         <div class="dd-rows">${rows}</div>
         <div class="dd-add-row">
           <input class="form-input dd-input" data-key="${arrKey}"
@@ -132,7 +136,10 @@ function renderDropdownManager() {
         btn.textContent = '💾';
         btn.title = 'Save';
 
+        let _savingEdit = false;
         const saveEdit = async () => {
+          if (_savingEdit) return;
+          _savingEdit = true;
           const nv = inp.value.trim();
           if (!nv || nv === cur) { renderDropdownManager(); return; }
           if (state.dropdowns[key].includes(nv)) { showToast('Already exists!', 'warning'); renderDropdownManager(); return; }
@@ -145,10 +152,11 @@ function renderDropdownManager() {
           renderDropdownManager();
         };
 
+        btn.onmousedown = (e) => { e.preventDefault(); };
         btn.onclick = saveEdit;
         inp.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') saveEdit();
-          if (e.key === 'Escape') renderDropdownManager();
+          if (e.key === 'Enter') { e.preventDefault(); saveEdit(); }
+          if (e.key === 'Escape') { _savingEdit = true; renderDropdownManager(); }
         });
         inp.addEventListener('blur', () => setTimeout(saveEdit, 150));
       };

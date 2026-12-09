@@ -56,12 +56,32 @@ CREATE TABLE IF NOT EXISTS public.shared_bill_splits (
 -- Enable RLS for Bill Splits
 ALTER TABLE public.shared_bill_splits ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Users can view and edit bill splits they are involved with"
-    ON public.shared_bill_splits
-    FOR ALL
+DROP POLICY IF EXISTS "Users can view and edit bill splits they are involved with" ON public.shared_bill_splits;
+DROP POLICY IF EXISTS "Users can view bill splits they are involved with" ON public.shared_bill_splits;
+DROP POLICY IF EXISTS "Creators can insert own bill splits" ON public.shared_bill_splits;
+DROP POLICY IF EXISTS "Creators can update own bill splits" ON public.shared_bill_splits;
+DROP POLICY IF EXISTS "Creators can delete own bill splits" ON public.shared_bill_splits;
+
+CREATE POLICY "Users can view bill splits they are involved with"
+    ON public.shared_bill_splits FOR SELECT
     TO authenticated
-    USING (auth.uid() = created_by OR members @> jsonb_build_array(jsonb_build_object('id', auth.uid()::text)))
+    USING (auth.uid() = created_by OR members @> jsonb_build_array(jsonb_build_object('id', auth.uid()::text)));
+
+CREATE POLICY "Creators can insert own bill splits"
+    ON public.shared_bill_splits FOR INSERT
+    TO authenticated
     WITH CHECK (auth.uid() = created_by);
+
+CREATE POLICY "Creators can update own bill splits"
+    ON public.shared_bill_splits FOR UPDATE
+    TO authenticated
+    USING (auth.uid() = created_by)
+    WITH CHECK (auth.uid() = created_by);
+
+CREATE POLICY "Creators can delete own bill splits"
+    ON public.shared_bill_splits FOR DELETE
+    TO authenticated
+    USING (auth.uid() = created_by);
 
 -- ─── 4. Spaced Repetition (SRS) Flashcards Sync ───────────────────────────────
 CREATE TABLE IF NOT EXISTS public.study_flashcards (
@@ -105,12 +125,32 @@ CREATE TABLE IF NOT EXISTS public.study_live_rooms (
 
 ALTER TABLE public.study_live_rooms ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Anyone authenticated can view and join study rooms"
-    ON public.study_live_rooms
-    FOR ALL
+DROP POLICY IF EXISTS "Anyone authenticated can view and join study rooms" ON public.study_live_rooms;
+DROP POLICY IF EXISTS "Authenticated users can view study rooms" ON public.study_live_rooms;
+DROP POLICY IF EXISTS "Authenticated users can create own study rooms" ON public.study_live_rooms;
+DROP POLICY IF EXISTS "Room owners or admins can update study rooms" ON public.study_live_rooms;
+DROP POLICY IF EXISTS "Room owners or admins can delete study rooms" ON public.study_live_rooms;
+
+CREATE POLICY "Authenticated users can view study rooms"
+    ON public.study_live_rooms FOR SELECT
     TO authenticated
-    USING (true)
-    WITH CHECK (true);
+    USING (true);
+
+CREATE POLICY "Authenticated users can create own study rooms"
+    ON public.study_live_rooms FOR INSERT
+    TO authenticated
+    WITH CHECK (auth.uid() = created_by);
+
+CREATE POLICY "Room owners or admins can update study rooms"
+    ON public.study_live_rooms FOR UPDATE
+    TO authenticated
+    USING (auth.uid() = created_by OR public.is_admin())
+    WITH CHECK (auth.uid() = created_by OR public.is_admin());
+
+CREATE POLICY "Room owners or admins can delete study rooms"
+    ON public.study_live_rooms FOR DELETE
+    TO authenticated
+    USING (auth.uid() = created_by OR public.is_admin());
 
 -- ─── 6. User Feedback, Reviews, Suggestions & Complaints ──────────────────────
 CREATE TABLE IF NOT EXISTS public.user_feedback (
@@ -164,8 +204,14 @@ CREATE POLICY "Users can update feedback or upvote"
     ON public.user_feedback
     FOR UPDATE
     TO authenticated
-    USING (true)
-    WITH CHECK (true);
+    USING (auth.uid() = user_id OR public.is_admin())
+    WITH CHECK (auth.uid() = user_id OR public.is_admin());
+
+CREATE POLICY "Users can delete own feedback or admin"
+    ON public.user_feedback
+    FOR DELETE
+    TO authenticated
+    USING (auth.uid() = user_id OR public.is_admin());
 
 CREATE POLICY "Anyone authenticated can view feedback comments"
     ON public.feedback_comments
@@ -177,7 +223,10 @@ CREATE POLICY "Authenticated users can add comments"
     ON public.feedback_comments
     FOR INSERT
     TO authenticated
-    WITH CHECK (auth.uid() = user_id);
+    WITH CHECK (
+        auth.uid() = user_id
+        AND (COALESCE(is_official_reply, false) = false OR public.is_admin())
+    );
 
 CREATE INDEX IF NOT EXISTS idx_feedback_module_cat ON public.user_feedback(module, category);
 CREATE INDEX IF NOT EXISTS idx_feedback_comments_fb ON public.feedback_comments(feedback_id, created_at);
@@ -185,7 +234,11 @@ CREATE INDEX IF NOT EXISTS idx_feedback_comments_fb ON public.feedback_comments(
 -- ─── 8. Automated Cleanup Routine (Free Tier Maintenance) ─────────────────────
 -- Function to clean up stale ephemeral chat messages & inactive rooms (> 30 days old)
 CREATE OR REPLACE FUNCTION public.clean_stale_ephemeral_data()
-RETURNS VOID AS $$
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
 BEGIN
     -- Delete community messages older than 45 days in temporary channels
     DELETE FROM public.community_messages

@@ -1945,8 +1945,15 @@
   }
 
   function uploadFileToStorage(file, topicId) {
-    return _getUsernameFolder().then(function (userFolder) {
-      var folderPrefix = userFolder || 'guest_user';
+    var resolvePrefix = (typeof _supabase !== 'undefined' && _supabase && _supabase.auth)
+      ? _supabase.auth.getSession().then(function (r) {
+          return (r && r.data && r.data.session && r.data.session.user && r.data.session.user.id) || null;
+        }).catch(function () { return null; })
+      : Promise.resolve(null);
+
+    return resolvePrefix.then(function (authUid) {
+      return (authUid ? Promise.resolve(authUid) : _getUsernameFolder()).then(function (userFolder) {
+        var folderPrefix = userFolder || 'guest_user';
       var sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
       var storagePath = `${folderPrefix}/${topicId || 'general'}/${Date.now()}_${sanitizedName}`;
 
@@ -1985,11 +1992,28 @@
       } else {
         return _readFileAsDataUrl(file, storagePath);
       }
+      });
     });
   }
 
   function _readFileAsDataUrl(file, storagePath) {
     return new Promise(function (resolve) {
+      // Guard localStorage quota: only embed small files (<= 350 KB) offline as DataURL
+      if (file && file.size > 350 * 1024) {
+        var pf = document.getElementById('matUploadProgressFill');
+        if (pf) pf.style.width = '100%';
+        if (window.LMToast) {
+          window.LMToast.show('⚠️ Large file saved as metadata only while offline. Re-upload when online.');
+        }
+        resolve({
+          fileUrl: '',
+          storagePath: storagePath,
+          fileSize: file.size,
+          mimeType: file.type || 'application/octet-stream',
+          fileName: file.name
+        });
+        return;
+      }
       var reader = new FileReader();
       reader.onload = function (e) {
         var progressFill = document.getElementById('matUploadProgressFill');

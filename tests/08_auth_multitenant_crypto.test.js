@@ -147,5 +147,23 @@ require(path.resolve(ROOT, 'src/scripts/Auth/StorePatch.js'));
     assert.strictEqual(stored[1].updatedAt, oldTs, 'Cloud import must preserve incoming updatedAt');
   });
 
+  await suite.it('MasterCrypto: fails closed when locked and handles >75KB payloads without stack overflow', async () => {
+    window.LM_MasterCrypto.lockVault();
+    let threwLocked = false;
+    try {
+      await window.LM_MasterCrypto.encryptText('secret-should-not-leak');
+    } catch (e) {
+      threwLocked = true;
+    }
+    assert.strictEqual(threwLocked, true, 'encryptText must throw instead of returning plaintext when locked');
+
+    await window.LM_MasterCrypto.initMasterKey('LargePayloadPass#2026');
+    const largeText = 'LedgerMate_Record_0123456789_'.repeat(3000); // ~87 KB
+    const pkg = await window.LM_MasterCrypto.encryptText(largeText);
+    assert(pkg && pkg._e2ee === true, 'Large payload should encrypt');
+    const back = await window.LM_MasterCrypto.decryptText(pkg);
+    assert.strictEqual(back, largeText, 'Large payload decrypt round-trip must match');
+  });
+
   suite.summary();
 })();

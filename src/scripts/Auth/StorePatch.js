@@ -162,29 +162,39 @@
 
     /* ─── Admin-side selective deletion by profile ──── */
     window.LM_delByProfile = async function(storeName, userId) {
-      if (!window.db) return;
-      return new Promise((res, rej) => {
-        const t   = window.db.transaction(storeName, 'readwrite');
-        const s   = t.objectStore(storeName);
-        const req = s.openCursor();
-        let deleted = false;
-        req.onsuccess = (e) => {
-          const cursor = e.target.result;
-          if (cursor) {
-            if (cursor.value.profile === userId) {
-              cursor.delete();
-              deleted = true;
+      if (!window.db || !userId) return;
+      const targets = (storeName === 'all')
+        ? Array.from(window.db.objectStoreNames)
+        : [storeName];
+
+      for (const sName of targets) {
+        if (!window.db.objectStoreNames.contains(sName)) continue;
+        await new Promise((res, rej) => {
+          const t   = window.db.transaction(sName, 'readwrite');
+          const s   = t.objectStore(sName);
+          const req = s.openCursor();
+          let deleted = false;
+          req.onsuccess = (e) => {
+            const cursor = e.target.result;
+            if (cursor) {
+              if (cursor.value && cursor.value.profile === userId) {
+                cursor.delete();
+                deleted = true;
+              }
+              cursor.continue();
             }
-            cursor.continue();
-          } else {
-            if (deleted && USER_DATA_STORES.has(storeName) && window.LM_Bus) {
-              LM_Bus.emit('lm:data:changed', { store: storeName, action: 'delete_profile', userId: userId });
+          };
+          req.onerror = () => rej(req.error);
+          t.oncomplete = () => {
+            if (deleted && USER_DATA_STORES.has(sName) && window.LM_Bus) {
+              LM_Bus.emit('lm:data:changed', { store: sName, action: 'delete_profile', userId: userId });
             }
             res();
-          }
-        };
-        req.onerror = () => rej(req.error);
-      });
+          };
+          t.onerror = () => rej(t.error);
+          t.onabort = () => rej(t.error || new Error('Transaction aborted'));
+        });
+      }
     };
 
     console.log('[LM] StorePatch applied – multi-user isolation active with deletion sync.');

@@ -14,27 +14,36 @@
     const now = new Date();
     const cutoff = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000);
 
-    // 1. Credit Cards Statement Dues
-    const cards = (window.state && Array.isArray(window.state.credit_cards)) ? window.state.credit_cards : [];
+    // 1. Credit Cards Statement Dues (prefer live state.credit_cards, fallback to service)
+    const stateCards = (window.state && Array.isArray(window.state.credit_cards) && window.state.credit_cards.length > 0)
+      ? window.state.credit_cards
+      : null;
+    const cards = stateCards
+      || ((window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getAllCards === 'function')
+        ? window.LM_CreditCardsService.getAllCards()
+        : (Array.isArray(window.state?.creditCards) ? window.state.creditCards : []));
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     for (const c of cards) {
-      const dueAmt = parseFloat(c.statementDue) || parseFloat(c.currentBalance) || 0;
+      if (c && c.is_active === false) continue;
+      const dueAmt = parseFloat(c.current_due) || parseFloat(c.statementDue) || parseFloat(c.currentBalance) || 0;
       if (dueAmt > 0) {
         let dueDate = null;
         if (c.paymentDueDate) {
           dueDate = new Date(c.paymentDueDate);
         } else {
-          // Estimate due date based on dueDay
-          const dueDay = parseInt(c.dueDay || c.dueDate || 5, 10);
+          // Estimate due date based on due_day / dueDay
+          const dueDay = parseInt(c.due_day || c.dueDay || c.dueDate || 5, 10);
           dueDate = new Date(now.getFullYear(), now.getMonth(), dueDay);
-          if (dueDate < now) {
+          if (dueDate < todayStart) {
             dueDate = new Date(now.getFullYear(), now.getMonth() + 1, dueDay);
           }
         }
+        const cardTitle = ((c.bank_name ? c.bank_name + ' ' : '') + (c.card_name || c.name || 'Credit Card')).trim();
         if (dueDate <= cutoff) {
           list.push({
-            id: 'cc_' + (c.id || c.name),
+            id: 'cc_' + (c.id || cardTitle),
             type: 'Credit Card',
-            title: (c.name || 'Credit Card') + ' Bill Due',
+            title: cardTitle + ' Bill Due',
             amount: dueAmt,
             dueDate: dueDate.toISOString(),
             icon: '💳',
@@ -103,7 +112,9 @@
         type: 'out',
         category: item.type === 'Credit Card' ? 'Credit Card' : (item.type === 'Loan EMI' ? 'Loan / EMI' : 'Utilities'),
         mode: item.type === 'Credit Card' ? 'Bank Transfer' : 'UPI',
-        date: new Date().toISOString().slice(0, 10),
+        date: (window.DateUtils && typeof window.DateUtils.todayISO === 'function')
+          ? window.DateUtils.todayISO()
+          : (new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0')),
         notes: `Paid via Unified Dues Timeline (${item.type})`
       };
 
@@ -123,7 +134,9 @@
           await window.LM_CreditCardsService.payCardBill({
             cardId: item.raw.id,
             amount: item.amount,
-            paymentDate: new Date().toISOString().slice(0, 10),
+            paymentDate: (window.DateUtils && typeof window.DateUtils.todayISO === 'function')
+              ? window.DateUtils.todayISO()
+              : (new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0')),
             accountId: 'Bank',
             recordAsTransaction: false
           });
@@ -159,16 +172,21 @@
       return;
     }
 
+    const _esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const todayMidnight = new Date();
+    todayMidnight.setHours(0, 0, 0, 0);
+
     const html = dues.map(d => {
       const dateObj = new Date(d.dueDate);
+      const dueMidnight = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
       const dateStr = dateObj.toLocaleDateString([], { month: 'short', day: 'numeric' });
-      const isOverdue = dateObj < new Date();
+      const isOverdue = dueMidnight < todayMidnight;
       return `
         <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border2,rgba(255,255,255,0.06));gap:10px;">
           <div style="display:flex;align-items:center;gap:10px;">
             <div style="font-size:18px;">${d.icon}</div>
             <div>
-              <div style="font-size:13px;font-weight:600;color:var(--text,#f8fafc);">${d.title}</div>
+              <div style="font-size:13px;font-weight:600;color:var(--text,#f8fafc);">${_esc(d.title)}</div>
               <div style="font-size:11px;color:${isOverdue ? '#fb7185' : 'var(--text-3,#94a3b8)'};">
                 ${isOverdue ? '⚠️ Overdue since ' : 'Due on '}${dateStr}
               </div>
@@ -176,7 +194,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:12px;">
             <div style="font-size:14px;font-weight:700;color:var(--text,#f8fafc);">₹${Math.round(d.amount).toLocaleString('en-IN')}</div>
-            <button type="button" class="btn-submit" onclick="window.LM_UnifiedDues.settle('${d.id}')" style="padding:5px 10px;font-size:11px;border-radius:8px;background:rgba(16,185,129,0.15);color:#10b981;border:1px solid rgba(16,185,129,0.3);cursor:pointer;font-weight:600;">
+            <button type="button" class="btn-submit" onclick="window.LM_UnifiedDues.settle('${_esc(d.id)}')" style="padding:5px 10px;font-size:11px;border-radius:8px;background:rgba(16,185,129,0.15);color:#10b981;border:1px solid rgba(16,185,129,0.3);cursor:pointer;font-weight:600;">
               Pay Now
             </button>
           </div>

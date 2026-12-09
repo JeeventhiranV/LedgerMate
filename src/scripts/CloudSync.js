@@ -20,6 +20,7 @@
   var _saveTimer = null;
   var _saving    = false;
   var _inFlightSavePromise = null;
+  var _inFlightLoadPromise = null;
   var _dirty     = false;
   var _isImporting = false;
   var _needsPushBack = false;
@@ -529,7 +530,15 @@
         .eq('user_id', uid)
         .single()
         .then(async function (r) {
-          if (r.error || !r.data || !r.data.updated_at) {
+          if (r.error) {
+            // PGRST116 = 0 rows (new user with no cloud row yet); all other errors are real failures
+            if (r.error.code === 'PGRST116') {
+              return { synced: false, reason: 'no-remote-data' };
+            }
+            console.warn('[CloudSync] Remote timestamp check error:', r.error.message || r.error);
+            return { synced: false, reason: 'error', error: r.error };
+          }
+          if (!r.data || !r.data.updated_at) {
             return { synced: false, reason: 'no-remote-data' };
           }
           var remoteUpdatedAtStr = String(r.data.updated_at);
@@ -583,8 +592,11 @@
       console.log('[CloudSync] Offline mode or no internet — skipping cloud load and using local data');
       return Promise.resolve(false);
     }
+    if (_inFlightLoadPromise && !(options && options.forceWipe)) {
+      return _inFlightLoadPromise;
+    }
     if (window.LM_Bus) LM_Bus.emit('lm:sync:in-progress');
-    return _uid().then(function (uid) {
+    var p = _uid().then(function (uid) {
       if (!uid) {
         _notifyAuthRequired(true);
         return false;
@@ -606,16 +618,11 @@
 
           var remoteIso = r.data.updated_at || '';
           var remoteMs = remoteIso ? new Date(remoteIso).getTime() : Date.now();
-          _writeSyncMeta(uid, remoteMs, remoteIso, null);
 
           return decompressPayload(r.data.data).then(function (payload) {
             if (!payload) {
               console.warn('[CloudSync] Failed to decompress payload, keeping local state');
               return false;
-            }
-
-            if (payload._rev) {
-              _writeSyncMeta(uid, null, null, payload._rev);
             }
 
             // Merge remote tombstones so deletions propagate across devices
@@ -660,6 +667,8 @@
 
             return Promise.resolve(executeImport()).then(function () {
               _isImporting = false;
+              // Record sync metadata ONLY after import finishes successfully
+              _writeSyncMeta(uid, remoteMs, remoteIso, payload._rev || null);
               if (hasLocalUnsaved || preservedLocal) {
                 _dirty = true;
                 _needsPushBack = true;
@@ -683,7 +692,11 @@
       console.warn('[CloudSync] load exception (retaining local data):', e && e.message || e);
       if (window.LM_Bus) LM_Bus.emit('lm:sync:error', { error: e });
       return false;
+    }).finally(function () {
+      if (_inFlightLoadPromise === p) _inFlightLoadPromise = null;
     });
+    _inFlightLoadPromise = p;
+    return p;
   }
 
   // ── Public: Safe two-way sync for manual & boot triggers ─

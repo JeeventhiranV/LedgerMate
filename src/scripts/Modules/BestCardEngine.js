@@ -11,11 +11,11 @@
   'use strict';
 
   function getBestCardToday() {
-    const cards = (window.state && Array.isArray(window.state.credit_cards))
+    const cards = (window.state && Array.isArray(window.state.credit_cards) && window.state.credit_cards.length > 0)
       ? window.state.credit_cards
-      : ((window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getCards === 'function')
-          ? window.LM_CreditCardsService.getCards()
-          : []);
+      : ((window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getAllCards === 'function')
+          ? window.LM_CreditCardsService.getAllCards()
+          : ((window.state && Array.isArray(window.state.creditCards)) ? window.state.creditCards : []));
 
     if (!cards || !cards.length) return null;
 
@@ -26,8 +26,8 @@
     let maxGraceDays = -1;
 
     const evaluatedCards = cards.map(c => {
-      const stmtDay = parseInt(c.statementDate || c.statementDay || 15, 10);
-      const dueDay = parseInt(c.dueDate || c.dueDay || (stmtDay > 10 ? stmtDay - 10 : stmtDay + 20), 10);
+      const stmtDay = parseInt(c.statement_day || c.statementDate || c.statementDay || 15, 10);
+      const dueDay = parseInt(c.due_day || c.dueDate || c.dueDay || (stmtDay > 10 ? stmtDay - 10 : stmtDay + 20), 10);
 
       // Estimate grace days:
       // If purchase made today:

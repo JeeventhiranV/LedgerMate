@@ -60,10 +60,13 @@
     ON public.user_profiles FOR SELECT
     USING (public.is_admin());
 
-  -- Admins can insert new profiles (for users they create)
+  -- Admins (or auto-provisioner creating inactive user row) can insert profiles
   CREATE POLICY "admin_all_insert"
     ON public.user_profiles FOR INSERT
-    WITH CHECK (public.is_admin() OR auth.uid() = id);
+    WITH CHECK (
+      public.is_admin()
+      OR (auth.uid() = id AND role = 'user' AND active = false)
+    );
 
   -- Admins can update any profile (approve, role change, module access)
   CREATE POLICY "admin_all_update"
@@ -157,8 +160,9 @@
 
   -- ─── 6. Grants ──────────────────────────────────────────────────────────────
 
-  GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_profiles  TO authenticated;
-  GRANT SELECT, INSERT, UPDATE         ON public.access_requests TO authenticated, anon;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_profiles   TO authenticated;
+  GRANT INSERT                         ON public.access_requests TO anon;
+  GRANT SELECT, INSERT, UPDATE         ON public.access_requests TO authenticated;
 
 
   -- ═══════════════════════════════════════════════════════════════════════════

@@ -388,7 +388,7 @@
       <div class="stocks-toolbar">
         <div class="stocks-search-wrap">
           <span class="stocks-search-icon">🔍</span>
-          <input type="text" placeholder="Search holdings by name or symbol…" value="${_searchQuery}" oninput="window.LM_StockPortfolioUI.handleSearch(this.value)">
+          <input id="stocksSearchInput" type="text" placeholder="Search holdings by name or symbol…" value="${_escHtml(_searchQuery)}" oninput="window.LM_StockPortfolioUI.handleSearch(this.value)">
         </div>
 
         <div class="stocks-filters-wrap">
@@ -1722,7 +1722,21 @@
     },
     handleSearch: function (val) {
       _searchQuery = val || '';
-      render();
+      clearTimeout(window._lmStockSearchTimer);
+      window._lmStockSearchTimer = setTimeout(function () {
+        var activeEl = document.activeElement;
+        var wasSearch = !!(activeEl && activeEl.id === 'stocksSearchInput');
+        var s = wasSearch ? activeEl.selectionStart : null;
+        var e = wasSearch ? activeEl.selectionEnd : null;
+        render();
+        if (wasSearch) {
+          var el = document.getElementById('stocksSearchInput');
+          if (el) {
+            el.focus();
+            try { if (s !== null) el.setSelectionRange(s, e); } catch (_) {}
+          }
+        }
+      }, 150);
     },
     handleSectorFilter: function (sector) {
       _sectorFilter = sector || 'ALL';

@@ -273,7 +273,7 @@ CREATE TABLE IF NOT EXISTS public.community_badges (
 );
 ALTER TABLE public.community_badges ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Badges readable"  ON public.community_badges FOR SELECT TO authenticated USING (true);
-CREATE POLICY "System awards"    ON public.community_badges FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY "System awards"    ON public.community_badges FOR INSERT TO authenticated WITH CHECK (public.is_admin());
 
 -- ══════════════════════════════════════════════════════════════════════════
 --  RPCs

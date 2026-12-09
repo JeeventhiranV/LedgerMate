@@ -139,5 +139,38 @@ require(path.resolve(ROOT, 'src/scripts/Modules/UnifiedDuesTimeline.js'));
     assert(remDue && remDue.amount === 1179, 'Reminder due should be 1179');
   });
 
+  await suite.it('FinancialReportingEngine: unifies canonical credit_cards, stock_holdings, emi_loans & given loans', () => {
+    require(path.resolve(ROOT, 'src/scripts/Core/FinancialReportingEngine.js'));
+    window.state = {
+      transactions: [{ id: 't1', type: 'in', amount: 100000, account: 'Bank', date: '2026-06-01' }],
+      savings: [{ id: 's1', amount: 25000 }],
+      stock_holdings: [{ id: 'st1', symbol: 'TCS', quantity: 10, avg_price: 3500 }],
+      investments: [],
+      credit_cards: [{ id: 'c1', card_name: 'Regalia', current_due: 15000, is_active: true }],
+      loans: [{ id: 'l1', type: 'given', pendingAmount: 10000 }],
+      emi_loans: [{ id: 'e1', remainingAmount: 20000 }]
+    };
+    const bs = window.LM_FinancialReporting.generateBalanceSheetReport({ asOfDate: '2026-06-01' });
+    assert(bs, 'Balance sheet must be generated');
+    assert.strictEqual(bs.liabilities.totalCurrentLiabilities, 15000, 'Canonical current_due must count as CC liability');
+    assert.strictEqual(bs.liabilities.totalNonCurrentLiabilities, 20000, 'emi_loans remainingAmount must count as loan liability');
+    assert.strictEqual(bs.assets.nonCurrent[0].amount, 35000, 'Canonical stock_holdings must count toward stocks asset');
+    assert.strictEqual(bs.assets.totalCurrentAssets, 110000, 'Liquid cash (100000) + given loan receivables (10000) must sum to 110000');
+    assert.strictEqual(bs.isBalanced, true, 'Accounting equation A = L + E must hold');
+  });
+
+  await suite.it('BestCardEngine: evaluates canonical credit_cards (statement_day, due_day)', () => {
+    require(path.resolve(ROOT, 'src/scripts/Modules/BestCardEngine.js'));
+    window.state = {
+      credit_cards: [
+        { id: 'c_std', bank_name: 'HDFC', card_name: 'Millennia', statement_day: 15, due_day: 5, credit_limit: 200000, current_due: 0 }
+      ]
+    };
+    const rec = window.LM_BestCardEngine.getBestCardToday();
+    assert(rec && rec.best, 'BestCardEngine must recommend canonical credit card');
+    assert.strictEqual(rec.best.nextStatementDay, 15, 'Canonical statement_day must be mapped');
+    assert(rec.best.graceDays >= 1 && rec.best.graceDays <= 60, 'Calculated graceDays must be valid');
+  });
+
   suite.summary();
 })();

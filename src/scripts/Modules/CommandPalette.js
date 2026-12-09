@@ -134,7 +134,9 @@
     if (!parsedTx || !parsedTx.amount) return;
     var newTx = {
       id: 'tx_omni_' + Math.random().toString(36).slice(2, 9) + '_' + Date.now().toString(36),
-      date: new Date().toISOString().slice(0, 10),
+      date: (window.DateUtils && typeof window.DateUtils.todayISO === 'function')
+        ? window.DateUtils.todayISO()
+        : (new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0')),
       name: parsedTx.name,
       amount: parsedTx.amount,
       type: parsedTx.type,
@@ -234,38 +236,45 @@
       });
     }
 
-    // 5. Search stocks in state
-    if (Array.isArray(state.stocks)) {
-      var stockMatches = state.stocks.filter(s =>
+    // 5. Search stocks in state (canonical LM_StockPortfolioService + fallback)
+    var stocksList = (window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getHoldings === 'function')
+      ? window.LM_StockPortfolioService.getHoldings()
+      : (Array.isArray(state.stock_holdings) ? state.stock_holdings : (Array.isArray(state.stocks) ? state.stocks : []));
+    if (stocksList.length) {
+      var stockMatches = stocksList.filter(s =>
         (s.symbol || '').toLowerCase().includes(lQuery) ||
-        (s.name || '').toLowerCase().includes(lQuery)
+        (s.company_name || s.name || '').toLowerCase().includes(lQuery)
       ).slice(0, 4);
 
       stockMatches.forEach(s => {
         list.push({
-          title: `${s.symbol} – ${s.name || 'Stock'}`,
-          desc: `Holdings: ${s.quantity || s.qty || 0} shares · Avg: ₹${s.avgBuyPrice || s.buyPrice || 0}`,
+          title: `${s.symbol} – ${s.company_name || s.name || 'Stock'}`,
+          desc: `Holdings: ${s.quantity || s.qty || 0} shares · Avg: ₹${s.avg_price || s.avgBuyPrice || s.buyPrice || 0}`,
           icon: '📈',
           group: 'STOCKS',
-          action: () => { if (typeof showPage === 'function') showPage('stocks'); }
+          action: () => { if (typeof showPage === 'function') showPage('investments'); }
         });
       });
     }
 
-    // 6. Search Credit Cards in state
-    if (Array.isArray(state.creditCards)) {
-      var cardMatches = state.creditCards.filter(c =>
-        (c.name || '').toLowerCase().includes(lQuery) ||
-        (c.bank || '').toLowerCase().includes(lQuery)
+    // 6. Search Credit Cards in state (canonical LM_CreditCardsService + fallback)
+    var ccList = (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getAllCards === 'function')
+      ? window.LM_CreditCardsService.getAllCards()
+      : (Array.isArray(state.credit_cards) ? state.credit_cards : (Array.isArray(state.creditCards) ? state.creditCards : []));
+    if (ccList.length) {
+      var cardMatches = ccList.filter(c =>
+        (c.card_name || c.name || '').toLowerCase().includes(lQuery) ||
+        (c.bank_name || c.bank || '').toLowerCase().includes(lQuery)
       ).slice(0, 3);
 
       cardMatches.forEach(c => {
+        var cLabel = ((c.bank_name ? c.bank_name + ' ' : '') + (c.card_name || c.name || 'Card')).trim();
         list.push({
-          title: `${c.name} (${c.bank || 'Card'})`,
-          desc: `Outstanding: ₹${Number(c.outstandingBalance || c.totalDue || 0).toLocaleString('en-IN')} · Due: ${c.dueDate || '—'}`,
+          title: `${cLabel} (${c.bank_name || c.bank || 'Card'})`,
+          desc: `Outstanding: ₹${Number(c.current_due || c.outstandingBalance || c.totalDue || 0).toLocaleString('en-IN')} · Due Day: ${c.due_day || c.dueDate || '—'}`,
           icon: '💳',
           group: 'CARDS',
-          action: () => { if (typeof showPage === 'function') showPage('credit-cards'); }
+          action: () => { if (typeof showPage === 'function') showPage('cards'); }
         });
       });
     }
@@ -355,6 +364,7 @@
         return;
       }
 
+      const _escCmd = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       listEl.innerHTML = items.map((item, idx) => `
         <div class="lm-cmd-item ${idx === _selectedIdx ? 'selected' : ''}" data-idx="${idx}" style="
           padding: 10px 14px; border-radius: 10px; display: flex; align-items: center; gap: 12px; cursor: pointer;
@@ -366,15 +376,20 @@
           <div style="flex: 1; overflow: hidden;">
             <div style="display:flex; align-items:center; gap:8px;">
               <span style="font-size: 13px; font-weight: 600; color: var(--text, #fff); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                ${item.title}
+                ${_escCmd(item.title)}
               </span>
-              ${item.group ? `<span style="font-size: 9px; font-weight:700; padding:1px 5px; border-radius:4px; background:rgba(255,255,255,0.06); color:var(--text-3,#64748b);">${item.group}</span>` : ''}
+              ${item.group ? `<span style="font-size: 9px; font-weight:700; padding:1px 5px; border-radius:4px; background:rgba(255,255,255,0.06); color:var(--text-3,#64748b);">${_escCmd(item.group)}</span>` : ''}
             </div>
-            <div style="font-size: 11px; color: var(--text-2, #94a3b8); margin-top: 1px;">${item.desc}</div>
+            <div style="font-size: 11px; color: var(--text-2, #94a3b8); margin-top: 1px;">${_escCmd(item.desc)}</div>
           </div>
           ${idx === _selectedIdx ? '<span style="font-size: 12px; color: var(--teal, #00f0ff); font-weight: 700;">↵</span>' : ''}
         </div>
       `).join('');
+
+      const activeItem = listEl.querySelector('.lm-cmd-item.selected');
+      if (activeItem && typeof activeItem.scrollIntoView === 'function') {
+        activeItem.scrollIntoView({ block: 'nearest' });
+      }
 
       listEl.querySelectorAll('.lm-cmd-item').forEach(el => {
         el.onclick = function () {
@@ -420,6 +435,9 @@
     renderPalette();
     var el = document.getElementById('lm-command-palette');
     if (el) {
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'true');
+      el.setAttribute('aria-label', 'Command Palette');
       el.style.display = 'flex';
       _isOpen = true;
       setTimeout(() => document.getElementById('lm-cmd-input')?.focus(), 50);

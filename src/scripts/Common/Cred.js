@@ -39,6 +39,33 @@ function bindStrength(input, meter) {
     meter.className = `text-xs ${s.cls}`;
   };
 }
+const _escCred = (str) => String(str == null ? '' : str)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+function _safeCredUrl(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '#';
+  const normalized = /^https?:\/\//i.test(raw) ? raw : (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(raw) ? 'https://' + raw : '');
+  try {
+    const parsed = new URL(normalized, window.location.origin);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.href;
+  } catch (e) {}
+  return '#';
+}
+
+function _bytesToB64Cred(uint8) {
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < uint8.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, uint8.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
 const CryptoVault = (() => {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
@@ -64,9 +91,9 @@ const CryptoVault = (() => {
       { name: 'AES-GCM', iv }, key, enc.encode(text)
     );
     return {
-      cipher: btoa(String.fromCharCode(...new Uint8Array(buf))),
-      iv: btoa(String.fromCharCode(...iv)),
-      salt: btoa(String.fromCharCode(...salt))
+      cipher: _bytesToB64Cred(new Uint8Array(buf)),
+      iv: _bytesToB64Cred(iv),
+      salt: _bytesToB64Cred(salt)
     };
   }
 
@@ -123,21 +150,24 @@ function formatDateSafe(d) {
         hour12: true
       });
 }
-function copyPrimaryPassword(credId) {
+async function copyPrimaryPassword(credId) {
   const c = state.credentials.find(x => x.id === credId);
   if (!c || !c.entries || c.entries.length === 0) {
     showToast('No password found', 'error');
     return;
   }
 
-  const pwd = c.entries[0].password;
-  if (!pwd) {
+  const rawPwd = c.entries[0].password;
+  if (!rawPwd) {
     showToast('Password empty', 'error');
     return;
   }
 
-  navigator.clipboard.writeText(pwd);
-  showToast('Password copied', 'success');
+  if (typeof rawPwd === 'object' && rawPwd.cipher) {
+    return copyDecryptedPassword(credId, c.entries[0].entryId);
+  }
+
+  secureClipboardCopy(String(rawPwd));
 }
 async function changeMasterPassword() {
   const oldPwd = await askMasterPassword('🔑 Current Master Password');
@@ -288,42 +318,44 @@ async function showCredentialsVault() {
   if (!await askMasterPassword()) return;
 
   const creds = (state.credentials || []).filter(c => !c.deleted);
-const rows = creds.map(c => `
-  <div class="glass p-4 rounded-xl mb-3" data-cred="${c.id}">
+const rows = creds.map(c => {
+  const safeHref = _safeCredUrl(c.websiteUrl);
+  return `
+  <div class="glass p-4 rounded-xl mb-3" data-cred="${_escCred(c.id)}">
     <div class="flex justify-between">
       <div>
-        <h3 class="font-semibold">${c.websiteName}  <button onclick="openCredentialActions('${c.id}')"  class="p-2 rounded-lg bg-white/5" style="padding-left:5px;">⋮</button></h3>
-        <a href="${c.websiteUrl}" target="_blank"
+        <h3 class="font-semibold">${_escCred(c.websiteName)}  <button onclick="openCredentialActions('${_escCred(c.id)}')"  class="p-2 rounded-lg bg-white/5" style="padding-left:5px;" aria-label="Credential actions">⋮</button></h3>
+        <a href="${_escCred(safeHref)}" target="_blank" rel="noopener noreferrer"
           class="text-xs text-indigo-400 underline">Go to Website</a>
-        <p class="text-xs text-gray-400 mt-1">${c.remark || ''}</p>
+        <p class="text-xs text-gray-400 mt-1">${_escCred(c.remark || '')}</p>
         <p class="text-[10px] mt-1">
-          📅 ${formatDateSafe(c.createdAt || c.modifiedAt)}
+          📅 ${_escCred(formatDateSafe(c.createdAt || c.modifiedAt))}
         </p>
       </div>
       <!-- Desktop actions -->
 <div class="hidden md:flex gap-2">
-  <button onclick="viewCredential('${c.id}')" class="px-2">👁️</button>
-  <button onclick="copyPrimaryDecryptedPassword('${c.id}')" class="px-2">📋</button>
-  <button onclick="editCredential('${c.id}')" class="px-2">✏️</button>
-  <button onclick="deleteCredential('${c.id}')" class="px-2">🗑️</button>
+  <button onclick="viewCredential('${_escCred(c.id)}')" class="px-2" aria-label="View credential">👁️</button>
+  <button onclick="copyPrimaryDecryptedPassword('${_escCred(c.id)}')" class="px-2" aria-label="Copy password">📋</button>
+  <button onclick="editCredential('${_escCred(c.id)}')" class="px-2" aria-label="Edit credential">✏️</button>
+  <button onclick="deleteCredential('${_escCred(c.id)}')" class="px-2" aria-label="Delete credential">🗑️</button>
 </div>
 
 <!-- Mobile actions -->
 <div class="md:hidden">
  <div class="p-4 space-y-3 text-sm">
       <button class="w-full p-3 rounded-xl bg-white/5"
-        onclick="viewCredential('${c.id}')">
+        onclick="viewCredential('${_escCred(c.id)}')">
         👁️ View
       </button>
       <button class="w-full p-3 rounded-xl bg-white/5"
-        onclick="copyPrimaryDecryptedPassword('${c.id}')">
+        onclick="copyPrimaryDecryptedPassword('${_escCred(c.id)}')">
         📋 Copy
       </button> 
     </div>
   </div>
 </div>
-</div>
-`).join('');
+</div>`;
+}).join('');
 
   showSimpleModal(
     '🔐 Credentials Vault',
@@ -420,17 +452,33 @@ async function askMasterPassword(title = '🔐 Master Password') {
         'text-xs ' + (s <= 1 ? 'text-red-500' : s === 2 ? 'text-yellow-400' : 'text-green-400');
     });
 
-    document.getElementById('unlockBtn').onclick = () => {
-      if (!inp.value) {
+    document.getElementById('unlockBtn').onclick = async () => {
+      const candidate = inp.value;
+      if (!candidate) {
         showToast('Master password required', 'error');
         return;
       }
 
-      // ✅ Cache for session
-      VaultSession.masterPwd = inp.value;
+      // Verify candidate master password against an existing encrypted entry if present
+      const existingEntry = (state.credentials || [])
+        .flatMap(c => (Array.isArray(c.entries) ? c.entries : []))
+        .find(en => en && en.password && typeof en.password === 'object' && en.password.cipher);
+
+      if (existingEntry) {
+        try {
+          await CryptoVault.decrypt(existingEntry.password, candidate);
+        } catch (err) {
+          showToast('Invalid master password', 'error');
+          inp.focus();
+          return;
+        }
+      }
+
+      // ✅ Verified & cached for session
+      VaultSession.masterPwd = candidate;
       VaultSession.unlocked = true;
 
-      resolve(inp.value);
+      resolve(candidate);
     };
   });
 }
@@ -477,20 +525,20 @@ function viewCredential(id) {
   if (!c) return;
 
   showSimpleModal(
-    `🔐 ${c.websiteName}`,
+    `🔐 ${_escCred(c.websiteName)}`,
     `
     <div class="p-4 space-y-3">
-      ${c.entries.map(e => `
+      ${(c.entries || []).map(e => `
         <div class="glass rounded-xl p-3">
-          <div class="text-sm font-medium">${e.username}</div>
+          <div class="text-sm font-medium">${_escCred(e.username)}</div>
           <div class="flex items-center gap-2 mt-1">
            <input type="password" readonly
   class="pwd flex-1 p-2 rounded-lg bg-transparent border border-white/10" /> 
-<button onclick="decryptAndShow(this,'${c.id}','${e.entryId}')">👁️</button>
-<button onclick="copyDecryptedPassword('${c.id}','${e.entryId}')">📋</button>
+<button onclick="decryptAndShow(this,'${_escCred(c.id)}','${_escCred(e.entryId)}')" aria-label="Show password">👁️</button>
+<button onclick="copyDecryptedPassword('${_escCred(c.id)}','${_escCred(e.entryId)}')" aria-label="Copy password">📋</button>
 
           </div>
-          <p class="text-xs text-gray-400 mt-1">${e.note || ''}</p>
+          <p class="text-xs text-gray-400 mt-1">${_escCred(e.note || '')}</p>
         </div>
       `).join('')}
     </div>
@@ -518,17 +566,17 @@ function openCredentialForm(existing) {
         <input id="websiteName"
           class="w-full p-3 rounded-lg bg-transparent border border-white/10"
           placeholder="Website Name"
-          value="${c.websiteName || ''}"
+          value="${_escCred(c.websiteName || '')}"
           required />
         <input id="websiteUrl"
           class="w-full p-3 rounded-lg bg-transparent border border-white/10"
           placeholder="https://example.com"
-          value="${c.websiteUrl || ''}"
+          value="${_escCred(c.websiteUrl || '')}"
           required />
         <textarea id="remark"
           class="w-full p-3 rounded-lg bg-transparent border border-white/10 resize-none"
           rows="2"
-          placeholder="Remarks">${c.remark || ''}</textarea>
+          placeholder="Remarks">${_escCred(c.remark || '')}</textarea>
       </div>
 
       <!-- Logins -->
@@ -563,23 +611,28 @@ function openCredentialForm(existing) {
 }
 
 function credentialEntryCard(e = {}, c = {}) {
+  const hasEncrypted = !!(e && e.password && typeof e.password === 'object' && e.password.cipher);
+  const plainValue = (!hasEncrypted && typeof e.password === 'string') ? e.password : '';
   return `
-    <div class="rounded-xl border border-white/10 p-3 bg-black/20 space-y-2">
+    <div class="cred-entry-card rounded-xl border border-white/10 p-3 bg-black/20 space-y-2" data-entry-id="${_escCred(e.entryId || '')}">
       <input class="username w-full p-2 rounded-lg bg-transparent border border-white/10"
         placeholder="Username / Email"
-        value="${e.username || ''}" />
+        value="${_escCred(e.username || '')}" />
       <div class="flex gap-2">
         <input class="password flex-1 p-2 rounded-lg bg-transparent border border-white/10"
-          placeholder="Password"
+          placeholder="${hasEncrypted ? 'Stored securely (enter new to replace or click 👁️)' : 'Password'}"
           type="password"
-          value="${e.password || ''}" />
+          data-has-encrypted="${hasEncrypted ? '1' : '0'}"
+          data-dirty="0"
+          oninput="this.dataset.dirty='1'"
+          value="${_escCred(plainValue)}" />
         <button type="button"
           class="px-3 rounded-lg bg-white/5"
-          onclick="decryptAndShow(this,'${c.id}','${e.entryId}')">👁️</button> 
+          onclick="decryptAndShow(this,'${_escCred(c.id || '')}','${_escCred(e.entryId || '')}')" aria-label="Reveal password">👁️</button> 
       </div>
       <input class="note w-full p-2 rounded-lg bg-transparent border border-white/10"
         placeholder="Note (optional)"
-        value="${e.note || ''}" />
+        value="${_escCred(e.note || '')}" />
     </div>
   `;
 }
@@ -609,29 +662,41 @@ async function saveCredential(id) {
     ? state.credentials.find(c => c.id === id)
     : null;
 
-  // 🔑 FIXED ENTRY COLLECTION
-  const entryEls = document.querySelectorAll('#credEntries .username');
+  const entryCards = document.querySelectorAll('#credEntries .cred-entry-card');
 
-  if (entryEls.length === 0) {
+  if (entryCards.length === 0) {
     showToast('Please add at least one login', 'error');
     return;
   }
 
+  const existingEntriesMap = new Map(
+    ((existing && Array.isArray(existing.entries)) ? existing.entries : []).map(en => [en.entryId, en])
+  );
+
   const entries = await Promise.all(
-    [...entryEls].map(async usernameEl => {
-      const card = usernameEl.closest('div');
+    [...entryCards].map(async card => {
+      const usernameEl = card.querySelector('.username');
       const pwdEl = card.querySelector('.password');
       const noteEl = card.querySelector('.note');
+      const prevEntryId = card.dataset.entryId || '';
+      const prevEntry = prevEntryId ? existingEntriesMap.get(prevEntryId) : null;
 
-      return {
-        entryId: uid('entry'),
-        username: usernameEl.value.trim(),
-        password: await CryptoVault.encrypt(
+      let encryptedPassword;
+      if (prevEntry && prevEntry.password && pwdEl?.dataset.hasEncrypted === '1' && pwdEl?.dataset.dirty !== '1') {
+        encryptedPassword = prevEntry.password;
+      } else {
+        encryptedPassword = await CryptoVault.encrypt(
           pwdEl?.value || '',
           masterPwd
-        ),
+        );
+      }
+
+      return {
+        entryId: prevEntryId || uid('entry'),
+        username: (usernameEl?.value || '').trim(),
+        password: encryptedPassword,
         note: noteEl?.value || '',
-        createdAt: nowISO1()
+        createdAt: prevEntry?.createdAt || nowISO1()
       };
     })
   );

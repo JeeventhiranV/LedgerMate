@@ -79,7 +79,14 @@
       amount: metadata.amount || 0,
       receiptDate: metadata.date || new Date().toISOString().slice(0, 10),
       storagePath: storagePath,
-      localBlobUrl: URL.createObjectURL(webpBlob),
+      dataUrl: await new Promise((res) => {
+        try {
+          var r = new FileReader();
+          r.onload = () => res(r.result || '');
+          r.onerror = () => res('');
+          r.readAsDataURL(webpBlob);
+        } catch (e) { res(''); }
+      }),
       createdAt: new Date().toISOString()
     };
 
@@ -116,6 +123,9 @@
           .getPublicUrl(storagePath);
 
         record.fileUrl = urlData?.publicUrl || '';
+        if (typeof window.put === 'function' && window.db && window.db.objectStoreNames.contains(DB_STORE_NAME)) {
+          try { await window.put(DB_STORE_NAME, record); } catch (e) {}
+        }
 
         // Save metadata row in receipts_vault table
         await _supabase.from('receipts_vault').insert({
