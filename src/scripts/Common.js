@@ -3682,6 +3682,12 @@ async function mergeRestore(payload) {
   const pendingSet = new Set(pendingList);
   let preservedLocalCount = 0;
   const preservedStores = new Set();
+  const conflicts = [];
+  const normalizeForDiff = (obj) => {
+    try {
+      return JSON.stringify(obj, (k, v) => (k === 'updatedAt' || k === 'createdAt' ? undefined : v));
+    } catch (e) { return ''; }
+  };
 
   const upsertList = async (store, arr) => {
     if (!Array.isArray(arr)) return;
@@ -3695,7 +3701,19 @@ async function mergeRestore(payload) {
               if (existing) {
                 const existingTs = parseTs(existing.updatedAt);
                 const remoteTs = parseTs(item.updatedAt);
-                if (existingTs > remoteTs || (existingTs === 0 && remoteTs === 0 && pendingSet.has(store))) {
+                const localWins = existingTs > remoteTs || (existingTs === 0 && remoteTs === 0 && pendingSet.has(store));
+                const isGenuineDivergence = (existingTs !== remoteTs || pendingSet.has(store)) && normalizeForDiff(existing) !== normalizeForDiff(item);
+                if (isGenuineDivergence && conflicts.length < 50) {
+                  conflicts.push({
+                    store,
+                    id: String(item.id),
+                    localRecord: existing,
+                    remoteRecord: item,
+                    winner: localWins ? 'local' : 'remote',
+                    detectedAt: new Date().toISOString()
+                  });
+                }
+                if (localWins) {
                   preservedLocalCount++;
                   preservedStores.add(store);
                   continue; // local record is newer or uncommitted, preserve local
@@ -3961,10 +3979,14 @@ async function mergeRestore(payload) {
   if (window.LM_Bus && (!window.LM_CloudSync || !window.LM_CloudSync.isImporting || !window.LM_CloudSync.isImporting())) {
     window.LM_Bus.emit('lm:data:changed');
   }
+  if (conflicts.length && window.LM_CloudSync && typeof window.LM_CloudSync.recordConflicts === 'function') {
+    window.LM_CloudSync.recordConflicts(conflicts);
+  }
   return {
     ok: true,
     preservedLocalCount,
-    preservedStores: Array.from(preservedStores)
+    preservedStores: Array.from(preservedStores),
+    conflicts
   };
 }
 

@@ -1027,8 +1027,62 @@
         route: resolveRemRoute(r)
       }));
 
+    // Include Study Hub SRS flashcard review & daily streak alerts
+    const studyReminders = [];
+    try {
+      const todayISO = (typeof DateUtils !== 'undefined' && typeof DateUtils.todayISO === 'function')
+        ? DateUtils.todayISO()
+        : now.toISOString().slice(0, 10);
+      const studyPrefsRaw = localStorage.getItem('lm_study_push_prefs') || localStorage.getItem('lm_push_prefs');
+      const studyPrefs = studyPrefsRaw ? JSON.parse(studyPrefsRaw) : { enabled: true, hour: 20, minute: 0, srsAlert: true, streakAlert: true };
+      const studyTime = String(studyPrefs.hour != null ? studyPrefs.hour : 20).padStart(2, '0') + ':' + String(studyPrefs.minute != null ? studyPrefs.minute : 0).padStart(2, '0');
+
+      const srsRaw = localStorage.getItem('study_srs_cards_v1');
+      if (srsRaw && studyPrefs.srsAlert !== false) {
+        const srsCards = JSON.parse(srsRaw);
+        const dueCount = Array.isArray(srsCards)
+          ? srsCards.filter(c => c && c.dueDate && String(c.dueDate).slice(0, 10) <= todayISO).length
+          : 0;
+        if (dueCount > 0) {
+          studyReminders.push({
+            id: 'study_srs_due_' + todayISO,
+            title: '🧠 ' + dueCount + ' Study Flashcard' + (dueCount > 1 ? 's' : '') + ' Due',
+            note: 'Open Study Hub spaced repetition to keep concepts sharp.',
+            dueDate: todayISO,
+            time: studyTime,
+            leadMinutes: 0,
+            priority: 'normal',
+            category: 'study',
+            recurrence: 'none',
+            tag: 'Study SRS',
+            route: './study/index.html#srs'
+          });
+        }
+      }
+
+      const streakCount = Number(localStorage.getItem('study_streak_count') || 0);
+      if (streakCount > 0 && studyPrefs.streakAlert !== false) {
+        const streakHour = Math.min(23, Number(studyPrefs.hour != null ? studyPrefs.hour : 20));
+        const streakMin = Math.min(59, Number(studyPrefs.minute != null ? studyPrefs.minute : 0) + 15);
+        const streakTime = String(streakHour).padStart(2, '0') + ':' + String(streakMin >= 60 ? 45 : streakMin).padStart(2, '0');
+        studyReminders.push({
+          id: 'study_streak_' + todayISO,
+          title: '🔥 Protect Your ' + streakCount + '-Day Study Streak',
+          note: 'Review 1 topic or quiz question in Study Hub today.',
+          dueDate: todayISO,
+          time: streakTime,
+          leadMinutes: 0,
+          priority: 'normal',
+          category: 'study',
+          recurrence: 'daily',
+          tag: 'Study Streak',
+          route: './study/index.html'
+        });
+      }
+    } catch (e) {}
+
     return {
-      reminders: compiledReminders,
+      reminders: compiledReminders.concat(studyReminders),
       creditCards: compiledCards,
       loans: compiledLoans,
       emiLoans: compiledEmis,
@@ -1044,6 +1098,8 @@
       const payload = buildNativeSyncPayload();
       if (window.AndroidBridge && typeof window.AndroidBridge.syncRemindersToNative === 'function') {
         window.AndroidBridge.syncRemindersToNative(JSON.stringify(payload));
+      } else if (window.LMPush && typeof window.LMPush.syncScheduledReminders === 'function') {
+        window.LMPush.syncScheduledReminders(payload.reminders);
       }
       renderNativeHealthBanner();
     } catch (e) {

@@ -1,0 +1,50 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_ledgermate"
+        android:shortcutShortLabel="@string/shortcut_add_expense_short"
+        android:shortcutLongLabel="@string/shortcut_add_expense_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jeeva.ledgermate"
+            android:targetClass="com.jeeva.ledgermate.MainActivity"
+            android:data="ledgermate://app?route=dashboard&amp;act=quick-add" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="credit_cards"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_ledgermate"
+        android:shortcutShortLabel="@string/shortcut_cards_short"
+        android:shortcutLongLabel="@string/shortcut_cards_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jeeva.ledgermate"
+            android:targetClass="com.jeeva.ledgermate.MainActivity"
+            android:data="ledgermate://credit-cards" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="loans"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_ledgermate"
+        android:shortcutShortLabel="@string/shortcut_loans_short"
+        android:shortcutLongLabel="@string/shortcut_loans_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jeeva.ledgermate"
+            android:targetClass="com.jeeva.ledgermate.MainActivity"
+            android:data="ledgermate://loans" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="reminders"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_ledgermate"
+        android:shortcutShortLabel="@string/shortcut_reminders_short"
+        android:shortcutLongLabel="@string/shortcut_reminders_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jeeva.ledgermate"
+            android:targetClass="com.jeeva.ledgermate.MainActivity"
+            android:data="ledgermate://notifications" />
+    </shortcut>
+</shortcuts>

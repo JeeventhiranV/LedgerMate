@@ -197,11 +197,61 @@
   /* ── Boot ─────────────────────────────────────────────────── */
   document.addEventListener('DOMContentLoaded', _wireBusEvents);
 
+  /* ── Sync upcoming scheduled reminders for closed Desktop/iOS Web Push ── */
+  function syncScheduledReminders(reminders) {
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.syncRemindersToNative === 'function') {
+        return Promise.resolve(false); // Android uses native ExactAlarmReceiver offline
+      }
+      var st = _loadState();
+      if (!st || !st.subscription) return Promise.resolve(false);
+      var sb = window._supabase || window.supabase;
+      if (!sb || !sb.auth) return Promise.resolve(false);
+
+      var now = Date.now();
+      var upcoming = (Array.isArray(reminders) ? reminders : [])
+        .filter(function (r) { return r && !r.completed && r.dueDate; })
+        .map(function (r) {
+          var timeStr = (r.time && /^\d{2}:\d{2}/.test(r.time)) ? r.time.slice(0, 5) : '09:00';
+          var dt = new Date(r.dueDate + 'T' + timeStr + ':00');
+          var triggerMs = dt.getTime() - (Math.max(0, Number(r.leadMinutes || 0)) * 60000);
+          return { r: r, triggerMs: triggerMs };
+        })
+        .filter(function (x) { return Number.isFinite(x.triggerMs) && x.triggerMs > now && x.triggerMs <= now + (14 * 86400000); })
+        .slice(0, 20);
+
+      if (!upcoming.length) return Promise.resolve(true);
+
+      return sb.auth.getSession().then(function (res) {
+        var uid = res && res.data && res.data.session && res.data.session.user && res.data.session.user.id;
+        if (!uid) return false;
+        var rows = upcoming.map(function (x) {
+          return {
+            user_id: uid,
+            id: String(x.r.id || x.r.title).slice(0, 64),
+            title: String(x.r.title || 'LedgerMate Reminder').slice(0, 120),
+            body: String(x.r.note || 'Scheduled reminder due').slice(0, 240),
+            route_url: String(x.r.route || './?route=notifications').slice(0, 200),
+            trigger_at: new Date(x.triggerMs).toISOString(),
+            sent: false,
+            updated_at: new Date().toISOString()
+          };
+        });
+        return sb.from('user_scheduled_alerts').upsert(rows, { onConflict: 'user_id,id' })
+          .then(function () { return true; })
+          .catch(function () { return false; });
+      }).catch(function () { return false; });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+
   window.LMPush = {
     request  : request,
     subscribe: subscribe,
     notify   : notify,
-    getState : getState
+    getState : getState,
+    syncScheduledReminders: syncScheduledReminders
   };
 
 }());

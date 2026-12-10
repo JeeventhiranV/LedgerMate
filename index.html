@@ -1188,6 +1188,7 @@
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button type="button" class="lm-btn lm-btn-primary" onclick="openAddTransactionModal()">+ Add Transaction</button>
+              <button type="button" class="lm-btn lm-btn-secondary" onclick="window.LM_StatementParser && window.LM_StatementParser.openFilePicker()" title="Upload monthly PDF, Word (.docx), Excel (.xlsx), or CSV statement">📄 Import Statement</button>
               <button type="button" class="lm-btn lm-btn-secondary" onclick="window.exportTransactionsCSV && window.exportTransactionsCSV()" title="Export transactions to CSV">📥 Export CSV</button>
               <button type="button" class="lm-btn lm-btn-secondary" onclick="window.LM_CategoryRules && window.LM_CategoryRules.showRulesModal()" title="Automate category assignment">🏷️ Category Rules</button>
             </div>
@@ -2013,6 +2014,7 @@ function setGreeting() {
   <script src="./src/scripts/Modules/CategoryRules.js"></script>
   <!-- Statement Intelligence & Automated Reconciliation -->
   <script src="./src/scripts/Core/ReconciliationEngine.js"></script>
+  <script src="./src/scripts/Modules/DocumentZipReader.js"></script>
   <script src="./src/scripts/Modules/PDFStatementParser.js"></script>
   <script src="./src/scripts/Modules/StatementParser.js"></script>
   <!-- Indian Tax & Capital Gains Intelligence -->

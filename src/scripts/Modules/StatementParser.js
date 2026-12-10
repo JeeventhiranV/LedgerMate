@@ -48,8 +48,36 @@
     return new Date().toISOString().slice(0, 10);
   }
 
-  // Robust CSV Line Parser
-  function parseCSV(text) {
+  // Safe HTML escaper for statement narrations
+  function _esc(str) {
+    if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') {
+      return window.escapeHtml(str);
+    }
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // Delimiter auto-detection for CSV/TSV/pipe-separated text statements
+  function detectDelimiter(sample) {
+    var firstLines = String(sample || '').split(/\r?\n/).slice(0, 8).join('\n');
+    var counts = { ',': 0, '\t': 0, ';': 0, '|': 0 };
+    Object.keys(counts).forEach(function (d) {
+      counts[d] = (firstLines.split(d).length - 1);
+    });
+    var best = ',', bestCount = counts[','];
+    Object.keys(counts).forEach(function (d) {
+      if (counts[d] > bestCount) { best = d; bestCount = counts[d]; }
+    });
+    return best;
+  }
+
+  // Robust Delimited Line Parser (CSV, TSV, Semicolon, Pipe)
+  function parseCSV(text, delimiter) {
+    var sep = delimiter || detectDelimiter(text);
     var lines = [];
     var row = [''];
     var inQuotes = false;
@@ -58,7 +86,7 @@
       if (c === '"') {
         if (inQuotes && next === '"') { row[row.length - 1] += '"'; i++; }
         else { inQuotes = !inQuotes; }
-      } else if (c === ',' && !inQuotes) {
+      } else if (c === sep && !inQuotes) {
         row.push('');
       } else if ((c === '\r' || c === '\n') && !inQuotes) {
         if (c === '\r' && next === '\n') { i++; }
@@ -104,18 +132,52 @@
     return map;
   }
 
-  // Main CSV Statement Parser
-  function parseStatement(csvContent) {
-    var rows = parseCSV(csvContent);
+  // Mark duplicate transactions against existing ledger (refNo OR date + amount + type)
+  function markDuplicates(transactions) {
+    var existingTxs = (typeof window !== 'undefined' && window.state && Array.isArray(window.state.transactions))
+      ? window.state.transactions
+      : [];
+
+    return (transactions || []).map(function (t) {
+      var amt = Math.round(Number(t.amount || 0) * 100);
+      var ref = String(t.refNo || '').trim().toLowerCase();
+      var isDup = existingTxs.some(function (ex) {
+        if (ref && ex.refNo && String(ex.refNo).trim().toLowerCase() === ref && ex.date === t.date) {
+          return true;
+        }
+        return (
+          ex.date === t.date &&
+          Math.abs(Math.round(Number(ex.amount || 0) * 100) - amt) <= 1 &&
+          (ex.type || 'out') === (t.type || 'out')
+        );
+      });
+      var smartCat = t.category;
+      if ((!smartCat || smartCat === 'Other') && typeof window !== 'undefined' && window.LM_CategoryRules?.suggestCategory) {
+        smartCat = window.LM_CategoryRules.suggestCategory(t.name, t.type);
+      }
+      if ((!smartCat || smartCat === 'Other') && typeof window !== 'undefined' && window.LM_PDFStatementParser?.guessCategory) {
+        smartCat = window.LM_PDFStatementParser.guessCategory(t.name);
+      }
+      return Object.assign({}, t, {
+        category: smartCat || 'Other',
+        _initialCategory: smartCat || 'Other',
+        isDuplicate: isDup,
+        selected: !isDup
+      });
+    });
+  }
+
+  // Parse structured 2D rows (from CSV, XLSX, DOCX tables, or HTML-XLS exports)
+  function parseStructuredRows(rows, meta) {
     if (!rows || rows.length < 2) {
-      return { error: 'File is empty or contains insufficient data rows.' };
+      return { error: 'Document contains insufficient table rows to import.' };
     }
 
     var headerIdx = -1;
     var colMap = null;
-    for (var r = 0; r < Math.min(rows.length, 15); r++) {
-      var map = detectColumns(rows[r]);
-      if (map.date !== -1 && (map.amount !== -1 || (map.debit !== -1 && map.credit !== -1) || map.desc !== -1)) {
+    for (var r = 0; r < Math.min(rows.length, 25); r++) {
+      var map = detectColumns(rows[r].map(function (c) { return String(c || ''); }));
+      if (map.date !== -1 && (map.amount !== -1 || (map.debit !== -1 && map.credit !== -1) || map.debit !== -1 || map.desc !== -1)) {
         headerIdx = r;
         colMap = map;
         break;
@@ -123,36 +185,39 @@
     }
 
     if (headerIdx === -1 || !colMap) {
-      return { error: 'Could not automatically identify bank statement headers. Please ensure Date and Amount columns are present.' };
+      return { error: 'Could not identify Date & Amount columns in table.' };
     }
 
-    var transactions = [];
-    var existingTxs = (window.state && Array.isArray(window.state.transactions)) ? window.state.transactions : [];
-
+    var rawTxs = [];
     for (var i = headerIdx + 1; i < rows.length; i++) {
       var row = rows[i];
-      if (row.length <= 1 || !row[colMap.date]) continue;
+      if (!row || row.length <= 1 || !row[colMap.date]) continue;
+      var rawDate = String(row[colMap.date] || '').trim();
+      if (!rawDate || /opening|closing|total|balance|statement/i.test(rawDate)) continue;
 
-      var date = parseFlexibleDate(row[colMap.date]);
-      var desc = colMap.desc !== -1 ? (row[colMap.desc] || 'Bank Transaction').trim() : 'Bank Transaction';
+      var date = parseFlexibleDate(rawDate);
+      var desc = colMap.desc !== -1 ? (String(row[colMap.desc] || 'Bank Transaction')).trim() : 'Bank Transaction';
 
       var amount = 0;
       var type = 'out';
 
-      if (colMap.debit !== -1 && colMap.credit !== -1) {
-        var deb = cleanAmount(row[colMap.debit]);
-        var cred = cleanAmount(row[colMap.credit]);
+      if (colMap.debit !== -1 || colMap.credit !== -1) {
+        var deb = colMap.debit !== -1 ? cleanAmount(row[colMap.debit]) : 0;
+        var cred = colMap.credit !== -1 ? cleanAmount(row[colMap.credit]) : 0;
         if (cred > 0 && deb === 0) {
           amount = cred;
           type = 'in';
-        } else {
+        } else if (deb > 0) {
           amount = deb;
           type = 'out';
         }
-      } else if (colMap.amount !== -1) {
-        amount = cleanAmount(row[colMap.amount]);
+      }
+      if (amount === 0 && colMap.amount !== -1) {
+        var rawAmtStr = String(row[colMap.amount] || '').trim();
+        amount = cleanAmount(rawAmtStr);
+        if (/cr\b/i.test(rawAmtStr) || rawAmtStr.startsWith('+')) type = 'in';
         if (colMap.type !== -1) {
-          var tStr = (row[colMap.type] || '').toLowerCase();
+          var tStr = String(row[colMap.type] || '').toLowerCase();
           if (tStr.includes('cr') || tStr.includes('credit') || tStr.includes('deposit') || tStr.includes('in')) {
             type = 'in';
           }
@@ -161,50 +226,136 @@
 
       if (amount <= 0) continue;
 
+      var refMatch = desc.match(/(?:UPI|IMPS|NEFT|CHQ|REF|TXN)[-\/\s:]?([A-Za-z0-9]{6,})/i);
+      var refNo = refMatch ? refMatch[0].replace(/\s+/g, '') : '';
+
       var category = 'Other';
-      if (window.LM_CategoryRules) {
-        if (typeof window.LM_CategoryRules.suggestCategory === 'function') {
-          category = window.LM_CategoryRules.suggestCategory(desc, type);
-        } else if (typeof window.LM_CategoryRules.categorize === 'function') {
-          category = window.LM_CategoryRules.categorize(desc, amount);
-        }
+      if (typeof window !== 'undefined' && window.LM_CategoryRules?.suggestCategory) {
+        category = window.LM_CategoryRules.suggestCategory(desc, type);
       }
-      if ((!category || category === 'Other') && window.LM_PDFStatementParser && typeof window.LM_PDFStatementParser.guessCategory === 'function') {
+      if ((!category || category === 'Other') && typeof window !== 'undefined' && window.LM_PDFStatementParser?.guessCategory) {
         category = window.LM_PDFStatementParser.guessCategory(desc);
       }
 
-      var isDuplicate = existingTxs.some(t => {
-        return (
-          t.date === date &&
-          Math.abs(Number(t.amount) - amount) < 0.01 &&
-          (t.type || 'out') === type
-        );
-      });
-
-      transactions.push({
+      rawTxs.push({
         id: 'stmt_tx_' + Math.random().toString(36).slice(2, 9) + '_' + Date.now().toString(36),
         date: date,
         name: desc,
         amount: amount,
         type: type,
         category: category,
-        notes: `Imported via Bank Statement`,
-        tags: 'Statement Import',
-        isDuplicate: isDuplicate,
-        selected: !isDuplicate
+        refNo: refNo,
+        notes: 'Imported via Monthly Statement',
+        tags: 'Statement Import'
       });
     }
 
-    if (!transactions.length) {
-      return { error: 'No valid transaction records found in statement.' };
+    if (!rawTxs.length) {
+      return { error: 'No valid transaction rows found in statement.' };
     }
 
+    var transactions = markDuplicates(rawTxs);
+    var fullText = rows.slice(0, 15).map(function (r) { return r.join(' '); }).join(' ');
+    var bank = (meta && meta.bank) || (typeof window !== 'undefined' && window.LM_PDFStatementParser?.detectBankProfile?.(fullText)) || 'GENERIC';
+
     return {
+      bank: bank,
+      isCreditCard: !!(meta && meta.isCreditCard) || (typeof window !== 'undefined' && window.LM_PDFStatementParser?.isCreditCardStatement?.(fullText)),
+      fileName: (meta && meta.fileName) || '',
       totalRows: rows.length,
       parsedTransactions: transactions.length,
-      duplicates: transactions.filter(t => t.isDuplicate).length,
+      duplicates: transactions.filter(function (t) { return t.isDuplicate; }).length,
       transactions: transactions
     };
+  }
+
+  // Main CSV Statement Parser
+  function parseStatement(csvContent, meta) {
+    var rows = parseCSV(csvContent);
+    if (!rows || rows.length < 2) {
+      // Fallback: unstructured TXT bank statement lines via PDFStatementParser.parseTextLines
+      if (typeof window !== 'undefined' && window.LM_PDFStatementParser) {
+        var textLines = String(csvContent || '').split(/\r?\n/);
+        var bankProf = window.LM_PDFStatementParser.detectBankProfile(csvContent);
+        var lineTxs = window.LM_PDFStatementParser.parseTextLines(textLines, bankProf);
+        if (lineTxs.length > 0) {
+          var finalTxs = markDuplicates(lineTxs);
+          return {
+            bank: bankProf,
+            isCreditCard: window.LM_PDFStatementParser.isCreditCardStatement?.(csvContent) || false,
+            fileName: (meta && meta.fileName) || '',
+            parsedTransactions: finalTxs.length,
+            duplicates: finalTxs.filter(function (t) { return t.isDuplicate; }).length,
+            transactions: finalTxs
+          };
+        }
+      }
+      return { error: 'File is empty or contains insufficient statement data.' };
+    }
+    return parseStructuredRows(rows, meta);
+  }
+
+  // Unified File Buffer Parser (.pdf, .docx, .xlsx, .xls, .csv, .tsv, .txt)
+  async function parseFileBuffer(arrayBuffer, fileName, password) {
+    var nameLower = String(fileName || '').toLowerCase();
+
+    if (nameLower.endsWith('.pdf')) {
+      if (!window.LM_PDFStatementParser) throw new Error('PDF parser engine not loaded');
+      var pdfRes = await window.LM_PDFStatementParser.parsePDFBuffer(arrayBuffer, password || '');
+      if (pdfRes && pdfRes.requiresPassword) return pdfRes;
+      if (pdfRes && Array.isArray(pdfRes.transactions)) {
+        pdfRes.transactions = markDuplicates(pdfRes.transactions);
+        pdfRes.duplicates = pdfRes.transactions.filter(function (t) { return t.isDuplicate; }).length;
+        pdfRes.fileName = fileName;
+      }
+      return pdfRes;
+    }
+
+    if (nameLower.endsWith('.docx')) {
+      if (!window.LM_DocumentZipReader) throw new Error('DOCX reader module not loaded');
+      var docx = await window.LM_DocumentZipReader.extractDocxRows(arrayBuffer);
+      if (docx.rows && docx.rows.length >= 2) {
+        var tableRes = parseStructuredRows(docx.rows, { fileName: fileName });
+        if (!tableRes.error) return tableRes;
+      }
+      if (window.LM_PDFStatementParser && docx.lines && docx.lines.length) {
+        var bankD = window.LM_PDFStatementParser.detectBankProfile(docx.fullText);
+        var lineD = window.LM_PDFStatementParser.parseTextLines(docx.lines, bankD);
+        if (lineD.length) {
+          var dedupD = markDuplicates(lineD);
+          return {
+            bank: bankD,
+            isCreditCard: window.LM_PDFStatementParser.isCreditCardStatement?.(docx.fullText) || false,
+            fileName: fileName,
+            parsedTransactions: dedupD.length,
+            duplicates: dedupD.filter(function (t) { return t.isDuplicate; }).length,
+            transactions: dedupD
+          };
+        }
+      }
+      return { error: 'No recognizable bank statement table or transaction lines found in this .docx document.' };
+    }
+
+    if (nameLower.endsWith('.xlsx')) {
+      if (!window.LM_DocumentZipReader) throw new Error('XLSX reader module not loaded');
+      var xlsx = await window.LM_DocumentZipReader.extractXlsxRows(arrayBuffer);
+      return parseStructuredRows(xlsx.rows, { fileName: fileName });
+    }
+
+    if (nameLower.endsWith('.xls')) {
+      var rawHtml = new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(arrayBuffer));
+      if (/<table|<tr/i.test(rawHtml) && window.LM_DocumentZipReader) {
+        var htmlRes = window.LM_DocumentZipReader.extractHtmlTableRows(rawHtml);
+        return parseStructuredRows(htmlRes.rows, { fileName: fileName });
+      }
+      if (/[,;\t]/.test(rawHtml) && !rawHtml.slice(0, 8).includes('\ufffd')) {
+        return parseStatement(rawHtml, { fileName: fileName });
+      }
+      return { error: 'Legacy binary .xls (Excel 97–2003) detected. Please save/export as .xlsx, .csv, or .pdf from your bank or spreadsheet app.' };
+    }
+
+    var textContent = new TextDecoder('utf-8').decode(new Uint8Array(arrayBuffer));
+    return parseStatement(textContent, { fileName: fileName });
   }
 
   // Show Password Prompt for Encrypted PDFs
@@ -266,45 +417,90 @@
     };
   }
 
-  // Show Import Modal with Preview and Reconciliation Trigger
+  // Show Import Modal with Account Linking, Smart Categorization & Reconciliation Trigger
   function showImportModal(parsedResult) {
-    var txs = parsedResult.transactions;
+    var existingModal = document.getElementById('lm-stmt-modal');
+    if (existingModal) existingModal.remove();
+
+    var txs = Array.isArray(parsedResult.transactions) ? parsedResult.transactions : [];
+    var bankBadge = (parsedResult.bank && parsedResult.bank !== 'GENERIC') ? parsedResult.bank : '';
+    var fileLabel = parsedResult.fileName ? _esc(parsedResult.fileName) : 'Monthly Statement';
+
+    // Build target accounts & credit cards options
+    var cards = (typeof window !== 'undefined' && window.state && Array.isArray(window.state.credit_cards))
+      ? window.state.credit_cards
+      : [];
+    var existingAccs = new Set(['Bank Account', 'Savings Account', 'UPI', 'Cash']);
+    if (typeof window !== 'undefined' && window.state && Array.isArray(window.state.transactions)) {
+      window.state.transactions.forEach(function (tx) {
+        if (tx && tx.account) existingAccs.add(String(tx.account).trim());
+      });
+    }
+    var accountOptions = Array.from(existingAccs).filter(Boolean).map(function (acc) {
+      return { value: acc, label: '🏦 ' + acc, cardId: '' };
+    });
+    cards.forEach(function (c) {
+      var labelName = ((c.bank_name ? c.bank_name + ' ' : '') + (c.card_name || c.name || 'Credit Card')).trim();
+      accountOptions.unshift({ value: labelName, label: '💳 ' + labelName + ' (Credit Card)', cardId: c.id || '' });
+    });
+
+    // Auto-select matching bank or card if detected
+    var defaultTarget = accountOptions.find(function (opt) {
+      if (parsedResult.isCreditCard && opt.cardId && bankBadge) {
+        return opt.value.toUpperCase().includes(bankBadge);
+      }
+      return bankBadge && opt.value.toUpperCase().includes(bankBadge);
+    }) || accountOptions[0];
+
+    var totExp = txs.filter(t => t.selected && t.type === 'out').reduce((s, t) => s + Number(t.amount || 0), 0);
+    var totInc = txs.filter(t => t.selected && t.type === 'in').reduce((s, t) => s + Number(t.amount || 0), 0);
+
     var modal = document.createElement('div');
     modal.className = 'modal-overlay show';
     modal.id = 'lm-stmt-modal';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(4px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.72);backdrop-filter:blur(5px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;';
 
     modal.innerHTML = `
-      <div style="background:var(--surface-card,#0c1026);border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:16px;max-width:880px;width:100%;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 12px 36px rgba(0,0,0,0.5);overflow:hidden;">
+      <div style="background:var(--surface-card,#0c1026);border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:16px;max-width:940px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 36px rgba(0,0,0,0.55);overflow:hidden;">
         
-        <div style="padding:16px 24px;border-bottom:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;">
+        <div style="padding:14px 20px;border-bottom:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;gap:12px;">
           <div>
-            <h3 style="margin:0;font-size:18px;font-weight:700;color:var(--text,#f1f5f9);display:flex;align-items:center;gap:8px;">
-              <span>📄</span> Statement Preview (${txs.length} transactions)
+            <h3 style="margin:0;font-size:17px;font-weight:700;color:var(--text,#f1f5f9);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>📄</span> ${fileLabel}
+              ${bankBadge ? `<span style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(0,240,255,0.15);color:#00f0ff;font-weight:700;">${_esc(bankBadge)}</span>` : ''}
+              ${parsedResult.isCreditCard ? `<span style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(168,85,247,0.15);color:#c084fc;font-weight:700;">Credit Card</span>` : ''}
             </h3>
-            <div style="font-size:12px;color:var(--text-2,#94a3b8);margin-top:4px;">
-              Found ${parsedResult.duplicates || 0} potential duplicates (pre-deselected).
+            <div style="font-size:12px;color:var(--text-2,#94a3b8);margin-top:3px;">
+              Parsed ${txs.length} transactions · ${parsedResult.duplicates || 0} duplicates skipped · Auto-categorized with CategoryRules
             </div>
           </div>
           <button id="lm-stmt-close" style="background:none;border:none;color:var(--text-3,#64748b);font-size:24px;cursor:pointer;">×</button>
         </div>
 
-        <div style="padding:12px 24px;background:rgba(0,0,0,0.2);display:flex;justify-content:space-between;align-items:center;font-size:12px;border-bottom:1px solid var(--border,rgba(255,255,255,0.06));">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text,#f1f5f9);font-weight:600;">
-            <input type="checkbox" id="lm-stmt-select-all" checked style="cursor:pointer;" /> Select All Non-Duplicates
-          </label>
-          <span id="lm-stmt-selected-summary" style="color:var(--teal,#00f0ff);font-weight:600;">
-            Selected: ${txs.filter(t => t.selected).length} / ${txs.length}
-          </span>
+        <div style="padding:10px 20px;background:rgba(0,0,0,0.22);display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;font-size:12px;border-bottom:1px solid var(--border,rgba(255,255,255,0.06));">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text,#f1f5f9);font-weight:600;">
+              <input type="checkbox" id="lm-stmt-select-all" checked style="cursor:pointer;" /> Select Non-Duplicates
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;color:var(--text-2,#94a3b8);">
+              Account:
+              <select id="lm-stmt-target-account" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:6px;color:#fff;padding:4px 8px;font-size:12px;">
+                ${accountOptions.map(opt => `<option value="${_esc(opt.value)}" data-card-id="${_esc(opt.cardId)}" ${defaultTarget && defaultTarget.value === opt.value ? 'selected' : ''}>${_esc(opt.label)}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div id="lm-stmt-selected-summary" style="color:var(--teal,#00f0ff);font-weight:600;">
+            Selected: ${txs.filter(t => t.selected).length}/${txs.length} · Out: ₹${totExp.toLocaleString('en-IN')} · In: ₹${totInc.toLocaleString('en-IN')}
+          </div>
         </div>
 
-        <div style="flex:1;overflow-y:auto;padding:12px 24px;">
+        <div style="flex:1;overflow-y:auto;padding:10px 20px;-webkit-overflow-scrolling:touch;">
           <table style="width:100%;border-collapse:collapse;font-size:12px;color:var(--text,#f1f5f9);">
             <thead>
               <tr style="border-bottom:1px solid var(--border,rgba(255,255,255,0.1));text-align:left;color:var(--text-3,#64748b);">
-                <th style="padding:8px 4px;width:32px;"></th>
+                <th style="padding:8px 4px;width:28px;"></th>
                 <th style="padding:8px 6px;">Date</th>
-                <th style="padding:8px 6px;">Description</th>
+                <th style="padding:8px 6px;">Description / Merchant</th>
                 <th style="padding:8px 6px;">Category</th>
                 <th style="padding:8px 6px;text-align:right;">Amount</th>
                 <th style="padding:8px 6px;text-align:center;">Type</th>
@@ -313,22 +509,26 @@
             <tbody>
               ${txs.map((t, idx) => `
                 <tr style="border-bottom:1px solid rgba(255,255,255,0.04);${t.isDuplicate ? 'opacity:0.45;background:rgba(239,68,68,0.04);' : ''}">
-                  <td style="padding:8px 4px;">
+                  <td style="padding:7px 4px;">
                     <input type="checkbox" class="lm-stmt-row-cb" data-idx="${idx}" ${t.selected ? 'checked' : ''} style="cursor:pointer;" />
                   </td>
-                  <td style="padding:8px 6px;white-space:nowrap;font-family:var(--font-m,monospace);">${t.date}</td>
-                  <td style="padding:8px 6px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${t.name}">
-                    ${t.name}
-                    ${t.isDuplicate ? '<span style="margin-left:6px;font-size:10px;color:var(--rose,#f43f5e);font-weight:600;">⚠️ Exists</span>' : ''}
+                  <td style="padding:7px 6px;white-space:nowrap;font-family:var(--font-m,monospace);">${_esc(t.date)}</td>
+                  <td style="padding:7px 6px;min-width:160px;">
+                    <input type="text" class="lm-stmt-name-input" data-idx="${idx}" value="${_esc(t.name)}" style="width:100%;background:transparent;border:1px solid transparent;border-radius:4px;color:inherit;padding:2px 4px;font-size:12px;" />
+                    ${t.isDuplicate ? '<span style="font-size:10px;color:var(--rose,#f43f5e);font-weight:600;">⚠️ Duplicate</span>' : ''}
                   </td>
-                  <td style="padding:8px 6px;">
-                    <input type="text" class="lm-stmt-cat-input" data-idx="${idx}" value="${t.category}" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.08));border-radius:4px;color:#fff;padding:2px 6px;font-size:11px;width:95px;" />
+                  <td style="padding:7px 6px;">
+                    <input type="text" class="lm-stmt-cat-input" data-idx="${idx}" value="${_esc(t.category)}" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.08));border-radius:4px;color:#fff;padding:3px 6px;font-size:11px;width:98px;" />
                   </td>
-                  <td style="padding:8px 6px;text-align:right;font-weight:600;font-family:var(--font-m,monospace);color:${t.type === 'in' ? 'var(--emerald,#10b981)' : 'var(--rose,#f43f5e)'};">
-                    ${t.type === 'in' ? '+' : '−'}₹${t.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  <td style="padding:7px 6px;text-align:right;font-weight:600;white-space:nowrap;font-family:var(--font-m,monospace);color:${t.type === 'in' ? 'var(--emerald,#10b981)' : t.type === 'transfer' ? '#38bdf8' : 'var(--rose,#f43f5e)'};">
+                    ${t.type === 'in' ? '+' : t.type === 'transfer' ? '⇄ ' : '−'}₹${Number(t.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </td>
-                  <td style="padding:8px 6px;text-align:center;">
-                    <span style="padding:2px 6px;border-radius:6px;font-size:10px;font-weight:600;background:${t.type === 'in' ? 'rgba(16,185,129,0.15);color:#10b981' : 'rgba(244,63,94,0.15);color:#f43f5e'}">${t.type === 'in' ? 'INCOME' : 'EXPENSE'}</span>
+                  <td style="padding:7px 6px;text-align:center;">
+                    <select class="lm-stmt-type-select" data-idx="${idx}" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:6px;color:#fff;font-size:10px;padding:3px 5px;font-weight:600;">
+                      <option value="out" ${t.type === 'out' ? 'selected' : ''}>EXPENSE</option>
+                      <option value="in" ${t.type === 'in' ? 'selected' : ''}>INCOME</option>
+                      <option value="transfer" ${t.type === 'transfer' ? 'selected' : ''}>TRANSFER</option>
+                    </select>
                   </td>
                 </tr>
               `).join('')}
@@ -336,15 +536,15 @@
           </table>
         </div>
 
-        <div style="padding:16px 24px;border-top:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;">
+        <div style="padding:14px 20px;border-top:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
           <button id="lm-stmt-cancel" style="padding:8px 16px;background:transparent;border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:8px;color:var(--text-2,#94a3b8);cursor:pointer;">Cancel</button>
           
-          <div style="display:flex;gap:10px;">
-            <button id="lm-stmt-reconcile-btn" style="padding:9px 18px;background:rgba(0,240,255,0.1);border:1px solid rgba(0,240,255,0.35);border-radius:8px;color:var(--teal,#00f0ff);font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="lm-stmt-reconcile-btn" style="padding:9px 16px;background:rgba(0,240,255,0.1);border:1px solid rgba(0,240,255,0.35);border-radius:8px;color:var(--teal,#00f0ff);font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;">
               <span>⚖️</span> Reconcile with Ledger
             </button>
-            <button id="lm-stmt-commit" style="padding:9px 22px;background:linear-gradient(135deg,#10b981,#059669);border:none;border-radius:8px;color:#fff;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(16,185,129,0.3);">
-              Import Selected Transactions
+            <button id="lm-stmt-commit" style="padding:9px 20px;background:linear-gradient(135deg,#10b981,#059669);border:none;border-radius:8px;color:#fff;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(16,185,129,0.3);">
+              ✅ Populate Transactions (${txs.filter(t => t.selected).length})
             </button>
           </div>
         </div>
@@ -354,8 +554,13 @@
     document.body.appendChild(modal);
 
     function updateSelectedSummary() {
-      var sel = txs.filter(t => t.selected).length;
-      document.getElementById('lm-stmt-selected-summary').textContent = `Selected: ${sel} / ${txs.length}`;
+      var chosen = txs.filter(t => t.selected);
+      var outSum = chosen.filter(t => t.type === 'out').reduce((s, t) => s + Number(t.amount || 0), 0);
+      var inSum = chosen.filter(t => t.type === 'in').reduce((s, t) => s + Number(t.amount || 0), 0);
+      document.getElementById('lm-stmt-selected-summary').textContent =
+        `Selected: ${chosen.length}/${txs.length} · Out: ₹${outSum.toLocaleString('en-IN')} · In: ₹${inSum.toLocaleString('en-IN')}`;
+      var commitBtn = document.getElementById('lm-stmt-commit');
+      if (commitBtn) commitBtn.textContent = `✅ Populate Transactions (${chosen.length})`;
     }
 
     document.getElementById('lm-stmt-close').onclick = () => modal.remove();
@@ -379,10 +584,26 @@
       };
     });
 
+    modal.querySelectorAll('.lm-stmt-name-input').forEach(inp => {
+      inp.onchange = function () {
+        var idx = parseInt(this.dataset.idx, 10);
+        txs[idx].name = this.value.trim() || txs[idx].name;
+      };
+    });
+
     modal.querySelectorAll('.lm-stmt-cat-input').forEach(inp => {
       inp.onchange = function () {
         var idx = parseInt(this.dataset.idx, 10);
         txs[idx].category = this.value.trim() || 'Other';
+        txs[idx]._categoryEdited = true;
+      };
+    });
+
+    modal.querySelectorAll('.lm-stmt-type-select').forEach(sel => {
+      sel.onchange = function () {
+        var idx = parseInt(this.dataset.idx, 10);
+        txs[idx].type = this.value;
+        updateSelectedSummary();
       };
     });
 
@@ -392,7 +613,7 @@
       showReconciliationModal(parsedResult);
     };
 
-    // Commit batch import to IndexedDB
+    // Commit batch import to IndexedDB + Category Learning + CloudSync
     document.getElementById('lm-stmt-commit').onclick = async function () {
       var toImport = txs.filter(t => t.selected);
       if (!toImport.length) {
@@ -400,8 +621,13 @@
         return;
       }
 
+      var accSelect = document.getElementById('lm-stmt-target-account');
+      var targetAccount = (accSelect && accSelect.value) ? accSelect.value : 'Bank Account';
+      var selectedOption = accSelect && accSelect.options ? accSelect.options[accSelect.selectedIndex] : null;
+      var targetCardId = (selectedOption && selectedOption.dataset && selectedOption.dataset.cardId) ? selectedOption.dataset.cardId : '';
+
       this.disabled = true;
-      this.textContent = 'Importing...';
+      this.textContent = 'Populating Ledger...';
 
       try {
         var count = 0;
@@ -411,12 +637,17 @@
             date: t.date,
             amount: t.amount,
             type: t.type,
-            category: t.category,
-            account: 'Bank Account',
+            category: t.category || 'Other',
+            account: targetAccount,
             note: t.name,
             refNo: t.refNo || '',
+            cardId: targetCardId || undefined,
+            importedFrom: parsedResult.fileName || parsedResult.bank || 'Statement',
             createdAt: new Date().toISOString()
           };
+          if (t._categoryEdited && window.LM_CategoryRules && typeof window.LM_CategoryRules.learnFromTransaction === 'function') {
+            try { window.LM_CategoryRules.learnFromTransaction(t.name, t.category, t.type); } catch (e) {}
+          }
           if (typeof window.put === 'function') {
             await window.put('transactions', newTx);
             if (window.state && Array.isArray(window.state.transactions)) {
@@ -426,24 +657,24 @@
           }
         }
 
+        if (typeof window.autoBackup === 'function') {
+          try { window.autoBackup(); } catch (e) {}
+        }
+
         if (typeof showToast === 'function') {
-          showToast(`✅ Successfully imported ${count} transactions!`, 'success');
+          showToast(`✅ Populated ${count} transactions into ${targetAccount}!`, 'success');
         }
 
         modal.remove();
 
-        // Broadcast mutation across tabs
+        // Broadcast mutation across tabs & trigger notifications/sync
         if (typeof window !== 'undefined' && window.LM_Bus) {
+          window.LM_Bus.emit('lm:tx:added', { count: count, source: 'statement_import' });
           window.LM_Bus.broadcast('lm:data:changed', { store: 'transactions', action: 'import', count: count });
         }
 
-        // Refresh UI
-        if (typeof window.renderAll === 'function') {
-          window.renderAll();
-        }
-        if (typeof window.refreshRecentList === 'function') {
-          window.refreshRecentList();
-        }
+        if (typeof window.renderAll === 'function') window.renderAll();
+        if (typeof window.refreshRecentList === 'function') window.refreshRecentList();
       } catch (err) {
         console.error('[StatementParser] Import failed:', err);
         if (typeof showToast === 'function') showToast('Import failed: ' + err.message, 'error');
@@ -706,70 +937,62 @@
     }
   }
 
-  // Universal File Picker Handler (CSV, TXT, TSV & PDF)
+  // Universal File Picker Handler (PDF, Word .docx, Excel .xlsx/.xls, CSV, TSV, TXT)
   function openStatementFilePicker() {
     var input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.csv,.txt,.tsv,.pdf';
+    input.accept = '.pdf,.docx,.xlsx,.xls,.csv,.txt,.tsv';
     input.onchange = function (e) {
       var file = e.target.files[0];
       if (!file) return;
 
-      const isPDF = file.name.toLowerCase().endsWith('.pdf');
-
-      if (isPDF) {
-        var reader = new FileReader();
-        reader.onload = async function (evt) {
-          var arrayBuffer = evt.target.result;
-          if (!window.LM_PDFStatementParser) {
-            if (typeof showToast === 'function') showToast('PDF parser engine not loaded', 'error');
+      var reader = new FileReader();
+      reader.onload = async function (evt) {
+        var arrayBuffer = evt.target.result;
+        try {
+          if (typeof showToast === 'function') showToast('Reading ' + file.name + '…', 'info');
+          var res = await parseFileBuffer(arrayBuffer, file.name);
+          if (res && res.requiresPassword) {
+            showPasswordModal(async function (password) {
+              try {
+                var unlockedRes = await parseFileBuffer(arrayBuffer, file.name, password);
+                if (unlockedRes && unlockedRes.requiresPassword) {
+                  if (typeof showToast === 'function') showToast('Incorrect password for this statement', 'error');
+                  return;
+                }
+                if (unlockedRes && unlockedRes.error) {
+                  if (typeof showToast === 'function') showToast(unlockedRes.error, 'error');
+                  return;
+                }
+                if (!unlockedRes || !unlockedRes.transactions || !unlockedRes.transactions.length) {
+                  if (typeof showToast === 'function') showToast('No transactions found after unlocking PDF.', 'warning');
+                  return;
+                }
+                showImportModal(unlockedRes);
+              } catch (err) {
+                if (typeof showToast === 'function') showToast('PDF Decryption Error: ' + err.message, 'error');
+              }
+            });
             return;
           }
 
-          try {
-            var res = await window.LM_PDFStatementParser.parsePDFBuffer(arrayBuffer);
-            if (res.requiresPassword) {
-              showPasswordModal(async function(password) {
-                try {
-                  var unlockedRes = await window.LM_PDFStatementParser.parsePDFBuffer(arrayBuffer, password);
-                  if (unlockedRes.requiresPassword) {
-                    if (typeof showToast === 'function') showToast('Incorrect password for this statement', 'error');
-                    return;
-                  }
-                  showImportModal(unlockedRes);
-                } catch (err) {
-                  if (typeof showToast === 'function') showToast('PDF Decryption Error: ' + err.message, 'error');
-                }
-              });
-              return;
-            }
-
-            if (!res.transactions || res.transactions.length === 0) {
-              if (typeof showToast === 'function') showToast('No transaction tables found in this PDF.', 'warning');
-              return;
-            }
-
-            showImportModal(res);
-          } catch (pdfErr) {
-            console.error('[StatementParser] PDF parse error:', pdfErr);
-            if (typeof showToast === 'function') showToast('Failed to parse PDF statement: ' + pdfErr.message, 'error');
-          }
-        };
-        reader.readAsArrayBuffer(file);
-      } else {
-        // Standard CSV / Text
-        var reader = new FileReader();
-        reader.onload = function (evt) {
-          var content = evt.target.result;
-          var res = parseStatement(content);
-          if (res.error) {
+          if (res && res.error) {
             if (typeof showToast === 'function') showToast(res.error, 'error');
             return;
           }
+
+          if (!res || !res.transactions || res.transactions.length === 0) {
+            if (typeof showToast === 'function') showToast('No transaction tables found in this statement.', 'warning');
+            return;
+          }
+
           showImportModal(res);
-        };
-        reader.readAsText(file);
-      }
+        } catch (err) {
+          console.error('[StatementParser] Parse error:', err);
+          if (typeof showToast === 'function') showToast('Failed to parse statement: ' + err.message, 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
     };
     input.click();
   }
@@ -778,7 +1001,10 @@
     cleanAmount: cleanAmount,
     parseFlexibleDate: parseFlexibleDate,
     parseCSV: parseCSV,
+    parseStructuredRows: parseStructuredRows,
     parseStatement: parseStatement,
+    parseFileBuffer: parseFileBuffer,
+    markDuplicates: markDuplicates,
     showImportModal: showImportModal,
     showReconciliationModal: showReconciliationModal,
     showPasswordModal: showPasswordModal,

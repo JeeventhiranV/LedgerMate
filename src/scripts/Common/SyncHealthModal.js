@@ -71,6 +71,31 @@
               <span>Storage Footprint:</span>
               <span id="shmStorageUsage" style="font-weight:600;color:#a855f7;">Calculating…</span>
             </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;color:var(--text-2,#cbd5e1);padding-top:6px;border-top:1px solid rgba(255,255,255,0.06);">
+              <span>Zero-Knowledge E2EE:</span>
+              <span id="shmE2eeStatus" style="font-weight:600;color:#94a3b8;">Standard GZIP</span>
+            </div>
+          </div>
+
+          <!-- Zero-Knowledge & Conflict Resolution Panels -->
+          <div id="shmE2eePanel" style="background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.2);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:700;color:var(--text,#f8fafc);">🔐 End-to-End Encrypted Cloud Vault</div>
+                <div style="font-size:11px;color:var(--text-3,#94a3b8);">AES-256-GCM encryption before upload via MasterCrypto</div>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" id="shmE2eeActionBtn" onclick="window.LM_SyncHealthModal.handleE2eeAction()" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.15);color:#10b981;font-weight:600;font-size:11px;cursor:pointer;">Enable E2EE</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="shmConflictPanel" style="display:none;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.3);border-radius:12px;padding:12px 14px;flex-direction:column;gap:8px;font-size:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="color:#f59e0b;">⚖️ Sync Conflicts Detected (<span id="shmConflictCount">0</span>)</strong>
+              <span style="font-size:11px;color:var(--text-3,#94a3b8);">Choose winner to override LWW</span>
+            </div>
+            <div id="shmConflictList" style="display:flex;flex-direction:column;gap:6px;max-height:170px;overflow-y:auto;"></div>
           </div>
 
           <!-- Action Buttons -->
@@ -168,6 +193,54 @@
         storageEl.textContent = 'IndexedDB Active';
       }
     }
+
+    const e2eeStatusEl = document.getElementById('shmE2eeStatus');
+    const e2eeBtn = document.getElementById('shmE2eeActionBtn');
+    if (e2eeStatusEl && e2eeBtn) {
+      if (stats.e2eeEnabled) {
+        if (stats.e2eeUnlocked) {
+          e2eeStatusEl.innerHTML = '<span style="color:#10b981;">🔐 AES-256-GCM Active</span>';
+          e2eeBtn.textContent = 'Disable E2EE';
+        } else {
+          e2eeStatusEl.innerHTML = '<span style="color:#f59e0b;">🔒 Vault Locked</span>';
+          e2eeBtn.textContent = 'Unlock Vault';
+        }
+      } else {
+        e2eeStatusEl.innerHTML = '<span style="color:#94a3b8;">Standard GZIP</span>';
+        e2eeBtn.textContent = 'Enable E2EE';
+      }
+    }
+
+    const conflictPanel = document.getElementById('shmConflictPanel');
+    const conflictCountEl = document.getElementById('shmConflictCount');
+    const conflictListEl = document.getElementById('shmConflictList');
+    const conflicts = (window.LM_CloudSync && typeof window.LM_CloudSync.getConflicts === 'function')
+      ? window.LM_CloudSync.getConflicts()
+      : [];
+    if (conflictPanel && conflictListEl && conflictCountEl) {
+      if (conflicts.length > 0) {
+        conflictPanel.style.display = 'flex';
+        conflictCountEl.textContent = String(conflicts.length);
+        const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        conflictListEl.innerHTML = conflicts.map(c => {
+          const desc = (c.localRecord?.title || c.localRecord?.note || c.localRecord?.name || c.id);
+          const localVal = c.localRecord?.amount != null ? '₹' + c.localRecord.amount : (c.localRecord?.updatedAt || 'Local');
+          const remoteVal = c.remoteRecord?.amount != null ? '₹' + c.remoteRecord.amount : (c.remoteRecord?.updatedAt || 'Cloud');
+          return `<div style="background:rgba(0,0,0,0.25);padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="min-width:140px;flex:1;">
+              <div style="font-weight:600;color:#f8fafc;">${esc(c.store)}: ${esc(desc)}</div>
+              <div style="font-size:10px;color:#94a3b8;">Local: ${esc(localVal)} · Cloud: ${esc(remoteVal)} · Kept: <strong>${esc(c.winner)}</strong></div>
+            </div>
+            <div style="display:flex;gap:5px;">
+              <button type="button" onclick="window.LM_SyncHealthModal.resolveConflict('${esc(c.store)}','${esc(c.id)}','local')" style="padding:4px 8px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#f8fafc;font-size:10px;cursor:pointer;">Keep Local</button>
+              <button type="button" onclick="window.LM_SyncHealthModal.resolveConflict('${esc(c.store)}','${esc(c.id)}','remote')" style="padding:4px 8px;border-radius:6px;border:1px solid #06b6d4;background:rgba(6,182,212,0.15);color:#38bdf8;font-size:10px;cursor:pointer;">Keep Cloud</button>
+            </div>
+          </div>`;
+        }).join('');
+      } else {
+        conflictPanel.style.display = 'none';
+      }
+    }
   }
 
   function open() {
@@ -239,12 +312,53 @@
     }
   }
 
+  async function handleE2eeAction() {
+    if (!window.LM_CloudSync) return;
+    const stats = window.LM_CloudSync.getSyncStats();
+    if (!stats.e2eeEnabled) {
+      const pass = window.prompt('Set a Zero-Knowledge Cloud Vault passphrase (remember it — required on other devices!):');
+      if (!pass || pass.trim().length < 4) {
+        if (typeof showToast === 'function') showToast('Passphrase must be at least 4 characters.', 'warning');
+        return;
+      }
+      await window.LM_CloudSync.enableE2EE(pass.trim());
+      if (typeof showToast === 'function') showToast('🔐 E2EE enabled! Next sync uploads AES-256-GCM encrypted backup.', 'success');
+      _refreshDetails();
+    } else if (!stats.e2eeUnlocked) {
+      const pass = window.prompt('Enter your Cloud Vault passphrase to unlock encrypted backups:');
+      if (!pass) return;
+      const ok = await window.LM_CloudSync.unlockE2EE(pass.trim());
+      if (ok) {
+        if (typeof showToast === 'function') showToast('🔓 Vault unlocked! Syncing…', 'success');
+        await forceSync();
+      } else if (typeof showToast === 'function') {
+        showToast('❌ Wrong passphrase or unlock failed.', 'error');
+      }
+      _refreshDetails();
+    } else {
+      if (window.confirm('Disable zero-knowledge E2EE encryption for future cloud backups?')) {
+        window.LM_CloudSync.disableE2EE();
+        if (typeof showToast === 'function') showToast('Standard GZIP cloud backup restored.', 'info');
+        _refreshDetails();
+      }
+    }
+  }
+
+  async function resolveConflict(store, id, choice) {
+    if (!window.LM_CloudSync || typeof window.LM_CloudSync.resolveConflict !== 'function') return;
+    await window.LM_CloudSync.resolveConflict(store, id, choice);
+    if (typeof showToast === 'function') showToast(`Resolved conflict using ${choice} record.`, 'success');
+    _refreshDetails();
+  }
+
   window.LM_SyncHealthModal = {
     open: open,
     close: close,
     forceSync: forceSync,
     downloadBackup: downloadBackup,
-    runDiagnostics: runDiagnostics
+    runDiagnostics: runDiagnostics,
+    handleE2eeAction: handleE2eeAction,
+    resolveConflict: resolveConflict
   };
 
 })();

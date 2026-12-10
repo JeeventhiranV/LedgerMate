@@ -39,7 +39,8 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
             if (signingConfigs.release.storeFile != null) {
                 signingConfig signingConfigs.release
             }

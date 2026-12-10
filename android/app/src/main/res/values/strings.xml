@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">LedgerMate</string>
+    <string name="shortcut_add_expense_short">+ Expense</string>
+    <string name="shortcut_add_expense_long">Quick Add Expense</string>
+    <string name="shortcut_cards_short">Credit Cards</string>
+    <string name="shortcut_cards_long">Open Credit Cards &amp; Bills</string>
+    <string name="shortcut_loans_short">Loans</string>
+    <string name="shortcut_loans_long">Open Loans &amp; EMIs</string>
+    <string name="shortcut_reminders_short">Reminders</string>
+    <string name="shortcut_reminders_long">Open Reminders &amp; Alerts</string>
+    <string name="widget_description">Live upcoming Credit Card bills, Loan EMIs &amp; Reminders</string>
 </resources>

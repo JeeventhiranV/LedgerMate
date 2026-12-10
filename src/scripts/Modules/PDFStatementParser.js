@@ -44,8 +44,65 @@
       name: 'Kotak Mahindra Bank',
       match: text => text.includes('KOTAK MAHINDRA') || text.includes('kotak.com'),
       dateRegex: /(\d{2}[\/\-]\d{2}[\/\-]\d{4})/
+    },
+    IDFC: {
+      name: 'IDFC First Bank',
+      match: text => text.includes('IDFC FIRST') || text.includes('idfcfirstbank'),
+      dateRegex: /(\d{2}[\/\-]\d{2}[\/\-]\d{4})/
+    },
+    YES: {
+      name: 'YES Bank',
+      match: text => text.includes('YES BANK') || text.includes('yesbank.in'),
+      dateRegex: /(\d{2}[\/\-]\d{2}[\/\-]\d{4})/
+    },
+    FEDERAL: {
+      name: 'Federal Bank',
+      match: text => text.includes('FEDERAL BANK') || text.includes('federalbank.co.in'),
+      dateRegex: /(\d{2}[\/\-]\d{2}[\/\-]\d{4})/
+    },
+    AMEX: {
+      name: 'American Express',
+      match: text => text.includes('AMERICAN EXPRESS') || text.includes('AMEX'),
+      dateRegex: /(\d{2}[\/\-]\d{2}[\/\-]\d{2,4})/
     }
   };
+
+  let _pdfLoadPromise = null;
+
+  function ensurePdfJs() {
+    if (typeof window === 'undefined') return Promise.resolve(null);
+    if (window.pdfjsLib) {
+      try {
+        if (window.pdfjsLib.GlobalWorkerOptions && !window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = './assets/vendor/pdf.worker.min.js';
+        }
+      } catch (e) {}
+      return Promise.resolve(window.pdfjsLib);
+    }
+    if (typeof document === 'undefined') return Promise.resolve(null);
+    if (_pdfLoadPromise) return _pdfLoadPromise;
+
+    _pdfLoadPromise = new Promise((resolve) => {
+      try {
+        const s = document.createElement('script');
+        s.src = './assets/vendor/pdf.min.js';
+        s.async = true;
+        s.onload = () => {
+          try {
+            if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+              window.pdfjsLib.GlobalWorkerOptions.workerSrc = './assets/vendor/pdf.worker.min.js';
+            }
+          } catch (e) {}
+          resolve(window.pdfjsLib || null);
+        };
+        s.onerror = () => resolve(null);
+        document.head.appendChild(s);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+    return _pdfLoadPromise;
+  }
 
   const PDFStatementParser = {
 
@@ -123,89 +180,109 @@
       return 'Other';
     },
 
-    /* ── Parse Tabular Text Rows ── */
+    /* ── Parse Tabular Text Rows (supports multi-line bank narrations & Indian commas) ── */
     parseTextLines(lines = [], bankProfile = 'GENERIC') {
       const results = [];
-      const dateRegex = /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})|(\d{1,2}[\s\-][A-Za-z]{3}[\s\-]\d{2,4})/;
+      const dateRegex = /^(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{1,2}[\s\-][A-Za-z]{3}[\s\-]\d{2,4})\b/;
+      const fallbackDateRegex = /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})|(\d{1,2}[\s\-][A-Za-z]{3}[\s\-]\d{2,4})/;
+      const amtRegex = /(-?\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2}))(?:\s*\(?(CR|DR|Cr|Dr)\)?)?/g;
 
       for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line || line.length < 10) continue;
+        const line = String(lines[i] || '').trim();
+        if (!line || line.length < 4) continue;
 
-        // Skip headers and boilerplate
         const lower = line.toLowerCase();
         if (lower.includes('opening balance') || lower.includes('closing balance') ||
-            lower.includes('statement of account') || lower.includes('page ') ||
+            lower.includes('statement of account') || lower.startsWith('page ') ||
+            lower.includes('particulars') && lower.includes('balance') ||
             lower.includes('narration') || lower.includes('cheque no')) {
           continue;
         }
 
-        const dateMatch = line.match(dateRegex);
-        if (!dateMatch) continue;
+        const dateMatch = line.match(dateRegex) || line.match(fallbackDateRegex);
+        if (!dateMatch) {
+          // Multi-line narration continuation (bank statements frequently wrap UPI/merchant refs onto next line)
+          if (results.length > 0 && line.length >= 3 && !/^\d[\d,.\s]+$/.test(line) && !lower.includes('total')) {
+            const prev = results[results.length - 1];
+            if (prev && prev.name && prev.name.length < 180) {
+              prev.name = (prev.name + ' ' + line).replace(/\s+/g, ' ').trim();
+              prev.rawDescription = (prev.rawDescription + ' ' + line).trim();
+              if (!prev.refNo) {
+                const contRef = line.match(/(?:UPI|IMPS|NEFT|CHQ|REF|TXN)[-\/\s:]?([A-Za-z0-9]{6,})/i);
+                if (contRef) prev.refNo = contRef[0].replace(/\s+/g, '');
+              }
+              const smartCat = (typeof window !== 'undefined' && window.LM_CategoryRules?.suggestCategory)
+                ? window.LM_CategoryRules.suggestCategory(prev.name, prev.type)
+                : 'Other';
+              prev.category = (smartCat && smartCat !== 'Other') ? smartCat : this.guessCategory(prev.name);
+            }
+          }
+          continue;
+        }
 
         const dateStr = dateMatch[0];
         const normDate = this.normalizeDate(dateStr);
 
-        // Find numbers (amounts) in the line: e.g. 1,250.00 or 450.50
-        const amountMatches = line.match(/(\d{1,3}(?:,\d{3})*(?:\.\d{2}))/g);
-        if (!amountMatches || amountMatches.length === 0) continue;
+        const amountMatches = [];
+        let m;
+        amtRegex.lastIndex = 0;
+        while ((m = amtRegex.exec(line)) !== null) {
+          // Avoid picking up dates/year fragments with decimals? decimals already require '.'
+          amountMatches.push({ raw: m[1], crdr: (m[2] || '').toUpperCase() });
+        }
+        if (!amountMatches.length) continue;
 
-        // Determine amounts and transaction type (Debit vs Credit)
         let amount = 0;
         let type = 'out';
         let balance = 0;
+        let explicitCrDr = amountMatches[0].crdr;
 
         if (amountMatches.length >= 2) {
-          // Typically: [TransactionAmount, ClosingBalance] or [Debit, Credit, Balance]
-          amount = this.cleanAmount(amountMatches[0]);
-          balance = this.cleanAmount(amountMatches[amountMatches.length - 1]);
+          amount = this.cleanAmount(amountMatches[0].raw);
+          balance = this.cleanAmount(amountMatches[amountMatches.length - 1].raw);
         } else {
-          amount = this.cleanAmount(amountMatches[0]);
+          amount = this.cleanAmount(amountMatches[0].raw);
+          if (String(amountMatches[0].raw).startsWith('-')) type = 'out';
         }
 
-        // Determine if debit or credit based on keywords or column alignment
-        const isCredit = lower.includes(' cr') || lower.includes('/cr') || lower.includes('credit') ||
-                         lower.includes('refund') || lower.includes('reversal') || lower.includes('interest');
-        const isDebit = lower.includes(' dr') || lower.includes('/dr') || lower.includes('debit') ||
-                        lower.includes('withdrawal') || lower.includes('paid');
+        const isCredit = explicitCrDr === 'CR' || /\b(cr|credit|refund|reversal|salary|dividend|cashback)\b/i.test(lower) || lower.includes('/cr');
+        const isDebit = explicitCrDr === 'DR' || /\b(dr|debit|withdrawal|paid|purchase|pos|atm)\b/i.test(lower) || lower.includes('/dr');
 
         if (isCredit && !isDebit) {
           type = 'in';
         } else if (isDebit) {
           type = 'out';
-        } else {
-          // If 3 numbers present, middle is often Credit: [Debit, Credit, Balance]
-          if (amountMatches.length >= 3) {
-            const first = this.cleanAmount(amountMatches[0]);
-            const second = this.cleanAmount(amountMatches[1]);
-            if (first === 0 && second > 0) {
-              amount = second;
-              type = 'in';
-            } else {
-              amount = first;
-              type = 'out';
-            }
+        } else if (amountMatches.length >= 3) {
+          const first = this.cleanAmount(amountMatches[0].raw);
+          const second = this.cleanAmount(amountMatches[1].raw);
+          if (first === 0 && second > 0) {
+            amount = second;
+            type = 'in';
+          } else {
+            amount = first;
+            type = 'out';
           }
         }
 
-        // Extract narration (text excluding the date and amounts)
         let narration = line
           .replace(dateStr, '')
-          .replace(/(\d{1,3}(?:,\d{3})*(?:\.\d{2}))/g, '')
+          .replace(amtRegex, '')
           .replace(/\b(CR|DR|Cr|Dr)\b/g, '')
           .replace(/\s+/g, ' ')
           .trim();
 
         if (!narration) narration = 'Bank Transaction';
 
-        // Extract reference number if present (UPI/IMPS/NEFT/Chq)
         let refNo = '';
-        const refMatch = narration.match(/(?:UPI|IMPS|NEFT|CHQ|REF|TXN)[-\/]?([A-Za-z0-9]{6,})/i);
+        const refMatch = narration.match(/(?:UPI|IMPS|NEFT|CHQ|REF|TXN)[-\/\s:]?([A-Za-z0-9]{6,})/i);
         if (refMatch) {
-          refNo = refMatch[0];
+          refNo = refMatch[0].replace(/\s+/g, '');
         }
 
         if (amount > 0) {
+          const smartCat = (typeof window !== 'undefined' && window.LM_CategoryRules?.suggestCategory)
+            ? window.LM_CategoryRules.suggestCategory(narration, type)
+            : 'Other';
           results.push({
             id: 'stmt_tx_' + Math.random().toString(36).slice(2, 9) + '_' + Date.now().toString(36),
             date: normDate,
@@ -214,7 +291,7 @@
             refNo: refNo,
             amount: amount,
             type: type,
-            category: this.guessCategory(narration),
+            category: (smartCat && smartCat !== 'Other') ? smartCat : this.guessCategory(narration),
             balance: balance,
             source: bankProfile
           });
@@ -224,17 +301,27 @@
       return results;
     },
 
+    /* ── Detect whether text looks like a Credit Card vs Bank Statement ── */
+    isCreditCardStatement(fullText = '') {
+      const upper = String(fullText || '').toUpperCase();
+      return upper.includes('CREDIT CARD STATEMENT')
+        || upper.includes('PAYMENT DUE DATE')
+        || upper.includes('MINIMUM AMOUNT DUE')
+        || upper.includes('TOTAL AMOUNT DUE')
+        || upper.includes('CARD NUMBER');
+    },
+
     /* ── Client-Side PDF Loader & Decryptor via PDF.js ── */
     async parsePDFBuffer(arrayBuffer, password = '') {
       if (!arrayBuffer) {
         throw new Error('PDF arrayBuffer is required');
       }
 
-      // Ensure PDF.js is loaded in browser
-      const pdfjs = (typeof window !== 'undefined' && window.pdfjsLib) ? window.pdfjsLib : null;
+      // Lazy-load bundled PDF.js if not yet initialized
+      const pdfjs = await ensurePdfJs();
 
       if (!pdfjs) {
-        // Fallback text stream decoder for environments without full PDF.js
+        // Fallback text stream decoder for environments without full PDF.js (e.g. Node unit tests)
         return this._parseRawPDFTextStream(arrayBuffer);
       }
 
@@ -253,21 +340,25 @@
           const page = await pdf.getPage(pageNum);
           const textContent = await page.getTextContent();
 
-          // Group items by vertical position (Y coordinate) to reconstruct table rows
-          const rowsByY = Object.create(null);
+          // Cluster items by Y coordinate with ±3pt tolerance so misaligned table columns stay aligned
+          const buckets = [];
           textContent.items.forEach(item => {
-            const y = Math.round(item.transform[5]); // Y coordinate
-            if (!rowsByY[y]) rowsByY[y] = [];
-            rowsByY[y].push({ x: item.transform[4], str: item.str });
+            if (!item || !item.str || !item.str.trim()) return;
+            const y = item.transform[5];
+            const x = item.transform[4];
+            let bucket = buckets.find(b => Math.abs(b.y - y) <= 3);
+            if (!bucket) {
+              bucket = { y: y, items: [] };
+              buckets.push(bucket);
+            }
+            bucket.items.push({ x: x, str: item.str });
           });
 
-          // Sort rows top-to-bottom (highest Y first in PDF coordinate space)
-          const sortedY = Object.keys(rowsByY).map(Number).sort((a, b) => b - a);
+          buckets.sort((a, b) => b.y - a.y);
 
-          sortedY.forEach(y => {
-            // Sort line items left-to-right (X coordinate)
-            const rowItems = rowsByY[y].sort((a, b) => a.x - b.x);
-            const lineStr = rowItems.map(it => it.str).join(' ').trim();
+          buckets.forEach(b => {
+            const rowItems = b.items.sort((a, bb) => a.x - bb.x);
+            const lineStr = rowItems.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
             if (lineStr) {
               allLines.push(lineStr);
               fullDocumentText += lineStr + ' ';
@@ -280,6 +371,7 @@
 
         return {
           bank: bankProfile,
+          isCreditCard: this.isCreditCardStatement(fullDocumentText),
           numPages: numPages,
           totalTransactions: transactions.length,
           transactions: transactions

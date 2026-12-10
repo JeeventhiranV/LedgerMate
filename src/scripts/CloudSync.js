@@ -250,6 +250,85 @@
   }
 
   // ── Native Gzip Compression Helper ──────────────────────────
+  function isE2EEEnabled() {
+    try { return localStorage.getItem(_scopedKey('cloud_e2ee_enabled')) === '1'; } catch (e) { return false; }
+  }
+
+  function isE2EEUnlocked() {
+    return !!(typeof window !== 'undefined' && window.LM_MasterCrypto && typeof window.LM_MasterCrypto.isUnlocked === 'function' && window.LM_MasterCrypto.isUnlocked());
+  }
+
+  async function enableE2EE(passphrase) {
+    if (!passphrase || !window.LM_MasterCrypto || typeof window.LM_MasterCrypto.initMasterKey !== 'function') {
+      throw new Error('MasterCrypto engine unavailable or passphrase empty');
+    }
+    var res = await window.LM_MasterCrypto.initMasterKey(passphrase);
+    if (!res || !res.success) throw new Error('Failed to initialize encryption key');
+    try {
+      localStorage.setItem(_scopedKey('cloud_e2ee_enabled'), '1');
+      if (res.salt) localStorage.setItem(_scopedKey('cloud_e2ee_salt'), res.salt);
+    } catch (e) {}
+    _dirty = true;
+    return res;
+  }
+
+  async function unlockE2EE(passphrase, explicitSalt) {
+    if (!passphrase || !window.LM_MasterCrypto || typeof window.LM_MasterCrypto.initMasterKey !== 'function') {
+      return false;
+    }
+    var salt = explicitSalt || '';
+    try { if (!salt) salt = localStorage.getItem(_scopedKey('cloud_e2ee_salt')) || ''; } catch (e) {}
+    var res = await window.LM_MasterCrypto.initMasterKey(passphrase, salt || undefined);
+    return !!(res && res.success);
+  }
+
+  function disableE2EE() {
+    try {
+      localStorage.removeItem(_scopedKey('cloud_e2ee_enabled'));
+    } catch (e) {}
+    if (window.LM_MasterCrypto && typeof window.LM_MasterCrypto.lockVault === 'function') {
+      window.LM_MasterCrypto.lockVault();
+    }
+    _dirty = true;
+  }
+
+  var _recentConflicts = [];
+  function recordConflicts(list) {
+    if (!Array.isArray(list) || !list.length) return;
+    var map = new Map();
+    _recentConflicts.forEach(function (c) { map.set(c.store + '::' + c.id, c); });
+    list.forEach(function (c) { map.set(c.store + '::' + c.id, c); });
+    _recentConflicts = Array.from(map.values()).slice(0, 50);
+    if (window.LM_Bus) window.LM_Bus.emit('lm:sync:conflicts', { count: _recentConflicts.length });
+  }
+
+  function getConflicts() {
+    return _recentConflicts.slice();
+  }
+
+  async function resolveConflict(store, id, choice) {
+    var idx = _recentConflicts.findIndex(function (c) { return c.store === store && String(c.id) === String(id); });
+    if (idx === -1) return false;
+    var c = _recentConflicts[idx];
+    var chosen = choice === 'local' ? Object.assign({}, c.localRecord) : Object.assign({}, c.remoteRecord);
+    chosen.updatedAt = new Date().toISOString();
+    if (typeof window.put === 'function') {
+      await window.put(store, chosen);
+    }
+    _recentConflicts.splice(idx, 1);
+    markStorePending(store);
+    _dirty = true;
+    queueSave(800, store);
+    if (typeof window.loadAllFromDB === 'function') {
+      try { await window.loadAllFromDB(); } catch (e) {}
+    }
+    if (typeof window.renderAll === 'function') {
+      try { window.renderAll(); } catch (e) {}
+    }
+    if (window.LM_Bus) window.LM_Bus.emit('lm:sync:conflicts', { count: _recentConflicts.length });
+    return true;
+  }
+
   async function compressPayload(jsonStr) {
     if (typeof CompressionStream === 'undefined') {
       try {
@@ -269,13 +348,31 @@
       for (let i = 0; i < bytes.byteLength; i++) {
         binary += String.fromCharCode(bytes[i]);
       }
+      var b64 = btoa(binary);
+
+      // Optional Zero-Knowledge AES-256-GCM encryption via MasterCrypto
+      if (isE2EEEnabled() && isE2EEUnlocked() && window.LM_MasterCrypto && typeof window.LM_MasterCrypto.encryptText === 'function') {
+        var encPkg = await window.LM_MasterCrypto.encryptText(b64);
+        return {
+          _compressed: true,
+          _e2ee: true,
+          _format: 'gzip-aes-gcm-v1',
+          _v: 3,
+          salt: encPkg.salt,
+          iv: encPkg.iv,
+          data: encPkg.data,
+          _clientId: _clientSessionId,
+          _tombstones: getTombstones()
+        };
+      }
+
       return {
         _compressed: true,
         _format: 'gzip-b64',
         _v: 2,
         _clientId: _clientSessionId,
         _tombstones: getTombstones(),
-        payload: btoa(binary)
+        payload: b64
       };
     } catch (e) {
       console.warn('[CloudSync] Gzip compression fallback to raw json:', e);
@@ -285,6 +382,26 @@
 
   async function decompressPayload(remoteData) {
     if (!remoteData) return null;
+    if (typeof remoteData === 'object' && remoteData._e2ee && remoteData.data && remoteData.iv) {
+      if (!window.LM_MasterCrypto || !window.LM_MasterCrypto.isUnlocked || !window.LM_MasterCrypto.isUnlocked()) {
+        if (remoteData.salt) {
+          try { localStorage.setItem(_scopedKey('cloud_e2ee_salt'), remoteData.salt); } catch (e) {}
+        }
+        if (window.LM_Bus) window.LM_Bus.emit('lm:sync:e2ee-locked', { salt: remoteData.salt || '' });
+        return { _e2eeLocked: true, salt: remoteData.salt || '' };
+      }
+      var decryptedB64 = await window.LM_MasterCrypto.decryptText(remoteData);
+      if (!decryptedB64 || decryptedB64 === '[Locked Vault Record]' || decryptedB64 === '[Decryption Error]') {
+        return { _e2eeLocked: true, salt: remoteData.salt || '', error: decryptedB64 };
+      }
+      remoteData = {
+        _compressed: true,
+        _format: 'gzip-b64',
+        _clientId: remoteData._clientId,
+        _tombstones: remoteData._tombstones,
+        payload: decryptedB64
+      };
+    }
     if (typeof remoteData === 'object' && remoteData._compressed && remoteData.payload) {
       if (typeof DecompressionStream === 'undefined') {
         console.warn('[CloudSync] DecompressionStream unavailable in this browser');
@@ -624,6 +741,11 @@
               console.warn('[CloudSync] Failed to decompress payload, keeping local state');
               return false;
             }
+            if (payload._e2eeLocked) {
+              console.warn('[CloudSync] Remote cloud backup is E2EE encrypted — awaiting vault passphrase');
+              if (window.LM_Bus) LM_Bus.emit('lm:sync:e2ee-locked', { salt: payload.salt || '' });
+              return false;
+            }
 
             // Merge remote tombstones so deletions propagate across devices
             if (payload._tombstones) {
@@ -927,6 +1049,16 @@
     markStorePending       : markStorePending,
     clearPendingQueue      : clearPendingQueue,
     getPendingQueue        : getPendingQueue,
+    isE2EEEnabled          : isE2EEEnabled,
+    isE2EEUnlocked         : isE2EEUnlocked,
+    enableE2EE             : enableE2EE,
+    unlockE2EE             : unlockE2EE,
+    disableE2EE            : disableE2EE,
+    getConflicts           : getConflicts,
+    recordConflicts        : recordConflicts,
+    resolveConflict        : resolveConflict,
+    compressPayload        : compressPayload,
+    decompressPayload      : decompressPayload,
     getClientSessionId     : function () { return _clientSessionId; },
     getSyncStats           : function () {
       var meta = _readSyncMeta();
@@ -938,6 +1070,9 @@
         lastRemoteIso: meta.lastIso || null,
         lastRev: meta.lastRev || null,
         tombstoneCount: getTombstones().length,
+        e2eeEnabled: isE2EEEnabled(),
+        e2eeUnlocked: isE2EEUnlocked(),
+        conflictCount: _recentConflicts.length,
         sessionId: _clientSessionId
       };
     }

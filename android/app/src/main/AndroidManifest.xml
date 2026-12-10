@@ -63,6 +63,10 @@
                 <data
                     android:scheme="ledgermate" />
             </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Background Boot, Timezone & Exact-Alarm Permission Receiver -->
@@ -97,6 +101,18 @@
             android:name=".NotificationActionReceiver"
             android:enabled="true"
             android:exported="false" />
+
+        <!-- Home Screen Upcoming Dues Widget -->
+        <receiver
+            android:name=".LedgerMateDuesWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ledgermate_widget_info" />
+        </receiver>
 
         <!-- Secure FileProvider for In-App APK Upgrades -->
         <provider

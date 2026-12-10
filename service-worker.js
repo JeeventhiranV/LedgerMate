@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.34.0';
+const CACHE_VERSION = 'lm-v2.35.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -40,6 +40,8 @@ const STATIC_ASSETS = [
   './assets/vendor/jspdf.umd.min.js',
   './assets/vendor/html2canvas.min.js',
   './assets/vendor/drive.min.js',
+  './assets/vendor/pdf.min.js',
+  './assets/vendor/pdf.worker.min.js',
 
   /* Core JS */
   './src/scripts/Core/AppBus.js',
@@ -72,6 +74,7 @@ const STATIC_ASSETS = [
   './src/scripts/CloudSync.js',
   './src/scripts/pwa-install.js',
   './src/scripts/Common/DeepLinkRouter.js',
+  './src/scripts/Modules/DocumentZipReader.js',
   './src/scripts/pwa-push.js',
   './src/scripts/Core/LedgerDB.js',
   './src/scripts/Common/CsvHelper.js',

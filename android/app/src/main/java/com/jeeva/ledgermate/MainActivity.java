@@ -404,6 +404,42 @@ public class MainActivity extends AppCompatActivity {
                     ));
                 }
             }
+
+            @Override
+            public void onReceivedError(WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && request != null && request.isForMainFrame()) {
+                    String failingUrl = request.getUrl() != null ? request.getUrl().toString() : APP_URL;
+                    if (!failingUrl.startsWith("data:") && !failingUrl.startsWith("about:")) {
+                        renderOfflineFallbackPage(view, failingUrl);
+                    }
+                }
+            }
+
+            private void renderOfflineFallbackPage(WebView view, String retryUrl) {
+                try {
+                    SharedPreferences prefs = getSharedPreferences(BackgroundReminderWorker.PREFS_NAME, Context.MODE_PRIVATE);
+                    String rawJson = prefs.getString(BackgroundReminderWorker.KEY_DUES_PAYLOAD, "{}");
+                    JSONObject dues = NotificationScheduler.parseJsonObjectSafe(rawJson);
+                    int remCount = dues.optJSONArray("reminders") != null ? dues.optJSONArray("reminders").length() : 0;
+                    int cardCount = dues.optJSONArray("creditCards") != null ? dues.optJSONArray("creditCards").length() : 0;
+                    int loanCount = (dues.optJSONArray("loans") != null ? dues.optJSONArray("loans").length() : 0)
+                            + (dues.optJSONArray("emiLoans") != null ? dues.optJSONArray("emiLoans").length() : 0);
+                    String safeRetry = retryUrl != null && retryUrl.startsWith("http") ? retryUrl : APP_URL;
+                    String html = "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                            + "<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#070a17;color:#f8fafc;font-family:sans-serif;padding:20px;}"
+                            + ".card{max-width:400px;width:100%;background:#0f162e;border:1px solid #243056;border-radius:18px;padding:24px;text-align:center;}"
+                            + "h2{margin:0 0 8px;color:#00f0ff;font-size:20px;}p{color:#94a3b8;font-size:13px;line-height:1.5;}"
+                            + ".stats{background:#151e3d;border-radius:12px;padding:12px;margin:16px 0;font-size:12px;color:#cbd5e1;}"
+                            + "button{width:100%;padding:12px;border:none;border-radius:10px;background:#10b981;color:#fff;font-weight:700;font-size:14px;cursor:pointer;}</style></head>"
+                            + "<body><div class='card'><h2>⚡ You Are Offline</h2>"
+                            + "<p>LedgerMate couldn't load the web bundle yet because no internet connection is active.</p>"
+                            + "<div class='stats'>🔔 <strong>" + remCount + "</strong> reminders · 💳 <strong>" + cardCount
+                            + "</strong> cards · 🏦 <strong>" + loanCount + "</strong> loans are still armed for native alarms.</div>"
+                            + "<button onclick=\"window.location.replace(" + JSONObject.quote(safeRetry) + ")\">🔄 Retry Connection</button></div></body></html>";
+                    view.loadDataWithBaseURL(APP_URL, html, "text/html", "UTF-8", null);
+                } catch (Exception ignored) {}
+            }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
@@ -483,8 +519,21 @@ public class MainActivity extends AppCompatActivity {
                                 }
                                 if (trimmed.equals(".json") || trimmed.equals("application/json")) {
                                     validMimeTypes.add("application/json");
-                                } else if (trimmed.equals(".csv") || trimmed.equals("text/csv")) {
+                                } else if (trimmed.equals(".pdf") || trimmed.equals("application/pdf")) {
+                                    validMimeTypes.add("application/pdf");
+                                } else if (trimmed.equals(".docx")) {
+                                    validMimeTypes.add("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+                                    validMimeTypes.add("application/msword");
+                                } else if (trimmed.equals(".xlsx")) {
+                                    validMimeTypes.add("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                                    validMimeTypes.add("application/vnd.ms-excel");
+                                } else if (trimmed.equals(".xls")) {
+                                    validMimeTypes.add("application/vnd.ms-excel");
+                                    validMimeTypes.add("text/html");
+                                } else if (trimmed.equals(".csv") || trimmed.equals(".tsv") || trimmed.equals(".txt")
+                                        || trimmed.equals("text/csv") || trimmed.equals("text/plain")) {
                                     validMimeTypes.add("text/csv");
+                                    validMimeTypes.add("text/tab-separated-values");
                                     validMimeTypes.add("text/comma-separated-values");
                                     validMimeTypes.add("text/plain");
                                 } else if (trimmed.equals(".gz") || trimmed.equals(".gzip") || trimmed.equals(".json.gz") ||
@@ -746,16 +795,20 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        // Handle push / scheduled notification target URL
+        // Handle push / scheduled notification / shortcut / widget target URL
         if (intent.hasExtra("target_url")) {
             String rawTarget = intent.getStringExtra("target_url");
             if (rawTarget != null && !rawTarget.isEmpty()) {
                 String resolved = resolveTargetUrl(rawTarget);
-                if (webView != null && webView.getUrl() != null && webView.getUrl().contains("LedgerMate")) {
+                boolean isSeparatePage = rawTarget.contains("study/") || resolved.contains("/study/");
+                if (!isSeparatePage && webView != null && webView.getUrl() != null
+                        && webView.getUrl().contains("LedgerMate") && !webView.getUrl().contains("/study/")) {
                     webView.post(() -> webView.evaluateJavascript(
                             "if (window.LM_DeepLink && typeof window.LM_DeepLink.navigate === 'function') { window.LM_DeepLink.navigate(" + JSONObject.quote(rawTarget) + "); } else { window.location.href = " + JSONObject.quote(resolved) + "; }",
                             null
                     ));
+                } else if (isSeparatePage && webView != null && webView.getUrl() != null) {
+                    webView.post(() -> webView.loadUrl(resolved));
                 } else {
                     pendingDeepLinkRoute = rawTarget;
                 }

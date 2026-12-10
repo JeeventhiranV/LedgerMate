@@ -217,6 +217,7 @@ public final class NotificationScheduler {
                     .putInt(KEY_LAST_SCHEDULE_COUNT, scheduledCount)
                     .putLong(KEY_LAST_SYNC_AT, now)
                     .apply();
+            LedgerMateDuesWidget.refreshAllWidgets(context);
         } catch (Exception ignored) {}
     }
 
