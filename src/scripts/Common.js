@@ -5127,9 +5127,9 @@ window.LM_StartApp = async function LM_StartApp() {
   try {
     // 1. Instant local IndexedDB open & hydration (< 50ms)
     await openDB();
-    await seedDefaults();
+    try { await seedDefaults(); } catch (seedErr) { console.warn('⚠️ seedDefaults warning:', seedErr); }
     await loadAllFromDB();
-    await migrateLocalStorageStoresToIndexedDB();
+    try { await migrateLocalStorageStoresToIndexedDB(); } catch (migErr) { console.warn('⚠️ migration warning:', migErr); }
   } catch (err) {
     console.error("❌ Failed to open / load IndexedDB:", err);
     return;

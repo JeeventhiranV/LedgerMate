@@ -165,5 +165,49 @@ require(path.resolve(ROOT, 'src/scripts/Auth/StorePatch.js'));
     assert.strictEqual(back, largeText, 'Large payload decrypt round-trip must match');
   });
 
+  await suite.it('LedgerDB: LM_resetDB clears cached openPromise and put/getAll reconnect cleanly', async () => {
+    let openCalls = 0;
+    const storeData = new Map();
+    const fakeConn = {
+      close: () => {},
+      transaction: () => ({
+        objectStore: () => ({
+          put: (obj) => {
+            const req = {};
+            setTimeout(() => { storeData.set(obj.id || obj.key, obj); req.onsuccess && req.onsuccess(); }, 0);
+            return req;
+          },
+          getAll: () => {
+            const req = { result: Array.from(storeData.values()) };
+            setTimeout(() => { req.onsuccess && req.onsuccess(); }, 0);
+            return req;
+          }
+        }),
+        set oncomplete(fn) { setTimeout(fn, 2); }
+      })
+    };
+    const prevIndexedDB = global.indexedDB;
+    global.indexedDB = {
+      open: () => {
+        openCalls++;
+        const req = {};
+        setTimeout(() => { req.onsuccess && req.onsuccess({ target: { result: fakeConn } }); }, 0);
+        return req;
+      }
+    };
+    try {
+      await window.LM_LedgerDB.openDB();
+      window.LM_LedgerDB.resetDB();
+      // Calling put directly after resetDB must transparently re-open without throwing
+      await window.LM_LedgerDB.put('dropdowns', { id: 'main', accounts: ['Bank'] });
+      assert.strictEqual(openCalls, 2, 'resetDB must clear _openPromise so put() triggers a fresh openDB()');
+      const items = await window.LM_LedgerDB.getAll('dropdowns');
+      assert.strictEqual(items.length, 1, 'Item persisted across reconnect');
+    } finally {
+      global.indexedDB = prevIndexedDB;
+      window.LM_LedgerDB.resetDB();
+    }
+  });
+
   suite.summary();
 })();
