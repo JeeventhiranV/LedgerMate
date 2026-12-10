@@ -1415,7 +1415,9 @@
     <div class="notif-actions">
       <button id="markAllRead" class="notif-action-btn">✅ Mark all read</button>
       <button id="openRemindersBtn" class="notif-action-btn primary">⏰ Add Reminder</button>
+      <button id="testNotifBtn" class="notif-action-btn" title="Send a test alert">🔔 Test Alert</button>
     </div>
+    <div id="notifNativeHealthBanner" style="display:none;padding:8px 14px;border-bottom:1px solid var(--border);font-size:11.5px;background:var(--surface-2,#131626);"></div>
     <div class="notif-filters">
       <select id="notifTypeFilter" class="notif-select">
         <option value="all">All types</option>
@@ -2066,6 +2068,8 @@ function setGreeting() {
   <script src="./src/scripts/Modules/UnifiedDuesTimeline.js"></script>
   <!-- PWA install prompt — works on any page -->
   <script src="./src/scripts/pwa-install.js"></script>
+  <!-- Unified Deep Link & Notification Screen Router -->
+  <script src="./src/scripts/Common/DeepLinkRouter.js"></script>
   <!-- Real-time push notifications -->
   <script src="./src/scripts/pwa-push.js"></script>
   <script>

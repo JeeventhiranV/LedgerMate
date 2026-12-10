@@ -183,7 +183,7 @@
 
     /* On app ready: auto-subscribe if already granted */
     LM_Bus.on('lm:app:ready', function () {
-      if (Notification.permission === 'granted') {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         subscribe();
       }
     });

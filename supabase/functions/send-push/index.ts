@@ -77,7 +77,16 @@ Deno.serve(async (req: Request) => {
     );
 
     /* ── Send the push ── */
-    const safeUrl = (typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')) ? url : './';
+    let safeUrl = './';
+    if (typeof url === 'string') {
+      const trimmedUrl = url.trim();
+      if ((trimmedUrl.startsWith('/') && !trimmedUrl.startsWith('//')) ||
+          trimmedUrl.startsWith('./') ||
+          trimmedUrl.startsWith('#') ||
+          trimmedUrl.startsWith('?')) {
+        safeUrl = trimmedUrl;
+      }
+    }
     const payload = JSON.stringify({
       title: String(title || 'LedgerMate').slice(0, 120),
       body : String(body  || '').slice(0, 500),

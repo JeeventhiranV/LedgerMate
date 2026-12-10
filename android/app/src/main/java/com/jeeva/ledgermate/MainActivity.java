@@ -68,6 +68,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import android.os.PowerManager;
+import android.provider.Settings;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -82,6 +84,7 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService executorService = Executors.newFixedThreadPool(4);
     private File pendingInstallApk = null;
     private String pendingInstallCallbackId = null;
+    private String pendingDeepLinkRoute = null;
 
     private final ActivityResultLauncher<String> requestNotificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
@@ -392,6 +395,14 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 CookieManager.getInstance().flush();
+                if (pendingDeepLinkRoute != null && !pendingDeepLinkRoute.isEmpty() && url != null && url.contains("LedgerMate")) {
+                    final String routeToOpen = pendingDeepLinkRoute;
+                    pendingDeepLinkRoute = null;
+                    view.post(() -> view.evaluateJavascript(
+                            "if (window.LM_DeepLink && typeof window.LM_DeepLink.navigate === 'function') { window.LM_DeepLink.navigate(" + JSONObject.quote(routeToOpen) + "); }",
+                            null
+                    ));
+                }
             }
         });
 
@@ -600,7 +611,13 @@ public class MainActivity extends AppCompatActivity {
         handleIntent(getIntent());
 
         if (savedInstanceState == null && webView.getUrl() == null) {
-            webView.loadUrl(APP_URL);
+            if (pendingDeepLinkRoute != null && !pendingDeepLinkRoute.isEmpty()) {
+                String bootUrl = resolveTargetUrl(pendingDeepLinkRoute);
+                pendingDeepLinkRoute = null;
+                webView.loadUrl(bootUrl);
+            } else {
+                webView.loadUrl(APP_URL);
+            }
         }
     }
 
@@ -674,6 +691,19 @@ public class MainActivity extends AppCompatActivity {
         handleIntent(intent);
     }
 
+    private String resolveTargetUrl(String targetUrl) {
+        if (targetUrl == null || targetUrl.trim().isEmpty()) return APP_URL;
+        String trimmed = targetUrl.trim();
+        if (trimmed.startsWith("./")) {
+            return APP_URL + trimmed.substring(2);
+        } else if (trimmed.startsWith("/")) {
+            return APP_URL + trimmed.substring(1);
+        } else if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            return trimmed;
+        }
+        return APP_URL + trimmed;
+    }
+
     private void handleIntent(Intent intent) {
         if (intent == null) return;
 
@@ -681,47 +711,60 @@ public class MainActivity extends AppCompatActivity {
         Uri data = intent.getData();
         if (data != null) {
             String dataUrl = data.toString();
+            boolean isOAuthRedirect = dataUrl.contains("access_token=")
+                    || dataUrl.contains("code=")
+                    || dataUrl.contains("refresh_token=")
+                    || dataUrl.contains("oauth");
             if (dataUrl.startsWith("ledgermate://")) {
-                dataUrl = dataUrl.replace("ledgermate://", APP_URL);
+                if (isOAuthRedirect) {
+                    dataUrl = dataUrl.replace("ledgermate://", APP_URL);
+                } else {
+                    String host = data.getHost() != null ? data.getHost() : "";
+                    String query = data.getQuery() != null ? data.getQuery() : "";
+                    if (!host.isEmpty() && !"app".equals(host)) {
+                        dataUrl = APP_URL + "?route=" + Uri.encode(host) + (query.isEmpty() ? "" : "&" + query);
+                    } else {
+                        dataUrl = dataUrl.replace("ledgermate://", APP_URL);
+                    }
+                }
             }
             if (isInternalOrAuthUrl(dataUrl)) {
-                webView.loadUrl(dataUrl);
+                if (isOAuthRedirect || webView == null || webView.getUrl() == null) {
+                    if (webView != null && (isOAuthRedirect || webView.getUrl() != null)) {
+                        webView.loadUrl(dataUrl);
+                    } else {
+                        pendingDeepLinkRoute = dataUrl;
+                    }
+                } else {
+                    final String warmUrl = dataUrl;
+                    webView.post(() -> webView.evaluateJavascript(
+                            "if (window.LM_DeepLink && typeof window.LM_DeepLink.navigate === 'function') { window.LM_DeepLink.navigate(" + JSONObject.quote(warmUrl) + "); } else { window.location.href = " + JSONObject.quote(warmUrl) + "; }",
+                            null
+                    ));
+                }
                 return;
             }
         }
 
-        // Handle push notification target URL
+        // Handle push / scheduled notification target URL
         if (intent.hasExtra("target_url")) {
-            String targetUrl = intent.getStringExtra("target_url");
-            if (targetUrl != null && !targetUrl.isEmpty()) {
-                if (targetUrl.startsWith("./")) {
-                    targetUrl = APP_URL + targetUrl.substring(2);
-                } else if (targetUrl.startsWith("/")) {
-                    targetUrl = APP_URL + targetUrl.substring(1);
-                } else if (!targetUrl.startsWith("http")) {
-                    targetUrl = APP_URL + targetUrl;
+            String rawTarget = intent.getStringExtra("target_url");
+            if (rawTarget != null && !rawTarget.isEmpty()) {
+                String resolved = resolveTargetUrl(rawTarget);
+                if (webView != null && webView.getUrl() != null && webView.getUrl().contains("LedgerMate")) {
+                    webView.post(() -> webView.evaluateJavascript(
+                            "if (window.LM_DeepLink && typeof window.LM_DeepLink.navigate === 'function') { window.LM_DeepLink.navigate(" + JSONObject.quote(rawTarget) + "); } else { window.location.href = " + JSONObject.quote(resolved) + "; }",
+                            null
+                    ));
+                } else {
+                    pendingDeepLinkRoute = rawTarget;
                 }
-                webView.loadUrl(targetUrl);
             }
         }
     }
 
     private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                    NOTIF_CHANNEL_ID,
-                    NOTIF_CHANNEL_NAME,
-                    NotificationManager.IMPORTANCE_HIGH
-            );
-            channel.setDescription("Real-time alerts for Credit Cards, Loans, and Bill Reminders");
-            channel.enableLights(true);
-            channel.enableVibration(true);
-
-            NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null) {
-                manager.createNotificationChannel(channel);
-            }
-        }
+        NotificationHelper.ensureChannels(this);
     }
 
     private void checkAndRequestNotificationPermission() {
@@ -734,37 +777,17 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void showNotification(String title, String message, String tag, String url) {
-        try {
-            Intent intent = new Intent(this, MainActivity.class);
-            intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            if (url != null && !url.isEmpty()) {
-                intent.putExtra("target_url", url);
-            }
-
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                flags |= PendingIntent.FLAG_IMMUTABLE;
-            }
-
-            PendingIntent pendingIntent = PendingIntent.getActivity(this, (int) System.currentTimeMillis(), intent, flags);
-
-            NotificationCompat.Builder builder = new NotificationCompat.Builder(this, NOTIF_CHANNEL_ID)
-                    .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle(title != null ? title : "LedgerMate Reminder")
-                    .setContentText(message != null ? message : "")
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(message != null ? message : ""))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setAutoCancel(true)
-                    .setContentIntent(pendingIntent);
-
-            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (manager != null) {
-                int notifId = (tag != null) ? Math.abs(tag.hashCode()) : (int) System.currentTimeMillis();
-                manager.notify(notifId, builder.build());
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        NotificationHelper.dispatch(
+                this,
+                title,
+                message,
+                tag,
+                url,
+                "",
+                "reminder",
+                "high",
+                true
+        );
     }
 
     private void sendProgress(String callbackId, String status, int progress, String message) {
@@ -1507,12 +1530,129 @@ public class MainActivity extends AppCompatActivity {
             try {
                 SharedPreferences prefs = getSharedPreferences(BackgroundReminderWorker.PREFS_NAME, Context.MODE_PRIVATE);
                 prefs.edit().putString(BackgroundReminderWorker.KEY_DUES_PAYLOAD, duesJson).apply();
+                NotificationScheduler.rescheduleAll(MainActivity.this);
             } catch (Exception ignored) {}
         }
 
         @JavascriptInterface
         public void showNativeNotification(String title, String message, String tag, String url) {
             runOnUiThread(() -> showNotification(title, message, tag, url));
+        }
+
+        @JavascriptInterface
+        public String consumePendingNativeActions() {
+            try {
+                SharedPreferences prefs = getSharedPreferences(NotificationScheduler.PREFS_NAME, Context.MODE_PRIVATE);
+                String pending = prefs.getString(NotificationScheduler.KEY_PENDING_ACTIONS, "[]");
+                if (pending != null && !pending.equals("[]")) {
+                    prefs.edit().putString(NotificationScheduler.KEY_PENDING_ACTIONS, "[]").apply();
+                }
+                return pending != null ? pending : "[]";
+            } catch (Exception e) {
+                return "[]";
+            }
+        }
+
+        @JavascriptInterface
+        public String getNotificationDiagnostics() {
+            try {
+                SharedPreferences prefs = getSharedPreferences(NotificationScheduler.PREFS_NAME, Context.MODE_PRIVATE);
+                boolean postGranted = NotificationHelper.hasPostPermission(MainActivity.this);
+                boolean exactAlarmAllowed = NotificationScheduler.canScheduleExactAlarms(MainActivity.this);
+                boolean batteryIgnored = true;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                    batteryIgnored = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+                }
+                int scheduledCount = prefs.getInt(NotificationScheduler.KEY_LAST_SCHEDULE_COUNT, 0);
+                long lastSyncAt = prefs.getLong(NotificationScheduler.KEY_LAST_SYNC_AT, 0L);
+
+                JSONObject res = new JSONObject();
+                res.put("postNotificationsGranted", postGranted);
+                res.put("exactAlarmAllowed", exactAlarmAllowed);
+                res.put("batteryOptimizationIgnored", batteryIgnored);
+                res.put("scheduledExactAlarms", scheduledCount);
+                res.put("lastSyncAt", lastSyncAt);
+                res.put("sdkInt", Build.VERSION.SDK_INT);
+                return res.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void openExactAlarmSettings() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Intent i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                        i.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    }
+                } catch (Exception ignored) {
+                    openAppNotificationSettings();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openBatteryOptimizationSettings() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                        i.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    }
+                } catch (Exception ignored) {
+                    try {
+                        Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                        startActivity(fallback);
+                    } catch (Exception ignored2) {}
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openAppNotificationSettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        i.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                        i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    } else {
+                        i.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        i.setData(Uri.parse("package:" + getPackageName()));
+                    }
+                    startActivity(i);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void scheduleTestNotification(int delaySeconds, String title, String body, String routeUrl) {
+            try {
+                int sec = Math.max(1, Math.min(300, delaySeconds));
+                long triggerAt = System.currentTimeMillis() + (sec * 1000L);
+                String safeTitle = (title != null && !title.isEmpty()) ? title : "LedgerMate Test Alert";
+                String safeBody = (body != null && !body.isEmpty()) ? body : "Tap to test exact deep-link screen routing.";
+                String safeRoute = (routeUrl != null && !routeUrl.isEmpty()) ? routeUrl : "./?route=notifications";
+                int reqCode = 890000 + (int) (System.currentTimeMillis() % 9000);
+                PendingIntent pi = NotificationScheduler.buildExactAlarmPendingIntent(
+                        MainActivity.this,
+                        reqCode,
+                        safeTitle,
+                        safeBody,
+                        "lm-test-" + System.currentTimeMillis(),
+                        safeRoute,
+                        "",
+                        "reminder",
+                        "high",
+                        "none"
+                );
+                NotificationScheduler.scheduleExactTrigger(MainActivity.this, triggerAt, reqCode, pi);
+            } catch (Exception ignored) {}
         }
 
         @JavascriptInterface

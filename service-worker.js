@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.33.1';
+const CACHE_VERSION = 'lm-v2.34.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -71,6 +71,7 @@ const STATIC_ASSETS = [
   './study/styles/study-workspace.css',
   './src/scripts/CloudSync.js',
   './src/scripts/pwa-install.js',
+  './src/scripts/Common/DeepLinkRouter.js',
   './src/scripts/pwa-push.js',
   './src/scripts/Core/LedgerDB.js',
   './src/scripts/Common/CsvHelper.js',
@@ -335,15 +336,23 @@ self.addEventListener('notificationclick', event => {
   }
   
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async function (list) {
       for (const client of list) {
         if (client.url.includes(self.location.origin)) {
-          if ('navigate' in client) {
-            client.navigate(targetUrl);
+          if ('postMessage' in client) {
+            try {
+              client.postMessage({ type: 'LM_NOTIFICATION_NAVIGATE', url: targetUrl });
+            } catch (_) {}
           }
           if ('focus' in client) {
-            return client.focus();
+            try { await client.focus(); } catch (_) {}
           }
+          // Avoid full reload if warm SPA client already received deep-link route message;
+          // only navigate if postMessage is unavailable or page isn't index.html.
+          if (!('postMessage' in client) && 'navigate' in client) {
+            return client.navigate(targetUrl);
+          }
+          return client;
         }
       }
       if (clients.openWindow) {

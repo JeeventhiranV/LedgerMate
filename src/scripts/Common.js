@@ -5144,7 +5144,9 @@ window.LM_StartApp = async function LM_StartApp() {
     bindUI();
     setGreeting();
 
-    if (typeof showPage === 'function') {
+    if (window.LM_DeepLink && window.LM_DeepLink.hasPending()) {
+      window.LM_DeepLink.consumePending();
+    } else if (typeof showPage === 'function') {
       showPage(targetPage);
     } else if (typeof renderAll === "function") {
       renderAll();
@@ -5289,6 +5291,13 @@ window._LM_restoreLastPage = function() {
   }
   if (window.LM_SidebarNav && typeof window.LM_SidebarNav.init === 'function') {
     try { window.LM_SidebarNav.init(); } catch (e) {}
+  }
+  if (window.LM_DeepLink) {
+    if (typeof window.LM_DeepLink.markReady === 'function') window.LM_DeepLink.markReady();
+    if (window.LM_DeepLink.hasPending()) {
+      window.LM_DeepLink.consumePending();
+      return;
+    }
   }
   if (typeof showPage === 'function') showPage(lastPage);
 };

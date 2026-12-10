@@ -173,6 +173,7 @@
         await del('reminders', btn.dataset.id);
         state.reminders = state.reminders.filter(r => String(r.id) !== String(btn.dataset.id));
         autoBackup();
+        syncRemindersToNative();
         showToast('Reminder deleted', 'success');
         renderNotifications();
       };
@@ -189,6 +190,7 @@
     if (panel.style.display === 'none' || !panel.style.display) {
       panel.style.display = 'block';
       renderNotifications();
+      renderNativeHealthBanner();
     } else {
       panel.style.display = 'none';
     }
@@ -231,6 +233,7 @@
 
     await put('reminders', rem);
     autoBackup();
+    syncRemindersToNative();
     renderNotifications();
     showToast(rem.completed ? 'Marked done' : 'Marked pending', 'success');
   }
@@ -246,6 +249,7 @@
       delete rem.lastAlerted;
       await put('reminders', rem);
       autoBackup();
+      syncRemindersToNative();
       renderNotifications();
       showToast(`Snoozed ${rem.title} by ${days} day(s)`, 'info');
     } catch (e) {
@@ -334,6 +338,15 @@
             <input id="remTime" class="form-input" type="time" value="${pre.time || ''}">
           </div>
           <div class="rem-field">
+            <label class="form-label">Alert Timing</label>
+            <select id="remLeadMinutes" class="form-input">
+              <option value="0" ${!pre.leadMinutes || Number(pre.leadMinutes)===0?'selected':''}>On time</option>
+              <option value="15" ${Number(pre.leadMinutes)===15?'selected':''}>15 min before</option>
+              <option value="60" ${Number(pre.leadMinutes)===60?'selected':''}>1 hour before</option>
+              <option value="1440" ${Number(pre.leadMinutes)===1440?'selected':''}>1 day before</option>
+            </select>
+          </div>
+          <div class="rem-field">
             <label class="form-label">Priority</label>
             <select id="remPriority" class="form-input">
               <option value="high" ${pre.priority==='high'?'selected':''}>🔴 High</option>
@@ -408,6 +421,7 @@
         title: document.getElementById('remTitle').value.trim(),
         dueDate: document.getElementById('remDate').value,
         time: document.getElementById('remTime').value || null,
+        leadMinutes: Number(document.getElementById('remLeadMinutes')?.value || 0),
         priority: document.getElementById('remPriority').value,
         tag: document.getElementById('remTag').value,
         category: document.getElementById('remCategory').value || '',
@@ -424,6 +438,7 @@
       state.reminders.push(obj);
       await handleRecurringForReminder(obj);
       autoBackup();
+      syncRemindersToNative();
       showToast('Reminder saved', 'success');
       renderNotifications();
       document.getElementById('modalCloseBtn')?.click?.();
@@ -445,6 +460,7 @@
       await del('reminders', b.dataset.id);
       state.reminders = state.reminders.filter(r => String(r.id) !== String(b.dataset.id));
       autoBackup();
+      syncRemindersToNative();
       showToast('Reminder deleted', 'success');
       showRemindersModal();
     });
@@ -684,7 +700,7 @@
           message  : msg,
           type     : isOverdue ? 'error' : 'warning',
           tag      : canonicalTag,
-          url      : './#page-wealth',
+          url      : './?route=loans&id=' + encodeURIComponent(loan.id || '') + '&tab=personal#page-loans',
           isOverdue: isOverdue,
           isUrgent : isOverdue || isToday,
           timestamp: new Date(g.dueDate + 'T00:00:00').getTime()
@@ -730,7 +746,7 @@
               message  : msg,
               type     : isOverdue ? 'error' : 'warning',
               tag      : canonicalTag,
-              url      : './#page-credit-cards',
+              url      : './?route=credit-cards&id=' + encodeURIComponent(card.id || '') + '&act=pay#page-credit-cards',
               isOverdue: isOverdue,
               isUrgent : isOverdue || isToday,
               timestamp: new Date(dueInfo.nextDueDate + 'T00:00:00').getTime()
@@ -743,14 +759,16 @@
 
       // 4. Budget Threshold Alerts (85% warning, 100% exceeded)
       try {
-        const currentMonth = now.toISOString().slice(0, 7);
+        const currentMonth = (typeof DateUtils !== 'undefined' && typeof DateUtils.todayISO === 'function')
+          ? DateUtils.todayISO().slice(0, 7)
+          : now.toISOString().slice(0, 7);
         const budgets = Array.isArray(state.budgets) ? state.budgets.filter(b => b.month === currentMonth) : [];
         budgets.forEach(b => {
-          const limit = Number(b.amount || 0);
+          const limit = Number(b.limit ?? b.amount ?? 0);
           if (limit <= 0) return;
 
           const spent = (state.transactions || [])
-            .filter(t => t.type === 'expense' && t.date && t.date.startsWith(currentMonth) && t.category === b.category)
+            .filter(t => (t.type === 'out' || t.type === 'expense') && t.date && t.date.startsWith(currentMonth) && t.category === b.category)
             .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
           const pct = Math.round((spent / limit) * 100);
@@ -764,7 +782,7 @@
               message  : `You have spent ${pct}% (${fmtINR(spent)} / ${fmtINR(limit)}) of your monthly ${b.category} budget!`,
               type     : 'error',
               tag      : tag100,
-              url      : './#page-budgets',
+              url      : './?route=budgets&category=' + encodeURIComponent(b.category || ''),
               isOverdue: true,
               isUrgent : true,
               timestamp: now.getTime()
@@ -776,7 +794,7 @@
               message  : `You have reached ${pct}% (${fmtINR(spent)} / ${fmtINR(limit)}) of your monthly ${b.category} budget.`,
               type     : 'warning',
               tag      : tag85,
-              url      : './#page-budgets',
+              url      : './?route=budgets&category=' + encodeURIComponent(b.category || ''),
               isOverdue: false,
               isUrgent : false,
               timestamp: now.getTime()
@@ -788,66 +806,8 @@
         console.warn('Budget alert check failed:', e);
       }
 
-      // 5. Sync active dues to Native AndroidBridge (for background workers & daily alarms when app is killed)
-      try {
-        if (window.AndroidBridge && typeof window.AndroidBridge.syncRemindersToNative === 'function') {
-          const currentMonth = now.toISOString().slice(0, 7);
-          const compiledBudgets = (Array.isArray(state.budgets) ? state.budgets.filter(b => b.month === currentMonth) : []).map(b => {
-            const limit = Number(b.amount || 0);
-            const spent = (state.transactions || [])
-              .filter(t => t.type === 'expense' && t.date && t.date.startsWith(currentMonth) && t.category === b.category)
-              .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-            const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
-            return {
-              category: b.category,
-              pct: pct,
-              spent: spent,
-              limit: limit,
-              month: currentMonth
-            };
-          }).filter(b => b.pct >= 85);
-
-          const compiledCards = (cards || []).map(card => {
-            const dueInfo = window.LM_CreditCardsService?.getDueCountdown?.(card) || {};
-            return {
-              id: card.id,
-              card_name: card.card_name || 'Credit Card',
-              bank_name: card.bank_name || 'Bank',
-              current_due: Number(card.current_due || 0),
-              daysUntilDue: dueInfo.daysUntilDue ?? 999,
-              nextDueDate: dueInfo.nextDueDate || ''
-            };
-          }).filter(c => c.current_due > 0 && c.daysUntilDue <= 3);
-
-          const compiledLoans = Object.values(loanGroups).map((g) => ({
-            id: `${g.type}_${g.personSlug}_${g.dueDate}`,
-            person: g.person,
-            type: g.type,
-            total: g.total,
-            diffDays: g.diffDays,
-            dueDate: g.dueDate
-          }));
-
-          const filteredReminders = (state.reminders || [])
-            .filter(r => !r.completed)
-            .filter(r => {
-              const tagLower = (r.tag || '').toLowerCase();
-              const titleLower = (r.title || '').toLowerCase();
-              return tagLower !== 'loan' && !titleLower.startsWith('loan due:') && !titleLower.startsWith('loan:');
-            });
-
-          const activeDuesPayload = {
-            reminders: filteredReminders,
-            creditCards: compiledCards,
-            loans: compiledLoans,
-            budgets: compiledBudgets
-          };
-
-          window.AndroidBridge.syncRemindersToNative(JSON.stringify(activeDuesPayload));
-        }
-      } catch (e) {
-        console.warn('Native background sync failed:', e);
-      }
+      // 5. Sync active dues to Native AndroidBridge (for background workers & exact/daily alarms when app is killed)
+      syncRemindersToNative();
 
       // 6. Process and Dispatch Notifications
       function processNotifications() {
@@ -911,34 +871,297 @@
     document.getElementById('notifTypeFilter')?.addEventListener('change', renderNotifications);
     document.getElementById('notifPriorityFilter')?.addEventListener('change', renderNotifications);
     document.getElementById('notifSearch')?.addEventListener('input', debounce(renderNotifications, 200));
+    document.getElementById('testNotifBtn')?.addEventListener('click', () => triggerSelfTestNotification());
 
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNotifPanel(); });
 
-    // Initial check on app ready
-    document.addEventListener('lm:app:ready', () => throttledCheckNotifications());
+    // Initial check & offline action reconciliation on app ready
+    document.addEventListener('lm:app:ready', () => {
+      reconcilePendingNativeActions().then(() => {
+        throttledCheckNotifications();
+        syncRemindersToNative();
+        renderNativeHealthBanner();
+      });
+    });
 
     // ── Realtime triggers ──
     // 1. Check every 5 minutes in background
     setInterval(throttledCheckNotifications, 5 * 60 * 1000);
 
-    // 2. Check when user returns to app/tab
+    // 2. Check & reconcile when user returns to app/tab; sync on backgrounding
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        throttledCheckNotifications();
+        reconcilePendingNativeActions().then(() => {
+          throttledCheckNotifications();
+          renderNativeHealthBanner();
+        });
+      } else {
+        syncRemindersToNative();
       }
     });
     window.addEventListener('focus', () => throttledCheckNotifications());
 
+    const debouncedNativeSync = debounce(() => syncRemindersToNative(), 450);
+
     // 3. Event-driven immediate updates from AppBus (throttled to prevent duplicate bursts)
     if (window.LM_Bus) {
-      LM_Bus.on('lm:cloud:synced', () => throttledCheckNotifications());
-      LM_Bus.on('lm:tx:added', () => throttledCheckNotifications());
-      LM_Bus.on('lm:tx:deleted', () => throttledCheckNotifications());
-      LM_Bus.on('lm:cc:paid', () => throttledCheckNotifications());
-      LM_Bus.on('lm:card:updated', () => throttledCheckNotifications());
-      LM_Bus.on('lm:loan:updated', () => throttledCheckNotifications());
-      LM_Bus.on('lm:budget:updated', () => throttledCheckNotifications());
+      LM_Bus.on('lm:cloud:synced', () => { throttledCheckNotifications(); debouncedNativeSync(); });
+      LM_Bus.on('lm:tx:added', () => { throttledCheckNotifications(); debouncedNativeSync(); });
+      LM_Bus.on('lm:tx:deleted', () => { throttledCheckNotifications(); debouncedNativeSync(); });
+      LM_Bus.on('lm:cc:paid', () => { throttledCheckNotifications(); debouncedNativeSync(); });
+      LM_Bus.on('lm:card:updated', () => { throttledCheckNotifications(); debouncedNativeSync(); });
+      LM_Bus.on('lm:loan:updated', () => { throttledCheckNotifications(); debouncedNativeSync(); });
+      LM_Bus.on('lm:budget:updated', () => { throttledCheckNotifications(); debouncedNativeSync(); });
+      LM_Bus.on('lm:data:changed', () => debouncedNativeSync());
     }
   }
+
+  function buildNativeSyncPayload() {
+    const now = new Date();
+    const currentMonth = (typeof DateUtils !== 'undefined' && typeof DateUtils.todayISO === 'function')
+      ? DateUtils.todayISO().slice(0, 7)
+      : now.toISOString().slice(0, 7);
+
+    const resolveRemRoute = (r) => {
+      if (r.route) return r.route;
+      if (r.cardId) return './?route=credit-cards&id=' + encodeURIComponent(r.cardId) + '#page-credit-cards';
+      if (r.vehicleId) return './?route=vehicles&id=' + encodeURIComponent(r.vehicleId) + '#page-vehicles';
+      if (r.id) return './?route=notifications&id=' + encodeURIComponent(r.id);
+      return './?route=notifications';
+    };
+
+    const compiledBudgets = (Array.isArray(state.budgets) ? state.budgets.filter(b => b.month === currentMonth) : []).map(b => {
+      const limit = Number(b.limit ?? b.amount ?? 0);
+      const spent = (state.transactions || [])
+        .filter(t => (t.type === 'out' || t.type === 'expense') && t.date && t.date.startsWith(currentMonth) && t.category === b.category)
+        .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+      const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+      return {
+        category: b.category,
+        pct: pct,
+        spent: spent,
+        limit: limit,
+        month: currentMonth
+      };
+    }).filter(b => b.limit > 0 && b.pct >= 85);
+
+    const cardsList = Array.isArray(state.credit_cards) ? state.credit_cards : [];
+    const compiledCards = cardsList.map(card => {
+      const dueInfo = window.LM_CreditCardsService?.getDueCountdown?.(card) || {};
+      const bal = Number(card.current_due ?? card.outstanding ?? card.currentBalance ?? 0);
+      return {
+        id: card.id || '',
+        name: ((card.bank_name ? card.bank_name + ' ' : '') + (card.card_name || card.name || 'Credit Card')).trim(),
+        card_name: card.card_name || 'Credit Card',
+        bank_name: card.bank_name || 'Bank',
+        balance: bal,
+        current_due: bal,
+        dueDate: (dueInfo.nextDueDate && dueInfo.nextDueDate !== 'N/A' && dueInfo.nextDueDate !== 'Cleared') ? dueInfo.nextDueDate : '',
+        daysUntilDue: dueInfo.daysUntilDue ?? 999,
+        nextDueDate: dueInfo.nextDueDate || ''
+      };
+    }).filter(c => c.balance > 0 && c.dueDate);
+
+    const compiledLoans = (Array.isArray(state.loans) ? state.loans : [])
+      .filter(l => l.type !== 'lent' && l.status !== 'settled' && (l.dueDate || l.nextDueDate))
+      .map(l => ({
+        id: l.id || '',
+        person: l.personName || l.person || l.borrower || 'Contact',
+        remaining: Number(l.remainingAmount ?? l.pendingAmount ?? l.amount ?? 0),
+        dueDate: String(l.dueDate || l.nextDueDate || '').slice(0, 10),
+        status: l.status || 'pending'
+      }))
+      .filter(l => l.remaining > 0 && l.dueDate);
+
+    const compiledEmis = (Array.isArray(state.emi_loans) ? state.emi_loans : [])
+      .filter(e => Number(e.outstanding ?? e.remaining ?? 0) > 0 && (e.nextDueDate || e.dueDate))
+      .map(e => ({
+        id: e.id || '',
+        name: e.name || 'EMI Loan',
+        lender: e.lender || '',
+        emiAmount: Number(e.monthlyEmi ?? e.emiAmount ?? e.emi ?? 0),
+        nextDueDate: String(e.nextDueDate || e.dueDate || '').slice(0, 10)
+      }));
+
+    const compiledSubs = (Array.isArray(state.subscriptions) ? state.subscriptions : [])
+      .filter(s => s.dueDate || s.nextBillingDate)
+      .map(s => ({
+        id: s.id || '',
+        name: s.name || 'Subscription',
+        amount: Number(s.amount || 0),
+        nextBillingDate: String(s.nextBillingDate || s.dueDate || '').slice(0, 10)
+      }));
+
+    const compiledVehicles = (Array.isArray(state.vehicles) ? state.vehicles : []).flatMap(v => {
+      const alerts = [];
+      const baseName = [v.make, v.model].filter(Boolean).join(' ') || v.name || 'Vehicle';
+      if (v.insuranceExpiry) alerts.push({ id: v.id, name: baseName, alertTitle: 'Insurance Renewal', dueDate: String(v.insuranceExpiry).slice(0, 10) });
+      if (v.pucExpiry) alerts.push({ id: v.id, name: baseName, alertTitle: 'PUC Renewal', dueDate: String(v.pucExpiry).slice(0, 10) });
+      if (v.nextServiceDate) alerts.push({ id: v.id, name: baseName, alertTitle: 'Periodic Service Due', dueDate: String(v.nextServiceDate).slice(0, 10) });
+      return alerts;
+    });
+
+    const compiledTrips = (Array.isArray(state.trips) ? state.trips : [])
+      .filter(t => t.startDate)
+      .map(t => ({
+        id: t.id || '',
+        name: t.name || t.title || 'Trip',
+        startDate: String(t.startDate).slice(0, 10)
+      }));
+
+    const compiledReminders = (Array.isArray(state.reminders) ? state.reminders : [])
+      .filter(r => !r.completed && r.dueDate)
+      .map(r => ({
+        id: r.id || '',
+        title: r.title || 'Reminder',
+        note: r.note || '',
+        dueDate: r.dueDate,
+        time: r.time || '',
+        leadMinutes: Number(r.leadMinutes || 0),
+        priority: r.priority || 'high',
+        category: r.category || r.tag || 'reminder',
+        recurrence: r.recurrence || 'none',
+        cardId: r.cardId || '',
+        vehicleId: r.vehicleId || '',
+        tag: r.tag || '',
+        route: resolveRemRoute(r)
+      }));
+
+    return {
+      reminders: compiledReminders,
+      creditCards: compiledCards,
+      loans: compiledLoans,
+      emiLoans: compiledEmis,
+      budgets: compiledBudgets,
+      subscriptions: compiledSubs,
+      vehicles: compiledVehicles,
+      trips: compiledTrips
+    };
+  }
+
+  function syncRemindersToNative() {
+    try {
+      const payload = buildNativeSyncPayload();
+      if (window.AndroidBridge && typeof window.AndroidBridge.syncRemindersToNative === 'function') {
+        window.AndroidBridge.syncRemindersToNative(JSON.stringify(payload));
+      }
+      renderNativeHealthBanner();
+    } catch (e) {
+      console.warn('Native background sync failed:', e);
+    }
+  }
+
+  async function reconcilePendingNativeActions() {
+    if (!window.AndroidBridge || typeof window.AndroidBridge.consumePendingNativeActions !== 'function') return;
+    try {
+      const raw = window.AndroidBridge.consumePendingNativeActions();
+      if (!raw || raw === '[]') return;
+      const actions = JSON.parse(raw);
+      if (!Array.isArray(actions) || !actions.length) return;
+
+      let changed = false;
+      for (const act of actions) {
+        if (!act || !act.id) continue;
+        const rem = (state.reminders || []).find(r => String(r.id) === String(act.id));
+        if (!rem) continue;
+
+        if (act.type === 'mark_done' && !rem.completed) {
+          rem.completed = true;
+          rem.completedAt = new Date(act.timestamp || Date.now()).toISOString();
+          await put('reminders', rem);
+          changed = true;
+        } else if (act.type === 'snooze_1h' && act.timestamp) {
+          const snoozeDt = new Date(act.timestamp);
+          const pad = n => String(n).padStart(2, '0');
+          rem.dueDate = snoozeDt.getFullYear() + '-' + pad(snoozeDt.getMonth() + 1) + '-' + pad(snoozeDt.getDate());
+          rem.time = pad(snoozeDt.getHours()) + ':' + pad(snoozeDt.getMinutes());
+          delete rem.lastAlerted;
+          await put('reminders', rem);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        autoBackup();
+        syncRemindersToNative();
+        updateNotifCountBadge();
+        renderNotifications();
+      }
+    } catch (e) {}
+  }
+
+  function renderNativeHealthBanner() {
+    const banner = document.getElementById('notifNativeHealthBanner');
+    if (!banner) return;
+    if (!window.AndroidBridge || typeof window.AndroidBridge.getNotificationDiagnostics !== 'function') {
+      banner.style.display = 'none';
+      return;
+    }
+    try {
+      const diag = JSON.parse(window.AndroidBridge.getNotificationDiagnostics() || '{}');
+      const issues = [];
+      if (diag.postNotificationsGranted === false) {
+        issues.push('<button type="button" class="nr-btn" id="fixPostPermBtn" style="border-color:var(--rose);color:var(--rose);">Enable Notifications</button>');
+      }
+      if (diag.exactAlarmAllowed === false) {
+        issues.push('<button type="button" class="nr-btn" id="fixExactAlarmBtn" style="border-color:var(--gold);color:var(--gold);">Allow Exact Alarms</button>');
+      }
+      if (diag.batteryOptimizationIgnored === false) {
+        issues.push('<button type="button" class="nr-btn" id="fixBatteryOptBtn" style="border-color:var(--gold);color:var(--gold);">Unrestricted Battery</button>');
+      }
+
+      banner.style.display = 'block';
+      if (!issues.length) {
+        banner.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--emerald,#34d399);">
+          <span>✅ Android Exact Alarms Ready · <strong>${Number(diag.scheduledExactAlarms || 0)}</strong> upcoming alarm(s) armed</span>
+        </div>`;
+      } else {
+        banner.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px;">
+          <div style="color:var(--gold,#fbbf24);font-weight:600;">⚡ Enable permissions so reminders fire even when closed:</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">${issues.join('')}</div>
+        </div>`;
+        const b1 = document.getElementById('fixPostPermBtn');
+        if (b1) b1.onclick = () => window.AndroidBridge.openAppNotificationSettings();
+        const b2 = document.getElementById('fixExactAlarmBtn');
+        if (b2) b2.onclick = () => window.AndroidBridge.openExactAlarmSettings();
+        const b3 = document.getElementById('fixBatteryOptBtn');
+        if (b3) b3.onclick = () => window.AndroidBridge.openBatteryOptimizationSettings();
+      }
+    } catch (e) {
+      banner.style.display = 'none';
+    }
+  }
+
+  function triggerSelfTestNotification() {
+    if (window.AndroidBridge && typeof window.AndroidBridge.scheduleTestNotification === 'function') {
+      window.AndroidBridge.scheduleTestNotification(
+        5,
+        'LedgerMate Deep-Link Test',
+        'Opening Credit Cards directly — tap to verify screen routing!',
+        './?route=credit-cards#page-credit-cards'
+      );
+      if (typeof showToast === 'function') {
+        showToast('⏰ Native test alert armed for 5s! Close/minimize app to test.', 'success');
+      }
+      return;
+    }
+    sendBrowserNotification('LedgerMate Test Notification', 'Tap to open Reminders directly!', {
+      tag: 'lm-web-test-' + Date.now(),
+      url: './?route=notifications'
+    });
+    if (typeof showToast === 'function') {
+      showToast('🔔 Test notification dispatched!', 'success');
+    }
+  }
+
+  window.LM_Notifications = {
+    buildNativeSyncPayload,
+    syncRemindersToNative,
+    reconcilePendingNativeActions,
+    triggerSelfTestNotification,
+    checkAllNotifications,
+    renderNotifications,
+    showRemindersModal
+  };
 
 })();

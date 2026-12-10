@@ -65,7 +65,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Background Boot Receiver for Persistent Reminders after Restart -->
+        <!-- Background Boot, Timezone & Exact-Alarm Permission Receiver -->
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
@@ -74,12 +74,27 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 
-        <!-- Daily Alarm Receiver for Precise Bill Due & Credit Card Alerts -->
+        <!-- Daily Alarm Receiver for Digest Bill Due & Credit Card Alerts -->
         <receiver
             android:name=".AlarmReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <!-- Exact-Time Reminder Alarm Receiver -->
+        <receiver
+            android:name=".ExactAlarmReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <!-- Notification Shade Quick-Action Receiver (Mark Done / Snooze 1h) -->
+        <receiver
+            android:name=".NotificationActionReceiver"
             android:enabled="true"
             android:exported="false" />
 
