@@ -48,4 +48,8 @@ public class BootReceiver extends BroadcastReceiver {
 
         NotificationScheduler.rescheduleAll(context);
     }
+
+    public static void schedulePeriodicReminderWork(Context context) {
+        scheduleBackgroundWork(context);
+    }
 }

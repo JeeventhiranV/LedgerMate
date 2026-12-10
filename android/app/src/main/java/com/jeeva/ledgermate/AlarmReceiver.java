@@ -35,4 +35,8 @@ public class AlarmReceiver extends BroadcastReceiver {
     public static void scheduleDailyAlarm(Context context) {
         NotificationScheduler.scheduleDailyDigestAlarm(context);
     }
+
+    public static void scheduleDailyReminderAlarm(Context context) {
+        scheduleDailyAlarm(context);
+    }
 }
