@@ -41,24 +41,42 @@
     return Promise.race([Promise.resolve(promise), timeoutP]).finally(() => { if (t) clearTimeout(t); });
   }
 
+  function _getSupabase() {
+    if (typeof _supabase !== 'undefined' && _supabase && _supabase.auth) return _supabase;
+    if (typeof window !== 'undefined' && window._supabase && window._supabase.auth) return window._supabase;
+    const url = (typeof window !== 'undefined' && window.SUPABASE_URL) || (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '');
+    const anon = (typeof window !== 'undefined' && window.SUPABASE_ANON) || (typeof SUPABASE_ANON !== 'undefined' ? SUPABASE_ANON : '');
+    if (typeof window !== 'undefined' && window.supabase && typeof window.supabase.createClient === 'function' &&
+        typeof url === 'string' && url.startsWith('https://') && typeof anon === 'string' && anon.length >= 20) {
+      try {
+        window._supabase = window.supabase.createClient(url, anon, {
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+        });
+        return window._supabase;
+      } catch (e) {}
+    }
+    return null;
+  }
+
   /* Single shared mutex preventing concurrent refreshSession() token rotation collisions */
   async function ensureValidCloudSession(forceRefresh) {
-    if (typeof _supabase === 'undefined' || !_supabase || !_supabase.auth) {
+    const sb = _getSupabase();
+    if (!sb) {
       return { valid: false, reason: 'no-supabase', session: null, userId: null };
     }
     if (_refreshSessionPromise) return _refreshSessionPromise;
 
     _refreshSessionPromise = (async () => {
       try {
-        const res = await _supabase.auth.getSession();
+        const res = await sb.auth.getSession();
         let sbSession = (res && res.data && res.data.session) ? res.data.session : null;
         const nowSec = Math.floor(Date.now() / 1000);
         const expiresAt = Number((sbSession && sbSession.expires_at) || 0);
         const needsRefresh = !!forceRefresh || !sbSession || (expiresAt > 0 && expiresAt < nowSec + 60);
 
-        if (needsRefresh && typeof _supabase.auth.refreshSession === 'function') {
+        if (needsRefresh && typeof sb.auth.refreshSession === 'function') {
           try {
-            const ref = await _withTimeout(_supabase.auth.refreshSession(), 5000);
+            const ref = await _withTimeout(sb.auth.refreshSession(), 5000);
             if (ref && !ref.__timedOut && ref.data && ref.data.session) {
               sbSession = ref.data.session;
             } else if (ref && ref.error && !sbSession) {
@@ -1356,6 +1374,14 @@
     }
 
     const cachedSession = getSession();
+
+    /* Rescue users previously trapped on the legacy fake Google demo session */
+    if (cachedSession && (cachedSession.userId === 'u_google_demo' || cachedSession.username === 'google_user@ledgermate.app')) {
+      clearSession();
+      _purgeSupabaseStorage();
+      showLoginScreen();
+      return;
+    }
 
     // ── Optimistic Path: Local session exists → Unhide & Hydrate Instantly (< 5ms) ──
     if (cachedSession && cachedSession.userId) {

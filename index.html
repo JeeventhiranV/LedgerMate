@@ -74,8 +74,8 @@
 <link rel="stylesheet" href="./src/styles/business.css">
 <link rel="stylesheet" href="./src/styles/module-hub.css">
   <script defer src="./assets/vendor/tailwind.min.js"></script>
-  <!-- Cloud auth + sync – MUST load before AuthManager (deferred in strict document order) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <!-- Cloud auth + sync – Vendored locally for 0ms offline/reliable load before AuthManager -->
+  <script defer src="./assets/vendor/supabase.min.js"></script>
   <script defer src="./auth/supabase-config.js"></script>
   <!-- Haptics Engine FIRST – universal tactile feedback -->
   <script defer src="./src/scripts/Common/HapticFeedback.js"></script>

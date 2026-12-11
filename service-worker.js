@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.47.0';
+const CACHE_VERSION = 'lm-v2.48.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -39,6 +39,7 @@ const STATIC_ASSETS = [
   './src/styles/module-hub.css',
 
   /* Third-party libs */
+  './assets/vendor/supabase.min.js',
   './assets/vendor/chart.umd.min.js',
   './assets/vendor/tailwind.min.js',
   './assets/vendor/jspdf.umd.min.js',

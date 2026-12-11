@@ -210,7 +210,7 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
 
     const html = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
     assert(html.includes('<script defer src="./assets/vendor/tailwind.min.js">'), 'tailwind.min.js must be deferred out of blocking <head>');
-    assert(html.includes('<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'), 'supabase-js CDN must be deferred');
+    assert(html.includes('<script defer src="./assets/vendor/supabase.min.js">'), 'supabase-js must load from vendored ./assets/vendor/supabase.min.js');
     assert(html.includes('LM_renderAllNow'), 'Dashboard showPage should use single-pass LM_renderAllNow without duplicate renderKPIs/renderCharts');
 
     const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
@@ -229,6 +229,8 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(loginHtml.includes('_logoutCleanupDone'), 'login.html must wire onAuthStateChange even after ?action=logout');
     assert(loginHtml.includes('_purgeAuthStorage'), 'login.html must purge stale Supabase auth tokens on logout and expired sessions');
     assert(loginHtml.includes('loginAt: Date.now()'), 'login.html must stamp loginAt when writing lm_session');
+    assert(!loginHtml.includes('google_user@ledgermate.app') || !loginHtml.includes('var localUser'), 'login.html must NEVER silently sign into fake google_user@ledgermate.app');
+    assert(loginHtml.includes('./assets/vendor/supabase.min.js'), 'login.html must load local vendored supabase.min.js');
   });
 
   suite.summary();

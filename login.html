@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="./assets/vendor/supabase.min.js"></script>
 <script src="./auth/supabase-config.js"></script>
 <style>
 *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
@@ -1172,7 +1172,39 @@ body {
 (function () {
   'use strict';
 
-  var hasSupabase = typeof _supabase !== 'undefined' && _supabase && _supabase.auth;
+  function getSupabaseClient() {
+    if (typeof window._supabase !== 'undefined' && window._supabase && window._supabase.auth) {
+      return window._supabase;
+    }
+    if (typeof _supabase !== 'undefined' && _supabase && _supabase.auth) {
+      window._supabase = _supabase;
+      return _supabase;
+    }
+    var url = window.SUPABASE_URL || (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '');
+    var anon = window.SUPABASE_ANON || (typeof SUPABASE_ANON !== 'undefined' ? SUPABASE_ANON : '');
+    if (window.supabase && typeof window.supabase.createClient === 'function' &&
+        typeof url === 'string' && url.startsWith('https://') && typeof anon === 'string' && anon.length >= 20) {
+      try {
+        window._supabase = window.supabase.createClient(url, anon, {
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+        });
+        return window._supabase;
+      } catch (e) {}
+    }
+    return null;
+  }
+  var hasSupabase = !!getSupabaseClient();
+
+  /* Scrub any trapped legacy demo Google session immediately */
+  try {
+    var _rawSess = localStorage.getItem('lm_session');
+    if (_rawSess) {
+      var _parsedSess = JSON.parse(_rawSess);
+      if (_parsedSess && (_parsedSess.userId === 'u_google_demo' || _parsedSess.username === 'google_user@ledgermate.app')) {
+        localStorage.removeItem('lm_session');
+      }
+    }
+  } catch (e) {}
 
   var APPS = {
     ledger: {
@@ -1551,25 +1583,61 @@ body {
   /* Initialize Auth Listeners (runs BOTH for normal visits and after logout!) */
   var _logoutCleanupDone = !_isLogout;
   (async function initLoginGateway() {
-    if (hasSupabase && _isLogout) {
+    var sb = getSupabaseClient();
+    hasSupabase = !!sb;
+
+    /* Surface any OAuth redirect error cleanly */
+    var oauthErr = _params.get('error_description') || _params.get('error');
+    if (!oauthErr && window.location.hash && window.location.hash.includes('error')) {
+      try {
+        var hp = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        oauthErr = hp.get('error_description') || hp.get('error');
+      } catch (e) {}
+    }
+    if (oauthErr) {
+      showMsg('signinMsg', 'Google Sign-In failed: ' + oauthErr, 'error');
+    }
+
+    var isOAuthReturn = _params.has('code') || (window.location.hash && window.location.hash.includes('access_token='));
+
+    if (sb && _isLogout) {
       try {
         await Promise.race([
-          _supabase.auth.signOut({ scope: 'local' }),
+          sb.auth.signOut({ scope: 'local' }),
           new Promise(function (resolve) { setTimeout(resolve, 1200); })
         ]);
       } catch (e) {}
       _purgeAuthStorage();
       _logoutCleanupDone = true;
       _dismissLoader();
-    } else if (hasSupabase) {
+    } else if (sb) {
+      /* Wire listener FIRST so OAuth PKCE code exchange / hash token parsing never misses SIGNED_IN */
+      sb.auth.onAuthStateChange(async function (event, session) {
+        if (!_logoutCleanupDone) return;
+        if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session && session.user && !_redirectInFlight) {
+          try {
+            var aal = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+            if (aal && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
+              _dismissLoader();
+              await handleMfaChallenge();
+              return;
+            }
+          } catch (e) {}
+          await checkProfileAndRedirect(session.user.id);
+        }
+      });
+
       try {
-        var r = await _supabase.auth.getSession();
+        if (isOAuthReturn && _params.has('code') && typeof sb.auth.exchangeCodeForSession === 'function') {
+          try { await sb.auth.exchangeCodeForSession(window.location.href); } catch (e) {}
+        }
+        var r = await sb.auth.getSession();
         var sess = r && r.data && r.data.session;
         if (sess && sess.user) {
           var nowSec = Math.floor(Date.now() / 1000);
-          if (sess.expires_at && sess.expires_at <= nowSec + 30 && typeof _supabase.auth.refreshSession === 'function') {
+          if (sess.expires_at && sess.expires_at <= nowSec + 30 && typeof sb.auth.refreshSession === 'function') {
             try {
-              var ref = await _supabase.auth.refreshSession();
+              var ref = await sb.auth.refreshSession();
               sess = (ref && ref.data && ref.data.session) ? ref.data.session : null;
             } catch (e) {
               sess = null;
@@ -1577,7 +1645,7 @@ body {
           }
           if (sess && sess.user) {
             try {
-              var aal = await _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+              var aal = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
               if (aal && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
                 _dismissLoader();
                 await handleMfaChallenge();
@@ -1594,22 +1662,6 @@ body {
       _dismissLoader();
     } else {
       _dismissLoader();
-    }
-
-    if (hasSupabase) {
-      _supabase.auth.onAuthStateChange(async function (event, session) {
-        if (!_logoutCleanupDone) return;
-        if (event === 'SIGNED_IN' && session && session.user && !_redirectInFlight) {
-          try {
-            var aal = await _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-            if (aal && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
-              await handleMfaChallenge();
-              return;
-            }
-          } catch (e) {}
-          await checkProfileAndRedirect(session.user.id);
-        }
-      });
     }
   })();
   setTimeout(_dismissLoader, 1200);
@@ -1644,8 +1696,9 @@ body {
       if (!pass)  { showMsg('signinMsg', 'Please enter your password.', 'error'); return; }
       setLoading(this, true, BTN_SIGNIN_HTML);
 
-      if (hasSupabase) {
-        var res = await _supabase.auth.signInWithPassword({ email: email, password: pass });
+      var sb = getSupabaseClient();
+      if (sb) {
+        var res = await sb.auth.signInWithPassword({ email: email, password: pass });
         if (res.error) {
           var m = res.error.message || 'Sign in failed.';
           if (m.toLowerCase().includes('invalid')) m = 'Incorrect email or password.';
@@ -1660,7 +1713,7 @@ body {
 
         // Check if 2FA / MFA is required on this account
         try {
-          var aalRes = await _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          var aalRes = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
           if (aalRes && aalRes.data && aalRes.data.nextLevel === 'aal2' && aalRes.data.currentLevel === 'aal1') {
             setLoading(this, false, BTN_SIGNIN_HTML);
             await handleMfaChallenge();
@@ -1677,26 +1730,8 @@ body {
           redirect();
         }
       } else {
-        // Local / Offline authentication fallback
-        var displayName = email.split('@')[0] || 'User';
-        var localUser = {
-          id: 'u_' + Math.random().toString(36).substring(2, 9),
-          username: email,
-          displayName: displayName.charAt(0).toUpperCase() + displayName.slice(1),
-          role: 'user',
-          email: email,
-          allowedModules: [],
-          loginAt: Date.now()
-        };
-        localStorage.setItem('lm_session', JSON.stringify({
-          userId: localUser.id,
-          username: localUser.username,
-          displayName: localUser.displayName,
-          role: localUser.role,
-          allowedModules: [],
-          loginAt: Date.now()
-        }));
-        redirect();
+        showMsg('signinMsg', 'Cloud authentication service unavailable. Please check your connection or reload the page.', 'error');
+        setLoading(this, false, BTN_SIGNIN_HTML);
       }
     });
   }
@@ -1710,36 +1745,21 @@ body {
     }
   });
 
-  /* Google OAuth */
+  /* Google OAuth (never fall back to fake demo user) */
   var googleBtn = document.getElementById('googleBtn');
   if (googleBtn) {
     googleBtn.addEventListener('click', async function () {
       clearMsg('signinMsg');
-      if (!hasSupabase) {
-        // Direct local sign in as Google user
-        var localUser = {
-          id: 'u_google_demo',
-          username: 'google_user@ledgermate.app',
-          displayName: 'Google User',
-          role: 'user',
-          email: 'google_user@ledgermate.app',
-          allowedModules: [],
-          loginAt: Date.now()
-        };
-        localStorage.setItem('lm_session', JSON.stringify({
-          userId: localUser.id,
-          username: localUser.username,
-          displayName: localUser.displayName,
-          role: localUser.role,
-          allowedModules: [],
-          loginAt: Date.now()
-        }));
-        redirect();
+      var sb = getSupabaseClient();
+      if (!sb) {
+        showMsg('signinMsg', 'Google Sign-In requires an active Cloud Auth configuration. Please reload or check your internet connection.', 'error');
         return;
       }
+      _purgeAuthStorage();
       localStorage.setItem('lm_oauth_app', _app);
       var cleanRedirect = window.location.origin + window.location.pathname;
-      var res = await _supabase.auth.signInWithOAuth({
+      googleBtn.disabled = true;
+      var res = await sb.auth.signInWithOAuth({
         provider: 'google',
         options: {
           redirectTo: cleanRedirect,
@@ -1749,7 +1769,10 @@ body {
           }
         }
       });
-      if (res.error) showMsg('signinMsg', res.error.message || 'Google sign-in failed.', 'error');
+      if (res && res.error) {
+        googleBtn.disabled = false;
+        showMsg('signinMsg', res.error.message || 'Google sign-in failed.', 'error');
+      }
     });
   }
 
