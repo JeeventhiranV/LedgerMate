@@ -677,10 +677,10 @@
       if (amount === 0 && colMap.amount !== -1) {
         var rawAmtStr = String(row[colMap.amount] || '').trim();
         amount = cleanAmount(rawAmtStr);
-        if (/cr\b/i.test(rawAmtStr) || rawAmtStr.startsWith('+')) type = 'in';
+        if (/\bcr\b|\(cr\)/i.test(rawAmtStr) || rawAmtStr.startsWith('+')) type = 'in';
         if (colMap.type !== -1) {
-          var tStr = String(row[colMap.type] || '').toLowerCase();
-          if (tStr.includes('cr') || tStr.includes('credit') || tStr.includes('deposit') || tStr.includes('in')) {
+          var tStr = String(row[colMap.type] || '').trim().toLowerCase();
+          if (tStr === 'c' || tStr === '+' || tStr.includes('cr') || tStr.includes('credit') || tStr.includes('deposit') || tStr.includes('in')) {
             type = 'in';
           }
         }
@@ -1509,6 +1509,7 @@
               </select>
               <input type="text" id="lm-bulk-tags" placeholder="Set Tags…" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:6px;color:#fff;padding:3px 7px;font-size:11px;width:105px;" />
               <button type="button" id="lm-bulk-apply-btn" style="padding:4px 10px;border-radius:6px;border:none;background:rgba(99,102,241,0.25);color:#a5b4fc;font-weight:700;cursor:pointer;">Apply to Checked</button>
+              <button type="button" id="lm-bulk-flip-drcr-btn" style="padding:4px 10px;border-radius:6px;border:1px solid rgba(56,189,248,0.35);background:rgba(56,189,248,0.12);color:#38bdf8;font-weight:700;cursor:pointer;" title="Flip Expense ↔ Income on checked rows">⇄ Flip Dr/Cr</button>
             </div>
           </div>
 
@@ -1694,9 +1695,10 @@
       var chosen = txs.filter(t => t.selected);
       var outSum = chosen.filter(t => t.type === 'out').reduce((s, t) => s + Number(t.amount || 0), 0);
       var inSum = chosen.filter(t => t.type === 'in').reduce((s, t) => s + Number(t.amount || 0), 0);
+      var trSum = chosen.filter(t => t.type === 'transfer').reduce((s, t) => s + Number(t.amount || 0), 0);
       var sumEl = document.getElementById('lm-stmt-selected-summary');
       if (sumEl) {
-        sumEl.textContent = `Selected: ${chosen.length}/${txs.length} · Out: ₹${outSum.toLocaleString('en-IN')} · In: ₹${inSum.toLocaleString('en-IN')}`;
+        sumEl.textContent = `Selected: ${chosen.length}/${txs.length} · Out: ₹${outSum.toLocaleString('en-IN')} · In: ₹${inSum.toLocaleString('en-IN')}` + (trSum > 0 ? ` · Trf: ₹${trSum.toLocaleString('en-IN')}` : '');
       }
       var nextBtn = document.getElementById('lm-stmt-next-approve');
       if (nextBtn) nextBtn.textContent = `Next: Review & Approve (${chosen.length}) →`;
@@ -1714,6 +1716,7 @@
         var tabMatch = activeFilter === 'all' || (activeFilter === 'new' && !isD) || (activeFilter === 'duplicates' && isD) || (activeFilter === 'review' && isR);
         var qMatch = !query || (
           String(t.name || '').toLowerCase().includes(query) ||
+          String(t.rawDescription || '').toLowerCase().includes(query) ||
           String(t.category || '').toLowerCase().includes(query) ||
           String(t.refNo || '').toLowerCase().includes(query) ||
           String(t.date || '').includes(query) ||
@@ -1963,6 +1966,27 @@
       updateSelectedSummary();
       if (typeof showToast === 'function') showToast(`Updated ${touched} selected row(s).`, 'success');
     };
+
+    // Flip Debit <-> Credit on checked rows in 1 click
+    var flipDrCrBtn = document.getElementById('lm-bulk-flip-drcr-btn');
+    if (flipDrCrBtn) {
+      flipDrCrBtn.onclick = function () {
+        var flipped = 0;
+        txs.forEach(function (t, idx) {
+          if (!t.selected) return;
+          if (t.type === 'out') t.type = 'in';
+          else if (t.type === 'in') t.type = 'out';
+          else return;
+          flipped++;
+          var ts = modal.querySelector(`.lm-stmt-type-select[data-idx="${idx}"]`);
+          if (ts) ts.value = t.type;
+          var amtEl = modal.querySelector(`.lm-stmt-amt-input[data-idx="${idx}"]`);
+          if (amtEl) amtEl.style.color = t.type === 'in' ? '#10b981' : '#f43f5e';
+        });
+        updateSelectedSummary();
+        if (typeof showToast === 'function') showToast(`Flipped Debit/Credit on ${flipped} row(s).`, 'info');
+      };
+    }
 
     // Re-evaluate hash & duplicate matches dynamically when user changes Target Account
     document.getElementById('lm-stmt-target-account').onchange = function () {

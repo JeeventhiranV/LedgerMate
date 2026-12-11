@@ -409,6 +409,61 @@ require(path.resolve(ROOT, 'src/scripts/Common/Notifications.js'));
     }
   });
 
+  await suite.it('PDFStatementParser: lossless digit extraction (2923.30, integer 30000 self-transfer, spatial credit 56934)', async () => {
+    // 1. Line-based uncomma'd decimal + integer whole amount + running balance credit proof
+    const textLines = [
+      '01/12/2026 OPENING BALANCE 100000.00',
+      '02/12/2026 UPI-ZOMATO-112233445566 2923.30 97076.70',
+      '03/12/2026 SELF TRANSFER TO SBI SAVINGS 30000 67076.70',
+      '04/12/2026 NEFT ACME SALARY 56934 124010.70'
+    ];
+    const parsed = window.LM_PDFStatementParser.parseTextLines(textLines, 'HDFC');
+    assert.strictEqual(parsed.length, 3, 'All 3 rows (including round integer 30000 self-transfer) must extract');
+    assert.strictEqual(parsed[0].amount, 2923.30, '2923.30 must NOT truncate leading digit to 923.30');
+    assert.strictEqual(parsed[0].type, 'out');
+    assert.strictEqual(parsed[1].amount, 30000, 'Integer 30000 without decimals must extract cleanly');
+    assert.strictEqual(parsed[1].type, 'transfer', 'Self transfer must classify as transfer');
+    assert.strictEqual(parsed[2].amount, 56934, '56934 must NOT truncate to 934');
+    assert.strictEqual(parsed[2].type, 'in', 'Balance increase (+56934) must classify as credit (in), not expense');
+
+    // 2. Spatial X-column PDF layout (Credit column without balance column)
+    const origPdfJs = window.pdfjsLib;
+    const rawPdf = new TextEncoder().encode('%PDF-1.4 dummy spatial').buffer;
+    window.pdfjsLib = {
+      GlobalWorkerOptions: {},
+      getDocument() {
+        return {
+          promise: Promise.resolve({
+            numPages: 1,
+            getPage: async () => ({
+              getTextContent: async () => ({
+                items: [
+                  { str: 'Date', transform: [1, 0, 0, 1, 20, 760], width: 25 },
+                  { str: 'Particulars', transform: [1, 0, 0, 1, 90, 760], width: 80 },
+                  { str: 'Withdrawal', transform: [1, 0, 0, 1, 320, 760], width: 60 },
+                  { str: 'Deposit', transform: [1, 0, 0, 1, 420, 760], width: 50 },
+                  { str: 'Balance', transform: [1, 0, 0, 1, 510, 760], width: 50 },
+                  { str: '05/12/2026', transform: [1, 0, 0, 1, 20, 730], width: 55 },
+                  { str: 'NEFT CLIENT PAY', transform: [1, 0, 0, 1, 90, 730], width: 110 },
+                  { str: '56934', transform: [1, 0, 0, 1, 435, 730], width: 35 },
+                  { str: '180944.70', transform: [1, 0, 0, 1, 515, 730], width: 50 }
+                ]
+              })
+            })
+          })
+        };
+      }
+    };
+    try {
+      const spRes = await window.LM_PDFStatementParser.parsePDFBuffer(rawPdf, '');
+      assert.strictEqual(spRes.transactions.length, 1);
+      assert.strictEqual(spRes.transactions[0].amount, 56934);
+      assert.strictEqual(spRes.transactions[0].type, 'in', 'Deposit column X coordinate must classify 56934 as credit (in)');
+    } finally {
+      window.pdfjsLib = origPdfJs;
+    }
+  });
+
   await suite.it('CloudSync: MasterCrypto E2EE round-trip encrypts/decrypts payload when enabled', async () => {
     await window.LM_CloudSync.enableE2EE('StrongTestVault#2026');
     assert.strictEqual(window.LM_CloudSync.isE2EEEnabled(), true);

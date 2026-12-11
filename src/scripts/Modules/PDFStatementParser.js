@@ -111,11 +111,14 @@
       if (!str) return new Date().toISOString().slice(0, 10);
       str = String(str).trim();
 
-      // Already YYYY-MM-DD
-      if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+      // Already YYYY-MM-DD or YYYY/MM/DD
+      const yyyymmdd = str.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+      if (yyyymmdd) {
+        return `${yyyymmdd[1]}-${yyyymmdd[2].padStart(2, '0')}-${yyyymmdd[3].padStart(2, '0')}`;
+      }
 
-      // DD/MM/YYYY or DD-MM-YYYY
-      const ddmmyyyy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+      // DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+      const ddmmyyyy = str.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
       if (ddmmyyyy) {
         const d = ddmmyyyy[1].padStart(2, '0');
         const m = ddmmyyyy[2].padStart(2, '0');
@@ -126,7 +129,7 @@
 
       // DD Mon YYYY (e.g. 15 Aug 2024 or 15-Aug-24)
       const months = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
-      const ddmon = str.match(/^(\d{1,2})[\s\-]([A-Za-z]{3})[\s\-](\d{2,4})/);
+      const ddmon = str.match(/^(\d{1,2})[\s\-,]+([A-Za-z]{3})[\s\-,]+(\d{2,4})/);
       if (ddmon) {
         const day = ddmon[1].padStart(2, '0');
         const mon = months[ddmon[2].toLowerCase()] || '01';
@@ -193,9 +196,71 @@
       return standaloneRrn ? standaloneRrn[1] : '';
     },
 
-    /* ── Detect Internal Transfer / Credit Card Bill Payment ── */
+    /* ── Detect Internal Transfer / Self Transfer / Credit Card Bill Payment ── */
     isInternalTransfer(desc = '') {
-      return /\b(credit\s*card\s*(?:bill|payment|pay)|cc\s*payment|cred\s*club|billdesk\s*cc|self\s*transfer|neft\s*(?:to\s*)?self|imps\s*self|own\s*account|sweep\s*transfer|wallet\s*load|paytm\s*wallet)\b/i.test(String(desc || ''));
+      return /\b(credit\s*card\s*(?:bill|payment|pay)|cc\s*payment|cred\s*club|billdesk\s*cc|self[\s\/-]*transfer|transfer[\s\/-]*(?:to|from)[\s\/-]*self|trf[\s\/-]*to[\s\/-]*self|neft[\s\/-]*(?:to\s*)?self|imps[\s\/-]*self|upi[\s\/-]*self|to\s+self|own\s*account|internal\s*transfer|sweep\s*transfer|wallet\s*load|paytm\s*wallet)\b/i.test(String(desc || ''));
+    },
+
+    /* ── Extract ALL Valid Financial Amounts Losslessly (Never Truncates Leading Digits) ── */
+    _extractRowAmounts(lineStr = '') {
+      // Remove dates & timestamps first so numbers inside 10/12/2026 or 14:22:05 never pollute amounts
+      const sanitized = String(lineStr || '')
+        .replace(/\b\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}\b/g, ' ')
+        .replace(/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b/g, ' ')
+        .replace(/\b\d{1,2}[\s\-][A-Za-z]{3}[\s\-]\d{2,4}\b/g, ' ')
+        .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
+
+      const matches = [];
+      const consumedSpans = [];
+      const addMatch = (startIdx, endIdx, rawNum, crdr) => {
+        for (let s = 0; s < consumedSpans.length; s++) {
+          if (startIdx < consumedSpans[s][1] && endIdx > consumedSpans[s][0]) return;
+        }
+        consumedSpans.push([startIdx, endIdx]);
+        matches.push({ idx: startIdx, raw: rawNum, crdr: (crdr || '').toUpperCase() });
+      };
+
+      // Pass 1: Decimal amounts of ANY integer length (1..9 digits) or comma-grouped format (e.g. 2923.30, 56,934.00, 1,56,934.50)
+      const decRegex = /(?:^|[^\d.])(-?(?:₹|Rs\.?|INR)?\s*(?:\d{1,3}(?:,\d{2,3})+|\d{1,9})\.\d{1,2})(?!\d)(?:\s*\(?(CR|DR|Cr|Dr)\)?)?/g;
+      let m;
+      while ((m = decRegex.exec(sanitized)) !== null) {
+        const prefixLen = m[0].indexOf(m[1]);
+        addMatch(m.index + prefixLen, m.index + m[0].length, m[1], m[2]);
+      }
+
+      // Pass 2: Comma-grouped integers without decimals (e.g. 30,000 | 56,934 | 1,25,000 Cr)
+      const commaIntRegex = /(?:^|[^\d.])(-?(?:₹|Rs\.?|INR)?\s*\d{1,3}(?:,\d{2,3})+)(?![\d.])(?:\s*\(?(CR|DR|Cr|Dr)\)?)?/g;
+      while ((m = commaIntRegex.exec(sanitized)) !== null) {
+        const prefixLen = m[0].indexOf(m[1]);
+        addMatch(m.index + prefixLen, m.index + m[0].length, m[1], m[2]);
+      }
+
+      // Pass 3: Uncomma'd whole integers at trailing amount/balance columns or explicitly tagged with ₹/Rs/CR/DR
+      // (ignores long 9+ digit UTR/RRN/account numbers inside narration)
+      const taggedIntRegex = /(?:₹|Rs\.?|INR)\s*(-?\d{1,8})(?![\d.])(?:\s*\(?(CR|DR|Cr|Dr)\)?)?/gi;
+      while ((m = taggedIntRegex.exec(sanitized)) !== null) {
+        addMatch(m.index, m.index + m[0].length, m[1], m[2]);
+      }
+
+      // Pass 4: Capture trailing column amounts (integers alongside decimal balance like "SELF TRANSFER 30000 67076.70")
+      if (matches.length < 3) {
+        const tailMatch = sanitized.match(/((?:\s+-?(?:\d{1,3}(?:,\d{2,3})+|\d{1,8})(?:\.\d{1,2})?(?:\s*\(?(?:CR|DR|Cr|Dr)\)?)?){1,3})\s*$/);
+        if (tailMatch && tailMatch[1]) {
+          const tailBase = sanitized.length - tailMatch[0].length;
+          const numRe = /(-?(?:\d{1,3}(?:,\d{2,3})+|\d{1,8})(?:\.\d{1,2})?)(?:\s*\(?(CR|DR|Cr|Dr)\)?)?/g;
+          let nm;
+          while ((nm = numRe.exec(tailMatch[1])) !== null) {
+            const valNum = this.cleanAmount(nm[1]);
+            // Exclude obvious standalone years (1900..2100) if no decimal/CR/DR
+            if (valNum > 0 && !(valNum >= 1900 && valNum <= 2100 && !/[.,]/.test(nm[1]) && !nm[2])) {
+              addMatch(tailBase + nm.index, tailBase + nm.index + nm[0].length, nm[1], nm[2]);
+            }
+          }
+        }
+      }
+
+      matches.sort((a, b) => a.idx - b.idx);
+      return matches;
     },
 
     /* ── Running-Balance Arithmetic Verifier (Proves Debit vs Credit mathematically) ── */
@@ -210,11 +275,18 @@
         const prev = txs[i - 1];
         const curr = txs[i];
         if (!prev.balance || !curr.balance || !curr.amount || !prev.amount) continue;
-        if (Math.abs(Math.abs(curr.balance - prev.balance) - curr.amount) <= 0.1) ascHits++;
-        if (Math.abs(Math.abs(prev.balance - curr.balance) - prev.amount) <= 0.1) descHits++;
+        if (Math.abs(Math.abs(curr.balance - prev.balance) - curr.amount) <= 0.15) ascHits++;
+        if (Math.abs(Math.abs(prev.balance - curr.balance) - prev.amount) <= 0.15) descHits++;
       }
 
-      const direction = ascHits >= descHits ? 'asc' : 'desc';
+      // Tie-break direction using chronological date order when arithmetic hit counts match
+      let direction = 'asc';
+      if (descHits > ascHits) {
+        direction = 'desc';
+      } else if (ascHits === descHits && txs[0].date && txs[txs.length - 1].date && txs[0].date > txs[txs.length - 1].date) {
+        direction = 'desc';
+      }
+
       let verifiedCount = 0;
       let totalWithBalance = 0;
 
@@ -225,22 +297,22 @@
 
         if (direction === 'asc' && i > 0 && txs[i - 1].balance) {
           const prevBal = txs[i - 1].balance;
-          if (Math.abs((prevBal - curr.amount) - curr.balance) <= 0.1) {
+          if (Math.abs((prevBal - curr.amount) - curr.balance) <= 0.15) {
             if (curr.type !== 'transfer') curr.type = 'out';
             curr.balanceVerified = true;
             verifiedCount++;
-          } else if (Math.abs((prevBal + curr.amount) - curr.balance) <= 0.1) {
+          } else if (Math.abs((prevBal + curr.amount) - curr.balance) <= 0.15) {
             if (curr.type !== 'transfer') curr.type = 'in';
             curr.balanceVerified = true;
             verifiedCount++;
           }
         } else if (direction === 'desc' && i + 1 < txs.length && txs[i + 1].balance) {
           const olderBal = txs[i + 1].balance;
-          if (Math.abs((olderBal - curr.amount) - curr.balance) <= 0.1) {
+          if (Math.abs((olderBal - curr.amount) - curr.balance) <= 0.15) {
             if (curr.type !== 'transfer') curr.type = 'out';
             curr.balanceVerified = true;
             verifiedCount++;
-          } else if (Math.abs((olderBal + curr.amount) - curr.balance) <= 0.1) {
+          } else if (Math.abs((olderBal + curr.amount) - curr.balance) <= 0.15) {
             if (curr.type !== 'transfer') curr.type = 'in';
             curr.balanceVerified = true;
             verifiedCount++;
@@ -264,12 +336,11 @@
     /* ── Parse Tabular Text Rows (supports multi-line bank narrations, spatial PDF X-columns & balance proof) ── */
     parseTextLines(lines = [], bankProfile = 'GENERIC', rowMetadata = null) {
       const results = [];
-      const dateRegex = /^(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{1,2}[\s\-][A-Za-z]{3}[\s\-]\d{2,4})\b/;
-      const fallbackDateRegex = /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})|(\d{1,2}[\s\-][A-Za-z]{3}[\s\-]\d{2,4})/;
-      const amtRegex = /(-?\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2}))(?:\s*\(?(CR|DR|Cr|Dr)\)?)?/g;
+      const dateRegex = /^(\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{1,2}[\s\-,]+[A-Za-z]{3}[\s\-,]+\d{2,4})\b/;
+      const fallbackDateRegex = /(\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2})|(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})|(\d{1,2}[\s\-][A-Za-z]{3}[\s\-]\d{2,4})/;
 
       for (let i = 0; i < lines.length; i++) {
-        const line = String(lines[i] || '').trim();
+        let line = String(lines[i] || '').trim();
         if (!line || line.length < 4) continue;
 
         const lower = line.toLowerCase();
@@ -277,7 +348,8 @@
             lower.includes('statement of account') || lower.startsWith('page ') ||
             (lower.includes('particulars') && lower.includes('balance')) ||
             (lower.includes('withdrawal') && lower.includes('deposit')) ||
-            lower.includes('narration') || lower.includes('cheque no')) {
+            (lower.includes('narration') && (lower.includes('date') || lower.includes('chq') || lower.includes('withdrawal'))) ||
+            (lower.includes('cheque no') && lower.includes('balance'))) {
           continue;
         }
 
@@ -297,7 +369,7 @@
               const smartCat = (typeof window !== 'undefined' && window.LM_CategoryRules?.suggestCategory)
                 ? window.LM_CategoryRules.suggestCategory(prev.rawDescription, prev.type)
                 : 'Other';
-              prev.category = (smartCat && smartCat !== 'Other') ? smartCat : this.guessCategory(prev.rawDescription);
+              prev.category = (smartCat && smartCat !== 'Other') ? smartCat : (prev.type === 'transfer' ? 'Transfer' : this.guessCategory(prev.rawDescription));
             }
           }
           continue;
@@ -305,12 +377,22 @@
 
         const dateStr = dateMatch[0];
         const normDate = this.normalizeDate(dateStr);
+        let rowMeta = (rowMetadata && rowMetadata[i]) ? rowMetadata[i] : null;
 
-        const amountMatches = [];
-        let m;
-        amtRegex.lastIndex = 0;
-        while ((m = amtRegex.exec(line)) !== null) {
-          amountMatches.push({ raw: m[1], crdr: (m[2] || '').toUpperCase() });
+        let amountMatches = this._extractRowAmounts(line);
+        // Handle Y-split rows where the date+description row has no amount yet, and the immediate next line holds only amount/balance
+        if (!amountMatches.length && i + 1 < lines.length) {
+          const nextLine = String(lines[i + 1] || '').trim();
+          const nextHasDate = dateRegex.test(nextLine) || fallbackDateRegex.test(nextLine);
+          if (!nextHasDate) {
+            const nextAmts = this._extractRowAmounts(nextLine);
+            if (nextAmts.length > 0) {
+              line = (line + ' ' + nextLine).replace(/\s+/g, ' ').trim();
+              amountMatches = nextAmts;
+              if (!rowMeta && rowMetadata && rowMetadata[i + 1]) rowMeta = rowMetadata[i + 1];
+              i++;
+            }
+          }
         }
         if (!amountMatches.length) continue;
 
@@ -319,7 +401,16 @@
         let balance = 0;
         let explicitCrDr = amountMatches[0].crdr;
 
-        if (amountMatches.length >= 2) {
+        // If PDF spatial extraction detected exact column amount & type directly from cell coordinates, trust it first
+        if (rowMeta && rowMeta.spatialAmount > 0 && (rowMeta.spatialType === 'in' || rowMeta.spatialType === 'out')) {
+          amount = rowMeta.spatialAmount;
+          type = rowMeta.spatialType;
+          if (rowMeta.spatialBalance > 0) {
+            balance = rowMeta.spatialBalance;
+          } else if (amountMatches.length >= 2) {
+            balance = this.cleanAmount(amountMatches[amountMatches.length - 1].raw);
+          }
+        } else if (amountMatches.length >= 2) {
           amount = this.cleanAmount(amountMatches[0].raw);
           balance = this.cleanAmount(amountMatches[amountMatches.length - 1].raw);
         } else {
@@ -327,30 +418,43 @@
           if (String(amountMatches[0].raw).startsWith('-')) type = 'out';
         }
 
-        const isCredit = explicitCrDr === 'CR' || /\b(cr|credit|refund|reversal|salary|dividend|cashback|interest\s*cr)\b/i.test(lower) || lower.includes('/cr');
-        const isDebit = explicitCrDr === 'DR' || /\b(dr|debit|withdrawal|paid|purchase|pos|atm)\b/i.test(lower) || lower.includes('/dr');
+        const lineLower = line.toLowerCase();
+        const isCredit = explicitCrDr === 'CR' ||
+          /\b(cr|credit|credited|deposited|by\s*transfer|neft[\s\/-]*(?:cr|in)|imps[\s\/-]*in|rtgs[\s\/-]*cr|refund|reversal|salary|payroll|dividend|cashback|interest\s*cr|p2a|received)\b/i.test(lineLower) ||
+          lineLower.includes('/cr');
+        const isDebit = explicitCrDr === 'DR' ||
+          /\b(dr|debit|debited|withdrawal|withdrawn|to\s*transfer|paid|purchase|pos|atm)\b/i.test(lineLower) ||
+          lineLower.includes('/dr');
 
-        if (isCredit && !isDebit) {
+        if (rowMeta && rowMeta.spatialType && (rowMeta.spatialType === 'in' || rowMeta.spatialType === 'out')) {
+          type = rowMeta.spatialType;
+          // Respect explicit CR/DR marker ONLY if spatial couldn't separate
+        } else if (isCredit && !isDebit) {
           type = 'in';
-        } else if (isDebit) {
+        } else if (isDebit && !isCredit) {
           type = 'out';
-        } else if (rowMetadata && rowMetadata[i] && rowMetadata[i].spatialType) {
-          type = rowMetadata[i].spatialType;
         } else if (amountMatches.length >= 3) {
           const first = this.cleanAmount(amountMatches[0].raw);
           const second = this.cleanAmount(amountMatches[1].raw);
           if (first === 0 && second > 0) {
             amount = second;
             type = 'in';
-          } else {
+          } else if (first > 0 && second === 0) {
             amount = first;
             type = 'out';
           }
         }
 
         let narration = line
-          .replace(dateStr, '')
-          .replace(amtRegex, '')
+          .replace(dateRegex, '')
+          .replace(fallbackDateRegex, '');
+        amountMatches.forEach(am => {
+          if (am.raw) {
+            const esc = String(am.raw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            narration = narration.replace(new RegExp(esc + '(?:\\s*\\(?(?:CR|DR|Cr|Dr)\\)?)?'), ' ');
+          }
+        });
+        narration = narration
           .replace(/\b(CR|DR|Cr|Dr)\b/g, '')
           .replace(/\s+/g, ' ')
           .trim();
@@ -486,12 +590,13 @@
             if (!item || !item.str || !item.str.trim()) return;
             const y = item.transform[5];
             const x = item.transform[4];
-            let bucket = buckets.find(b => Math.abs(b.y - y) <= 3);
+            const w = Number(item.width || 0);
+            let bucket = buckets.find(b => Math.abs(b.y - y) <= 3.5);
             if (!bucket) {
               bucket = { y: y, items: [] };
               buckets.push(bucket);
             }
-            bucket.items.push({ x: x, str: item.str });
+            bucket.items.push({ x: x, w: w, str: item.str });
           });
 
           buckets.sort((a, b) => b.y - a.y);
@@ -502,30 +607,77 @@
             if (!lineStr) return;
 
             const lowerRow = lineStr.toLowerCase();
-            if ((lowerRow.includes('withdrawal') || lowerRow.includes('debit')) &&
-                (lowerRow.includes('deposit') || lowerRow.includes('credit'))) {
+            // Detect table header columns (stores center & right-edge X for pinpoint Debit vs Credit alignment)
+            const hasDebitHdr = /\b(?:withdrawal|debit|dr\.?|paid\s*out)\b/i.test(lowerRow);
+            const hasCreditHdr = /\b(?:deposit|credit|cr\.?|paid\s*in)\b/i.test(lowerRow);
+            const hasRowMoney = /(?:^|\s)\d{1,3}(?:,\d{2,3})+\.\d{2}/.test(lineStr);
+            if (!hasRowMoney && hasDebitHdr && hasCreditHdr) {
               rowItems.forEach(it => {
                 const tok = it.str.toLowerCase();
-                if (tok.includes('withdrawal') || tok.includes('debit')) colAnchors.debitX = it.x;
-                else if (tok.includes('deposit') || tok.includes('credit')) colAnchors.creditX = it.x;
-                else if (tok.includes('balance')) colAnchors.balanceX = it.x;
+                const centerX = it.x + ((it.w || 0) / 2);
+                const rightX = it.x + (it.w || 0);
+                if (tok.includes('withdrawal') || tok.includes('debit') || tok === 'dr' || tok === 'dr.') {
+                  colAnchors.debitX = it.x;
+                  colAnchors.debitCenterX = centerX;
+                  colAnchors.debitRightX = rightX;
+                } else if (tok.includes('deposit') || tok.includes('credit') || tok === 'cr' || tok === 'cr.') {
+                  colAnchors.creditX = it.x;
+                  colAnchors.creditCenterX = centerX;
+                  colAnchors.creditRightX = rightX;
+                } else if (tok.includes('balance') || tok === 'bal') {
+                  colAnchors.balanceX = it.x;
+                  colAnchors.balanceRightX = rightX;
+                }
               });
             }
 
             let spatialType = null;
+            let spatialAmount = 0;
+            let spatialBalance = 0;
+
             if (colAnchors.debitX != null && colAnchors.creditX != null) {
-              const txAmounts = rowItems.filter(it => /^-?\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})$/.test(it.str.trim()));
+              const strictNumItemRe = /^[-+]?(?:₹|Rs\.?|INR)?\s*(?:\d{1,3}(?:,\d{2,3})+|\d{1,9})(?:\.\d{1,2})?(?:\s*\(?(?:CR|DR)\)?|\s*[+-])?$/i;
+              const txAmounts = rowItems
+                .filter(it => {
+                  const s = it.str.trim();
+                  if (!strictNumItemRe.test(s)) return false;
+                  // Skip long 9+ digit integer reference numbers unless comma/decimal formatted
+                  if (/^\d{9,}$/.test(s.replace(/[^0-9]/g, '')) && !/[.,]/.test(s)) return false;
+                  return true;
+                })
+                .filter(it => {
+                  // Only consider items situated near/right of the Debit column start
+                  const minAmtX = Math.min(colAnchors.debitX, colAnchors.creditX) - 45;
+                  return it.x >= minAmtX;
+                });
+
               if (txAmounts.length >= 1) {
-                const primaryAmt = txAmounts[0];
-                const dDist = Math.abs(primaryAmt.x - colAnchors.debitX);
-                const cDist = Math.abs(primaryAmt.x - colAnchors.creditX);
-                if (cDist + 12 < dDist) spatialType = 'in';
-                else if (dDist + 12 < cDist) spatialType = 'out';
+                // Separate rightmost balance item if Balance column exists or 2+ monetary columns on row
+                let balItem = null;
+                if (colAnchors.balanceX != null && txAmounts.length >= 2) {
+                  const candBal = txAmounts[txAmounts.length - 1];
+                  if (Math.abs(candBal.x - colAnchors.balanceX) <= 45 || (candBal.x + (candBal.w || 0)) >= colAnchors.balanceX - 15) {
+                    balItem = candBal;
+                    spatialBalance = this.cleanAmount(candBal.str);
+                  }
+                }
+                const txOnly = txAmounts.filter(it => it !== balItem && this.cleanAmount(it.str) > 0);
+                if (txOnly.length >= 1) {
+                  const primaryAmt = txOnly[0];
+                  spatialAmount = this.cleanAmount(primaryAmt.str);
+                  const amtRefX = primaryAmt.w ? (primaryAmt.x + primaryAmt.w) : primaryAmt.x;
+                  const debRefX = colAnchors.debitRightX || colAnchors.debitCenterX || colAnchors.debitX;
+                  const crdRefX = colAnchors.creditRightX || colAnchors.creditCenterX || colAnchors.creditX;
+                  const dDist = Math.min(Math.abs(primaryAmt.x - colAnchors.debitX), Math.abs(amtRefX - debRefX));
+                  const cDist = Math.min(Math.abs(primaryAmt.x - colAnchors.creditX), Math.abs(amtRefX - crdRefX));
+                  if (cDist + 8 < dDist) spatialType = 'in';
+                  else if (dDist + 8 < cDist) spatialType = 'out';
+                }
               }
             }
 
             allLines.push(lineStr);
-            rowMetadata.push({ spatialType });
+            rowMetadata.push({ spatialType, spatialAmount, spatialBalance });
             fullDocumentText += lineStr + ' ';
           });
         }
