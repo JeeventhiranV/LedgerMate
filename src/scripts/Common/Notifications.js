@@ -1,34 +1,575 @@
-/* ----------------------------
-   Enhanced Notifications & Reminders (Detailed Dashboard)
+/* ─────────────────────────────────────────────────────────────────────────────
+   LedgerMate – Enterprise Notification & Reminder Command Center
    Features:
-   - Rich notif panel with filters, search, groups
-   - Reminders modal (summary cards, timeline, add/edit form)
-   - Fields: linkedTransactionId, category, priority, tag, recurrence, time, autoRepeat
-   - Actions: Mark Done, Snooze (1 day / custom), Edit, Delete
-   - Inline + Toast alerts for due reminders (today/overdue) with lastAlerted tracking
-   - Loan due‑soon alerts with cooldown & time‑gated push
-   - Night‑mode compatible with glass UI
-   ----------------------------*/
+   - Unified Cross-Module Alert Feed (Reminders, Credit Cards, Loans/EMIs,
+     Budgets, Vehicles, Business/Khata & Subscriptions)
+   - Segmented Views: Actionable Inbox, Upcoming (30d), Completed, Preferences
+   - Smart Lead-Time & Exact-Time Scheduling (respects time + leadMinutes + quietHours)
+   - Flexible Snooze Presets (+1h, +3h, Tomorrow 9 AM, +3d, +7d) synced to Native
+   - 1-Tap Pay & Complete Reminder (logs transaction, marks done, advances recurring)
+   - Quick Templates & Deep-Link Route Picker inside Reminder Manager
+   - Timezone-Safe Local Date Math (no UTC off-by-1 day shifts)
+   - Non-Blocking Branded Confirmations (LM_Dialog) & XSS Escaping
+   - Offline Android AlarmManager/WorkManager + Desktop/iOS Web Push Sync
+   ───────────────────────────────────────────────────────────────────────────── */
 
 (function () {
-  // Ensure reminders array exists
+  if (!window.state) window.state = {};
   if (!Array.isArray(state.reminders)) state.reminders = [];
 
-  // --- Local helpers ---
-  function parseDateTime(dateStr, timeStr) {
-    if (!dateStr) return null;
-    if (!timeStr) return new Date(dateStr);
-    const [h, m] = (timeStr || '00:00').split(':').map(Number);
-    const d = new Date(dateStr + 'T00:00:00');
-    d.setHours(h, m, 0, 0);
-    return d;
+  const PREFS_LS_KEY = 'lm_notif_prefs_v1';
+  const DEFAULT_PREFS = {
+    quietStart: 22, // 10 PM
+    quietEnd: 7,    // 7 AM
+    urgentBypassQuiet: true,
+    defaultLeadMinutes: 15,
+    categories: {
+      reminder: true,
+      creditCard: true,
+      loan: true,
+      budget: true,
+      vehicle: true,
+      business: true,
+      subscription: true,
+      study: true
+    }
+  };
+
+  let _activeTab = 'inbox'; // 'inbox' | 'upcoming' | 'done' | 'prefs'
+
+  // --- Shared Local Helpers ---
+  function _esc(s) {
+    if (typeof escapeHtml === 'function') return escapeHtml(s);
+    if (typeof escapeHTML === 'function') return escapeHTML(s);
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
-  // Update badge count
+  function _fmtMoney(n) {
+    if (typeof fmtINR === 'function') return fmtINR(n);
+    return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  }
+
+  function _todayISO() {
+    if (typeof DateUtils !== 'undefined' && typeof DateUtils.todayISO === 'function') {
+      return DateUtils.todayISO();
+    }
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function _toLocalYMD(dateObj) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`;
+  }
+
+  function _toLocalHM(dateObj) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+  }
+
+  function parseDateTime(dateStr, timeStr) {
+    if (!dateStr) return null;
+    const clean = String(dateStr).slice(0, 10);
+    const parts = clean.split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) {
+      const parsed = new Date(dateStr);
+      return isNaN(parsed.getTime()) ? null : parsed;
+    }
+    const [h, m] = (timeStr && /^\d{1,2}:\d{2}/.test(timeStr))
+      ? timeStr.split(':').map(Number)
+      : [23, 59];
+    const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1, h || 0, m || 0, 0, 0);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function getNotifPrefs() {
+    const base = JSON.parse(JSON.stringify(DEFAULT_PREFS));
+    try {
+      const storedState = state.settings?.notifPrefs;
+      if (storedState && typeof storedState === 'object') {
+        Object.assign(base, storedState, {
+          categories: Object.assign({}, base.categories, storedState.categories || {})
+        });
+        return base;
+      }
+      const raw = localStorage.getItem(PREFS_LS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        Object.assign(base, parsed, {
+          categories: Object.assign({}, base.categories, parsed.categories || {})
+        });
+      }
+    } catch (e) {}
+    return base;
+  }
+
+  async function saveNotifPrefs(nextPrefs) {
+    const merged = Object.assign({}, getNotifPrefs(), nextPrefs || {});
+    try {
+      localStorage.setItem(PREFS_LS_KEY, JSON.stringify(merged));
+    } catch (e) {}
+    state.settings = state.settings || {};
+    state.settings.notifPrefs = merged;
+    if (typeof window.settings === 'object' && window.settings !== null) {
+      window.settings.notifPrefs = merged;
+    }
+    if (typeof saveSettings === 'function') {
+      try { await saveSettings(); } catch (e) {}
+    } else if (typeof put === 'function' && window.db) {
+      try { await put('settings', { key: 'meta', value: state.settings }); } catch (e) {}
+    }
+    window.LM_CloudSync?.schedulePush?.('notif-prefs');
+    return merged;
+  }
+
+  function _resolveReminderRoute(r) {
+    if (!r) return './?route=notifications';
+    if (r.route) return r.route;
+    if (r.cardId) return './?route=credit-cards&id=' + encodeURIComponent(r.cardId) + '#page-credit-cards';
+    if (r.vehicleId) return './?route=vehicles&id=' + encodeURIComponent(r.vehicleId) + '#page-vehicles';
+    if (r.loanId) return './?route=loans&id=' + encodeURIComponent(r.loanId) + '#page-loans';
+    if ((r.tag || '').toLowerCase() === 'credit card') return './#page-credit-cards';
+    if ((r.tag || '').toLowerCase() === 'loan') return './?route=loans#page-loans';
+    if ((r.tag || '').toLowerCase() === 'vehicle') return './?route=vehicles#page-vehicles';
+    if ((r.tag || '').toLowerCase() === 'business' || (r.tag || '').toLowerCase() === 'khata') return './?route=business#page-business';
+    if (r.id) return './?route=notifications&id=' + encodeURIComponent(r.id);
+    return './?route=notifications';
+  }
+
+  // ========== UNIFIED CROSS-MODULE FEED AGGREGATOR ==========
+  function buildUnifiedAlertItems() {
+    const prefs = getNotifPrefs();
+    const cats = prefs.categories || {};
+    const now = new Date();
+    const todayStr = _todayISO();
+    const todayMidnight = parseDateTime(todayStr, '00:00');
+    const items = [];
+    const seenIds = new Set();
+
+    // 1. Custom Reminders (and linked module reminders stored in state.reminders)
+    (state.reminders || []).forEach(r => {
+      if (!r || typeof r !== 'object') return;
+      const tagLower = String(r.tag || 'reminder').toLowerCase();
+      const moduleType =
+        (tagLower === 'credit card' || r.cardId || String(r.id || '').startsWith('rem_cc_')) ? 'credit card' :
+        (tagLower === 'vehicle' || r.vehicleId || String(r.id || '').startsWith('rem_veh_')) ? 'vehicle' :
+        (tagLower === 'loan' || tagLower.includes('emi')) ? 'loan' :
+        (tagLower === 'business' || tagLower === 'khata') ? 'business' :
+        (tagLower === 'subscription') ? 'subscription' :
+        'reminder';
+
+      const dueDt = r.dueDate ? parseDateTime(r.dueDate, r.time || '23:59') : null;
+      const dueDayStr = r.dueDate ? String(r.dueDate).slice(0, 10) : '';
+      const completed = Boolean(r.completed || r.paid);
+      const isOverdue = !completed && Boolean(dueDt && dueDt < now);
+      const isDueToday = !completed && Boolean(dueDayStr && dueDayStr === todayStr);
+      const leadMs = Math.max(0, Number(r.leadMinutes || 0)) * 60000;
+      const inLeadWindow = !completed && dueDt && (now.getTime() >= (dueDt.getTime() - leadMs)) && dueDt >= now;
+      const diffDays = (dueDayStr && todayMidnight)
+        ? Math.round((parseDateTime(dueDayStr, '00:00') - todayMidnight) / 86400000)
+        : 999;
+
+      const cardId = r.cardId || (String(r.id || '').startsWith('rem_cc_') ? String(r.id).replace('rem_cc_', '') : '');
+      const vehicleId = r.vehicleId || (String(r.id || '').startsWith('rem_veh_') ? String(r.id) : '');
+      if (cardId) seenIds.add('cc:' + cardId);
+
+      items.push({
+        kind: 'reminder',
+        moduleType,
+        id: r.id,
+        title: r.title || 'Reminder',
+        tag: r.tag || 'Reminder',
+        category: r.category || '',
+        note: r.note || '',
+        amount: Number(r.amount || 0) || 0,
+        account: r.account || '',
+        dueDate: dueDayStr,
+        time: r.time || '',
+        leadMinutes: Number(r.leadMinutes || 0) || 0,
+        recurrence: r.recurrence || 'none',
+        priority: r.priority || (isOverdue ? 'high' : 'medium'),
+        completed,
+        isOverdue,
+        isDueToday,
+        isUrgent: isOverdue || isDueToday || inLeadWindow || (r.priority === 'high' && diffDays <= 1),
+        diffDays,
+        sortTs: dueDt ? dueDt.getTime() : Number.MAX_SAFE_INTEGER,
+        route: _resolveReminderRoute(r),
+        cardId,
+        vehicleId,
+        lastSeen: r.lastSeen || null,
+        raw: r
+      });
+    });
+
+    // 2. Credit Cards (live dues not already tracked via linked reminder)
+    if (cats.creditCard !== false) {
+      const cards = window.LM_CreditCardsService?.getAllCards?.()
+        || (Array.isArray(state.credit_cards) ? state.credit_cards : []);
+      cards.forEach(c => {
+        if (!c || c.is_active === false) return;
+        const bal = Number(c.current_due ?? c.statementDue ?? c.currentBalance ?? 0);
+        if (bal <= 0 || seenIds.has('cc:' + c.id)) return;
+        const dueInfo = window.LM_CreditCardsService?.getDueCountdown?.(c) || {};
+        const dueDate = (dueInfo.nextDueDate && dueInfo.nextDueDate !== 'N/A' && dueInfo.nextDueDate !== 'Cleared')
+          ? String(dueInfo.nextDueDate).slice(0, 10)
+          : '';
+        if (!dueDate) return;
+        const diffDays = typeof dueInfo.daysUntilDue === 'number'
+          ? dueInfo.daysUntilDue
+          : Math.round((parseDateTime(dueDate, '00:00') - todayMidnight) / 86400000);
+        if (diffDays > 10) return;
+
+        const isOverdue = diffDays < 0;
+        const isDueToday = diffDays === 0;
+        items.push({
+          kind: 'virtual',
+          moduleType: 'credit card',
+          id: 'virt_cc_' + c.id,
+          entityId: c.id,
+          title: `${c.bank_name ? c.bank_name + ' ' : ''}${c.card_name || 'Credit Card'} Bill`,
+          tag: 'Credit Card',
+          category: 'Bill Due',
+          note: isOverdue ? `${Math.abs(diffDays)}d overdue!` : isDueToday ? 'Due TODAY' : `Due in ${diffDays}d`,
+          amount: bal,
+          dueDate,
+          time: '',
+          priority: (isOverdue || diffDays <= 2) ? 'high' : 'medium',
+          completed: false,
+          isOverdue,
+          isDueToday,
+          isUrgent: isOverdue || diffDays <= 3,
+          diffDays,
+          sortTs: parseDateTime(dueDate, '09:00')?.getTime() || Date.now(),
+          route: './?route=credit-cards&id=' + encodeURIComponent(c.id || '') + '&act=pay#page-credit-cards',
+          cardId: c.id || ''
+        });
+      });
+    }
+
+    // 3. Personal Loans & Bank EMIs
+    if (cats.loan !== false) {
+      (state.loans || []).forEach(loan => {
+        if (!loan || loan.collected || loan.status === 'settled' || !loan.dueDate) return;
+        let bal = Number(loan.amount || loan.principal || 0);
+        if (typeof window.getLoanFinancialDetails === 'function') {
+          const fin = window.getLoanFinancialDetails(loan);
+          if (fin.isSettled || fin.totalBalance <= 0) return;
+          bal = fin.totalBalance;
+        }
+        const dueDate = String(loan.dueDate).slice(0, 10);
+        const diffDays = Math.round((parseDateTime(dueDate, '00:00') - todayMidnight) / 86400000);
+        if (diffDays > 7) return;
+        const isOverdue = diffDays < 0;
+        const isDueToday = diffDays === 0;
+        const dir = loan.type === 'given' ? 'Collect from' : 'Repay to';
+        items.push({
+          kind: 'virtual',
+          moduleType: 'loan',
+          id: 'virt_loan_' + (loan.id || loan.person),
+          title: `${dir} ${loan.person || loan.personName || 'Contact'}`,
+          tag: 'Loan',
+          category: loan.type === 'given' ? 'Receivable' : 'Payable',
+          note: isOverdue ? `${Math.abs(diffDays)}d overdue` : isDueToday ? 'Due TODAY' : `Due in ${diffDays}d`,
+          amount: bal,
+          dueDate,
+          time: '',
+          priority: (isOverdue || diffDays <= 1) ? 'high' : 'medium',
+          completed: false,
+          isOverdue,
+          isDueToday,
+          isUrgent: isOverdue || diffDays <= 3,
+          diffDays,
+          sortTs: parseDateTime(dueDate, '09:00')?.getTime() || Date.now(),
+          route: './?route=loans&id=' + encodeURIComponent(loan.id || '') + '&tab=personal#page-loans'
+        });
+      });
+
+      (state.emi_loans || []).forEach(emi => {
+        if (!emi) return;
+        const rem = Number(emi.outstanding ?? emi.remainingAmount ?? emi.pendingAmount ?? 0);
+        const dueDate = String(emi.nextDueDate || emi.dueDate || '').slice(0, 10);
+        if (rem <= 0 || !dueDate) return;
+        const diffDays = Math.round((parseDateTime(dueDate, '00:00') - todayMidnight) / 86400000);
+        if (diffDays > 7) return;
+        const isOverdue = diffDays < 0;
+        const isDueToday = diffDays === 0;
+        items.push({
+          kind: 'virtual',
+          moduleType: 'loan',
+          id: 'virt_emi_' + (emi.id || emi.name),
+          title: `${emi.name || 'EMI Loan'} Installment`,
+          tag: 'EMI',
+          category: emi.lender || 'Loan EMI',
+          note: isOverdue ? `${Math.abs(diffDays)}d overdue` : isDueToday ? 'Due TODAY' : `Due in ${diffDays}d`,
+          amount: Number(emi.monthlyEmi ?? emi.emiAmount ?? emi.emi ?? 0) || 0,
+          dueDate,
+          time: '',
+          priority: (isOverdue || diffDays <= 2) ? 'high' : 'medium',
+          completed: false,
+          isOverdue,
+          isDueToday,
+          isUrgent: isOverdue || diffDays <= 3,
+          diffDays,
+          sortTs: parseDateTime(dueDate, '09:00')?.getTime() || Date.now(),
+          route: './?route=loans&id=' + encodeURIComponent(emi.id || '') + '&tab=emi#page-loans'
+        });
+      });
+    }
+
+    // 4. Budget Alerts (>= 85% monthly spend)
+    if (cats.budget !== false) {
+      const currentMonth = todayStr.slice(0, 7);
+      const budgets = Array.isArray(state.budgets) ? state.budgets.filter(b => b && b.month === currentMonth) : [];
+      budgets.forEach(b => {
+        const limit = Number(b.limit ?? b.amount ?? 0);
+        if (limit <= 0) return;
+        const spent = (state.transactions || [])
+          .filter(t => (t.type === 'out' || t.type === 'expense') && t.date && String(t.date).startsWith(currentMonth) && t.category === b.category)
+          .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const pct = Math.round((spent / limit) * 100);
+        if (pct < 85) return;
+        const exceeded = pct >= 100;
+        items.push({
+          kind: 'virtual',
+          moduleType: 'budget',
+          id: 'virt_bgt_' + (b.category || 'gen') + '_' + currentMonth,
+          title: `${exceeded ? 'Budget Exceeded' : 'Budget Warning'}: ${b.category}`,
+          tag: 'Budget',
+          category: `${pct}% used`,
+          note: `Spent ${_fmtMoney(spent)} of ${_fmtMoney(limit)} monthly cap`,
+          amount: spent,
+          dueDate: todayStr,
+          time: '',
+          priority: exceeded ? 'high' : 'medium',
+          completed: false,
+          isOverdue: exceeded,
+          isDueToday: !exceeded,
+          isUrgent: true,
+          diffDays: exceeded ? -1 : 0,
+          sortTs: now.getTime(),
+          route: './?route=budgets&category=' + encodeURIComponent(b.category || '')
+        });
+      });
+    }
+
+    // 5. Business Khata Payables / Receivables
+    if (cats.business !== false && Array.isArray(state.business_transactions)) {
+      state.business_transactions.forEach(bt => {
+        if (!bt || bt.status === 'settled' || !bt.dueDate) return;
+        const dueDate = String(bt.dueDate).slice(0, 10);
+        const diffDays = Math.round((parseDateTime(dueDate, '00:00') - todayMidnight) / 86400000);
+        if (diffDays > 7) return;
+        const isOverdue = diffDays < 0;
+        items.push({
+          kind: 'virtual',
+          moduleType: 'business',
+          id: 'virt_khata_' + (bt.id || dueDate),
+          title: `${bt.type === 'credit' ? 'Khata Receivable' : 'Khata Payable'}: ${bt.partyName || 'Party'}`,
+          tag: 'Khata',
+          category: 'Business',
+          note: bt.note || (isOverdue ? `${Math.abs(diffDays)}d overdue` : `Due in ${diffDays}d`),
+          amount: Number(bt.amount || 0) || 0,
+          dueDate,
+          time: '',
+          priority: (isOverdue || diffDays <= 1) ? 'high' : 'medium',
+          completed: false,
+          isOverdue,
+          isDueToday: diffDays === 0,
+          isUrgent: isOverdue || diffDays <= 2,
+          diffDays,
+          sortTs: parseDateTime(dueDate, '09:30')?.getTime() || Date.now(),
+          route: './?route=business&tab=khata#page-business'
+        });
+      });
+    }
+
+    // 6. Subscriptions (due within 7 days)
+    if (cats.subscription !== false && Array.isArray(state.subscriptions)) {
+      state.subscriptions.forEach(sub => {
+        if (!sub || sub.active === false) return;
+        const dueDate = String(sub.nextBillingDate || sub.dueDate || '').slice(0, 10);
+        if (!dueDate) return;
+        const diffDays = Math.round((parseDateTime(dueDate, '00:00') - todayMidnight) / 86400000);
+        if (diffDays > 7 || diffDays < -3) return;
+        items.push({
+          kind: 'virtual',
+          moduleType: 'subscription',
+          id: 'virt_sub_' + (sub.id || sub.name),
+          title: `${sub.name || 'Subscription'} Renewal`,
+          tag: 'Subscription',
+          category: sub.cycle || 'Recurring',
+          note: diffDays === 0 ? 'Renews TODAY' : diffDays < 0 ? `${Math.abs(diffDays)}d past renewal` : `Renews in ${diffDays}d`,
+          amount: Number(sub.amount || 0) || 0,
+          dueDate,
+          time: '',
+          priority: diffDays <= 1 ? 'high' : 'low',
+          completed: false,
+          isOverdue: diffDays < 0,
+          isDueToday: diffDays === 0,
+          isUrgent: diffDays <= 1,
+          diffDays,
+          sortTs: parseDateTime(dueDate, '09:00')?.getTime() || Date.now(),
+          route: './?route=subscriptions#page-subscriptions'
+        });
+      });
+    }
+
+    // 7. Vehicles (Insurance / PUC / Service within 14d)
+    if (cats.vehicle !== false && Array.isArray(state.vehicles)) {
+      state.vehicles.forEach(v => {
+        if (!v) return;
+        const baseName = [v.make, v.model].filter(Boolean).join(' ') || v.name || 'Vehicle';
+        [
+          { field: v.insuranceExpiry, label: 'Insurance Expiry', idSuffix: 'ins' },
+          { field: v.pucExpiry, label: 'PUC Renewal', idSuffix: 'puc' },
+          { field: v.nextServiceDate, label: 'Periodic Service', idSuffix: 'srv' }
+        ].forEach(check => {
+          if (!check.field) return;
+          const dueDate = String(check.field).slice(0, 10);
+          const diffDays = Math.round((parseDateTime(dueDate, '00:00') - todayMidnight) / 86400000);
+          if (diffDays > 14 || diffDays < -14) return;
+          items.push({
+            kind: 'virtual',
+            moduleType: 'vehicle',
+            id: `virt_veh_${check.idSuffix}_${v.id || baseName}`,
+            title: `${baseName}: ${check.label}`,
+            tag: 'Vehicle',
+            category: 'Maintenance',
+            note: diffDays < 0 ? `${Math.abs(diffDays)}d overdue` : diffDays === 0 ? 'Due TODAY' : `Due in ${diffDays}d`,
+            amount: 0,
+            dueDate,
+            time: '',
+            priority: diffDays <= 3 ? 'high' : 'medium',
+            completed: false,
+            isOverdue: diffDays < 0,
+            isDueToday: diffDays === 0,
+            isUrgent: diffDays <= 3,
+            diffDays,
+            sortTs: parseDateTime(dueDate, '09:00')?.getTime() || Date.now(),
+            route: './?route=vehicles&id=' + encodeURIComponent(v.id || '') + '#page-vehicles',
+            vehicleId: v.id || ''
+          });
+        });
+      });
+    }
+
+    items.sort((a, b) => {
+      if (a.completed !== b.completed) return a.completed ? 1 : -1;
+      if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
+      return a.sortTs - b.sortTs;
+    });
+
+    return items;
+  }
+
+  // Update badge count with actionable count (not noisy months-away items)
   function updateNotifCountBadge() {
-    const cnt = state.reminders.filter(r => !r.completed).length || 0;
     const el = document.getElementById('notifCount');
-    if (el) el.textContent = cnt;
+    if (!el) return;
+    const allItems = buildUnifiedAlertItems();
+    const urgentCount = allItems.filter(it => !it.completed && it.isUrgent).length;
+    el.textContent = urgentCount;
+    el.style.display = urgentCount > 0 ? '' : 'none';
+  }
+
+  function _navigateAlertItem(item) {
+    if (!item || !item.route) return;
+    closeNotifPanel();
+    if (window.LM_DeepLink && typeof window.LM_DeepLink.navigate === 'function') {
+      window.LM_DeepLink.navigate(item.route);
+    } else if (item.cardId && window.LM_CreditCardsUI) {
+      window.LM_CreditCardsUI.showPayBillModal(item.cardId);
+    } else if (typeof window.showPage === 'function') {
+      const m = String(item.route).match(/#page-([a-z0-9-]+)/i);
+      if (m && m[1]) window.showPage(m[1]);
+    }
+  }
+
+  function _renderPreferencesPane(listEl) {
+    const prefs = getNotifPrefs();
+    const hours = Array.from({ length: 24 }, (_, h) => {
+      const lbl = `${String(h).padStart(2, '0')}:00`;
+      return `<option value="${h}">${lbl}</option>`;
+    }).join('');
+
+    listEl.innerHTML = `
+      <div class="notif-pref-card">
+        <div style="font-weight:800;font-size:13px;color:var(--text);">🌙 Quiet Hours (Do Not Disturb)</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label style="font-size:11px;color:var(--text-3);display:block;margin-bottom:4px;">Silence From</label>
+            <select id="npQuietStart" class="notif-select" style="width:100%;">${hours}</select>
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--text-3);display:block;margin-bottom:4px;">Resume At</label>
+            <select id="npQuietEnd" class="notif-select" style="width:100%;">${hours}</select>
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text-2);">
+          <input type="checkbox" id="npUrgentBypass" ${prefs.urgentBypassQuiet ? 'checked' : ''} style="accent-color:var(--teal);" />
+          Allow Overdue &amp; Exact-Time Alarms during Quiet Hours
+        </label>
+      </div>
+
+      <div class="notif-pref-card" style="margin-top:8px;">
+        <div style="font-weight:800;font-size:13px;color:var(--text);">⏰ Default Alert Lead Time</div>
+        <select id="npLeadMin" class="notif-select" style="width:100%;">
+          <option value="0" ${prefs.defaultLeadMinutes === 0 ? 'selected' : ''}>On time (exact minute)</option>
+          <option value="15" ${prefs.defaultLeadMinutes === 15 ? 'selected' : ''}>15 minutes before due</option>
+          <option value="60" ${prefs.defaultLeadMinutes === 60 ? 'selected' : ''}>1 hour before due</option>
+          <option value="1440" ${prefs.defaultLeadMinutes === 1440 ? 'selected' : ''}>1 day before due</option>
+        </select>
+      </div>
+
+      <div class="notif-pref-card" style="margin-top:8px;">
+        <div style="font-weight:800;font-size:13px;color:var(--text);">📡 Alert Channels in Feed</div>
+        ${[
+          ['creditCard', '💳 Credit Card Statement Dues'],
+          ['loan', '🤝 Personal Loans &amp; EMI Installments'],
+          ['budget', '📊 Monthly Budget 85% / 100% Warnings'],
+          ['business', '📒 Business Khata Due Invoices'],
+          ['subscription', '🔁 Upcoming Subscription Renewals'],
+          ['vehicle', '🏍️ Vehicle Insurance, PUC &amp; Service']
+        ].map(([k, lbl]) => `
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text-2);">
+            <input type="checkbox" class="npCatToggle" data-key="${k}" ${prefs.categories?.[k] !== false ? 'checked' : ''} style="accent-color:var(--teal);" />
+            ${lbl}
+          </label>
+        `).join('')}
+      </div>
+
+      <button type="button" id="npSaveBtn" class="notif-action-btn primary" style="margin-top:10px;padding:10px;">
+        💾 Save Alert Preferences
+      </button>
+    `;
+
+    const qs = document.getElementById('npQuietStart');
+    const qe = document.getElementById('npQuietEnd');
+    if (qs) qs.value = String(prefs.quietStart);
+    if (qe) qe.value = String(prefs.quietEnd);
+
+    document.getElementById('npSaveBtn')?.addEventListener('click', async () => {
+      const catMap = Object.assign({}, prefs.categories || {});
+      listEl.querySelectorAll('.npCatToggle').forEach(cb => {
+        catMap[cb.dataset.key] = Boolean(cb.checked);
+      });
+      await saveNotifPrefs({
+        quietStart: Number(document.getElementById('npQuietStart')?.value ?? 22),
+        quietEnd: Number(document.getElementById('npQuietEnd')?.value ?? 7),
+        urgentBypassQuiet: Boolean(document.getElementById('npUrgentBypass')?.checked),
+        defaultLeadMinutes: Number(document.getElementById('npLeadMin')?.value ?? 15),
+        categories: catMap
+      });
+      showToast('✅ Notification preferences saved!', 'success');
+      updateNotifCountBadge();
+    });
   }
 
   // ========== RENDER NOTIFICATIONS ==========
@@ -36,158 +577,311 @@
     const listEl = document.getElementById('notifList');
     if (!listEl) return;
 
-    const typeFilter = document.getElementById('notifTypeFilter')?.value || 'all';
-    const prFilter   = document.getElementById('notifPriorityFilter')?.value || 'all';
-    const search     = (document.getElementById('notifSearch')?.value || '').toLowerCase();
+    try {
+      const loaded = await getAll('reminders');
+      if (Array.isArray(loaded)) state.reminders = loaded;
+    } catch (e) { console.warn('Failed to load reminders', e); }
 
-    try { state.reminders = await getAll('reminders'); }
-    catch (e) { console.warn('Failed to load reminders', e); }
-
-    const now = new Date();
-
-    const filtered = (state.reminders || [])
-      .slice()
-      .sort((a, b) => {
-        if (a.completed !== b.completed) return a.completed ? 1 : -1;
-        const da = parseDateTime(a.dueDate, a.time) || new Date('2100-01-01');
-        const db = parseDateTime(b.dueDate, b.time) || new Date('2100-01-01');
-        return da - db;
-      })
-      .filter(r => {
-        if (typeFilter !== 'all') {
-          if (typeFilter === 'credit card') {
-            if ((r.tag || '').toLowerCase() !== 'credit card' && !r.cardId && !(r.id && String(r.id).startsWith('rem_cc_'))) return false;
-          } else if (typeFilter === 'vehicle') {
-            if ((r.tag || '').toLowerCase() !== 'vehicle' && !r.vehicleId && !(r.id && String(r.id).startsWith('rem_veh_'))) return false;
-          } else if (!(r.tag || 'reminder').toLowerCase().includes(typeFilter)) {
-            return false;
-          }
-        }
-        if (prFilter  !== 'all' && (r.priority || 'medium').toLowerCase() !== prFilter) return false;
-        if (search) {
-          const hay = `${r.title} ${r.note||''} ${r.tag||''} ${r.category||''}`.toLowerCase();
-          return hay.includes(search);
-        }
-        return true;
+    // Highlight active tab button
+    const tabBar = document.getElementById('notifTabBar');
+    if (tabBar) {
+      tabBar.querySelectorAll('.notif-tab').forEach(btn => {
+        const active = btn.dataset.tab === _activeTab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
+    }
+
+    const filtersBar = document.getElementById('notifFiltersBar');
+    const batchBar = document.getElementById('notifBatchBar');
+    if (filtersBar) filtersBar.style.display = _activeTab === 'prefs' ? 'none' : 'flex';
+
+    if (_activeTab === 'prefs') {
+      if (batchBar) batchBar.style.display = 'none';
+      _renderPreferencesPane(listEl);
+      updateNotifCountBadge();
+      return;
+    }
+
+    const typeFilter = (document.getElementById('notifTypeFilter')?.value || 'all').toLowerCase();
+    const prFilter   = (document.getElementById('notifPriorityFilter')?.value || 'all').toLowerCase();
+    const search     = (document.getElementById('notifSearch')?.value || '').toLowerCase().trim();
+
+    const allItems = buildUnifiedAlertItems();
+
+    // Tab slicing
+    let tabItems = allItems;
+    if (_activeTab === 'inbox') {
+      tabItems = allItems.filter(it => !it.completed && (it.isUrgent || it.diffDays <= 3));
+    } else if (_activeTab === 'upcoming') {
+      tabItems = allItems.filter(it => !it.completed);
+    } else if (_activeTab === 'done') {
+      tabItems = allItems.filter(it => it.completed);
+    }
+
+    const filtered = tabItems.filter(it => {
+      if (typeFilter !== 'all' && it.moduleType !== typeFilter) return false;
+      if (prFilter !== 'all' && String(it.priority || 'medium').toLowerCase() !== prFilter) return false;
+      if (search) {
+        const hay = `${it.title} ${it.note} ${it.tag} ${it.category} ${it.dueDate}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
 
     const PRIORITY_COLORS = { high: 'var(--rose)', medium: 'var(--gold)', low: 'var(--emerald)' };
-    const PRIORITY_LABELS = { high: '🔴 High', medium: '🟡 Medium', low: '🟢 Low' };
+    const PRIORITY_LABELS = { high: '🔴 High', medium: '🟡 Med', low: '🟢 Low' };
 
-    listEl.innerHTML = filtered.length ? filtered.map(r => {
-      const dueDateObj  = parseDateTime(r.dueDate, r.time);
-      const isOverdue   = !r.completed && dueDateObj && dueDateObj < now;
-      const isDueToday  = !r.completed && dueDateObj && dueDateObj?.toDateString() === now.toDateString();
-      const priority    = r.priority || 'medium';
-      const accentColor = isOverdue ? 'var(--rose)' : isDueToday ? 'var(--gold)' : PRIORITY_COLORS[priority];
+    const overdueCount = allItems.filter(it => !it.completed && it.isOverdue).length;
+    const dueNowCount  = allItems.filter(it => !it.completed && it.isUrgent).length;
+    const doneRemCount = (state.reminders || []).filter(r => r && r.completed).length;
+    const exposureSum  = filtered.filter(it => !it.completed && it.amount > 0).reduce((s, it) => s + it.amount, 0);
 
-      const dueLabel = !r.dueDate ? '' : isOverdue
+    const summaryEl = document.getElementById('notifFilterSummary');
+    if (summaryEl) {
+      summaryEl.innerHTML = `<span style="color:var(--rose);font-weight:700;">${overdueCount} overdue</span> · ${dueNowCount} urgent · ${exposureSum > 0 ? _esc(_fmtMoney(exposureSum)) + ' due' : allItems.length + ' total'}`;
+    }
+
+    // Batch quick actions bar
+    if (batchBar) {
+      const overdueRemCount = (state.reminders || []).filter(r => !r.completed && r.dueDate && parseDateTime(r.dueDate, r.time || '23:59') < new Date()).length;
+      if ((_activeTab === 'inbox' && overdueRemCount > 1) || (_activeTab === 'done' && doneRemCount > 0)) {
+        batchBar.style.display = 'flex';
+        batchBar.innerHTML = `
+          <span style="color:var(--text-2);font-weight:600;">⚡ Quick Batch</span>
+          <div style="display:flex;gap:6px;">
+            ${(_activeTab === 'inbox' && overdueRemCount > 1) ? `<button type="button" class="nr-btn" id="nrSnoozeOverdueBtn">⏱ Snooze ${overdueRemCount} Overdue → Tomorrow 9 AM</button>` : ''}
+            ${doneRemCount > 0 ? `<button type="button" class="nr-btn danger" id="nrClearDoneBtn">🧹 Clear ${doneRemCount} Completed</button>` : ''}
+          </div>
+        `;
+      } else {
+        batchBar.style.display = 'none';
+      }
+    }
+
+    if (!filtered.length) {
+      listEl.innerHTML = `
+        <div class="nr-empty">
+          <div style="font-size:36px;margin-bottom:8px;">${_activeTab === 'done' ? '📭' : '🔕'}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:4px;">${_activeTab === 'inbox' ? 'Inbox clear!' : 'No items found'}</div>
+          <div style="font-size:12px;">${_activeTab === 'inbox' ? 'No overdue or imminent dues right now. Check Upcoming to preview future bills.' : 'Try switching filters or add a new reminder.'}</div>
+        </div>`;
+      updateNotifCountBadge();
+      return;
+    }
+
+    // Group chronological timeline sections
+    const buckets = [
+      { key: 'overdue', title: '🚨 Overdue Attention Needed', items: [] },
+      { key: 'today', title: '⚡ Due Today', items: [] },
+      { key: 'week', title: '📅 Coming Up This Week', items: [] },
+      { key: 'later', title: '🗓️ Scheduled Later', items: [] },
+      { key: 'done', title: '✅ Completed History', items: [] }
+    ];
+    filtered.forEach(it => {
+      if (it.completed) buckets[4].items.push(it);
+      else if (it.isOverdue) buckets[0].items.push(it);
+      else if (it.isDueToday) buckets[1].items.push(it);
+      else if (it.diffDays <= 7) buckets[2].items.push(it);
+      else buckets[3].items.push(it);
+    });
+
+    const renderItemCard = (it) => {
+      const accentColor = it.isOverdue ? 'var(--rose)' : it.isDueToday ? 'var(--gold)' : (PRIORITY_COLORS[it.priority] || 'var(--teal)');
+      const dueBadge = !it.dueDate ? '' : it.isOverdue
         ? `<span class="nr-badge overdue">Overdue</span>`
-        : isDueToday
-          ? `<span class="nr-badge today">Today</span>`
-          : '';
+        : it.isDueToday ? `<span class="nr-badge today">Today</span>` : '';
+      const dateStr = it.dueDate ? `${it.dueDate}${it.time ? ' ' + it.time : ''}` : '';
 
-      const dateStr = r.dueDate ? `${r.dueDate}${r.time ? ' ' + r.time : ''}` : '';
-      const cardId = r.cardId || (r.id && String(r.id).startsWith('rem_cc_') ? String(r.id).replace('rem_cc_', '') : null);
-      const isVehicleRem = r.vehicleId || (r.id && String(r.id).startsWith('rem_veh_'));
+      if (it.kind === 'virtual') {
+        return `
+          <div class="nr-item nr-virtual" data-route="${_esc(it.route)}" data-card-id="${_esc(it.cardId || '')}" style="--accent:${accentColor};cursor:pointer;">
+            <div class="nr-accent-bar"></div>
+            <div class="nr-body">
+              <div class="nr-top">
+                <div class="nr-title-wrap">
+                  <span class="nr-tag">${_esc(it.tag)}</span>
+                  <span class="nr-title">${_esc(it.title)}</span>
+                  ${dueBadge}
+                </div>
+                ${it.amount > 0 ? `<span class="nr-amount">${_esc(_fmtMoney(it.amount))}</span>` : `<span class="nr-priority" style="color:${accentColor}">${PRIORITY_LABELS[it.priority] || ''}</span>`}
+              </div>
+              <div class="nr-meta">
+                ${dateStr ? `<span>📅 ${_esc(dateStr)}</span>` : ''}
+                ${it.category ? `<span>🏷️ ${_esc(it.category)}</span>` : ''}
+              </div>
+              ${it.note ? `<div class="nr-note">${_esc(it.note)}</div>` : ''}
+              <div class="nr-actions">
+                <button type="button" class="nr-btn nrOpenRouteBtn" data-route="${_esc(it.route)}" data-card-id="${_esc(it.cardId || '')}" style="background:rgba(45,212,191,0.14);color:var(--teal);border-color:rgba(45,212,191,0.35);">
+                  ${it.cardId ? '💳 Pay Card →' : '↗ Open Module'}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
 
-      const _escNotif = (typeof escapeHtml === 'function')
-        ? escapeHtml
-        : (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
+      const r = it.raw;
       return `
-        <div class="nr-item ${r.completed ? 'nr-done' : ''}" style="--accent:${accentColor}">
+        <div class="nr-item ${it.completed ? 'nr-done' : ''}" style="--accent:${accentColor}">
           <div class="nr-accent-bar"></div>
           <div class="nr-body">
             <div class="nr-top">
               <div class="nr-title-wrap">
-                ${r.tag ? `<span class="nr-tag">${_escNotif(r.tag)}</span>` : ''}
-                <span class="nr-title">${_escNotif(r.title)}</span>
-                ${dueLabel}
+                ${it.tag ? `<span class="nr-tag">${_esc(it.tag)}</span>` : ''}
+                <span class="nr-title">${_esc(it.title)}</span>
+                ${dueBadge}
               </div>
-              <span class="nr-priority" style="color:${accentColor}">${PRIORITY_LABELS[priority]}</span>
+              ${it.amount > 0 ? `<span class="nr-amount">${_esc(_fmtMoney(it.amount))}</span>` : `<span class="nr-priority" style="color:${accentColor}">${PRIORITY_LABELS[it.priority] || ''}</span>`}
             </div>
-            ${dateStr || r.category ? `<div class="nr-meta">
-              ${dateStr ? `<span>📅 ${_escNotif(dateStr)}</span>` : ''}
-              ${r.category ? `<span>🏷️ ${_escNotif(r.category)}</span>` : ''}
+            ${dateStr || it.category ? `<div class="nr-meta">
+              ${dateStr ? `<span>📅 ${_esc(dateStr)}</span>` : ''}
+              ${it.recurrence && it.recurrence !== 'none' ? `<span>🔁 ${_esc(it.recurrence)}</span>` : ''}
+              ${it.category ? `<span>🏷️ ${_esc(it.category)}</span>` : ''}
             </div>` : ''}
-            ${r.note ? `<div class="nr-note">${_escNotif(r.note)}</div>` : ''}
+            ${it.note ? `<div class="nr-note">${_esc(it.note)}</div>` : ''}
             <div class="nr-actions">
-              ${cardId && !r.completed ? `
-                <button class="nr-btn payCcBillBtn" data-card-id="${_escNotif(cardId)}" style="background:#0f766e;color:#ffffff;border-color:#0f766e;font-weight:600;" title="Pay Credit Card Bill">💳 Pay Bill</button>
+              ${it.cardId && !it.completed ? `
+                <button type="button" class="nr-btn payCcBillBtn" data-card-id="${_esc(it.cardId)}" style="background:#0f766e;color:#fff;border-color:#0f766e;font-weight:600;">💳 Pay Bill</button>
               ` : ''}
-              ${isVehicleRem && !r.completed ? `
-                <button class="nr-btn viewVehBtn" onclick="showPage('vehicles'); if(typeof closeNotifPanel==='function') closeNotifPanel();" style="background:#0284c7;color:#ffffff;border-color:#0284c7;font-weight:600;" title="View Vehicle Maintenance">🏍️ View Vehicle</button>
+              ${(!it.cardId && it.amount > 0 && !it.completed) ? `
+                <button type="button" class="nr-btn payAndDoneBtn" data-id="${_esc(it.id)}" style="background:rgba(16,185,129,0.15);color:#10b981;border-color:rgba(16,185,129,0.35);font-weight:700;" title="Create expense transaction & complete reminder">💸 Pay &amp; Log</button>
               ` : ''}
-              <button class="nr-btn markDone ${r.completed ? 'active' : ''}" data-id="${_escNotif(r.id)}" title="${r.completed ? 'Mark pending' : 'Mark done'}">
-                ${r.completed ? '↩ Undo' : '✓ Done'}
+              ${it.vehicleId && !it.completed ? `
+                <button type="button" class="nr-btn nrOpenRouteBtn" data-route="./?route=vehicles&id=${_esc(it.vehicleId)}#page-vehicles" style="background:#0284c7;color:#fff;border-color:#0284c7;">🏍️ Vehicle</button>
+              ` : ''}
+              <button type="button" class="nr-btn markDone ${it.completed ? 'active' : ''}" data-id="${_esc(it.id)}">
+                ${it.completed ? '↩ Undo' : '✓ Done'}
               </button>
-              <button class="nr-btn snoozeBtn" data-id="${r.id}" title="Snooze 1 day">⏱ Snooze</button>
-              <button class="nr-btn editRem" data-id="${r.id}" title="Edit">✏️</button>
-              <button class="nr-btn danger delRem" data-id="${r.id}" title="Delete">🗑️</button>
+              ${!it.completed ? `
+                <div class="nr-snooze-wrap">
+                  <button type="button" class="nr-btn snoozeMenuBtn" data-id="${_esc(it.id)}" title="Choose snooze duration">⏱ Snooze ▾</button>
+                  <div class="nr-snooze-menu" style="display:none;" data-id="${_esc(it.id)}">
+                    <button type="button" class="nr-snooze-opt" data-preset="1h">+1 Hour</button>
+                    <button type="button" class="nr-snooze-opt" data-preset="3h">+3 Hours</button>
+                    <button type="button" class="nr-snooze-opt" data-preset="tomorrow9">Tomorrow 9:00 AM</button>
+                    <button type="button" class="nr-snooze-opt" data-preset="3d">+3 Days</button>
+                    <button type="button" class="nr-snooze-opt" data-preset="7d">Next Week (+7d)</button>
+                  </div>
+                </div>
+              ` : ''}
+              ${r.route ? `<button type="button" class="nr-btn nrOpenRouteBtn" data-route="${_esc(r.route)}" title="Open linked screen">↗</button>` : ''}
+              <button type="button" class="nr-btn editRem" data-id="${_esc(it.id)}" title="Edit">✏️</button>
+              <button type="button" class="nr-btn danger delRem" data-id="${_esc(it.id)}" title="Delete">🗑️</button>
             </div>
           </div>
         </div>`;
-    }).join('') : `
-      <div class="nr-empty">
-        <div style="font-size:36px;margin-bottom:8px;">🔕</div>
-        <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:4px;">All clear!</div>
-        <div style="font-size:12px;">No notifications match your filters.</div>
-      </div>`;
+    };
+
+    listEl.innerHTML = buckets
+      .filter(b => b.items.length > 0)
+      .map(b => `
+        <div class="nr-group-hdr"><span>${b.title}</span><span>${b.items.length}</span></div>
+        ${b.items.map(renderItemCard).join('')}
+      `)
+      .join('');
 
     updateNotifCountBadge();
 
-    // Summary
-    const total   = (state.reminders || []).length;
-    const pending = (state.reminders || []).filter(r => !r.completed).length;
-    const overdue = (state.reminders || []).filter(r => {
-      const d = parseDateTime(r.dueDate, r.time);
-      return !r.completed && d && d < now;
-    }).length;
-    const summaryEl = document.getElementById('notifFilterSummary');
-    if (summaryEl) {
-      summaryEl.innerHTML = `<span style="color:var(--rose);font-weight:700;">${overdue} overdue</span> · ${pending} pending · ${total} total`;
-    }
+    // Wire events cleanly
+    document.getElementById('nrSnoozeOverdueBtn')?.addEventListener('click', () => snoozeAllOverdue());
+    document.getElementById('nrClearDoneBtn')?.addEventListener('click', () => clearCompletedReminders());
 
-    // Events
-    listEl.querySelectorAll('.payCcBillBtn').forEach(btn => {
-      btn.onclick = () => {
-        closeNotifPanel();
-        if (window.LM_CreditCardsUI) {
-          window.LM_CreditCardsUI.showPayBillModal(btn.dataset.cardId);
+    listEl.querySelectorAll('.nr-virtual').forEach(card => {
+      card.onclick = (e) => {
+        if (e.target.closest('button')) return;
+        const cardId = card.dataset.cardId;
+        if (cardId && window.LM_CreditCardsUI) {
+          closeNotifPanel();
+          window.LM_CreditCardsUI.showPayBillModal(cardId);
+        } else {
+          _navigateAlertItem({ route: card.dataset.route, cardId });
         }
       };
     });
+
+    listEl.querySelectorAll('.nrOpenRouteBtn').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const cardId = btn.dataset.cardId;
+        if (cardId && window.LM_CreditCardsUI) {
+          closeNotifPanel();
+          window.LM_CreditCardsUI.showPayBillModal(cardId);
+        } else {
+          _navigateAlertItem({ route: btn.dataset.route, cardId });
+        }
+      };
+    });
+
+    listEl.querySelectorAll('.payCcBillBtn').forEach(btn => {
+      btn.onclick = () => {
+        closeNotifPanel();
+        window.LM_CreditCardsUI?.showPayBillModal?.(btn.dataset.cardId);
+      };
+    });
+
+    listEl.querySelectorAll('.payAndDoneBtn').forEach(btn => {
+      btn.onclick = () => payAndCompleteReminder(btn.dataset.id);
+    });
+
     listEl.querySelectorAll('.markDone').forEach(btn => {
-      btn.onclick = async () => { await toggleReminderCompleted(btn.dataset.id); renderNotifications(); };
+      btn.onclick = async () => { await toggleReminderCompleted(btn.dataset.id); };
     });
-    listEl.querySelectorAll('.snoozeBtn').forEach(btn => {
-      btn.onclick = async () => { await snoozeReminder(btn.dataset.id, 1); renderNotifications(); };
+
+    listEl.querySelectorAll('.snoozeMenuBtn').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const menu = btn.parentElement?.querySelector('.nr-snooze-menu');
+        listEl.querySelectorAll('.nr-snooze-menu').forEach(m => {
+          if (m !== menu) m.style.display = 'none';
+        });
+        if (menu) menu.style.display = menu.style.display === 'flex' ? 'none' : 'flex';
+      };
     });
+
+    listEl.querySelectorAll('.nr-snooze-opt').forEach(opt => {
+      opt.onclick = async (e) => {
+        e.stopPropagation();
+        const id = opt.closest('.nr-snooze-menu')?.dataset.id;
+        const preset = opt.dataset.preset;
+        if (id && preset) await snoozeReminderByPreset(id, preset);
+      };
+    });
+
     listEl.querySelectorAll('.editRem').forEach(btn => {
       btn.onclick = () => openEditReminderModal(btn.dataset.id);
     });
+
     listEl.querySelectorAll('.delRem').forEach(btn => {
-      btn.onclick = async () => {
-        if (!confirm('Delete this reminder?')) return;
-        await del('reminders', btn.dataset.id);
-        state.reminders = state.reminders.filter(r => String(r.id) !== String(btn.dataset.id));
-        autoBackup();
-        syncRemindersToNative();
-        showToast('Reminder deleted', 'success');
-        renderNotifications();
-      };
+      btn.onclick = () => deleteReminderWithConfirm(btn.dataset.id, false);
     });
   }
+
+  async function deleteReminderWithConfirm(id, reopenModal) {
+    const ok = window.LM_Dialog?.confirm
+      ? await window.LM_Dialog.confirm('Delete this reminder permanently?', { title: 'Delete Reminder', confirmText: 'Delete', danger: true })
+      : confirm('Delete this reminder?');
+    if (!ok) return;
+    await del('reminders', id);
+    state.reminders = (state.reminders || []).filter(r => String(r.id) !== String(id));
+    autoBackup();
+    syncRemindersToNative();
+    showToast('Reminder deleted', 'success');
+    renderNotifications();
+    if (reopenModal) showRemindersModal();
+  }
+
   function closeNotifPanel() {
     const panel = document.getElementById('notifPanel');
     if (panel) panel.style.display = 'none';
   }
 
-  function toggleNotifPanel() {
+  function toggleNotifPanel(forceTab) {
     const panel = document.getElementById('notifPanel');
     if (!panel) return;
-    if (panel.style.display === 'none' || !panel.style.display) {
+    if (forceTab) _activeTab = forceTab;
+    const isHidden = panel.style.display === 'none' || !panel.style.display;
+    if (isHidden || forceTab) {
       panel.style.display = 'block';
       renderNotifications();
       renderNativeHealthBanner();
@@ -196,39 +890,74 @@
     }
   }
 
-
   // Mark all seen
   async function markAllNotificationsSeen() {
-    const now = new Date().toISOString();
-    for (const r of state.reminders) {
-      r.lastSeen = now;
+    const nowIso = new Date().toISOString();
+    for (const r of (state.reminders || [])) {
+      r.lastSeen = nowIso;
       await put('reminders', r);
     }
     showToast('Marked all notifications as seen', 'info');
     renderNotifications();
   }
 
-  // Toggle completed
+  // 1-Tap Pay & Log Expense Transaction directly from Reminder
+  async function payAndCompleteReminder(id) {
+    const rem = (state.reminders || []).find(r => String(r.id) === String(id));
+    if (!rem) return;
+    const amt = Number(rem.amount || 0);
+    if (!(amt > 0)) {
+      await toggleReminderCompleted(id);
+      return;
+    }
+
+    const msg = `Pay "${rem.title}" for ${_fmtMoney(amt)} and record it as an expense in ${rem.account || 'Bank'}?`;
+    const ok = window.LM_Dialog?.confirm
+      ? await window.LM_Dialog.confirm(msg, { title: 'Pay & Log Reminder', confirmText: 'Pay & Complete' })
+      : confirm(msg);
+    if (!ok) return;
+
+    const tx = {
+      id: (typeof uid === 'function' ? uid('tx') : 'tx_' + Date.now()),
+      date: _todayISO(),
+      type: 'out',
+      amount: amt,
+      category: rem.category || rem.tag || 'Bills',
+      account: rem.account || (state.dropdowns?.accounts?.[0]) || 'Bank',
+      note: `${rem.title}${rem.note ? ' — ' + rem.note : ''}`,
+      reminderId: rem.id,
+      createdAt: new Date().toISOString(),
+      modifiedAt: new Date().toISOString()
+    };
+
+    if (typeof put === 'function') await put('transactions', tx);
+    state.transactions = state.transactions || [];
+    state.transactions.push(tx);
+    rem.linkedTransactionId = tx.id;
+
+    await toggleReminderCompleted(id);
+    if (window.LM_Bus) window.LM_Bus.emit('lm:tx:added', tx);
+    if (typeof renderAll === 'function') renderAll();
+    showToast(`💸 Paid ${_fmtMoney(amt)} & logged expense for "${rem.title}"`, 'success');
+  }
+
+  // Toggle completed (plus advance next recurring occurrence safely!)
   async function toggleReminderCompleted(id) {
-    const rem = state.reminders.find(r => String(r.id) === String(id));
+    const rem = (state.reminders || []).find(r => String(r.id) === String(id));
     if (!rem) return;
     rem.completed = !rem.completed;
     rem.paid = !!rem.completed;
     rem.completedAt = rem.completed ? new Date().toISOString() : null;
 
-    // If marked completed and belongs to a vehicle maintenance task, advance vehicle baseline
     if (rem.completed && rem.id) {
       const remIdStr = String(rem.id);
-      if (remIdStr.startsWith('rem_veh_oil_')) {
-        const vId = rem.vehicleId || remIdStr.replace('rem_veh_oil_', '');
-        if (window.LM_VehicleService && typeof window.LM_VehicleService.completeMaintenanceReminder === 'function') {
-          try { await window.LM_VehicleService.completeMaintenanceReminder(vId, 'oil'); } catch (e) {}
-        }
-      } else if (remIdStr.startsWith('rem_veh_srv_')) {
-        const vId = rem.vehicleId || remIdStr.replace('rem_veh_srv_', '');
-        if (window.LM_VehicleService && typeof window.LM_VehicleService.completeMaintenanceReminder === 'function') {
-          try { await window.LM_VehicleService.completeMaintenanceReminder(vId, 'service'); } catch (e) {}
-        }
+      if (remIdStr.startsWith('rem_veh_oil_') && window.LM_VehicleService?.completeMaintenanceReminder) {
+        try { await window.LM_VehicleService.completeMaintenanceReminder(rem.vehicleId || remIdStr.replace('rem_veh_oil_', ''), 'oil'); } catch (e) {}
+      } else if (remIdStr.startsWith('rem_veh_srv_') && window.LM_VehicleService?.completeMaintenanceReminder) {
+        try { await window.LM_VehicleService.completeMaintenanceReminder(rem.vehicleId || remIdStr.replace('rem_veh_srv_', ''), 'service'); } catch (e) {}
+      }
+      if (rem.autoRepeat && rem.recurrence && rem.recurrence !== 'none') {
+        await handleRecurringForReminder(rem);
       }
     }
 
@@ -241,17 +970,16 @@
 
   // Snooze (local timezone safe)
   async function snoozeReminder(id, days = 1) {
-    const rem = state.reminders.find(r => String(r.id) === String(id));
+    const rem = (state.reminders || []).find(r => String(r.id) === String(id));
     if (!rem) return;
     try {
       const baseStr = (rem.dueDate && /^\d{4}-\d{2}-\d{2}/.test(rem.dueDate))
         ? rem.dueDate.slice(0, 10)
-        : (DateUtils?.todayISO ? DateUtils.todayISO() : new Date().toISOString().slice(0, 10));
+        : _todayISO();
       const parts = baseStr.split('-').map(Number);
       const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
       d.setDate(d.getDate() + Number(days));
-      const pad = n => String(n).padStart(2, '0');
-      rem.dueDate = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+      rem.dueDate = _toLocalYMD(d);
       delete rem.lastAlerted;
       await put('reminders', rem);
       autoBackup();
@@ -263,16 +991,98 @@
     }
   }
 
+  async function snoozeReminderByPreset(id, preset) {
+    const rem = (state.reminders || []).find(r => String(r.id) === String(id));
+    if (!rem) return;
+    const now = new Date();
+    let label = '';
+    if (preset === '1h') {
+      const target = new Date(now.getTime() + 3600000);
+      rem.dueDate = _toLocalYMD(target);
+      rem.time = _toLocalHM(target);
+      rem.leadMinutes = 0;
+      label = '+1 hour';
+    } else if (preset === '3h') {
+      const target = new Date(now.getTime() + 3 * 3600000);
+      rem.dueDate = _toLocalYMD(target);
+      rem.time = _toLocalHM(target);
+      rem.leadMinutes = 0;
+      label = '+3 hours';
+    } else if (preset === 'tomorrow9') {
+      const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0, 0);
+      rem.dueDate = _toLocalYMD(target);
+      rem.time = '09:00';
+      label = 'tomorrow 9:00 AM';
+    } else if (preset === '3d') {
+      return snoozeReminder(id, 3);
+    } else if (preset === '7d') {
+      return snoozeReminder(id, 7);
+    } else {
+      return snoozeReminder(id, 1);
+    }
+    delete rem.lastAlerted;
+    await put('reminders', rem);
+    autoBackup();
+    syncRemindersToNative();
+    renderNotifications();
+    showToast(`⏱ Snoozed "${rem.title}" until ${label}`, 'info');
+  }
+
+  async function snoozeAllOverdue() {
+    const now = new Date();
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0, 0);
+    const tomorrowYMD = _toLocalYMD(tomorrow);
+    let moved = 0;
+    for (const r of (state.reminders || [])) {
+      if (!r || r.completed || !r.dueDate) continue;
+      const dt = parseDateTime(r.dueDate, r.time || '23:59');
+      if (dt && dt < now) {
+        r.dueDate = tomorrowYMD;
+        if (!r.time) r.time = '09:00';
+        delete r.lastAlerted;
+        await put('reminders', r);
+        moved++;
+      }
+    }
+    if (moved > 0) {
+      autoBackup();
+      syncRemindersToNative();
+      renderNotifications();
+      showToast(`⏱ Snoozed ${moved} overdue reminder(s) to Tomorrow 9 AM`, 'success');
+    }
+  }
+
+  async function clearCompletedReminders() {
+    const done = (state.reminders || []).filter(r => r && r.completed);
+    if (!done.length) return;
+    const ok = window.LM_Dialog?.confirm
+      ? await window.LM_Dialog.confirm(`Remove all ${done.length} completed reminder(s) from history?`, { title: 'Clear Completed', confirmText: 'Clear All', danger: true })
+      : confirm(`Remove ${done.length} completed reminder(s)?`);
+    if (!ok) return;
+    for (const r of done) {
+      await del('reminders', r.id);
+    }
+    state.reminders = (state.reminders || []).filter(r => !r || !r.completed);
+    autoBackup();
+    syncRemindersToNative();
+    renderNotifications();
+    showToast(`🧹 Cleared ${done.length} completed reminder(s)`, 'success');
+  }
+
   // Open edit modal for a single reminder
   function openEditReminderModal(id) {
-    const r = state.reminders.find(x => String(x.id) === String(id));
+    const r = (state.reminders || []).find(x => String(x.id) === String(id));
     showRemindersModal(r);
   }
 
   // ========== SHOW REMINDERS MODAL ==========
   async function showRemindersModal(prefill = null) {
-    state.reminders = await getAll('reminders');
+    try {
+      const loaded = await getAll('reminders');
+      if (Array.isArray(loaded)) state.reminders = loaded;
+    } catch (e) {}
 
+    const prefs = getNotifPrefs();
     const reminders = (state.reminders || []).slice().sort((a, b) => {
       if (a.completed !== b.completed) return a.completed ? 1 : -1;
       const da = parseDateTime(a.dueDate, a.time) || new Date('2100-01-01');
@@ -281,13 +1091,13 @@
     });
 
     const now = new Date();
-    const overdueCount  = reminders.filter(r => !r.completed && parseDateTime(r.dueDate, r.time) < now).length;
-    const upcomingCount = reminders.filter(r => !r.completed && parseDateTime(r.dueDate, r.time) >= now).length;
+    const overdueCount   = reminders.filter(r => !r.completed && parseDateTime(r.dueDate, r.time) < now).length;
+    const upcomingCount  = reminders.filter(r => !r.completed && parseDateTime(r.dueDate, r.time) >= now).length;
     const completedCount = reminders.filter(r => r.completed).length;
 
-    const _escForm = (typeof escapeHtml === 'function')
-      ? escapeHtml
-      : (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const accounts = (state.dropdowns && Array.isArray(state.dropdowns.accounts) && state.dropdowns.accounts.length)
+      ? state.dropdowns.accounts
+      : ['Bank', 'Cash', 'Savings'];
 
     const listHtml = reminders.length ? reminders.map(r => {
       const p = r.priority || 'medium';
@@ -301,92 +1111,124 @@
           <div class="rm-accent"></div>
           <div class="rm-content">
             <div class="rm-row">
-              <span class="rm-title">${r.tag ? `<span class="nr-tag">${_escForm(r.tag)}</span> ` : ''}${_escForm(r.title)}</span>
-              <span class="rm-pri" style="color:${accentColor}">${p.charAt(0).toUpperCase()+p.slice(1)}</span>
+              <span class="rm-title">${r.tag ? `<span class="nr-tag">${_esc(r.tag)}</span> ` : ''}${_esc(r.title)}</span>
+              ${Number(r.amount) > 0 ? `<span class="nr-amount">${_esc(_fmtMoney(r.amount))}</span>` : `<span class="rm-pri" style="color:${accentColor}">${p.charAt(0).toUpperCase() + p.slice(1)}</span>`}
             </div>
-            ${r.dueDate ? `<div class="rm-date">📅 ${_escForm(r.dueDate)}${r.time ? ' · ' + _escForm(r.time) : ''}${r.category ? ' · ' + _escForm(r.category) : ''}${isOverdue ? ' <span style="color:var(--rose);font-weight:700;">· Overdue</span>' : ''}</div>` : ''}
-            ${r.note ? `<div class="rm-note">${_escForm(r.note)}</div>` : ''}
+            ${r.dueDate ? `<div class="rm-date">📅 ${_esc(r.dueDate)}${r.time ? ' · ' + _esc(r.time) : ''}${r.category ? ' · ' + _esc(r.category) : ''}${isOverdue ? ' <span style="color:var(--rose);font-weight:700;">· Overdue</span>' : ''}</div>` : ''}
+            ${r.note ? `<div class="rm-note">${_esc(r.note)}</div>` : ''}
             <div class="rm-btns">
-              ${cardId && !r.completed ? `
-                <button class="rm-btn payCcBillBtn" data-card-id="${_escForm(cardId)}" style="background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600;">💳 Pay</button>
-              ` : ''}
-              <button class="rm-btn markDone ${r.completed?'active':''}" data-id="${_escForm(r.id)}">${r.completed ? '↩ Undo' : '✓ Done'}</button>
-              <button class="rm-btn snoozeBtn" data-id="${_escForm(r.id)}">⏱ Snooze</button>
-              <button class="rm-btn editRem" data-id="${_escForm(r.id)}">✏️ Edit</button>
-              <button class="rm-btn danger delRem" data-id="${_escForm(r.id)}">🗑️</button>
+              ${cardId && !r.completed ? `<button type="button" class="rm-btn payCcBillBtn" data-card-id="${_esc(cardId)}" style="background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600;">💳 Pay</button>` : ''}
+              ${(!cardId && Number(r.amount) > 0 && !r.completed) ? `<button type="button" class="rm-btn payAndDoneBtn" data-id="${_esc(r.id)}" style="background:rgba(16,185,129,0.16);color:#10b981;border-color:rgba(16,185,129,0.35);font-weight:700;">💸 Pay</button>` : ''}
+              <button type="button" class="rm-btn markDone ${r.completed ? 'active' : ''}" data-id="${_esc(r.id)}">${r.completed ? '↩ Undo' : '✓ Done'}</button>
+              <button type="button" class="rm-btn snoozeBtn" data-id="${_esc(r.id)}">⏱ Snooze</button>
+              <button type="button" class="rm-btn editRem" data-id="${_esc(r.id)}">✏️ Edit</button>
+              <button type="button" class="rm-btn danger delRem" data-id="${_esc(r.id)}">🗑️</button>
             </div>
           </div>
         </div>`;
     }).join('') : `<div class="nr-empty" style="padding:20px 0;"><div style="font-size:30px">🔕</div><div>No reminders yet</div></div>`;
 
     const pre = prefill || {};
+    const defaultLead = pre.leadMinutes != null ? Number(pre.leadMinutes) : Number(prefs.defaultLeadMinutes || 15);
     const formTitle = pre.id ? '✏️ Edit Reminder' : '➕ New Reminder';
+    const tplHtml = !pre.id ? `
+      <div class="rem-tpl-chips">
+        <button type="button" class="rem-tpl-chip" data-title="Electricity Bill" data-tag="Bills" data-cat="Utilities" data-recur="monthly">⚡ Electricity</button>
+        <button type="button" class="rem-tpl-chip" data-title="House Rent" data-tag="Bills" data-cat="Rent" data-recur="monthly">🏠 Rent</button>
+        <button type="button" class="rem-tpl-chip" data-title="Credit Card Bill" data-tag="Credit Card" data-cat="Credit Card" data-recur="monthly" data-route="./?route=credit-cards#page-credit-cards">💳 Card Bill</button>
+        <button type="button" class="rem-tpl-chip" data-title="SIP / Investment" data-tag="General" data-cat="Investment" data-recur="monthly" data-route="./?route=investments#page-investments">📈 SIP</button>
+        <button type="button" class="rem-tpl-chip" data-title="Broadband / Recharge" data-tag="Bills" data-cat="Utilities" data-recur="monthly">📶 Broadband</button>
+      </div>
+    ` : '';
+
     const addForm = `
-      <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:12px;">${formTitle}</div>
+      <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:8px;">${formTitle}</div>
+      ${tplHtml}
       <form id="addReminderForm">
         <div class="rem-form-grid">
           <div class="rem-field rem-field-2">
             <label class="form-label">Title *</label>
-            <input id="remTitle" class="form-input" required placeholder="e.g. Pay electricity bill" value="${_escForm(pre.title || '')}">
+            <input id="remTitle" class="form-input" required placeholder="e.g. Pay electricity bill" value="${_esc(pre.title || '')}">
+          </div>
+          <div class="rem-field">
+            <label class="form-label">Amount (₹ optional)</label>
+            <input id="remAmount" class="form-input" type="number" step="0.01" min="0" placeholder="0" value="${pre.amount ? Number(pre.amount) : ''}">
+          </div>
+          <div class="rem-field">
+            <label class="form-label">Payment Account</label>
+            <select id="remAccount" class="form-input">
+              ${accounts.map(a => `<option value="${_esc(a)}" ${pre.account === a ? 'selected' : ''}>${_esc(a)}</option>`).join('')}
+            </select>
           </div>
           <div class="rem-field">
             <label class="form-label">Tag</label>
             <select id="remTag" class="form-input">
-              <option ${!pre.tag||pre.tag==='General'?'selected':''}>General</option>
-              <option ${pre.tag==='Credit Card'?'selected':''}>Credit Card</option>
-              <option ${pre.tag==='Bills'?'selected':''}>Bills</option>
-              <option ${pre.tag==='Loan'?'selected':''}>Loan</option>
-              <option ${pre.tag==='Personal'?'selected':''}>Personal</option>
+              <option ${!pre.tag || pre.tag === 'General' ? 'selected' : ''}>General</option>
+              <option ${pre.tag === 'Credit Card' ? 'selected' : ''}>Credit Card</option>
+              <option ${pre.tag === 'Bills' ? 'selected' : ''}>Bills</option>
+              <option ${pre.tag === 'Loan' ? 'selected' : ''}>Loan</option>
+              <option ${pre.tag === 'Personal' ? 'selected' : ''}>Personal</option>
+            </select>
+          </div>
+          <div class="rem-field">
+            <label class="form-label">Open Screen on Tap</label>
+            <select id="remRoute" class="form-input">
+              <option value="" ${!pre.route ? 'selected' : ''}>Notifications Drawer</option>
+              <option value="./?route=transactions#page-transactions" ${pre.route?.includes('transactions') ? 'selected' : ''}>Transactions</option>
+              <option value="./?route=credit-cards#page-credit-cards" ${pre.route?.includes('credit-cards') ? 'selected' : ''}>Credit Cards</option>
+              <option value="./?route=loans#page-loans" ${pre.route?.includes('loans') ? 'selected' : ''}>Loans</option>
+              <option value="./?route=investments#page-investments" ${pre.route?.includes('investments') ? 'selected' : ''}>Investments</option>
+              <option value="./?route=business#page-business" ${pre.route?.includes('business') ? 'selected' : ''}>Business &amp; Khata</option>
             </select>
           </div>
           <div class="rem-field">
             <label class="form-label">Due Date *</label>
-            <input id="remDate" class="form-input" type="date" required value="${pre.dueDate || ''}">
+            <input id="remDate" class="form-input" type="date" required value="${pre.dueDate || _todayISO()}">
           </div>
           <div class="rem-field">
             <label class="form-label">Time</label>
-            <input id="remTime" class="form-input" type="time" value="${pre.time || ''}">
+            <input id="remTime" class="form-input" type="time" value="${pre.time || '09:00'}">
           </div>
           <div class="rem-field">
             <label class="form-label">Alert Timing</label>
             <select id="remLeadMinutes" class="form-input">
-              <option value="0" ${!pre.leadMinutes || Number(pre.leadMinutes)===0?'selected':''}>On time</option>
-              <option value="15" ${Number(pre.leadMinutes)===15?'selected':''}>15 min before</option>
-              <option value="60" ${Number(pre.leadMinutes)===60?'selected':''}>1 hour before</option>
-              <option value="1440" ${Number(pre.leadMinutes)===1440?'selected':''}>1 day before</option>
+              <option value="0" ${defaultLead === 0 ? 'selected' : ''}>On time</option>
+              <option value="15" ${defaultLead === 15 ? 'selected' : ''}>15 min before</option>
+              <option value="60" ${defaultLead === 60 ? 'selected' : ''}>1 hour before</option>
+              <option value="1440" ${defaultLead === 1440 ? 'selected' : ''}>1 day before</option>
             </select>
           </div>
           <div class="rem-field">
             <label class="form-label">Priority</label>
             <select id="remPriority" class="form-input">
-              <option value="high" ${pre.priority==='high'?'selected':''}>🔴 High</option>
-              <option value="medium" ${!pre.priority||pre.priority==='medium'?'selected':''}>🟡 Medium</option>
-              <option value="low" ${pre.priority==='low'?'selected':''}>🟢 Low</option>
+              <option value="high" ${pre.priority === 'high' ? 'selected' : ''}>🔴 High</option>
+              <option value="medium" ${!pre.priority || pre.priority === 'medium' ? 'selected' : ''}>🟡 Medium</option>
+              <option value="low" ${pre.priority === 'low' ? 'selected' : ''}>🟢 Low</option>
             </select>
           </div>
           <div class="rem-field">
             <label class="form-label">Category</label>
-            <input id="remCategory" class="form-input" placeholder="e.g. Bills" value="${_escForm(pre.category || '')}">
+            <input id="remCategory" class="form-input" placeholder="e.g. Bills" value="${_esc(pre.category || '')}">
           </div>
           <div class="rem-field">
             <label class="form-label">Repeat</label>
             <select id="remRecurrence" class="form-input">
-              <option value="none" ${!pre.recurrence||pre.recurrence==='none'?'selected':''}>No repeat</option>
-              <option value="daily"   ${pre.recurrence==='daily'?'selected':''}>Daily</option>
-              <option value="weekly"  ${pre.recurrence==='weekly'?'selected':''}>Weekly</option>
-              <option value="monthly" ${pre.recurrence==='monthly'?'selected':''}>Monthly</option>
-              <option value="yearly"  ${pre.recurrence==='yearly'?'selected':''}>Yearly</option>
+              <option value="none" ${!pre.recurrence || pre.recurrence === 'none' ? 'selected' : ''}>No repeat</option>
+              <option value="daily" ${pre.recurrence === 'daily' ? 'selected' : ''}>Daily</option>
+              <option value="weekly" ${pre.recurrence === 'weekly' ? 'selected' : ''}>Weekly</option>
+              <option value="monthly" ${pre.recurrence === 'monthly' ? 'selected' : ''}>Monthly</option>
+              <option value="yearly" ${pre.recurrence === 'yearly' ? 'selected' : ''}>Yearly</option>
             </select>
           </div>
-          <div class="rem-field" style="display:flex;align-items:flex-end;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text-2);padding-bottom:2px;">
-              <input type="checkbox" id="remAutoRepeat" ${pre.autoRepeat?'checked':''} style="width:16px;height:16px;accent-color:var(--teal);">
-              Auto-repeat
+          <div class="rem-field rem-field-2" style="flex-direction:row;align-items:center;padding-top:4px;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text-2);">
+              <input type="checkbox" id="remAutoRepeat" ${pre.autoRepeat !== false ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--teal);">
+              Auto-schedule next cycle when recurring
             </label>
           </div>
           <div class="rem-field rem-field-2">
             <label class="form-label">Note</label>
-            <textarea id="remNote" class="form-input form-textarea" placeholder="Optional note…">${_escForm(pre.note || '')}</textarea>
+            <textarea id="remNote" class="form-input form-textarea" placeholder="Optional note…">${_esc(pre.note || '')}</textarea>
           </div>
         </div>
         <div style="display:flex;gap:8px;margin-top:14px;">
@@ -397,55 +1239,69 @@
 
     const modalContent = `
       <div>
-        <!-- Stats -->
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px;">
-          <div style="background:rgba(251,113,133,0.1);border:1px solid rgba(251,113,133,0.2);border-radius:12px;padding:12px;text-align:center;">
-            <div style="font-size:24px;font-weight:800;color:var(--rose);font-family:var(--font-m);">${overdueCount}</div>
-            <div style="font-size:10px;color:var(--text-3);font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">Overdue</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;">
+          <div style="background:rgba(251,113,133,0.1);border:1px solid rgba(251,113,133,0.2);border-radius:12px;padding:10px;text-align:center;">
+            <div style="font-size:22px;font-weight:800;color:var(--rose);font-family:var(--font-m);">${overdueCount}</div>
+            <div style="font-size:10px;color:var(--text-3);font-weight:700;text-transform:uppercase;">Overdue</div>
           </div>
-          <div style="background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.2);border-radius:12px;padding:12px;text-align:center;">
-            <div style="font-size:24px;font-weight:800;color:var(--gold);font-family:var(--font-m);">${upcomingCount}</div>
-            <div style="font-size:10px;color:var(--text-3);font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">Upcoming</div>
+          <div style="background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.2);border-radius:12px;padding:10px;text-align:center;">
+            <div style="font-size:22px;font-weight:800;color:var(--gold);font-family:var(--font-m);">${upcomingCount}</div>
+            <div style="font-size:10px;color:var(--text-3);font-weight:700;text-transform:uppercase;">Upcoming</div>
           </div>
-          <div style="background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.2);border-radius:12px;padding:12px;text-align:center;">
-            <div style="font-size:24px;font-weight:800;color:var(--emerald);font-family:var(--font-m);">${completedCount}</div>
-            <div style="font-size:10px;color:var(--text-3);font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">Completed</div>
+          <div style="background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.2);border-radius:12px;padding:10px;text-align:center;">
+            <div style="font-size:22px;font-weight:800;color:var(--emerald);font-family:var(--font-m);">${completedCount}</div>
+            <div style="font-size:10px;color:var(--text-3);font-weight:700;text-transform:uppercase;">Completed</div>
           </div>
         </div>
-        <!-- List -->
-        <div style="max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">${listHtml}</div>
-        <!-- Form -->
-        <div style="border-top:1px solid var(--border);padding-top:16px;">${addForm}</div>
+        <div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">${listHtml}</div>
+        <div style="border-top:1px solid var(--border);padding-top:14px;">${addForm}</div>
       </div>`;
 
-    showSimpleModal('⏰ Reminders', modalContent);
+    showSimpleModal('⏰ Reminder Command Center', modalContent);
 
-    // Hook form handlers
-    document.getElementById('cancelRemBtn').onclick = () => { document.getElementById('modals').innerHTML=''; renderNotifications(); };
+    document.getElementById('cancelRemBtn')?.addEventListener('click', () => {
+      document.getElementById('modals').innerHTML = '';
+      renderNotifications();
+    });
 
-    document.getElementById('addReminderForm').onsubmit = async (ev) => {
+    const modalBody = document.querySelector('.modal-body') || document.body;
+    modalBody.querySelectorAll('.rem-tpl-chip').forEach(chip => {
+      chip.onclick = () => {
+        if (document.getElementById('remTitle')) document.getElementById('remTitle').value = chip.dataset.title || '';
+        if (document.getElementById('remTag')) document.getElementById('remTag').value = chip.dataset.tag || 'General';
+        if (document.getElementById('remCategory')) document.getElementById('remCategory').value = chip.dataset.cat || '';
+        if (document.getElementById('remRecurrence')) document.getElementById('remRecurrence').value = chip.dataset.recur || 'none';
+        if (document.getElementById('remRoute') && chip.dataset.route) document.getElementById('remRoute').value = chip.dataset.route;
+        document.getElementById('remAmount')?.focus();
+      };
+    });
+
+    document.getElementById('addReminderForm')?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const id = pre.id || uid('rem');
       const obj = {
         id,
         title: document.getElementById('remTitle').value.trim(),
+        amount: parseFloat(document.getElementById('remAmount')?.value || '0') || 0,
+        account: document.getElementById('remAccount')?.value || '',
         dueDate: document.getElementById('remDate').value,
         time: document.getElementById('remTime').value || null,
         leadMinutes: Number(document.getElementById('remLeadMinutes')?.value || 0),
         priority: document.getElementById('remPriority').value,
         tag: document.getElementById('remTag').value,
         category: document.getElementById('remCategory').value || '',
-        linkedTransactionId: document.getElementById('remLinkedTx')?.value || null,
+        route: document.getElementById('remRoute')?.value || '',
+        linkedTransactionId: pre.linkedTransactionId || null,
         recurrence: document.getElementById('remRecurrence').value,
-        autoRepeat: document.getElementById('remAutoRepeat').checked,
+        autoRepeat: Boolean(document.getElementById('remAutoRepeat')?.checked),
         note: document.getElementById('remNote').value || '',
         completed: pre && pre.id ? (pre.completed || false) : false,
         paid: pre && pre.id ? !!(pre.completed || pre.paid) : false,
-        lastAlerted: pre && pre.lastAlerted ? pre.lastAlerted : null,
+        lastAlerted: null,
         createdAt: pre && pre.createdAt ? pre.createdAt : new Date().toISOString()
       };
       await put('reminders', obj);
-      state.reminders = state.reminders.filter(r => String(r.id) !== String(id));
+      state.reminders = (state.reminders || []).filter(r => String(r.id) !== String(id));
       state.reminders.push(obj);
       await handleRecurringForReminder(obj);
       autoBackup();
@@ -453,80 +1309,91 @@
       showToast('Reminder saved', 'success');
       renderNotifications();
       document.getElementById('modalCloseBtn')?.click?.();
-    };
+    });
 
-    // Delegated handlers inside modal
-    const modalBody = document.querySelector('.modal-body') || document.body;
     modalBody.querySelectorAll('.payCcBillBtn').forEach(b => b.onclick = () => {
       document.getElementById('modalCloseBtn')?.click?.();
-      if (window.LM_CreditCardsUI) {
-        window.LM_CreditCardsUI.showPayBillModal(b.dataset.cardId);
-      }
+      window.LM_CreditCardsUI?.showPayBillModal?.(b.dataset.cardId);
     });
-    modalBody.querySelectorAll('.markDone').forEach(b => b.onclick = async () => { await toggleReminderCompleted(b.dataset.id); renderNotifications(); });
-    modalBody.querySelectorAll('.snoozeBtn').forEach(b => b.onclick = async () => { await snoozeReminder(b.dataset.id, 1); renderNotifications(); });
-    modalBody.querySelectorAll('.editRem').forEach(b => b.onclick = () => openEditReminderModal(b.dataset.id));
-    modalBody.querySelectorAll('.delRem').forEach(b => b.onclick = async () => {
-      if (!confirm('Delete reminder?')) return;
-      await del('reminders', b.dataset.id);
-      state.reminders = state.reminders.filter(r => String(r.id) !== String(b.dataset.id));
-      autoBackup();
-      syncRemindersToNative();
-      showToast('Reminder deleted', 'success');
+    modalBody.querySelectorAll('.payAndDoneBtn').forEach(b => b.onclick = async () => {
+      await payAndCompleteReminder(b.dataset.id);
       showRemindersModal();
     });
+    modalBody.querySelectorAll('.markDone').forEach(b => b.onclick = async () => { await toggleReminderCompleted(b.dataset.id); showRemindersModal(); });
+    modalBody.querySelectorAll('.snoozeBtn').forEach(b => b.onclick = async () => { await snoozeReminder(b.dataset.id, 1); showRemindersModal(); });
+    modalBody.querySelectorAll('.editRem').forEach(b => b.onclick = () => openEditReminderModal(b.dataset.id));
+    modalBody.querySelectorAll('.delRem').forEach(b => b.onclick = () => deleteReminderWithConfirm(b.dataset.id, true));
   }
 
-  // Recurring handling
+  // Timezone-safe Local Date Recurring Advance (fixes UTC .toISOString() -1d drift)
   async function handleRecurringForReminder(rem) {
-    if (!rem.autoRepeat || !rem.recurrence || rem.recurrence === 'none') return;
-    const advance = (dateStr, recurrence) => {
-      const d = new Date(dateStr + 'T00:00:00');
-      switch (recurrence) {
-        case 'daily': d.setDate(d.getDate() + 1); break;
-        case 'weekly': d.setDate(d.getDate() + 7); break;
-        case 'monthly': d.setMonth(d.getMonth() + 1); break;
-        case 'yearly': d.setFullYear(d.getFullYear() + 1); break;
-        default: return null;
+    if (!rem || !rem.autoRepeat || !rem.recurrence || rem.recurrence === 'none' || !rem.dueDate) return;
+    const parts = String(rem.dueDate).slice(0, 10).split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return;
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    switch (rem.recurrence) {
+      case 'daily': d.setDate(d.getDate() + 1); break;
+      case 'weekly': d.setDate(d.getDate() + 7); break;
+      case 'monthly': {
+        const origDay = d.getDate();
+        d.setDate(1);
+        d.setMonth(d.getMonth() + 1);
+        const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+        d.setDate(Math.min(origDay, maxDay));
+        break;
       }
-      return d.toISOString().slice(0,10);
-    };
-    const nextDate = advance(rem.dueDate, rem.recurrence);
-    if (!nextDate) return;
-    const exists = (state.reminders || []).some(r => r.title === rem.title && r.dueDate === nextDate && r.recurrence === rem.recurrence);
+      case 'yearly': d.setFullYear(d.getFullYear() + 1); break;
+      default: return;
+    }
+    const nextDate = _toLocalYMD(d);
+    const exists = (state.reminders || []).some(r =>
+      r && r.title === rem.title && String(r.dueDate || '').slice(0, 10) === nextDate && r.recurrence === rem.recurrence
+    );
     if (!exists) {
-      const newRem = { ...rem, id: uid('rem'), dueDate: nextDate, completed: false, createdAt: new Date().toISOString(), lastAlerted: null };
+      const newRem = {
+        ...rem,
+        id: uid('rem'),
+        dueDate: nextDate,
+        completed: false,
+        paid: false,
+        completedAt: null,
+        createdAt: new Date().toISOString(),
+        lastAlerted: null
+      };
       await put('reminders', newRem);
       state.reminders.push(newRem);
     }
   }
 
-  // ========== CRITICAL: Canonical Alert Cooldown & Time Gating ==========
-  const DEFAULT_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours default cooldown
+  // ========== CRITICAL: Canonical Alert Cooldown & Quiet Hours Gating ==========
+  const DEFAULT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 
   function canAlertTag(tag, cooldownMs = DEFAULT_COOLDOWN_MS) {
     if (!tag) return true;
-    const storeKey = `lm_alert_${tag}`;
-    const last = localStorage.getItem(storeKey);
-    if (!last) return true;
-    const diff = Date.now() - parseInt(last, 10);
-    return diff > cooldownMs;
+    try {
+      const last = localStorage.getItem(`lm_alert_${tag}`);
+      if (!last) return true;
+      return (Date.now() - parseInt(last, 10)) > cooldownMs;
+    } catch (e) { return true; }
   }
 
   function markAlertTag(tag) {
     if (!tag) return;
-    const storeKey = `lm_alert_${tag}`;
-    localStorage.setItem(storeKey, Date.now().toString());
+    try { localStorage.setItem(`lm_alert_${tag}`, Date.now().toString()); } catch (e) {}
   }
 
   function isAllowedAlertTime(isUrgent = false) {
+    const prefs = getNotifPrefs();
+    if (isUrgent && prefs.urgentBypassQuiet !== false) return true;
     const hour = new Date().getHours();
-    if (isUrgent) return (hour >= 7 && hour <= 23); // Urgent dues can alert anytime 7 AM - 11 PM
-    return (hour >= 8 && hour <= 22); // Normal alerts 8 AM - 10 PM
+    const qs = Number(prefs.quietStart ?? 22);
+    const qe = Number(prefs.quietEnd ?? 7);
+    if (qs === qe) return true;
+    const inQuiet = qs > qe ? (hour >= qs || hour < qe) : (hour >= qs && hour < qe);
+    return !inQuiet;
   }
 
   function sendBrowserNotification(title, message, opts) {
-    /* Prefer LMPush if loaded (handles AndroidBridge, Edge Function + local fallback) */
     if (window.LMPush) {
       LMPush.notify(title, message, opts || {});
       return;
@@ -577,7 +1444,6 @@
   // ========== CHECK ALL NOTIFICATIONS (Realtime Engine) ==========
   let _isCheckingNotifs = false;
   async function checkAllNotifications() {
-    /* ── Guards: prevent concurrent checks & don't run before login or DB is ready ── */
     if (_isCheckingNotifs) return;
     if (window.LM_Auth && !window.LM_Auth.isLoggedIn()) return;
     if (!window.db) {
@@ -588,16 +1454,13 @@
     _isCheckingNotifs = true;
     try {
       if (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.syncReminders === 'function') {
-        try {
-          await window.LM_CreditCardsService.syncReminders();
-        } catch (e) {
-          console.warn('Notifications: syncReminders failed', e);
-        }
+        try { await window.LM_CreditCardsService.syncReminders(); }
+        catch (e) { console.warn('Notifications: syncReminders failed', e); }
       }
 
       try {
         const result = await getAll('reminders');
-        state.reminders = Array.isArray(result) ? result.filter(r => r && typeof r === "object") : [];
+        state.reminders = Array.isArray(result) ? result.filter(r => r && typeof r === 'object') : [];
       } catch (e) {
         console.warn('Notifications: DB read failed, retrying in 5s', e);
         setTimeout(checkAllNotifications, 5000);
@@ -605,41 +1468,40 @@
       }
 
       const now = new Date();
+      const nowMs = now.getTime();
       const notifications = [];
 
-      // 1. Reminders & Bill Dues (Generic/Bills)
+      // 1. User Reminders (Exact trigger time + leadMinutes aware!)
       for (const r of state.reminders) {
         if (r.completed) continue;
-
-        // Filter out loan reminders so they are handled exclusively by the dedicated Loan section below
         const tagLower = (r.tag || '').toLowerCase();
         const titleLower = (r.title || '').toLowerCase();
-        if (tagLower === 'loan' || titleLower.startsWith('loan due:') || titleLower.startsWith('loan:')) {
-          continue;
-        }
+        if (tagLower === 'loan' || titleLower.startsWith('loan due:') || titleLower.startsWith('loan:')) continue;
 
-        const dueDateObj = parseDateTime(r.dueDate, r.time);
+        const dueDateObj = parseDateTime(r.dueDate, r.time || '09:00');
         if (!dueDateObj) continue;
 
-        const isToday = dueDateObj.toDateString() === now.toDateString();
-        const isOverdue = dueDateObj < now;
-        const isUrgent = isOverdue || isToday || (r.priority === 'high');
-        const canonicalTag = `lm_rem_${r.id}_${r.dueDate}`;
+        const leadMs = Math.max(0, Number(r.leadMinutes || 0)) * 60000;
+        const triggerMs = dueDateObj.getTime() - leadMs;
+        const isOverdue = dueDateObj.getTime() < nowMs;
+        const triggerReached = nowMs >= triggerMs;
+        if (!isOverdue && !triggerReached) continue;
 
-        if ((isOverdue || isToday) && canAlertTag(canonicalTag, 8 * 60 * 60 * 1000)) {
-          const label = isOverdue ? '🚨 Overdue' : '🔔 Due Today';
+        const canonicalTag = `lm_rem_${r.id}_${r.dueDate}_${r.time || ''}`;
+        if (canAlertTag(canonicalTag, 8 * 60 * 60 * 1000)) {
+          const label = isOverdue ? '🚨 Overdue' : (nowMs < dueDateObj.getTime() ? '⏰ Upcoming Soon' : '🔔 Due Now');
           const timePart = r.time ? ` at ${r.time}` : '';
-          const msg = `${label}: ${r.title} • ${r.dueDate}${timePart}`;
-          const targetUrl = r.tag === 'Credit Card' ? './#page-credit-cards' : './#page-dashboard';
+          const amtPart = Number(r.amount) > 0 ? ` · ${_fmtMoney(r.amount)}` : '';
+          const msg = `${label}: ${r.title}${amtPart} • ${r.dueDate}${timePart}`;
 
           notifications.push({
-            title    : isOverdue ? 'Bill/Reminder Overdue!' : 'Reminder Due Today!',
+            title    : isOverdue ? 'Reminder Overdue!' : 'Reminder Alert',
             message  : msg,
             type     : isOverdue ? 'error' : 'warning',
             tag      : canonicalTag,
-            url      : targetUrl,
-            isOverdue: isOverdue,
-            isUrgent : isUrgent,
+            url      : _resolveReminderRoute(r),
+            isOverdue,
+            isUrgent : true,
             timestamp: dueDateObj.getTime()
           });
 
@@ -649,203 +1511,54 @@
         }
       }
 
-      // 2. Personal Loans Due & Collection Alerts (Single canonical engine for loans)
-      const loanGroups = {};
-      (state.loans || []).forEach((loan) => {
-        if (loan.collected || !loan.dueDate) return;
-
-        // Calculate remaining balance after partial repayments
-        let remainingBal = Number(loan.amount || loan.principal || 0);
-        if (typeof window.getLoanFinancialDetails === 'function') {
-          const fin = window.getLoanFinancialDetails(loan);
-          if (fin.isSettled || fin.totalBalance <= 0) return;
-          remainingBal = fin.totalBalance;
-        } else if (Array.isArray(loan.repayments) && loan.repayments.length > 0) {
-          const repaid = loan.repayments.reduce((s, r) => s + Number(r.amount || 0), 0);
-          remainingBal = Math.max(0, remainingBal - repaid);
-          if (remainingBal <= 0) return;
+      // 2. Loans, Credit Cards & Budgets alerts via Unified Engine
+      const unified = buildUnifiedAlertItems();
+      unified.forEach(item => {
+        if (item.kind !== 'virtual' || item.completed || !item.isUrgent) return;
+        let canonicalTag = '';
+        let cooldownMs = 8 * 60 * 60 * 1000;
+        if (item.moduleType === 'budget') {
+          canonicalTag = item.id + '_' + (item.isOverdue ? '100' : '85');
+          cooldownMs = 24 * 60 * 60 * 1000;
+        } else {
+          canonicalTag = `${item.id}_${item.dueDate || _todayISO()}`;
         }
+        if (!canAlertTag(canonicalTag, cooldownMs)) return;
 
-        const due      = new Date(loan.dueDate + 'T00:00:00');
-        const diffDays = Math.floor((due - now) / (1000 * 60 * 60 * 24));
-        if (diffDays > 3) return; // more than 3 days away — skip
-        const personSlug = (loan.person || 'Contact').trim().replace(/\s+/g, '_');
-        const key = `${personSlug}__${loan.type || 'given'}__${loan.dueDate}`;
-        if (!loanGroups[key]) {
-          loanGroups[key] = {
-            firstLoanId: loan.id || '',
-            person: loan.person || 'Contact',
-            personSlug: personSlug,
-            type: loan.type || 'given',
-            dueDate: loan.dueDate,
-            total: 0,
-            diffDays
-          };
-        }
-        loanGroups[key].total += remainingBal;
-      });
-
-      Object.values(loanGroups).forEach((g) => {
-        const canonicalTag = `lm_loan_${g.type}_${g.personSlug}_${g.dueDate}`;
-        if (!canAlertTag(canonicalTag, 8 * 60 * 60 * 1000)) return;
-
-        const isOverdue  = g.diffDays < 0;
-        const isToday    = g.diffDays === 0;
-        const isTomorrow = g.diffDays === 1;
-        const isCollect  = g.type === 'given';
-        const direction  = isCollect ? 'Collect from' : 'Repay to';
-
-        const statusLabel = isOverdue
-          ? `${Math.abs(g.diffDays)} day(s) OVERDUE`
-          : isToday    ? 'Due TODAY'
-          : isTomorrow ? 'Due TOMORROW'
-          : `Due in ${g.diffDays} days`;
-
-        const alertTitle = isOverdue
-          ? `🚨 Loan Overdue — ${direction} ${g.person}`
-          : `🤝 Loan Due ${isToday ? 'Today' : 'Soon'} — ${direction} ${g.person}`;
-
-        const msg = `${direction} ${g.person} · ${fmtINR(g.total)} ${statusLabel} (${g.dueDate})`;
-
+        const amtPart = item.amount > 0 ? ` · ${_fmtMoney(item.amount)}` : '';
         notifications.push({
-          title    : alertTitle,
-          message  : msg,
-          type     : isOverdue ? 'error' : 'warning',
+          title    : item.isOverdue ? `🚨 ${item.title}` : `⚠️ ${item.title}`,
+          message  : `${item.note}${amtPart}`,
+          type     : item.isOverdue ? 'error' : 'warning',
           tag      : canonicalTag,
-          url      : './?route=loans&id=' + encodeURIComponent(g.firstLoanId || '') + '&tab=personal#page-loans',
-          isOverdue: isOverdue,
-          isUrgent : isOverdue || isToday,
-          timestamp: new Date(g.dueDate + 'T00:00:00').getTime()
+          url      : item.route || './?route=notifications',
+          isOverdue: item.isOverdue,
+          isUrgent : item.isOverdue || item.isDueToday,
+          timestamp: item.sortTs
         });
         markAlertTag(canonicalTag);
       });
 
-      // 3. Credit Card Bill Due Alerts
-      let cards = [];
-      if (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getAllCards === 'function') {
-        try { cards = window.LM_CreditCardsService.getAllCards(); } catch(e) {}
-      } else if (Array.isArray(state.credit_cards)) {
-        cards = state.credit_cards;
-      }
-
-      cards.forEach((card) => {
-        const currentDue = Number(card.current_due || 0);
-        if (currentDue <= 0) return;
-
-        const dueInfo = window.LM_CreditCardsService?.getDueCountdown?.(card);
-        if (!dueInfo || dueInfo.daysUntilDue === 999 || !dueInfo.nextDueDate) return;
-
-        if (dueInfo.daysUntilDue <= 3) {
-          const canonicalTag = `lm_cc_${card.id}_${dueInfo.nextDueDate}`;
-          if (canAlertTag(canonicalTag, 8 * 60 * 60 * 1000)) {
-            const isOverdue = dueInfo.daysUntilDue < 0;
-            const isToday = dueInfo.daysUntilDue === 0;
-            const isTomorrow = dueInfo.daysUntilDue === 1;
-            const statusLabel = isOverdue
-              ? `${Math.abs(dueInfo.daysUntilDue)} day(s) OVERDUE`
-              : isToday ? 'Due TODAY'
-              : isTomorrow ? 'Due TOMORROW'
-              : `Due in ${dueInfo.daysUntilDue} days`;
-
-            const alertTitle = isOverdue
-              ? `🚨 Credit Card Bill Overdue — ${card.card_name || 'Card'}`
-              : `💳 Credit Card Bill Due ${isToday ? 'Today' : 'Soon'} — ${card.card_name || 'Card'}`;
-
-            const msg = `${card.card_name || 'Card'} (${card.bank_name || 'Bank'}) · ${fmtINR(currentDue)} ${statusLabel} (${dueInfo.nextDueDate})`;
-
-            notifications.push({
-              title    : alertTitle,
-              message  : msg,
-              type     : isOverdue ? 'error' : 'warning',
-              tag      : canonicalTag,
-              url      : './?route=credit-cards&id=' + encodeURIComponent(card.id || '') + '&act=pay#page-credit-cards',
-              isOverdue: isOverdue,
-              isUrgent : isOverdue || isToday,
-              timestamp: new Date(dueInfo.nextDueDate + 'T00:00:00').getTime()
-            });
-
-            markAlertTag(canonicalTag);
-          }
-        }
-      });
-
-      // 4. Budget Threshold Alerts (85% warning, 100% exceeded)
-      try {
-        const currentMonth = (typeof DateUtils !== 'undefined' && typeof DateUtils.todayISO === 'function')
-          ? DateUtils.todayISO().slice(0, 7)
-          : now.toISOString().slice(0, 7);
-        const budgets = Array.isArray(state.budgets) ? state.budgets.filter(b => b.month === currentMonth) : [];
-        budgets.forEach(b => {
-          const limit = Number(b.limit ?? b.amount ?? 0);
-          if (limit <= 0) return;
-
-          const spent = (state.transactions || [])
-            .filter(t => (t.type === 'out' || t.type === 'expense') && t.date && t.date.startsWith(currentMonth) && t.category === b.category)
-            .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-
-          const pct = Math.round((spent / limit) * 100);
-          const catSlug = (b.category || 'General').replace(/\s+/g, '_');
-          const tag100 = `lm_bgt_${catSlug}_100_${currentMonth}`;
-          const tag85 = `lm_bgt_${catSlug}_85_${currentMonth}`;
-
-          if (pct >= 100 && canAlertTag(tag100, 24 * 60 * 60 * 1000)) {
-            notifications.push({
-              title    : `🚨 Budget Exceeded: ${b.category}`,
-              message  : `You have spent ${pct}% (${fmtINR(spent)} / ${fmtINR(limit)}) of your monthly ${b.category} budget!`,
-              type     : 'error',
-              tag      : tag100,
-              url      : './?route=budgets&category=' + encodeURIComponent(b.category || ''),
-              isOverdue: true,
-              isUrgent : true,
-              timestamp: now.getTime()
-            });
-            markAlertTag(tag100);
-          } else if (pct >= 85 && pct < 100 && canAlertTag(tag85, 24 * 60 * 60 * 1000) && canAlertTag(tag100, 24 * 60 * 60 * 1000)) {
-            notifications.push({
-              title    : `⚠️ Budget Warning: ${b.category}`,
-              message  : `You have reached ${pct}% (${fmtINR(spent)} / ${fmtINR(limit)}) of your monthly ${b.category} budget.`,
-              type     : 'warning',
-              tag      : tag85,
-              url      : './?route=budgets&category=' + encodeURIComponent(b.category || ''),
-              isOverdue: false,
-              isUrgent : false,
-              timestamp: now.getTime()
-            });
-            markAlertTag(tag85);
-          }
-        });
-      } catch (e) {
-        console.warn('Budget alert check failed:', e);
-      }
-
-      // 5. Sync active dues to Native AndroidBridge (for background workers & exact/daily alarms when app is killed)
+      // 3. Sync active dues to Native AndroidBridge
       syncRemindersToNative();
 
-      // 6. Process and Dispatch Notifications
+      // 4. Process & Dispatch Alerts (respecting Quiet Hours)
       function processNotifications() {
         enableNotifications();
         const batch = notifications.splice(0, 2);
         batch.forEach((n) => {
           showToast(n.message, n.type);
-
-          const pushAllowed = n.isUrgent || isAllowedAlertTime(n.isUrgent);
-          if (!pushAllowed) return;
-
+          if (!isAllowedAlertTime(n.isUrgent)) return;
           const pushTag = n.tag || 'lm-notif';
           sendBrowserNotification(n.title, n.message, { tag: pushTag, url: n.url || './' });
           if (n.timestamp && n.timestamp > Date.now() + 15000) {
             scheduleLocalNotification(n.timestamp, n.title, n.message, { tag: pushTag, url: n.url || './' });
           }
         });
-        if (notifications.length > 0) {
-          setTimeout(processNotifications, 3500);
-        }
+        if (notifications.length > 0) setTimeout(processNotifications, 3500);
       }
 
-      if (notifications.length > 0) {
-        processNotifications();
-      }
-
+      if (notifications.length > 0) processNotifications();
       renderNotifications();
     } finally {
       _isCheckingNotifs = false;
@@ -863,15 +1576,15 @@
   if (!window.__notifInit) {
     window.__notifInit = true;
 
-    // Expose globals
-    window.toggleNotifPanel    = toggleNotifPanel;
-    window.renderNotifications = renderNotifications;
-    window.showRemindersModal  = showRemindersModal;
-    window.snoozeReminder      = snoozeReminder;
+    window.toggleNotifPanel        = toggleNotifPanel;
+    window.closeNotifPanel         = closeNotifPanel;
+    window.renderNotifications     = renderNotifications;
+    window.showRemindersModal      = showRemindersModal;
+    window.snoozeReminder          = snoozeReminder;
     window.toggleReminderCompleted = toggleReminderCompleted;
     window.checkAllNotifications   = checkAllNotifications;
+    window.syncRemindersToNative   = syncRemindersToNative;
 
-    // Wire UI
     const bell = document.getElementById('notifBell');
     if (bell) bell.onclick = (e) => { e.stopPropagation(); toggleNotifPanel(); };
 
@@ -882,6 +1595,14 @@
       closeNotifPanel();
       showRemindersModal();
     });
+
+    document.getElementById('notifTabBar')?.querySelectorAll('.notif-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        _activeTab = btn.dataset.tab || 'inbox';
+        renderNotifications();
+      });
+    });
+
     document.getElementById('notifTypeFilter')?.addEventListener('change', renderNotifications);
     document.getElementById('notifPriorityFilter')?.addEventListener('change', renderNotifications);
     document.getElementById('notifSearch')?.addEventListener('input', debounce(renderNotifications, 200));
@@ -889,7 +1610,6 @@
 
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNotifPanel(); });
 
-    // Initial check & offline action reconciliation on app ready
     document.addEventListener('lm:app:ready', () => {
       reconcilePendingNativeActions().then(() => {
         throttledCheckNotifications();
@@ -898,11 +1618,8 @@
       });
     });
 
-    // ── Realtime triggers ──
-    // 1. Check every 5 minutes in background
     setInterval(throttledCheckNotifications, 5 * 60 * 1000);
 
-    // 2. Check & reconcile when user returns to app/tab; sync on backgrounding
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         reconcilePendingNativeActions().then(() => {
@@ -917,7 +1634,6 @@
 
     const debouncedNativeSync = debounce(() => syncRemindersToNative(), 450);
 
-    // 3. Event-driven immediate updates from AppBus (throttled to prevent duplicate bursts)
     if (window.LM_Bus) {
       LM_Bus.on('lm:cloud:synced', () => { throttledCheckNotifications(); debouncedNativeSync(); });
       LM_Bus.on('lm:tx:added', () => { throttledCheckNotifications(); debouncedNativeSync(); });
@@ -932,17 +1648,7 @@
 
   function buildNativeSyncPayload() {
     const now = new Date();
-    const currentMonth = (typeof DateUtils !== 'undefined' && typeof DateUtils.todayISO === 'function')
-      ? DateUtils.todayISO().slice(0, 7)
-      : now.toISOString().slice(0, 7);
-
-    const resolveRemRoute = (r) => {
-      if (r.route) return r.route;
-      if (r.cardId) return './?route=credit-cards&id=' + encodeURIComponent(r.cardId) + '#page-credit-cards';
-      if (r.vehicleId) return './?route=vehicles&id=' + encodeURIComponent(r.vehicleId) + '#page-vehicles';
-      if (r.id) return './?route=notifications&id=' + encodeURIComponent(r.id);
-      return './?route=notifications';
-    };
+    const currentMonth = _todayISO().slice(0, 7);
 
     const compiledBudgets = (Array.isArray(state.budgets) ? state.budgets.filter(b => b.month === currentMonth) : []).map(b => {
       const limit = Number(b.limit ?? b.amount ?? 0);
@@ -950,13 +1656,7 @@
         .filter(t => (t.type === 'out' || t.type === 'expense') && t.date && t.date.startsWith(currentMonth) && t.category === b.category)
         .reduce((sum, t) => sum + Number(t.amount || 0), 0);
       const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
-      return {
-        category: b.category,
-        pct: pct,
-        spent: spent,
-        limit: limit,
-        month: currentMonth
-      };
+      return { category: b.category, pct, spent, limit, month: currentMonth };
     }).filter(b => b.limit > 0 && b.pct >= 85);
 
     const cardsList = Array.isArray(state.credit_cards) ? state.credit_cards : [];
@@ -1028,7 +1728,7 @@
       .map(r => ({
         id: r.id || '',
         title: r.title || 'Reminder',
-        note: r.note || '',
+        note: (Number(r.amount) > 0 ? _fmtMoney(r.amount) + (r.note ? ' · ' + r.note : '') : (r.note || '')),
         dueDate: r.dueDate,
         time: r.time || '',
         leadMinutes: Number(r.leadMinutes || 0),
@@ -1038,15 +1738,12 @@
         cardId: r.cardId || '',
         vehicleId: r.vehicleId || '',
         tag: r.tag || '',
-        route: resolveRemRoute(r)
+        route: _resolveReminderRoute(r)
       }));
 
-    // Include Khata/Business due invoices & Trip flight/hotel check-in milestones for Web Push + Android offline alarms
     const moduleMilestones = [];
     try {
-      const todayISO = (typeof DateUtils !== 'undefined' && typeof DateUtils.todayISO === 'function')
-        ? DateUtils.todayISO()
-        : now.toISOString().slice(0, 10);
+      const todayISO = _todayISO();
       const bizTxs = Array.isArray(state.business_transactions) ? state.business_transactions : [];
       bizTxs.forEach(bt => {
         if (!bt || bt.status === 'settled' || !bt.dueDate) return;
@@ -1067,8 +1764,7 @@
         });
       });
 
-      const allTrips = Array.isArray(state.trips) ? state.trips : [];
-      allTrips.forEach(tr => {
+      (Array.isArray(state.trips) ? state.trips : []).forEach(tr => {
         if (!tr || !tr.id) return;
         (tr.accommodations || tr.stays || []).forEach(st => {
           const checkIn = String(st.checkInDate || '').slice(0, 10);
@@ -1091,12 +1787,9 @@
       });
     } catch (e) {}
 
-    // Include Study Hub SRS flashcard review & daily streak alerts
     const studyReminders = [];
     try {
-      const todayISO = (typeof DateUtils !== 'undefined' && typeof DateUtils.todayISO === 'function')
-        ? DateUtils.todayISO()
-        : now.toISOString().slice(0, 10);
+      const todayISO = _todayISO();
       const studyPrefsRaw = localStorage.getItem('lm_study_push_prefs') || localStorage.getItem('lm_push_prefs');
       const studyPrefs = studyPrefsRaw ? JSON.parse(studyPrefsRaw) : { enabled: true, hour: 20, minute: 0, srsAlert: true, streakAlert: true };
       const studyTime = String(studyPrefs.hour != null ? studyPrefs.hour : 20).padStart(2, '0') + ':' + String(studyPrefs.minute != null ? studyPrefs.minute : 0).padStart(2, '0');
@@ -1195,13 +1888,15 @@
           } else if (remIdStr.startsWith('rem_veh_srv_') && window.LM_VehicleService?.completeMaintenanceReminder) {
             try { await window.LM_VehicleService.completeMaintenanceReminder(rem.vehicleId || remIdStr.replace('rem_veh_srv_', ''), 'service'); } catch (e) {}
           }
+          if (rem.autoRepeat && rem.recurrence && rem.recurrence !== 'none') {
+            await handleRecurringForReminder(rem);
+          }
           await put('reminders', rem);
           changed = true;
         } else if (act.type === 'snooze_1h' && act.timestamp) {
           const snoozeDt = new Date(act.timestamp);
-          const pad = n => String(n).padStart(2, '0');
-          rem.dueDate = snoozeDt.getFullYear() + '-' + pad(snoozeDt.getMonth() + 1) + '-' + pad(snoozeDt.getDate());
-          rem.time = pad(snoozeDt.getHours()) + ':' + pad(snoozeDt.getMinutes());
+          rem.dueDate = _toLocalYMD(snoozeDt);
+          rem.time = _toLocalHM(snoozeDt);
           delete rem.lastAlerted;
           await put('reminders', rem);
           changed = true;
@@ -1247,12 +1942,9 @@
           <div style="color:var(--gold,#fbbf24);font-weight:600;">⚡ Enable permissions so reminders fire even when closed:</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;">${issues.join('')}</div>
         </div>`;
-        const b1 = document.getElementById('fixPostPermBtn');
-        if (b1) b1.onclick = () => window.AndroidBridge.openAppNotificationSettings();
-        const b2 = document.getElementById('fixExactAlarmBtn');
-        if (b2) b2.onclick = () => window.AndroidBridge.openExactAlarmSettings();
-        const b3 = document.getElementById('fixBatteryOptBtn');
-        if (b3) b3.onclick = () => window.AndroidBridge.openBatteryOptimizationSettings();
+        document.getElementById('fixPostPermBtn')?.addEventListener('click', () => window.AndroidBridge.openAppNotificationSettings());
+        document.getElementById('fixExactAlarmBtn')?.addEventListener('click', () => window.AndroidBridge.openExactAlarmSettings());
+        document.getElementById('fixBatteryOptBtn')?.addEventListener('click', () => window.AndroidBridge.openBatteryOptimizationSettings());
       }
     } catch (e) {
       banner.style.display = 'none';
@@ -1267,28 +1959,34 @@
         'Opening Credit Cards directly — tap to verify screen routing!',
         './?route=credit-cards#page-credit-cards'
       );
-      if (typeof showToast === 'function') {
-        showToast('⏰ Native test alert armed for 5s! Close/minimize app to test.', 'success');
-      }
+      showToast?.('⏰ Native test alert armed for 5s! Close/minimize app to test.', 'success');
       return;
     }
     sendBrowserNotification('LedgerMate Test Notification', 'Tap to open Reminders directly!', {
       tag: 'lm-web-test-' + Date.now(),
       url: './?route=notifications'
     });
-    if (typeof showToast === 'function') {
-      showToast('🔔 Test notification dispatched!', 'success');
-    }
+    showToast?.('🔔 Test notification dispatched!', 'success');
   }
 
   window.LM_Notifications = {
+    buildUnifiedAlertItems,
     buildNativeSyncPayload,
     syncRemindersToNative,
     reconcilePendingNativeActions,
     triggerSelfTestNotification,
     checkAllNotifications,
     renderNotifications,
-    showRemindersModal
+    showRemindersModal,
+    getNotifPrefs,
+    saveNotifPrefs,
+    isAllowedAlertTime,
+    payAndCompleteReminder,
+    snoozeReminder,
+    snoozeReminderByPreset,
+    snoozeAllOverdue,
+    clearCompletedReminders,
+    handleRecurringForReminder,
+    toggleReminderCompleted
   };
-
 })();

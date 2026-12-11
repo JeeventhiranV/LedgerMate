@@ -1461,26 +1461,35 @@
       <div class="notif-header-left">
         <span class="notif-header-icon">🔔</span>
         <div>
-          <div class="notif-header-title">Notifications</div>
+          <div class="notif-header-title">Notification &amp; Due Center</div>
           <div id="notifFilterSummary" class="notif-header-sub">—</div>
         </div>
       </div>
       <button id="notifCloseBtn" class="notif-close-btn" aria-label="Close">✕</button>
     </div>
+    <div class="notif-tabs" id="notifTabBar" role="tablist" aria-label="Notification Views">
+      <button type="button" class="notif-tab active" data-tab="inbox" role="tab" aria-selected="true">Actionable</button>
+      <button type="button" class="notif-tab" data-tab="upcoming" role="tab" aria-selected="false">Upcoming</button>
+      <button type="button" class="notif-tab" data-tab="done" role="tab" aria-selected="false">Completed</button>
+      <button type="button" class="notif-tab" data-tab="prefs" role="tab" aria-selected="false">⚙️ Prefs</button>
+    </div>
     <div class="notif-actions">
-      <button id="markAllRead" class="notif-action-btn">✅ Mark all read</button>
-      <button id="openRemindersBtn" class="notif-action-btn primary">⏰ Add Reminder</button>
-      <button id="testNotifBtn" class="notif-action-btn" title="Send a test alert">🔔 Test Alert</button>
+      <button id="markAllRead" class="notif-action-btn">✅ Mark Seen</button>
+      <button id="openRemindersBtn" class="notif-action-btn primary">⏰ + Reminder</button>
+      <button id="testNotifBtn" class="notif-action-btn" title="Send a test alert">🔔 Test</button>
     </div>
     <div id="notifNativeHealthBanner" style="display:none;padding:8px 14px;border-bottom:1px solid var(--border);font-size:11.5px;background:var(--surface-2,#131626);"></div>
-    <div class="notif-filters">
+    <div id="notifBatchBar" class="notif-batch-bar" style="display:none;"></div>
+    <div class="notif-filters" id="notifFiltersBar">
       <select id="notifTypeFilter" class="notif-select">
-        <option value="all">All types</option>
-        <option value="credit card">Credit Cards</option>
+        <option value="all">All modules</option>
+        <option value="reminder">⏰ Custom Reminders</option>
+        <option value="credit card">💳 Credit Cards</option>
+        <option value="loan">🤝 Loans &amp; EMIs</option>
+        <option value="budget">📊 Budgets</option>
         <option value="vehicle">🏍️ Bike &amp; Vehicles</option>
-        <option value="reminder">Reminders</option>
-        <option value="loan">Loans</option>
-        <option value="budget">Budgets</option>
+        <option value="business">📒 Business Khata</option>
+        <option value="subscription">🔁 Subscriptions</option>
       </select>
       <select id="notifPriorityFilter" class="notif-select">
         <option value="all">All priority</option>

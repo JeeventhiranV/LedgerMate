@@ -210,5 +210,75 @@ require(path.resolve(ROOT, 'src/scripts/Common/Notifications.js'));
     assert(schedJava.includes('uniqueKey.hashCode()'), 'Android alarm reqCode must hash uniqueKey, not shared tag');
   });
 
+  await suite.it('Notifications Enterprise: buildUnifiedAlertItems aggregates cross-module alerts accurately', () => {
+    const todayStr = global.DateUtils.todayISO();
+    global.state.credit_cards = [{ id: 'cc_1', card_name: 'Regalia', bank_name: 'HDFC', current_due: 9500 }];
+    global.state.loans = [{ id: 'ln_1', type: 'taken', person: 'Rahul', amount: 4000, dueDate: todayStr, collected: false }];
+    global.state.emi_loans = [{ id: 'emi_1', name: 'Bike EMI', lender: 'IDFC', outstanding: 50000, monthlyEmi: 4200, nextDueDate: todayStr }];
+    global.state.budgets = [{ id: 'b_1', month: todayStr.slice(0, 7), category: 'Dining', limit: 5000 }];
+    global.state.transactions = [{ id: 'tx_1', type: 'out', amount: 4600, category: 'Dining', date: todayStr }];
+    global.state.business_transactions = [{ id: 'kh_2', type: 'debit', partyName: 'Vikram Agencies', amount: 2500, dueDate: todayStr, status: 'pending' }];
+    global.state.subscriptions = [{ id: 'sub_2', name: 'Prime', amount: 299, dueDate: todayStr }];
+
+    const items = window.LM_Notifications.buildUnifiedAlertItems();
+    const types = new Set(items.map(i => i.moduleType));
+    assert(types.has('credit card'), 'Unified feed must include credit card dues');
+    assert(types.has('loan'), 'Unified feed must include personal loans / EMIs');
+    assert(types.has('budget'), 'Unified feed must include >=85% budget warnings');
+    assert(types.has('business'), 'Unified feed must include Khata dues');
+    assert(types.has('subscription'), 'Unified feed must include upcoming subscriptions');
+  });
+
+  await suite.it('Notifications Enterprise: 1-Tap Pay logs tx, completes reminder & advances monthly without UTC drift', async () => {
+    global.window.LM_Dialog = { confirm: async () => true };
+    global.uid = (p) => `${p}_${Math.random().toString(36).slice(2, 7)}`;
+    const todayStr = global.DateUtils.todayISO(); // 2026-12-10
+
+    const rem = {
+      id: 'rem_rent_1',
+      title: 'House Rent',
+      amount: 18000,
+      account: 'HDFC',
+      category: 'Rent',
+      tag: 'Bills',
+      dueDate: '2026-12-10',
+      time: '09:00',
+      recurrence: 'monthly',
+      autoRepeat: true,
+      completed: false
+    };
+    global.state.reminders = [rem];
+    const txBefore = global.state.transactions.length;
+
+    await window.LM_Notifications.payAndCompleteReminder('rem_rent_1');
+
+    assert.strictEqual(rem.completed, true, 'Paid reminder must be marked completed');
+    assert.strictEqual(global.state.transactions.length, txBefore + 1, '1-Tap Pay must record an expense transaction');
+    const createdTx = global.state.transactions[global.state.transactions.length - 1];
+    assert.strictEqual(createdTx.amount, 18000);
+    assert.strictEqual(createdTx.type, 'out');
+    assert.strictEqual(createdTx.account, 'HDFC');
+
+    const nextCycle = global.state.reminders.find(r => r.id !== 'rem_rent_1' && r.title === 'House Rent');
+    assert(nextCycle, 'Auto-repeat monthly reminder must generate next cycle');
+    assert.strictEqual(nextCycle.dueDate, '2027-01-10', `Monthly recurrence must land on exact 2027-01-10 without UTC -1d drift, got ${nextCycle.dueDate}`);
+    assert.strictEqual(nextCycle.completed, false);
+  });
+
+  await suite.it('Notifications Enterprise: snooze presets & Quiet Hours preferences persist accurately', async () => {
+    const rem = { id: 'rem_snz_preset', title: 'Gas Bill', dueDate: '2026-12-10', time: '10:00', completed: false };
+    global.state.reminders.push(rem);
+
+    await window.LM_Notifications.snoozeReminderByPreset('rem_snz_preset', 'tomorrow9');
+    assert.strictEqual(rem.time, '09:00', 'tomorrow9 snooze must set reminder time to 09:00');
+    assert(rem.dueDate > '2026-12-10', 'tomorrow9 snooze must advance dueDate to tomorrow');
+
+    const saved = await window.LM_Notifications.saveNotifPrefs({ quietStart: 22, quietEnd: 7, defaultLeadMinutes: 60 });
+    assert.strictEqual(saved.defaultLeadMinutes, 60);
+    const loaded = window.LM_Notifications.getNotifPrefs();
+    assert.strictEqual(loaded.quietStart, 22);
+    assert.strictEqual(loaded.defaultLeadMinutes, 60);
+  });
+
   suite.summary();
 })();

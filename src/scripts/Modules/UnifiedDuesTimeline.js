@@ -136,7 +136,11 @@
     const item = dues.find(d => d.id === id);
     if (!item) return;
 
-    if (!confirm(`Mark "${item.title}" for ₹${item.amount.toLocaleString('en-IN')} as Paid and create transaction?`)) return;
+    const confirmMsg = `Mark "${item.title}" for ₹${item.amount.toLocaleString('en-IN')} as Paid and create transaction?`;
+    const confirmed = window.LM_Dialog?.confirm
+      ? await window.LM_Dialog.confirm(confirmMsg, { title: 'Confirm Due Payment', confirmText: 'Mark Paid & Log' })
+      : confirm(confirmMsg);
+    if (!confirmed) return;
 
     try {
       // 1. Create Transaction
