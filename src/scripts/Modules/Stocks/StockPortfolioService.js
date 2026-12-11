@@ -16,6 +16,18 @@
   var _transactions = [];     // [{ id, holding_id, portfolio_id, transaction_type, quantity, price, brokerage, taxes, transaction_date, notes }]
   var _initialized = false;
   var _isSyncing = false;
+  var _initPromise = null;
+  var _initUid = null;
+
+  function _withTimeout(promise, ms) {
+    var timer = null;
+    var tp = new Promise(function (resolve) {
+      timer = setTimeout(function () { resolve({ __timedOut: true }); }, ms);
+    });
+    return Promise.race([Promise.resolve(promise), tp]).finally(function () {
+      if (timer) clearTimeout(timer);
+    });
+  }
 
   function getStorageKey(uid) {
     return 'lm_u_' + (uid || 'guest') + '_stock_portfolio_data';
@@ -148,16 +160,17 @@
    */
   async function syncFromSupabase() {
     var sb = getSupabaseClient();
-    if (!sb || !_userId || _userId === 'guest') return;
+    if (!sb || !_userId || _userId === 'guest' || _isSyncing) return;
 
     try {
       _isSyncing = true;
 
-      // 1. Fetch portfolios
-      var portRes = await sb
-        .from('stock_portfolios')
-        .select('*')
-        .order('created_at', { ascending: true });
+      // 1. Fetch portfolios (bounded timeout so slow cellular never blocks dashboard post-login flow)
+      var portRes = await _withTimeout(
+        sb.from('stock_portfolios').select('*').order('created_at', { ascending: true }),
+        4500
+      );
+      if (!portRes || portRes.__timedOut) return;
 
       if (portRes.data && portRes.data.length > 0) {
         _portfolios = portRes.data;
@@ -166,10 +179,9 @@
           _activePortfolioId = def.id;
         }
       } else {
-        // If local has portfolios, push them up
         if (_portfolios && _portfolios.length > 0) {
           for (var p of _portfolios) {
-            await sb.from('stock_portfolios').upsert({ ...p, user_id: _userId });
+            await _withTimeout(sb.from('stock_portfolios').upsert({ ...p, user_id: _userId }), 3000);
           }
         } else {
           var newPort = {
@@ -179,37 +191,31 @@
             currency: 'INR',
             is_default: true
           };
-          await sb.from('stock_portfolios').insert(newPort);
+          await _withTimeout(sb.from('stock_portfolios').insert(newPort), 3000);
           _portfolios = [newPort];
           _activePortfolioId = newPort.id;
         }
       }
 
-      // 2. Fetch holdings
-      var holdRes = await sb
-        .from('stock_holdings')
-        .select('*')
-        .order('symbol', { ascending: true });
+      // 2. Fetch holdings & transactions in parallel (2x faster + timeout bounded)
+      var [holdRes, txRes] = await Promise.all([
+        _withTimeout(sb.from('stock_holdings').select('*').order('symbol', { ascending: true }), 4500),
+        _withTimeout(sb.from('stock_transactions').select('*').order('transaction_date', { ascending: true }), 4500)
+      ]);
 
-      if (holdRes.data && holdRes.data.length > 0) {
+      if (holdRes && !holdRes.__timedOut && holdRes.data && holdRes.data.length > 0) {
         _holdings = holdRes.data;
       } else if (_holdings && _holdings.length > 0) {
         for (var h of _holdings) {
-          await sb.from('stock_holdings').upsert({ ...h, user_id: _userId }, { onConflict: 'portfolio_id,symbol,exchange' });
+          await _withTimeout(sb.from('stock_holdings').upsert({ ...h, user_id: _userId }, { onConflict: 'portfolio_id,symbol,exchange' }), 3000);
         }
       }
 
-      // 3. Fetch transactions
-      var txRes = await sb
-        .from('stock_transactions')
-        .select('*')
-        .order('transaction_date', { ascending: true });
-
-      if (txRes.data && txRes.data.length > 0) {
+      if (txRes && !txRes.__timedOut && txRes.data && txRes.data.length > 0) {
         _transactions = txRes.data;
       } else if (_transactions && _transactions.length > 0) {
         for (var tx of _transactions) {
-          await sb.from('stock_transactions').upsert({ ...tx, user_id: _userId });
+          await _withTimeout(sb.from('stock_transactions').upsert({ ...tx, user_id: _userId }), 3000);
         }
       }
 
@@ -253,22 +259,30 @@
      * Initialize service and hydrate data
      */
     init: async function (userId) {
-      _userId = userId || (window.LM_Auth?.getCurrentUserId()) || 'guest';
-      await loadData(_userId);
-      ensureDefaultPortfolio();
-      _initialized = true;
+      var targetUid = userId || (window.LM_Auth?.getCurrentUserId()) || 'guest';
+      if (_initPromise && _initUid === targetUid) return _initPromise;
+      _initUid = targetUid;
+      _initPromise = (async function () {
+        _userId = targetUid;
+        await loadData(_userId);
+        ensureDefaultPortfolio();
+        _initialized = true;
 
-      // Hydrate from Supabase asynchronously
-      await syncFromSupabase();
+        // Hydrate from Supabase in bounded async flow
+        await syncFromSupabase();
 
-      // Fetch market quotes for active holdings
-      this.refreshMarketQuotes(false);
+        // Defer live quote polling so initial dashboard interaction stays instantaneous
+        setTimeout(function () {
+          try { LM_StockPortfolioService.refreshMarketQuotes(false); } catch (e) {}
+        }, 600);
 
-      if (window.LM_Bus) {
-        window.LM_Bus.emit('lm:stocks:ready', { userId: _userId });
-      }
+        if (window.LM_Bus) {
+          window.LM_Bus.emit('lm:stocks:ready', { userId: _userId });
+        }
 
-      return true;
+        return true;
+      })();
+      try { return await _initPromise; } finally { _initPromise = null; }
     },
 
     /**

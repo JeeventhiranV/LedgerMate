@@ -2474,8 +2474,32 @@ function setGreeting() {
     }
   };
 
-  /* Safety fallback so loader never blocks the UI */
-  setTimeout(window.LM_hidePageLoader, 2000);
+  /* Emergency boot watchdog: only intervenes if boot genuinely stalls > 9s so user NEVER hits a blank/frozen screen */
+  setTimeout(function _lmBootWatchdog() {
+    try {
+      const appEl = document.getElementById('app');
+      const loginEl = document.getElementById('loginScreen');
+      const appVisible = appEl && getComputedStyle(appEl).display !== 'none';
+      const loginVisible = loginEl && getComputedStyle(loginEl).display !== 'none' && getComputedStyle(loginEl).opacity !== '0';
+      if (appVisible || loginVisible) {
+        window.LM_hidePageLoader();
+        return;
+      }
+      if (window.LM_Auth && typeof window.LM_Auth.isLoggedIn === 'function' && window.LM_Auth.isLoggedIn()) {
+        if (typeof window.LM_Auth.hideLoginScreen === 'function') window.LM_Auth.hideLoginScreen();
+        if (!window._currentActivePage && typeof window.showPage === 'function') {
+          window.showPage('dashboard');
+        }
+        window.LM_hidePageLoader();
+      } else if (window.LM_Auth && typeof window.LM_Auth.showLoginScreen === 'function') {
+        window.LM_Auth.showLoginScreen();
+      } else {
+        window.LM_hidePageLoader();
+      }
+    } catch (e) {
+      window.LM_hidePageLoader();
+    }
+  }, 9000);
 
   function _wireBootRuntimeWrappers() {
     if (window.LM_Bus && !window._lmTopbarBusWired) {
@@ -2510,9 +2534,11 @@ function setGreeting() {
           window.LM_hidePageLoader();
         }
         if (typeof window.LM_applyStorePatch === 'function') window.LM_applyStorePatch();
-        setTimeout(() => {
-          if (typeof window._LM_restoreLastPage === 'function') window._LM_restoreLastPage();
-        }, 40);
+        if (!window._lmBootPageRendered && typeof window._LM_restoreLastPage === 'function') {
+          setTimeout(() => {
+            if (!window._lmBootPageRendered) window._LM_restoreLastPage();
+          }, 40);
+        }
       };
     }
   }
@@ -2600,8 +2626,15 @@ function setGreeting() {
       try {
         await window.LM_Auth.init();
       } finally {
-        /* If login screen is showing or auth done, ensure loader fades out */
-        setTimeout(window.LM_hidePageLoader, 300);
+        /* Only dismiss loader if app or login screen is active (avoid exposing unrendered blank DOM during redirect) */
+        setTimeout(function () {
+          const appEl = document.getElementById('app');
+          const loginEl = document.getElementById('loginScreen');
+          if ((appEl && getComputedStyle(appEl).display !== 'none') ||
+              (loginEl && getComputedStyle(loginEl).display !== 'none')) {
+            window.LM_hidePageLoader();
+          }
+        }, 300);
       }
     } else {
       window.LM_hidePageLoader();

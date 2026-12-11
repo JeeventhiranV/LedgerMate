@@ -81,9 +81,21 @@
         return;
       }
 
+      var settled = false;
+      var openTimer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        _openPromise = null;
+        console.error('[LedgerDB] IndexedDB open timed out (blocked or storage stall).');
+        reject(new Error('[LM] IndexedDB open timeout'));
+      }, 4500);
+
       var req = indexedDB.open(DB_NAME, DB_VERSION);
 
       req.onerror = function (e) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(openTimer);
         _openPromise = null;
         console.error('❌ IndexedDB error:', e.target.error);
         if (typeof global.showToast === 'function') {
@@ -94,9 +106,17 @@
 
       req.onblocked = function () {
         console.warn('[LedgerDB] Database upgrade blocked by another open tab/connection.');
+        try { if (db) db.close(); } catch (_) {}
+        _clearDbRefs();
       };
 
       req.onsuccess = function (e) {
+        if (settled) {
+          try { if (e.target.result) e.target.result.close(); } catch (_) {}
+          return;
+        }
+        settled = true;
+        clearTimeout(openTimer);
         db = e.target.result;
         global.db = db;
         global.LM_DB_READY = true;
@@ -254,6 +274,42 @@
     });
   }
 
+  function putBatch(storeName, items) {
+    if (!Array.isArray(items) || items.length === 0) return Promise.resolve(0);
+    return _ensureDB().then(function (targetDb) {
+      return new Promise(function (res, rej) {
+        try {
+          var t = targetDb.transaction(storeName, 'readwrite');
+          var s = t.objectStore(storeName);
+          for (var i = 0; i < items.length; i++) {
+            s.put(items[i]);
+          }
+          t.oncomplete = function () { res(items.length); };
+          t.onerror = function () { rej(t.error); };
+          t.onabort = function () { rej(t.error || new Error('[LM] IndexedDB batch put aborted')); };
+        } catch (e) { rej(e); }
+      });
+    });
+  }
+
+  function delBatch(storeName, keys) {
+    if (!Array.isArray(keys) || keys.length === 0) return Promise.resolve(0);
+    return _ensureDB().then(function (targetDb) {
+      return new Promise(function (res, rej) {
+        try {
+          var t = targetDb.transaction(storeName, 'readwrite');
+          var s = t.objectStore(storeName);
+          for (var i = 0; i < keys.length; i++) {
+            s.delete(keys[i]);
+          }
+          t.oncomplete = function () { res(keys.length); };
+          t.onerror = function () { rej(t.error); };
+          t.onabort = function () { rej(t.error || new Error('[LM] IndexedDB batch del aborted')); };
+        } catch (e) { rej(e); }
+      });
+    });
+  }
+
   var LedgerDB = {
     openDB: openDB,
     resetDB: LM_resetDB,
@@ -261,7 +317,9 @@
     get: get,
     getAll: getAll,
     put: put,
+    putBatch: putBatch,
     del: del,
+    delBatch: delBatch,
     clearStore: clearStore,
     ALL_STORES: ALL_STORES
   };
@@ -274,5 +332,7 @@
   global.get = get;
   global.getAll = getAll;
   global.put = put;
+  global.putBatch = putBatch;
   global.del = del;
+  global.delBatch = delBatch;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

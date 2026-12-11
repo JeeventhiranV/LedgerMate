@@ -1206,6 +1206,31 @@ body {
     }
   } catch (e) {}
 
+  function _resolveGatewayTarget(relPath) {
+    try {
+      var origin = window.location.origin || '';
+      var pathname = window.location.pathname || '/';
+      if (/\.html?$/i.test(pathname)) {
+        pathname = pathname.slice(0, pathname.lastIndexOf('/') + 1);
+      } else if (!pathname.endsWith('/')) {
+        pathname = pathname + '/';
+      }
+      return origin + pathname + String(relPath || '').replace(/^\.?\//, '');
+    } catch (e) {
+      return window.location.href.split('?')[0].split('#')[0].split('/').slice(0, -1).join('/') + '/' + String(relPath || '').replace(/^\.?\//, '');
+    }
+  }
+
+  function _withTimeout(promise, ms) {
+    var timer = null;
+    var tp = new Promise(function (resolve) {
+      timer = setTimeout(function () { resolve({ __timedOut: true }); }, ms);
+    });
+    return Promise.race([Promise.resolve(promise), tp]).finally(function () {
+      if (timer) clearTimeout(timer);
+    });
+  }
+
   var APPS = {
     ledger: {
       icon: '📒', logoClass: 'logo-ledger', nameClass: 'ledger',
@@ -1219,7 +1244,7 @@ body {
       featTitle1: 'Comprehensive Asset Intelligence',
       featSub1: 'Track accounts, loans, credit reminders, and vehicle expenses all in one place.',
       redirectUrl: function () {
-        return window.location.href.split('/').slice(0, -1).join('/') + '/index.html';
+        return _resolveGatewayTarget('index.html');
       }
     },
     study: {
@@ -1234,7 +1259,7 @@ body {
       featTitle1: 'Structured Curriculum & Progress',
       featSub1: 'Track core topics, problems solved, review intervals, and study analytics.',
       redirectUrl: function () {
-        return window.location.href.split('/').slice(0, -1).join('/') + '/study/index.html';
+        return _resolveGatewayTarget('study/index.html');
       }
     }
   };
@@ -1429,12 +1454,16 @@ body {
 
   /* Check user_profiles.active before redirecting */
   async function checkProfileAndRedirect(userId) {
-    if (!hasSupabase) { redirect(); return; }
+    var sb = getSupabaseClient();
+    if (!sb) { redirect(); return; }
     try {
-      var r = await _supabase.from('user_profiles').select('active,role').eq('id', userId).single();
-      var prof = r.data;
+      var r = await _withTimeout(sb.from('user_profiles').select('active,role').eq('id', userId).single(), 5000);
+      if (r && r.__timedOut) {
+        throw new Error('Account verification timed out.');
+      }
+      var prof = r && r.data;
       if (!prof || !prof.active) {
-        try { await _supabase.auth.signOut({ scope: 'local' }); } catch (_) {}
+        try { await _withTimeout(sb.auth.signOut({ scope: 'local' }), 1500); } catch (_) {}
         _purgeAuthStorage();
         showMsg('signinMsg', 'Account pending approval — once the admin approves you, you can sign in.', 'warning');
         setLoading(document.getElementById('signinBtn'), false, BTN_SIGNIN_HTML);
@@ -1580,6 +1609,9 @@ body {
     });
   }
 
+  /* Failsafe loader watchdog so login gateway can NEVER stay stuck on splash */
+  setTimeout(_dismissLoader, 3500);
+
   /* Initialize Auth Listeners (runs BOTH for normal visits and after logout!) */
   var _logoutCleanupDone = !_isLogout;
   (async function initLoginGateway() {
@@ -1602,10 +1634,7 @@ body {
 
     if (sb && _isLogout) {
       try {
-        await Promise.race([
-          sb.auth.signOut({ scope: 'local' }),
-          new Promise(function (resolve) { setTimeout(resolve, 1200); })
-        ]);
+        await _withTimeout(sb.auth.signOut({ scope: 'local' }), 1200);
       } catch (e) {}
       _purgeAuthStorage();
       _logoutCleanupDone = true;
@@ -1616,8 +1645,8 @@ body {
         if (!_logoutCleanupDone) return;
         if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session && session.user && !_redirectInFlight) {
           try {
-            var aal = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
-            if (aal && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
+            var aal = await _withTimeout(sb.auth.mfa.getAuthenticatorAssuranceLevel(), 3000);
+            if (aal && !aal.__timedOut && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
               _dismissLoader();
               await handleMfaChallenge();
               return;
@@ -1628,25 +1657,30 @@ body {
       });
 
       try {
-        if (isOAuthReturn && _params.has('code') && typeof sb.auth.exchangeCodeForSession === 'function') {
-          try { await sb.auth.exchangeCodeForSession(window.location.href); } catch (e) {}
+        var r = await _withTimeout(sb.auth.getSession(), 3500);
+        var sess = (r && !r.__timedOut && r.data && r.data.session) ? r.data.session : null;
+        if (!sess && isOAuthReturn && _params.has('code') && typeof sb.auth.exchangeCodeForSession === 'function') {
+          try {
+            var exRes = await _withTimeout(sb.auth.exchangeCodeForSession(window.location.href), 4500);
+            if (exRes && !exRes.__timedOut && exRes.data && exRes.data.session) {
+              sess = exRes.data.session;
+            }
+          } catch (e) {}
         }
-        var r = await sb.auth.getSession();
-        var sess = r && r.data && r.data.session;
         if (sess && sess.user) {
           var nowSec = Math.floor(Date.now() / 1000);
           if (sess.expires_at && sess.expires_at <= nowSec + 30 && typeof sb.auth.refreshSession === 'function') {
             try {
-              var ref = await sb.auth.refreshSession();
-              sess = (ref && ref.data && ref.data.session) ? ref.data.session : null;
+              var ref = await _withTimeout(sb.auth.refreshSession(), 4000);
+              sess = (ref && !ref.__timedOut && ref.data && ref.data.session) ? ref.data.session : null;
             } catch (e) {
               sess = null;
             }
           }
           if (sess && sess.user) {
             try {
-              var aal = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
-              if (aal && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
+              var aal = await _withTimeout(sb.auth.mfa.getAuthenticatorAssuranceLevel(), 3000);
+              if (aal && !aal.__timedOut && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
                 _dismissLoader();
                 await handleMfaChallenge();
                 return;

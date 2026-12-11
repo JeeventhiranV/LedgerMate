@@ -709,7 +709,7 @@
             var loaded = await load();
             if (loaded) {
               if (typeof window.LM_refreshAllUIAfterSync === 'function') {
-                try { await window.LM_refreshAllUIAfterSync(); } catch (e) {}
+                try { await window.LM_refreshAllUIAfterSync({ skipDbReload: true }); } catch (e) {}
               } else {
                 if (typeof window.loadAllFromDB === 'function') {
                   try { await window.loadAllFromDB(); } catch(e){}
@@ -854,6 +854,9 @@
     return p;
   }
 
+  // ── Safe single-flight mutex for bidirectional sync ──
+  var _inFlightBidirectionalPromise = null;
+
   // ── Public: Safe two-way sync for manual & boot triggers ─
   async function syncBidirectional(options) {
     if (isOfflineMode()) {
@@ -862,43 +865,57 @@
     if (!_isNetworkOnline()) {
       return { success: false, reason: 'network-offline' };
     }
-    var uid = await _uid();
-    if (!uid) {
-      _notifyAuthRequired(false);
-      return { success: false, reason: 'auth-required' };
+    if (_inFlightBidirectionalPromise && !(options && options.forcePull)) {
+      return _inFlightBidirectionalPromise;
     }
-    var forcePull = !!(options && options.forcePull);
-    var hadDirtyBeforePull = _dirty || getPendingQueue().length > 0;
-    _needsPushBack = false;
+    var runPromise = (async function () {
+      var uid = await _uid();
+      if (!uid) {
+        _notifyAuthRequired(false);
+        return { success: false, reason: 'auth-required' };
+      }
+      var forcePull = !!(options && options.forcePull);
+      var hadDirtyBeforePull = _dirty || getPendingQueue().length > 0;
+      _needsPushBack = false;
 
-    try {
-      // Step 1: Check and non-destructively pull/merge remote updates first
-      var checkRes = await checkAndSyncBackground({ force: forcePull });
-      var pulled = !!(checkRes && checkRes.synced);
-      var shouldPush = hadDirtyBeforePull || _dirty || _needsPushBack || getPendingQueue().length > 0 || (checkRes && checkRes.reason === 'no-remote-data');
+      try {
+        // Step 1: Check and non-destructively pull/merge remote updates first
+        var checkRes = await checkAndSyncBackground({ force: forcePull });
+        var pulled = !!(checkRes && checkRes.synced);
+        var shouldPush = hadDirtyBeforePull || _dirty || _needsPushBack || getPendingQueue().length > 0 || (checkRes && checkRes.reason === 'no-remote-data');
 
-      // Step 2: Push merged/local changes whenever local is dirty, had pending stores, preserved newer records, or remote had no row yet
-      if (shouldPush) {
-        var pushRes = await save();
-        if (!pushRes || pushRes.success === false) {
-          return {
-            success: false,
-            pulled: pulled,
-            pushed: false,
-            reason: (pushRes && pushRes.reason) || 'push-failed',
-            error: pushRes && pushRes.error
-          };
+        // Step 2: Push merged/local changes whenever local is dirty, had pending stores, preserved newer records, or remote had no row yet
+        if (shouldPush) {
+          var pushRes = await save();
+          if (!pushRes || pushRes.success === false) {
+            return {
+              success: false,
+              pulled: pulled,
+              pushed: false,
+              reason: (pushRes && pushRes.reason) || 'push-failed',
+              error: pushRes && pushRes.error
+            };
+          }
+          return { success: true, pulled: pulled, pushed: true };
         }
-        return { success: true, pulled: pulled, pushed: true };
-      }
 
-      if (pulled) {
-        return { success: true, pulled: true, pushed: false };
+        if (pulled) {
+          return { success: true, pulled: true, pushed: false };
+        }
+        return { success: true, pulled: false, pushed: false, message: 'Already up to date' };
+      } catch (e) {
+        console.warn('[CloudSync] syncBidirectional error:', e);
+        return { success: false, reason: 'error', error: e };
       }
-      return { success: true, pulled: false, pushed: false, message: 'Already up to date' };
-    } catch (e) {
-      console.warn('[CloudSync] syncBidirectional error:', e);
-      return { success: false, reason: 'error', error: e };
+    })();
+
+    _inFlightBidirectionalPromise = runPromise;
+    try {
+      return await runPromise;
+    } finally {
+      if (_inFlightBidirectionalPromise === runPromise) {
+        _inFlightBidirectionalPromise = null;
+      }
     }
   }
 

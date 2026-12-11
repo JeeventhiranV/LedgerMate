@@ -15,6 +15,16 @@
 
   var _vehicles = [];
   var _isInitialized = false;
+  var _initPromise = null;
+
+  function _vehRemUnchanged(a, b) {
+    return !!a && !!b &&
+      a.title === b.title &&
+      a.dueDate === b.dueDate &&
+      a.priority === b.priority &&
+      a.note === b.note &&
+      !!a.completed === !!b.completed;
+  }
 
   function _getProfileId() {
     return window.LM_Auth?.getCurrentUserId?.() || 'default';
@@ -177,34 +187,38 @@
      * Initialize service from IndexedDB or state cache
      */
     init: async function () {
-      try {
-        if (typeof window.getAll === 'function') {
-          var loaded = await window.getAll('vehicles');
-          if (Array.isArray(loaded)) {
-            _vehicles = loaded;
-            if (typeof state === 'object') {
-              state.vehicles = _vehicles;
+      if (_initPromise) return _initPromise;
+      _initPromise = (async function () {
+        try {
+          if (typeof window.getAll === 'function') {
+            var loaded = await window.getAll('vehicles');
+            if (Array.isArray(loaded)) {
+              _vehicles = loaded;
+              if (typeof state === 'object') {
+                state.vehicles = _vehicles;
+              }
             }
+          } else if (typeof state === 'object' && Array.isArray(state.vehicles)) {
+            _vehicles = state.vehicles.slice();
           }
-        } else if (typeof state === 'object' && Array.isArray(state.vehicles)) {
+        } catch (err) {
+          console.warn('[VehicleService] init error, falling back to state:', err);
+          if (typeof state === 'object' && Array.isArray(state.vehicles)) {
+            _vehicles = state.vehicles.slice();
+          }
+        }
+        if ((!_vehicles || _vehicles.length === 0) && typeof state === 'object' && Array.isArray(state.vehicles) && state.vehicles.length > 0) {
           _vehicles = state.vehicles.slice();
         }
-      } catch (err) {
-        console.warn('[VehicleService] init error, falling back to state:', err);
-        if (typeof state === 'object' && Array.isArray(state.vehicles)) {
-          _vehicles = state.vehicles.slice();
+        _isInitialized = true;
+        try {
+          await VehicleService.syncReminders();
+        } catch (e) {
+          console.warn('[VehicleService] syncReminders error during init:', e);
         }
-      }
-      if ((!_vehicles || _vehicles.length === 0) && typeof state === 'object' && Array.isArray(state.vehicles) && state.vehicles.length > 0) {
-        _vehicles = state.vehicles.slice();
-      }
-      _isInitialized = true;
-      try {
-        await this.syncReminders();
-      } catch (e) {
-        console.warn('[VehicleService] syncReminders error during init:', e);
-      }
-      return _vehicles;
+        return _vehicles;
+      })();
+      try { return await _initPromise; } finally { _initPromise = null; }
     },
 
     /**
@@ -854,11 +868,16 @@
             completed: !insDue,
             autoRepeat: false,
             createdAt: insExisting?.createdAt || new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            updatedAt: insExisting?.updatedAt || new Date().toISOString()
           };
-          remMap.set(insRemId, updatedInsRem);
-          if (typeof window.put === 'function') {
-            try { await window.put('reminders', updatedInsRem); } catch (e) {}
+          if (!_vehRemUnchanged(insExisting, updatedInsRem)) {
+            updatedInsRem.updatedAt = new Date().toISOString();
+            remMap.set(insRemId, updatedInsRem);
+            if (typeof window.put === 'function') {
+              try { await window.put('reminders', updatedInsRem); } catch (e) {}
+            }
+          } else {
+            remMap.set(insRemId, insExisting);
           }
         }
 
@@ -885,11 +904,16 @@
             completedAt: isOilCompleted ? (oilExisting?.completedAt || new Date().toISOString()) : null,
             autoRepeat: false,
             createdAt: oilExisting?.createdAt || new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            updatedAt: oilExisting?.updatedAt || new Date().toISOString()
           };
-          remMap.set(oilRemId, updatedOilRem);
-          if (typeof window.put === 'function') {
-            try { await window.put('reminders', updatedOilRem); } catch (e) {}
+          if (!_vehRemUnchanged(oilExisting, updatedOilRem)) {
+            updatedOilRem.updatedAt = new Date().toISOString();
+            remMap.set(oilRemId, updatedOilRem);
+            if (typeof window.put === 'function') {
+              try { await window.put('reminders', updatedOilRem); } catch (e) {}
+            }
+          } else {
+            remMap.set(oilRemId, oilExisting);
           }
         } else if (oil && !oil.isOverdue && !oil.isDueSoon) {
           var existingOil = remMap.get(oilRemId);
@@ -925,11 +949,16 @@
             completedAt: isSrvCompleted ? (srvExisting?.completedAt || new Date().toISOString()) : null,
             autoRepeat: false,
             createdAt: srvExisting?.createdAt || new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            updatedAt: srvExisting?.updatedAt || new Date().toISOString()
           };
-          remMap.set(srvRemId, updatedSrvRem);
-          if (typeof window.put === 'function') {
-            try { await window.put('reminders', updatedSrvRem); } catch (e) {}
+          if (!_vehRemUnchanged(srvExisting, updatedSrvRem)) {
+            updatedSrvRem.updatedAt = new Date().toISOString();
+            remMap.set(srvRemId, updatedSrvRem);
+            if (typeof window.put === 'function') {
+              try { await window.put('reminders', updatedSrvRem); } catch (e) {}
+            }
+          } else {
+            remMap.set(srvRemId, srvExisting);
           }
         } else if (srv && !srv.isOverdue && !srv.isDueSoon) {
           var existingSrv = remMap.get(srvRemId);
@@ -964,11 +993,16 @@
             completedAt: isPucCompleted ? (pucExisting?.completedAt || new Date().toISOString()) : null,
             autoRepeat: false,
             createdAt: pucExisting?.createdAt || new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            updatedAt: pucExisting?.updatedAt || new Date().toISOString()
           };
-          remMap.set(pucRemId, updatedPucRem);
-          if (typeof window.put === 'function') {
-            try { await window.put('reminders', updatedPucRem); } catch (e) {}
+          if (!_vehRemUnchanged(pucExisting, updatedPucRem)) {
+            updatedPucRem.updatedAt = new Date().toISOString();
+            remMap.set(pucRemId, updatedPucRem);
+            if (typeof window.put === 'function') {
+              try { await window.put('reminders', updatedPucRem); } catch (e) {}
+            }
+          } else {
+            remMap.set(pucRemId, pucExisting);
           }
         } else if (puc.hasPuc && !puc.isExpired && !puc.isExpiringSoon) {
           var existingPuc = remMap.get(pucRemId);
@@ -1057,25 +1091,11 @@
 
   window.LM_VehicleService = VehicleService;
 
-  // Auto-init on DOM readiness, app readiness, and bus events
-  if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', function () {
-        VehicleService.init();
-      });
-    } else {
-      VehicleService.init();
-    }
-    document.addEventListener('lm:app:ready', function () {
-      VehicleService.init();
-    });
-  }
-
+  // Single clean boot listener & strict vehicle-only data listener (no duplicate stampede or !ev.store loop)
   if (typeof window !== 'undefined' && window.LM_Bus && typeof window.LM_Bus.on === 'function') {
     window.LM_Bus.on('lm:app:ready', function () { VehicleService.init(); });
-    window.LM_Bus.on('lm:auth:login', function () { VehicleService.init(); });
     window.LM_Bus.on('lm:data:changed', function (ev) {
-      if (ev && (ev.store === 'vehicles' || ev.source === 'vehicles' || !ev.store)) {
+      if (ev && (ev.store === 'vehicles' || ev.source === 'vehicles')) {
         VehicleService.init();
       }
     });

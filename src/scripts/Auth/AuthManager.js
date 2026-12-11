@@ -197,11 +197,26 @@
   /* ══════════════════════════════════════════════════════
      UI GATING
   ══════════════════════════════════════════════════════ */
+  function _resolveAppPageUrl(relPath) {
+    try {
+      var origin = window.location.origin || '';
+      var pathname = window.location.pathname || '/';
+      if (/\.html?$/i.test(pathname)) {
+        pathname = pathname.slice(0, pathname.lastIndexOf('/') + 1);
+      } else if (!pathname.endsWith('/')) {
+        pathname = pathname + '/';
+      }
+      return origin + pathname + String(relPath || '').replace(/^\.?\//, '');
+    } catch (e) {
+      var base = window.location.href.split('?')[0].split('#')[0].split('/').slice(0, -1).join('/');
+      return base + '/' + String(relPath || '').replace(/^\.?\//, '');
+    }
+  }
+
   function showLoginScreen() {
     window.LM_DB_READY = false;
-    /* Redirect to the unified login page */
-    var base = window.location.href.split('/').slice(0, -1).join('/');
-    window.location.replace(base + '/login.html?action=logout');
+    /* Redirect to the unified login page cleanly (query/hash-safe) */
+    window.location.replace(_resolveAppPageUrl('login.html?action=logout'));
   }
 
   function hideLoginScreen() {
@@ -1413,33 +1428,41 @@
             const sbSession = authCheck && authCheck.valid ? authCheck.session : null;
 
             if (sbSession) {
-              const { data: profile } = await _supabase
-                .from('user_profiles')
-                .select('role, active, display_name, allowed_modules')
-                .eq('id', sbSession.user.id)
-                .single();
-
-              if (!profile || !profile.active) {
-                try { await _supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
-                clearSession();
-                _purgeSupabaseStorage();
-                var _msgCode   = profile ? 'pending' : 'noprofile';
-                var _loginBase = window.location.href.split('/').slice(0, -1).join('/');
-                window.location.replace(_loginBase + '/login.html?action=logout&msg=' + _msgCode);
-                return;
+              const sbBg = _getSupabase();
+              const profRes = await _withTimeout(
+                sbBg
+                  .from('user_profiles')
+                  .select('role, active, display_name, allowed_modules')
+                  .eq('id', sbSession.user.id)
+                  .single(),
+                4500
+              );
+              if (profRes && !profRes.__timedOut) {
+                const profile = profRes.data;
+                const profErr = profRes.error;
+                if (profErr && profErr.code !== 'PGRST116' && !profile) {
+                  console.warn('[Auth] Background profile validation transient error (keeping session):', profErr.message || profErr);
+                } else if (!profile || !profile.active) {
+                  try { await _withTimeout(sbBg.auth.signOut({ scope: 'local' }), 1500); } catch (e) {}
+                  clearSession();
+                  _purgeSupabaseStorage();
+                  var _msgCode   = profile ? 'pending' : 'noprofile';
+                  window.location.replace(_resolveAppPageUrl('login.html?action=logout&msg=' + _msgCode));
+                  return;
+                } else {
+                  const refreshedUser = {
+                    id             : sbSession.user.id,
+                    username       : sbSession.user.email,
+                    displayName    : profile.display_name || sbSession.user.email.split('@')[0],
+                    role           : profile.role || 'user',
+                    email          : sbSession.user.email,
+                    active         : profile.active,
+                    allowedModules : profile.allowed_modules || []
+                  };
+                  const newSess = setSession(refreshedUser);
+                  updateUIForUser(newSess);
+                }
               }
-
-              const refreshedUser = {
-                id             : sbSession.user.id,
-                username       : sbSession.user.email,
-                displayName    : profile.display_name || sbSession.user.email.split('@')[0],
-                role           : profile.role || 'user',
-                email          : sbSession.user.email,
-                active         : profile.active,
-                allowedModules : profile.allowed_modules || []
-              };
-              const newSess = setSession(refreshedUser);
-              updateUIForUser(newSess);
             } else if (authCheck && authCheck.reason === 'auth-required') {
               _setCloudSessionValid(false, { reason: 'auth-required' });
               console.warn('[Auth] Supabase cloud session missing or expired — local vault intact, re-auth needed for Cloud Sync.');
@@ -1452,12 +1475,16 @@
         _setCloudSessionValid(false, { reason: 'no-supabase' });
       }
     } else {
-      // ── Cold Path: No local session → Check Supabase before showing login ──
+      // ── Cold Path: No local session → Check Supabase (bounded timeout so boot never hangs) ──
       let sbSession = null;
-      if (typeof _supabase !== 'undefined' && _supabase?.auth) {
+      const sbCold = _getSupabase();
+      if (sbCold && sbCold.auth) {
         try {
-          const { data } = await _supabase.auth.getSession();
-          sbSession = data && data.session ? data.session : null;
+          const sesRes = await _withTimeout(sbCold.auth.getSession(), 3500);
+          if (sesRes && !sesRes.__timedOut) {
+            const { data } = sesRes;
+            sbSession = data && data.session ? data.session : null;
+          }
         } catch (e) {
           console.warn('[Auth] Supabase session check failed:', e.message);
         }
@@ -1467,22 +1494,24 @@
         const sbUser = sbSession.user;
         let profile = null;
         try {
-          const { data } = await _supabase
-            .from('user_profiles')
-            .select('role, active, display_name, allowed_modules')
-            .eq('id', sbUser.id)
-            .single();
-          profile = data;
+          const profRes = await _withTimeout(
+            sbCold
+              .from('user_profiles')
+              .select('role, active, display_name, allowed_modules')
+              .eq('id', sbUser.id)
+              .single(),
+            4000
+          );
+          if (profRes && !profRes.__timedOut) profile = profRes.data;
         } catch {}
 
         if (!profile || !profile.active) {
-          if (typeof _supabase !== 'undefined' && _supabase?.auth) {
-            try { await _supabase.auth.signOut(); } catch (e) {}
+          if (sbCold && sbCold.auth) {
+            try { await _withTimeout(sbCold.auth.signOut({ scope: 'local' }), 1500); } catch (e) {}
           }
           clearSession();
           var _msgCode   = profile ? 'pending' : 'noprofile';
-          var _loginBase = window.location.href.split('/').slice(0, -1).join('/');
-          window.location.replace(_loginBase + '/login.html?action=logout&msg=' + _msgCode);
+          window.location.replace(_resolveAppPageUrl('login.html?action=logout&msg=' + _msgCode));
           _bindLoginForm();
         } else {
           const user = {

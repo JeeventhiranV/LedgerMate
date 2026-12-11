@@ -12,6 +12,16 @@
 
   var _cards = [];
   var _isInitialized = false;
+  var _initPromise = null;
+
+  function _ccRemUnchanged(a, b) {
+    return !!a && !!b &&
+      a.title === b.title &&
+      a.dueDate === b.dueDate &&
+      a.priority === b.priority &&
+      a.note === b.note &&
+      !!a.completed === !!b.completed;
+  }
 
   function _getProfileId() {
     return window.LM_Auth?.getCurrentUserId?.() || 'default';
@@ -30,31 +40,35 @@
      * Initialize service from IndexedDB or state cache
      */
     init: async function () {
-      try {
-        if (typeof window.getAll === 'function') {
-          var loaded = await window.getAll('credit_cards');
-          if (Array.isArray(loaded)) {
-            _cards = loaded;
-            if (typeof state === 'object') {
-              state.credit_cards = _cards;
+      if (_initPromise) return _initPromise;
+      _initPromise = (async function () {
+        try {
+          if (typeof window.getAll === 'function') {
+            var loaded = await window.getAll('credit_cards');
+            if (Array.isArray(loaded)) {
+              _cards = loaded;
+              if (typeof state === 'object') {
+                state.credit_cards = _cards;
+              }
             }
+          } else if (typeof state === 'object' && Array.isArray(state.credit_cards)) {
+            _cards = state.credit_cards;
           }
-        } else if (typeof state === 'object' && Array.isArray(state.credit_cards)) {
-          _cards = state.credit_cards;
+        } catch (err) {
+          console.warn('[CreditCardsService] init error, falling back to state:', err);
+          if (typeof state === 'object' && Array.isArray(state.credit_cards)) {
+            _cards = state.credit_cards;
+          }
         }
-      } catch (err) {
-        console.warn('[CreditCardsService] init error, falling back to state:', err);
-        if (typeof state === 'object' && Array.isArray(state.credit_cards)) {
-          _cards = state.credit_cards;
+        _isInitialized = true;
+        try {
+          await CreditCardsService.syncReminders();
+        } catch (e) {
+          console.warn('[CreditCardsService] syncReminders error during init:', e);
         }
-      }
-      _isInitialized = true;
-      try {
-        await this.syncReminders();
-      } catch (e) {
-        console.warn('[CreditCardsService] syncReminders error during init:', e);
-      }
-      return _cards;
+        return _cards;
+      })();
+      try { return await _initPromise; } finally { _initPromise = null; }
     },
 
     /**
@@ -159,14 +173,19 @@
             autoRepeat: false,
             recurrence: 'none',
             createdAt: existing?.createdAt || new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            updatedAt: existing?.updatedAt || new Date().toISOString()
           };
 
-          remindersMap.set(remId, updatedRem);
-          if (typeof window.put === 'function') {
-            try { await window.put('reminders', updatedRem); } catch (e) {}
+          if (!_ccRemUnchanged(existing, updatedRem)) {
+            updatedRem.updatedAt = new Date().toISOString();
+            remindersMap.set(remId, updatedRem);
+            if (typeof window.put === 'function') {
+              try { await window.put('reminders', updatedRem); } catch (e) {}
+            }
+            changed = true;
+          } else {
+            remindersMap.set(remId, existing);
           }
-          changed = true;
         } else {
           // Card has zero or cleared due — mark corresponding reminder done
           var existingRem = remindersMap.get(remId);

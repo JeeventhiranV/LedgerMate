@@ -8,8 +8,30 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.48.0';
+const CACHE_VERSION = 'lm-v2.49.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
+
+/* Critical shell & auth assets pre-cached synchronously during install (< 400ms) */
+const CRITICAL_ASSETS = [
+  './',
+  './index.html',
+  './login.html',
+  './manifest.json',
+  './assets/icons/favicon.ico',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './src/styles/design-tokens.css',
+  './src/styles/common.css',
+  './src/styles/auth.css',
+  './src/styles/style.css',
+  './assets/vendor/supabase.min.js',
+  './assets/vendor/tailwind.min.js',
+  './src/scripts/Core/IconSystem.js',
+  './src/scripts/Core/AppBus.js',
+  './src/scripts/Core/LedgerDB.js',
+  './src/scripts/Auth/AuthManager.js',
+  './src/scripts/Common.js'
+];
 
 const STATIC_ASSETS = [
   './',
@@ -201,25 +223,57 @@ const STATIC_ASSETS = [
 
 
 
-/* ── Install: pre-cache fresh static assets in throttled batches & skip waiting ── */
+/* ── Install: fast pre-cache of critical boot shell & immediate activation ── */
 self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_STATIC)
-      .then(async cache => {
-        const CHUNK = 6;
-        for (let i = 0; i < STATIC_ASSETS.length; i += CHUNK) {
-          const batch = STATIC_ASSETS.slice(i, i + CHUNK);
-          await Promise.allSettled(
-            batch.map(url =>
-              fetch(url, { cache: 'reload' })
-                .then(res => { if (res && res.ok) return cache.put(url, res); })
-                .catch(err => console.warn('[SW] Pre-cache skipped asset:', url, err))
-            )
-          );
-        }
-      })
+      .then(cache =>
+        Promise.allSettled(
+          CRITICAL_ASSETS.map(url =>
+            fetch(url)
+              .then(res => { if (res && res.ok) return cache.put(url, res); })
+              .catch(err => console.warn('[SW] Critical pre-cache skipped:', url, err))
+          )
+        )
+      )
       .catch(err => console.warn('[SW] Pre-cache failed:', err))
+  );
+});
+
+/* ── Activate: purge stale caches, claim clients & background-warm remaining assets ── */
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(
+        keys
+          .filter(k => k.startsWith('lm-') && k !== CACHE_STATIC)
+          .map(k => {
+            console.log('[SW] Deleting old cache:', k);
+            return caches.delete(k);
+          })
+      ))
+      .then(() => clients.claim())
+      .then(() => {
+        /* Warm non-critical assets asynchronously after claim so boot bandwidth is never starved */
+        setTimeout(() => {
+          caches.open(CACHE_STATIC).then(async cache => {
+            const remaining = STATIC_ASSETS.filter(u => !CRITICAL_ASSETS.includes(u) && !u.endsWith('.apk') && !u.includes('pdf.worker'));
+            const CHUNK = 4;
+            for (let i = 0; i < remaining.length; i += CHUNK) {
+              const batch = remaining.slice(i, i + CHUNK);
+              await Promise.allSettled(
+                batch.map(async url => {
+                  const hit = await cache.match(url);
+                  if (hit) return;
+                  const res = await fetch(url).catch(() => null);
+                  if (res && res.ok) await cache.put(url, res);
+                })
+              );
+            }
+          }).catch(() => {});
+        }, 2500);
+      })
   );
 });
 
@@ -235,12 +289,14 @@ function fetchWithTimeout(request, options, timeoutMs) {
 
 /* ── Fetch: Enterprise Offline-First SWR + Timed HTML Navigation ── */
 self.addEventListener('fetch', event => {
+  /* Only handle http/https GET requests; guard Chromium only-if-cached quirk */
+  if (event.request.method !== 'GET') return;
+  if (!event.request.url || !event.request.url.startsWith('http')) return;
+  if (event.request.cache === 'only-if-cached' && event.request.mode !== 'same-origin') return;
+
   const url = new URL(event.request.url);
 
-  /* Only handle GET requests */
-  if (event.request.method !== 'GET') return;
-
-  /* Fast Stale-While-Revalidate for external jsDelivr vendor UMD bundles (e.g. supabase-js) */
+  /* Fast Stale-While-Revalidate for external jsDelivr vendor UMD bundles (e.g. Chart plugins) */
   if (url.origin !== self.location.origin) {
     if (url.hostname === 'cdn.jsdelivr.net' && /\.(js|css|json)(\?|$)/i.test(url.pathname)) {
       event.respondWith(
@@ -248,10 +304,10 @@ self.addEventListener('fetch', event => {
           cache.match(event.request).then(cached => {
             const netUpdate = fetchWithTimeout(event.request, { mode: 'cors' }, 4000)
               .then(res => {
-                if (res && res.ok) cache.put(event.request, res.clone());
+                if (res && res.ok && res.type !== 'opaqueredirect') cache.put(event.request, res.clone());
                 return res;
               })
-              .catch(() => cached);
+              .catch(() => cached || new Response('', { status: 504, statusText: 'Gateway Timeout' }));
             if (cached) {
               event.waitUntil(netUpdate);
               return cached;
@@ -283,26 +339,30 @@ self.addEventListener('fetch', event => {
 
   /* HTML pages → Fast Network-First (1.2s timeout -> instant cache fallback + background refresh) */
   if (url.pathname === '/' || url.pathname.endsWith('/') || url.pathname.endsWith('.html')) {
+    const canonicalHtmlKey = url.pathname.endsWith('/login.html') ? './login.html' : './index.html';
     event.respondWith(
       caches.open(CACHE_STATIC).then(cache =>
-        cache.match(event.request).then(cached => {
+        cache.match(event.request, { ignoreSearch: true }).then(cached => {
           const networkPromise = fetchWithTimeout(event.request, { cache: 'no-cache' }, 1200)
             .then(response => {
-              if (response && response.ok) cache.put(event.request, response.clone());
+              if (response && response.ok && response.type !== 'opaqueredirect') {
+                cache.put(event.request, response.clone()).catch(() => {});
+              }
               return response;
             });
 
-          return networkPromise.catch(() => {
-            if (cached) {
+          return networkPromise.catch(async () => {
+            const fallbackHit = cached || await cache.match(canonicalHtmlKey) || await cache.match('./index.html');
+            if (fallbackHit) {
               /* Complete background refresh for next load when initial 1.2s deadline timed out */
               event.waitUntil(
                 fetch(event.request, { cache: 'no-cache' })
-                  .then(r => { if (r && r.ok) return cache.put(event.request, r); })
+                  .then(r => { if (r && r.ok && r.type !== 'opaqueredirect') return cache.put(event.request, r); })
                   .catch(() => {})
               );
-              return cached;
+              return fallbackHit;
             }
-            return cache.match('./index.html').then(idx => idx || fetch(event.request));
+            return fetch(event.request).catch(() => new Response('<!doctype html><html><body style="background:#070b14;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center"><div><h2>Offline</h2><p>Unable to load page. <button onclick="location.reload()">Retry</button></p></div></body></html>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
           });
         })
       )
@@ -319,11 +379,11 @@ self.addEventListener('fetch', event => {
       caches.match(event.request).then(cached => {
         if (cached) return cached;
         return fetch(event.request).then(response => {
-          if (!response || !response.ok) return response;
+          if (!response || !response.ok || response.type === 'opaqueredirect') return response;
           const toCache = response.clone();
-          caches.open(CACHE_STATIC).then(c => c.put(event.request, toCache));
+          caches.open(CACHE_STATIC).then(c => c.put(event.request, toCache)).catch(() => {});
           return response;
-        }).catch(() => null);
+        }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
       })
     );
     return;
@@ -335,7 +395,9 @@ self.addEventListener('fetch', event => {
       cache.match(event.request).then(cached => {
         const revalidate = fetch(event.request, { cache: 'no-cache' })
           .then(response => {
-            if (response && response.ok) cache.put(event.request, response.clone());
+            if (response && response.ok && response.type !== 'opaqueredirect') {
+              cache.put(event.request, response.clone()).catch(() => {});
+            }
             return response;
           })
           .catch(() => cached);

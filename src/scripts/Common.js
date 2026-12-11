@@ -388,8 +388,10 @@ async function loadAllFromDB(){
 }
 if (typeof window !== 'undefined') {
   window.loadAllFromDB = loadAllFromDB;
-  window.LM_refreshAllUIAfterSync = async function () {
-    try { await loadAllFromDB(); } catch (e) {}
+  window.LM_refreshAllUIAfterSync = async function (opts) {
+    if (!(opts && opts.skipDbReload)) {
+      try { await loadAllFromDB(); } catch (e) {}
+    }
     const uid = window.LM_Auth?.getCurrentUserId?.() || 'guest';
     try { if (window.LM_StockPortfolioService?.init) await window.LM_StockPortfolioService.init(uid); } catch (e) {}
     try { if (window.LM_CreditCardsService?.init) await window.LM_CreditCardsService.init(); } catch (e) {}
@@ -1907,8 +1909,7 @@ function _doRenderAll(){
 
   // Only render dashboard-specific DOM trees if the user is currently on the dashboard
   if (curPage === 'dashboard') {
-    try { renderHeroCard(); } catch(e) { console.warn('[LM] renderHeroCard error:', e); }
-    renderKPIs();
+    renderKPIs(); /* renderKPIs already invokes renderHeroCard() cleanly — no duplicate hero render */
     renderCharts();
     window._lmTxListDirty = true;
     renderHeatmap();
@@ -2038,7 +2039,33 @@ window.LM_setCashflowMode = function(mode) {
   renderCashflow();
 };
 
+function _buildDailyTxBuckets(txList) {
+  const buckets = new Map();
+  if (!Array.isArray(txList)) return buckets;
+  for (let i = 0; i < txList.length; i++) {
+    const t = txList[i];
+    if (!t || !t.date) continue;
+    let key = typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(t.date) ? t.date.slice(0, 10) : '';
+    if (!key) {
+      const pd = new Date(t.date);
+      if (isNaN(pd.getTime())) continue;
+      key = pd.getFullYear() + '-' + String(pd.getMonth() + 1).padStart(2, '0') + '-' + String(pd.getDate()).padStart(2, '0');
+    }
+    let entry = buckets.get(key);
+    if (!entry) { entry = { in: 0, out: 0 }; buckets.set(key, entry); }
+    const amt = Number(t.amount || 0);
+    if (t.type === 'in' || t.type === 'income') entry.in += amt;
+    else if (t.type === 'out' || t.type === 'expense') entry.out += amt;
+  }
+  return buckets;
+}
+
+function _localDateISO(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
 function renderCashflow(){
+  if (typeof Chart === 'undefined') return;
   const mode = state.cashflowMode || 'balance';
   const ctx = document.getElementById('cashflowChart')?.getContext('2d');
   if (!ctx) return;
@@ -2048,25 +2075,22 @@ function renderCashflow(){
     cashflowChart = null;
   }
 
+  const buckets = _buildDailyTxBuckets(state.transactions || []);
+
   if (mode === 'inout') {
-    // 30 days Inflow vs Outflow grouped bars
+    // 30 days Inflow vs Outflow grouped bars (O(N + 30))
     const days = 30;
     const labels = [];
     const incomes = [];
     const expenses = [];
+    const now = new Date();
 
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(); d.setDate(d.getDate() - i);
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
       labels.push(d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }));
-      const dayTx = (state.transactions || []).filter(t => t && t.date && new Date(t.date).toDateString() === d.toDateString());
-      let dayIn = 0;
-      let dayOut = 0;
-      dayTx.forEach(t => {
-        if (t.type === 'in' || t.type === 'income') dayIn += Number(t.amount || 0);
-        else if (t.type === 'out' || t.type === 'expense') dayOut += Number(t.amount || 0);
-      });
-      incomes.push(dayIn);
-      expenses.push(dayOut);
+      const b = buckets.get(_localDateISO(d));
+      incomes.push(b ? b.in : 0);
+      expenses.push(b ? b.out : 0);
     }
 
     cashflowChart = new Chart(ctx, {
@@ -2132,16 +2156,17 @@ function renderCashflow(){
     });
 
   } else {
-    // 90 days running balance curve
+    // 90 days running balance curve (O(N + 90))
     const days = 90;
     const labels = [];
     const data = [];
     let running = 0;
+    const now = new Date();
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(); d.setDate(d.getDate() - i);
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
       labels.push(d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }));
-      const dayTx = (state.transactions || []).filter(t => t && t.date && new Date(t.date).toDateString() === d.toDateString());
-      dayTx.forEach(t => running += ((t.type === 'in' || t.type === 'income') ? Number(t.amount || 0) : -Number(t.amount || 0)));
+      const b = buckets.get(_localDateISO(d));
+      if (b) running += (b.in - b.out);
       data.push(running);
     }
 
@@ -2295,19 +2320,15 @@ function renderCashflow(){
 function renderHeatmap() {
   const grid = document.getElementById('heatmap');
   if (!grid) return;
-  grid.innerHTML = '';
-
+  const buckets = _buildDailyTxBuckets(state.transactions || []);
+  const frag = document.createDocumentFragment();
   const days = 30;
-  const today = new Date();
+  const now = new Date();
 
   for (let i = days - 1; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(today.getDate() - i);
-
-    const total = state.transactions
-      .filter(t => (t.type === 'out' || t.type === 'expense') &&
-                   new Date(t.date).toDateString() === d.toDateString())
-      .reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const b = buckets.get(_localDateISO(d));
+    const total = b ? b.out : 0;
 
     const intensity = Math.min(1, total / 1000);
     const bg = `rgba(99, 102, 241, ${0.1 + intensity * 0.7})`;
@@ -2317,8 +2338,10 @@ function renderHeatmap() {
     el.style.background = bg;
     el.title = `${d.toLocaleDateString('en-IN', {day:'numeric',month:'short'})}: ₹${total.toLocaleString('en-IN')}`;
 
-    grid.appendChild(el);
+    frag.appendChild(el);
   }
+  grid.innerHTML = '';
+  grid.appendChild(frag);
 }
 
 window._lmTxQuickFilter = 'all';
@@ -4456,64 +4479,128 @@ async function mergeRestore(payload) {
     } catch (e) { return ''; }
   };
 
+  const isImp = (window.LM_CloudSync && typeof window.LM_CloudSync.isImporting === 'function')
+    ? window.LM_CloudSync.isImporting()
+    : false;
+  const curProfile = (window.LM_Auth && typeof window.LM_Auth.getCurrentUserId === 'function')
+    ? window.LM_Auth.getCurrentUserId()
+    : 'default';
+
+  /* High-speed batched store merge: 1 read + 1 batch write tx per store (eliminates 1000s of sequential IDB fsyncs) */
   const upsertList = async (store, arr) => {
-    if (!Array.isArray(arr)) return;
-    for (const item of arr) {
-      if (!item || typeof item !== 'object') continue;
+    if (!Array.isArray(arr) || !arr.length) return;
+    if (db && db.objectStoreNames && !db.objectStoreNames.contains(store)) return;
+    let existingMap = new Map();
+    if (typeof getAll === 'function') {
       try {
-        if (item.id != null) {
-          if (typeof get === 'function') {
-            try {
-              const existing = await get(store, item.id);
-              if (existing) {
-                const existingTs = parseTs(existing.updatedAt);
-                const remoteTs = parseTs(item.updatedAt);
-                const localWins = existingTs > remoteTs || (existingTs === 0 && remoteTs === 0 && pendingSet.has(store));
-                const isGenuineDivergence = (existingTs !== remoteTs || pendingSet.has(store)) && normalizeForDiff(existing) !== normalizeForDiff(item);
-                if (isGenuineDivergence && conflicts.length < 50) {
-                  conflicts.push({
-                    store,
-                    id: String(item.id),
-                    localRecord: existing,
-                    remoteRecord: item,
-                    winner: localWins ? 'local' : 'remote',
-                    detectedAt: new Date().toISOString()
-                  });
-                }
-                if (localWins) {
-                  preservedLocalCount++;
-                  preservedStores.add(store);
-                  continue; // local record is newer or uncommitted, preserve local
-                }
-              }
-            } catch (e) {}
+        const allExisting = await getAll(store);
+        if (Array.isArray(allExisting)) {
+          for (const ex of allExisting) {
+            if (ex && ex.id != null) existingMap.set(String(ex.id), ex);
           }
-          await put(store, item);
-        } else {
-          await put(store, { id: uid(store.slice(0, 3)), ...item });
         }
-      } catch (e) {
-        console.warn(`[mergeRestore] Failed to write to ${store}:`, e);
+      } catch (_) {}
+    }
+
+    const toPut = [];
+    const nowIso = new Date().toISOString();
+    for (const rawItem of arr) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      let item = rawItem;
+      if (item.id != null) {
+        const existing = existingMap.get(String(item.id));
+        if (existing) {
+          const existingTs = parseTs(existing.updatedAt);
+          const remoteTs = parseTs(item.updatedAt);
+          const localWins = existingTs > remoteTs || (existingTs === 0 && remoteTs === 0 && pendingSet.has(store));
+          const isGenuineDivergence = (existingTs !== remoteTs || pendingSet.has(store)) && normalizeForDiff(existing) !== normalizeForDiff(item);
+          if (isGenuineDivergence && conflicts.length < 50) {
+            conflicts.push({
+              store,
+              id: String(item.id),
+              localRecord: existing,
+              remoteRecord: item,
+              winner: localWins ? 'local' : 'remote',
+              detectedAt: nowIso
+            });
+          }
+          if (localWins) {
+            preservedLocalCount++;
+            preservedStores.add(store);
+            continue;
+          }
+        }
+      } else {
+        item = { id: uid(store.slice(0, 3)), ...item };
+      }
+
+      if (!item.profile || item.profile === 'default' || item.profile === 'guest') {
+        if (curProfile && curProfile !== 'default') {
+          item = { ...item, profile: curProfile };
+        } else if (!item.profile) {
+          item = { ...item, profile: 'default' };
+        }
+      }
+      if (!isImp || !item.updatedAt) {
+        item = { ...item, updatedAt: item.updatedAt || nowIso };
+      }
+      toPut.push(item);
+    }
+
+    if (!toPut.length) return;
+    try {
+      if (window.LM_LedgerDB && typeof window.LM_LedgerDB.putBatch === 'function') {
+        await window.LM_LedgerDB.putBatch(store, toPut);
+        if (!isImp && window.LM_CloudSync && typeof window.LM_CloudSync.removeTombstone === 'function') {
+          for (const it of toPut) {
+            if (it && it.id != null) window.LM_CloudSync.removeTombstone(store, it.id);
+          }
+        }
+      } else {
+        for (const it of toPut) await put(store, it);
+      }
+    } catch (e) {
+      console.warn(`[mergeRestore] Batch write fallback for ${store}:`, e);
+      for (const it of toPut) {
+        try { await put(store, it); } catch (_) {}
       }
     }
   };
 
-  /* ── Prune Deleted Items via Tombstones (Zero Data Loss) ── */
-  if (Array.isArray(payload._tombstones)) {
+  /* ── Prune Deleted Items via Tombstones (Zero Data Loss, batched by store) ── */
+  if (Array.isArray(payload._tombstones) && payload._tombstones.length) {
+    const tombByStore = new Map();
     for (const t of payload._tombstones) {
       if (t && t.store && t.id != null && db && db.objectStoreNames.contains(t.store)) {
-        try {
-          if (typeof get === 'function') {
-            const existing = await get(t.store, t.id);
-            if (existing && parseTs(existing.updatedAt) > parseTs(t.deletedAt)) {
-              preservedLocalCount++;
-              preservedStores.add(t.store);
-              continue; // local record was edited/recreated after remote deletion
-            }
-          }
-          if (typeof del === 'function') await del(t.store, t.id);
-        } catch (e) {}
+        if (!tombByStore.has(t.store)) tombByStore.set(t.store, []);
+        tombByStore.get(t.store).push(t);
       }
+    }
+    for (const [store, tList] of tombByStore.entries()) {
+      try {
+        const existingMap = new Map();
+        if (typeof getAll === 'function') {
+          const rows = await getAll(store);
+          if (Array.isArray(rows)) rows.forEach(r => { if (r && r.id != null) existingMap.set(String(r.id), r); });
+        }
+        const toDelete = [];
+        for (const t of tList) {
+          const existing = existingMap.get(String(t.id));
+          if (existing && parseTs(existing.updatedAt) > parseTs(t.deletedAt)) {
+            preservedLocalCount++;
+            preservedStores.add(store);
+            continue;
+          }
+          toDelete.push(t.id);
+        }
+        if (toDelete.length) {
+          if (window.LM_LedgerDB && typeof window.LM_LedgerDB.delBatch === 'function') {
+            await window.LM_LedgerDB.delBatch(store, toDelete);
+          } else if (typeof del === 'function') {
+            for (const k of toDelete) await del(store, k);
+          }
+        }
+      } catch (e) {}
     }
   }
 
@@ -4603,13 +4690,13 @@ async function mergeRestore(payload) {
     }
   }
 
-  /* ── Restore Credit Cards Data ───────────────────────── */
+  /* ── Restore Credit Cards Data (already merged via upsertList above; re-init service cache without double-writing) ── */
   await upsertList('credit_cards', payload.credit_cards || []);
-  if (Array.isArray(payload.credit_cards) && window.LM_CreditCardsService && typeof window.LM_CreditCardsService.importData === 'function') {
+  if (Array.isArray(payload.credit_cards) && window.LM_CreditCardsService && typeof window.LM_CreditCardsService.init === 'function') {
     try {
-      await window.LM_CreditCardsService.importData(payload.credit_cards);
+      await window.LM_CreditCardsService.init();
     } catch(e) {
-      console.warn('[LM] Error merging credit cards data:', e);
+      console.warn('[LM] Error refreshing credit cards data:', e);
     }
   }
 
@@ -4641,24 +4728,24 @@ async function mergeRestore(payload) {
     try { localStorage.setItem(`lm_u_${currentUid}_gold_data`, JSON.stringify(payload.gold_data)); } catch(e){}
   }
 
-  /* ── Restore Vehicles & Maintenance Data ─────────── */
+  /* ── Restore Vehicles & Maintenance Data (already merged via upsertList above; re-init service cache without double-writing) ── */
   await upsertList('vehicles', payload.vehicles || []);
-  if (Array.isArray(payload.vehicles) && window.LM_VehicleService && typeof window.LM_VehicleService.importData === 'function') {
+  if (Array.isArray(payload.vehicles) && window.LM_VehicleService && typeof window.LM_VehicleService.init === 'function') {
     try {
-      await window.LM_VehicleService.importData(payload.vehicles);
+      await window.LM_VehicleService.init();
     } catch(e) {
-      console.warn('[LM] Error merging vehicles data:', e);
+      console.warn('[LM] Error refreshing vehicles data:', e);
     }
   }
 
-  /* ── Restore Business Hub Data ─────────────────────── */
+  /* ── Restore Business Hub Data (already merged via upsertList above) ── */
   await upsertList('businesses', payload.businesses || []);
   await upsertList('business_transactions', payload.business_transactions || []);
-  if (window.LM_BusinessService && typeof window.LM_BusinessService.importData === 'function') {
+  if (window.LM_BusinessService && typeof window.LM_BusinessService.init === 'function') {
     try {
-      await window.LM_BusinessService.importData(payload.businesses || [], payload.business_transactions || []);
+      await window.LM_BusinessService.init();
     } catch(e) {
-      console.warn('[LM] Error merging business data:', e);
+      console.warn('[LM] Error refreshing business data:', e);
     }
   }
 
@@ -6420,20 +6507,39 @@ window.migrateLocalStorageStoresToIndexedDB = migrateLocalStorageStoresToIndexed
 window.LM_StartApp = async function LM_StartApp() {
   // Re-apply store patches after DB is open
   if (typeof window.LM_applyStorePatch === 'function') window.LM_applyStorePatch();
-  
+
+  let dbOk = true;
   try {
-    // 1. Instant local IndexedDB open & hydration (< 50ms)
+    // 1. Instant local IndexedDB open & hydration (< 50ms) with timeout/error recovery
     await openDB();
     try { await seedDefaults(); } catch (seedErr) { console.warn('⚠️ seedDefaults warning:', seedErr); }
     await loadAllFromDB();
     try { await migrateLocalStorageStoresToIndexedDB(); } catch (migErr) { console.warn('⚠️ migration warning:', migErr); }
   } catch (err) {
-    console.error("❌ Failed to open / load IndexedDB:", err);
-    return;
+    dbOk = false;
+    console.error("❌ Failed to open / load IndexedDB (activating safe recovery fallback):", err);
+    try {
+      const rawFallback = localStorage.getItem(STORE_KEY);
+      if (rawFallback) {
+        const parsed = JSON.parse(rawFallback);
+        if (parsed && typeof parsed === 'object') Object.assign(state, parsed);
+      }
+    } catch (_) {}
   }
 
   try {
-    // 2. Immediate Single-Pass UI Render & Target Page Display
+    // 2. Initialize sidebar navigation + deep links BEFORE single-pass showPage() (eliminates duplicate render)
+    if (window.LM_ModuleHubUI && typeof window.LM_ModuleHubUI.syncSidebarPinned === 'function') {
+      try { window.LM_ModuleHubUI.syncSidebarPinned(); } catch (e) {}
+    }
+    if (window.LM_SidebarNav && typeof window.LM_SidebarNav.init === 'function') {
+      try { window.LM_SidebarNav.init(); } catch (e) {}
+    }
+    if (window.LM_DeepLink && typeof window.LM_DeepLink.markReady === 'function') {
+      try { window.LM_DeepLink.markReady(); } catch (e) {}
+    }
+
+    // 3. Immediate Single-Pass UI Render & Target Page Display
     const userId = window.LM_Auth?.getCurrentUserId() || 'default';
     const uKey = `lm_u_${userId}_lastPage`;
     const targetPage = localStorage.getItem(uKey) || localStorage.getItem('ledgerMate_lastPage') || 'dashboard';
@@ -6448,8 +6554,9 @@ window.LM_StartApp = async function LM_StartApp() {
     } else if (typeof renderAll === "function") {
       renderAll();
     }
+    window._lmBootPageRendered = true;
 
-    // 3. Dismiss startup loader immediately
+    // 4. Dismiss startup loader immediately
     const loader = document.getElementById('lmPageLoader');
     if (loader && !loader.classList.contains('lm-loader-hidden')) {
       loader.classList.add('lm-loader-hidden');
@@ -6458,8 +6565,12 @@ window.LM_StartApp = async function LM_StartApp() {
       }, 400);
     }
 
-    // 4. Mark DB as fully ready
-    window.LM_DB_READY = true;
+    if (!dbOk && typeof showToast === 'function') {
+      showToast('⚠️ Local storage busy — loaded recovery view cleanly.', 'warning');
+    }
+
+    // 5. Mark DB as ready (if opened) & notify listeners
+    window.LM_DB_READY = dbOk;
     if (window.LM_Bus) {
       LM_Bus.emit('lm:app:ready', { user: window.LM_Auth?.getCurrentUser() });
       LM_Bus.emit('lm:auth:login', { user: window.LM_Auth?.getCurrentUser() });

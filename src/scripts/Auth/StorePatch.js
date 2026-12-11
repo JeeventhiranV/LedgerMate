@@ -227,21 +227,29 @@
   window.LM_lsSet    = lsSet;
   window.LM_lsRemove = lsRemove;
 
-  /* ── Claim unassigned or guest records into an authenticated profile ── */
+  /* ── Claim unassigned or guest records into an authenticated profile (batched single-tx per store) ── */
   window.LM_claimUnassignedRecords = async function claimUnassigned(targetProfile) {
     if (!targetProfile || targetProfile === 'default' || targetProfile === 'guest') return 0;
     if (!window.db) return 0;
     let claimed = 0;
+    const nowIso = new Date().toISOString();
     for (const store of USER_DATA_STORES) {
       if (!window.db.objectStoreNames.contains(store)) continue;
       try {
         const records = await _origGetAll(store);
+        const toUpdate = [];
         for (const r of (records || [])) {
-          if (!r.profile || r.profile === 'default' || r.profile === 'guest') {
-            const updated = { ...r, profile: targetProfile, updatedAt: new Date().toISOString() };
-            await _origPut(store, updated);
-            claimed++;
+          if (r && (!r.profile || r.profile === 'default' || r.profile === 'guest')) {
+            toUpdate.push({ ...r, profile: targetProfile, updatedAt: nowIso });
           }
+        }
+        if (toUpdate.length > 0) {
+          if (window.LM_LedgerDB && typeof window.LM_LedgerDB.putBatch === 'function') {
+            await window.LM_LedgerDB.putBatch(store, toUpdate);
+          } else {
+            for (const u of toUpdate) await _origPut(store, u);
+          }
+          claimed += toUpdate.length;
         }
       } catch (e) {
         console.warn('[StorePatch] Error claiming records in ' + store + ':', e);

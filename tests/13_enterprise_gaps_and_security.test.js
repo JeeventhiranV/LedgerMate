@@ -233,5 +233,38 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(loginHtml.includes('./assets/vendor/supabase.min.js'), 'login.html must load local vendored supabase.min.js');
   });
 
+  // ── 12. Boot Hang, Service Worker Activate & Recovery Watchdog Hardening ─
+  await suite.it('Boot Anti-Hang Hardening: SW activates & claims, IDB open has timeout, index/login loaders have safe watchdogs', () => {
+    const sw = fs.readFileSync(path.resolve(ROOT, 'service-worker.js'), 'utf8');
+    assert(sw.includes("addEventListener('activate'") && sw.includes('clients.claim()'), 'service-worker.js must handle activate and call clients.claim()');
+    assert(sw.includes('CRITICAL_ASSETS'), 'service-worker.js install must only block on CRITICAL_ASSETS to prevent installing stalls');
+    assert(sw.includes('ignoreSearch: true'), 'service-worker.js HTML matcher must use ignoreSearch: true for deep links and OAuth params');
+
+    const dbCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/LedgerDB.js'), 'utf8');
+    assert(dbCode.includes('IndexedDB open timeout') && dbCode.includes('setTimeout'), 'LedgerDB.openDB must enforce a timeout watchdog on blocked/stalled open');
+
+    const authCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Auth/AuthManager.js'), 'utf8');
+    assert(authCode.includes('_resolveAppPageUrl'), 'AuthManager must safely resolve login.html URL without breaking on query/hash slashes');
+    assert(authCode.includes('_withTimeout(sbCold.auth.getSession()'), 'AuthManager cold boot must bound getSession() with timeout');
+
+    const loginHtml = fs.readFileSync(path.resolve(ROOT, 'login.html'), 'utf8');
+    assert(loginHtml.includes('_resolveGatewayTarget'), 'login.html must resolve index/study redirect URL cleanly');
+    assert(loginHtml.includes('setTimeout(_dismissLoader'), 'login.html must have a failsafe loader dismissal watchdog');
+
+    const indexHtml = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
+    assert(indexHtml.includes('_lmBootWatchdog'), 'index.html must include _lmBootWatchdog instead of premature 2000ms loader removal');
+    assert(indexHtml.includes('_lmBootPageRendered'), 'index.html must skip duplicate _LM_restoreLastPage render after LM_StartApp');
+
+    assert(dbCode.includes('putBatch') && dbCode.includes('delBatch'), 'LedgerDB must expose batched putBatch/delBatch transactions');
+    const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
+    assert(commonCode.includes('LM_LedgerDB.putBatch') && commonCode.includes('LM_LedgerDB.delBatch'), 'mergeRestore must batch IDB writes/deletes per store');
+    const csCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/CloudSync.js'), 'utf8');
+    assert(csCode.includes('_inFlightBidirectionalPromise'), 'CloudSync.syncBidirectional must deduplicate concurrent calls via single-flight mutex');
+    const vehCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Modules/Vehicles/VehicleService.js'), 'utf8');
+    assert(vehCode.includes('_vehRemUnchanged') && vehCode.includes('_initPromise'), 'VehicleService must deduplicate init and skip unchanged reminder writes');
+    const ccCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Modules/CreditCards/CreditCardsService.js'), 'utf8');
+    assert(ccCode.includes('_ccRemUnchanged') && ccCode.includes('_initPromise'), 'CreditCardsService must deduplicate init and skip unchanged reminder writes');
+  });
+
   suite.summary();
 })();

@@ -98,7 +98,7 @@
         this.activeView = 'executive';
       }
 
-      this.updateDockButtons();
+      this.updateDockButtons(false);
       this.renderDailyBriefing();
       this.renderActiveTripWidget();
       this.renderDailyRecentActivity();
@@ -122,7 +122,7 @@
         localStorage.setItem('lm_dash_focus_view', mode);
       } catch (e) {}
 
-      this.updateDockButtons();
+      this.updateDockButtons(true);
       this.applyViewFilter();
 
       // Trigger responsive chart re-renders when switching into analytics, wealth, or all
@@ -137,7 +137,7 @@
       } catch (err) {}
     },
 
-    updateDockButtons: function () {
+    updateDockButtons: function (shouldScroll) {
       var pills = document.querySelectorAll('.dash-focus-pill');
       var cur = this.activeView;
       pills.forEach(function (pill) {
@@ -145,7 +145,7 @@
         var isActive = view === cur;
         pill.classList.toggle('active', isActive);
         pill.setAttribute('aria-selected', isActive ? 'true' : 'false');
-        if (isActive && typeof pill.scrollIntoView === 'function') {
+        if (shouldScroll && isActive && typeof pill.scrollIntoView === 'function') {
           try {
             pill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
           } catch (e) {}
