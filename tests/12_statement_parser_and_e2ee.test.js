@@ -364,6 +364,51 @@ require(path.resolve(ROOT, 'src/scripts/Common/Notifications.js'));
     assert(snaps['ICICI Sapphiro'] && snaps['ICICI Sapphiro'].closingBalance === 49550, 'Account closing balance snapshot should save cleanly');
   });
 
+  await suite.it('PDFStatementParser: never detaches caller ArrayBuffer across worker transfers & password retries', async () => {
+    const origPdfJs = window.pdfjsLib;
+    const rawPdf = new TextEncoder().encode('%PDF-1.4 dummy encrypted bytes').buffer;
+
+    window.pdfjsLib = {
+      GlobalWorkerOptions: {},
+      getDocument(opts) {
+        // Simulate real PDF.js worker transferring ownership (detaches opts.data.buffer!)
+        const clone = structuredClone(opts.data, { transfer: [opts.data.buffer] });
+        if (!opts.password) {
+          const err = new Error('No password given');
+          err.name = 'PasswordException';
+          return { promise: Promise.reject(err) };
+        }
+        return {
+          promise: Promise.resolve({
+            numPages: 1,
+            getPage: async () => ({
+              getTextContent: async () => ({
+                items: [
+                  { str: '01/12/2026', transform: [1, 0, 0, 1, 10, 700] },
+                  { str: 'UPI-SWIGGY-123456', transform: [1, 0, 0, 1, 90, 700] },
+                  { str: '420.00', transform: [1, 0, 0, 1, 300, 700] }
+                ]
+              })
+            })
+          })
+        };
+      }
+    };
+
+    try {
+      const attempt1 = await window.LM_StatementParser.parseFileBuffer(rawPdf, 'locked.pdf');
+      assert.strictEqual(attempt1.requiresPassword, true, 'First attempt without password should prompt password');
+      assert(rawPdf.byteLength > 0, 'Original caller ArrayBuffer must remain intact (not detached)');
+
+      const attempt2 = await window.LM_StatementParser.parseFileBuffer(rawPdf, 'locked.pdf', 'SECRET1234');
+      assert(!attempt2.error && !attempt2.requiresPassword, 'Retry on same ArrayBuffer after worker transfer must succeed');
+      assert.strictEqual(attempt2.transactions.length, 1);
+      assert.strictEqual(attempt2.transactions[0].amount, 420);
+    } finally {
+      window.pdfjsLib = origPdfJs;
+    }
+  });
+
   await suite.it('CloudSync: MasterCrypto E2EE round-trip encrypts/decrypts payload when enabled', async () => {
     await window.LM_CloudSync.enableE2EE('StrongTestVault#2026');
     assert.strictEqual(window.LM_CloudSync.isE2EEEnabled(), true);

@@ -932,12 +932,17 @@
 
   // Unified File Buffer Parser (.pdf, .docx, .xlsx, .xls, .csv, .tsv, .txt)
   async function parseFileBuffer(arrayBuffer, fileName, password) {
+    var safeBuffer = (arrayBuffer instanceof ArrayBuffer)
+      ? arrayBuffer.slice(0)
+      : (ArrayBuffer.isView(arrayBuffer)
+        ? arrayBuffer.buffer.slice(arrayBuffer.byteOffset, arrayBuffer.byteOffset + arrayBuffer.byteLength)
+        : arrayBuffer);
     var nameLower = String(fileName || '').toLowerCase();
-    var fileHash = computeFileChecksum(arrayBuffer);
+    var fileHash = computeFileChecksum(safeBuffer);
 
     if (nameLower.endsWith('.pdf')) {
       if (!window.LM_PDFStatementParser) throw new Error('PDF parser engine not loaded');
-      var pdfRes = await window.LM_PDFStatementParser.parsePDFBuffer(arrayBuffer, password || '');
+      var pdfRes = await window.LM_PDFStatementParser.parsePDFBuffer(safeBuffer, password || '');
       if (pdfRes && pdfRes.requiresPassword) return pdfRes;
       if (pdfRes && Array.isArray(pdfRes.transactions)) {
         pdfRes.transactions = markDuplicates(pdfRes.transactions, { account: pdfRes.bank || '' });
@@ -950,7 +955,7 @@
 
     if (nameLower.endsWith('.docx')) {
       if (!window.LM_DocumentZipReader) throw new Error('DOCX reader module not loaded');
-      var docx = await window.LM_DocumentZipReader.extractDocxRows(arrayBuffer);
+      var docx = await window.LM_DocumentZipReader.extractDocxRows(safeBuffer);
       if (docx.rows && docx.rows.length >= 2) {
         var tableRes = parseStructuredRows(docx.rows, { fileName: fileName, fileHash: fileHash });
         if (!tableRes.error) return tableRes;
@@ -977,12 +982,12 @@
 
     if (nameLower.endsWith('.xlsx')) {
       if (!window.LM_DocumentZipReader) throw new Error('XLSX reader module not loaded');
-      var xlsx = await window.LM_DocumentZipReader.extractXlsxRows(arrayBuffer);
+      var xlsx = await window.LM_DocumentZipReader.extractXlsxRows(safeBuffer);
       return parseStructuredRows(xlsx.rows, { fileName: fileName, fileHash: fileHash });
     }
 
     if (nameLower.endsWith('.xls')) {
-      var rawHtml = new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(arrayBuffer));
+      var rawHtml = new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(safeBuffer));
       if (/<table|<tr/i.test(rawHtml) && window.LM_DocumentZipReader) {
         var htmlRes = window.LM_DocumentZipReader.extractHtmlTableRows(rawHtml);
         return parseStructuredRows(htmlRes.rows, { fileName: fileName, fileHash: fileHash });
@@ -993,7 +998,7 @@
       return { error: 'Legacy binary .xls (Excel 97–2003) detected. Please save/export as .xlsx, .csv, or .pdf from your bank or spreadsheet app.' };
     }
 
-    var textContent = new TextDecoder('utf-8').decode(new Uint8Array(arrayBuffer));
+    var textContent = new TextDecoder('utf-8').decode(new Uint8Array(safeBuffer));
     return parseStatement(textContent, { fileName: fileName, fileHash: fileHash });
   }
 
@@ -2438,8 +2443,9 @@
   }
 
   async function processSingleStatementFile(file) {
-    var arrayBuffer = await _readFileAsArrayBuffer(file);
-    var res = await parseFileBuffer(arrayBuffer, file.name);
+    // Keep an untouched master byte copy so password retries never touch a detached buffer
+    var masterBytes = new Uint8Array(await _readFileAsArrayBuffer(file));
+    var res = await parseFileBuffer(masterBytes.slice().buffer, file.name);
 
     // #2 Try session-cached PDF passwords before interrupting user
     if (res && res.requiresPassword) {
@@ -2450,21 +2456,24 @@
         _sessionPdfPasswords.__recent.forEach(function (p) { if (candidates.indexOf(p) === -1) candidates.push(p); });
       }
       for (var c = 0; c < candidates.length; c++) {
-        var attempt = await parseFileBuffer(arrayBuffer, file.name, candidates[c]);
+        var attempt = await parseFileBuffer(masterBytes.slice().buffer, file.name, candidates[c]);
         if (attempt && !attempt.requiresPassword) {
           res = attempt;
           break;
         }
       }
-      if (res && res.requiresPassword) {
-        var pwd = await _promptPasswordAsync(file.name, candidates[0] || '', bankHint);
+      var maxPwdTries = 3;
+      var tries = 0;
+      while (res && res.requiresPassword && tries < maxPwdTries) {
+        tries++;
+        var pwd = await _promptPasswordAsync(file.name, tries === 1 ? (candidates[0] || '') : '', bankHint);
         if (!pwd) return null;
-        res = await parseFileBuffer(arrayBuffer, file.name, pwd);
+        res = await parseFileBuffer(masterBytes.slice().buffer, file.name, pwd);
         if (res && res.requiresPassword) {
-          if (typeof showToast === 'function') showToast('Incorrect password for ' + file.name, 'error');
-          return null;
+          if (typeof showToast === 'function') showToast('Incorrect password for ' + file.name + (tries < maxPwdTries ? ' — please try again' : ''), 'error');
         }
       }
+      if (res && res.requiresPassword) return null;
     }
 
     // #5 Unrecognized CSV/XLSX table layout -> Interactive Column Mapper

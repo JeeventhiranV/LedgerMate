@@ -443,18 +443,29 @@
       if (!arrayBuffer) {
         throw new Error('PDF arrayBuffer is required');
       }
+      if (arrayBuffer instanceof ArrayBuffer && arrayBuffer.byteLength === 0) {
+        throw new Error('PDF file buffer is empty or detached — please re-select the file.');
+      }
+
+      // Always clone bytes into an independent buffer so PDF.js worker ownership transfer
+      // never detaches the caller's original ArrayBuffer during password unlock retries.
+      const clonedBytes = (arrayBuffer instanceof ArrayBuffer)
+        ? new Uint8Array(arrayBuffer.slice(0))
+        : (ArrayBuffer.isView(arrayBuffer)
+          ? new Uint8Array(arrayBuffer.buffer.slice(arrayBuffer.byteOffset, arrayBuffer.byteOffset + arrayBuffer.byteLength))
+          : new Uint8Array(arrayBuffer));
 
       // Lazy-load bundled PDF.js if not yet initialized
       const pdfjs = await ensurePdfJs();
 
       if (!pdfjs) {
         // Fallback text stream decoder for environments without full PDF.js (e.g. Node unit tests)
-        return this._parseRawPDFTextStream(arrayBuffer);
+        return this._parseRawPDFTextStream(clonedBytes.buffer);
       }
 
       try {
         const loadingTask = pdfjs.getDocument({
-          data: arrayBuffer,
+          data: clonedBytes,
           password: password || undefined
         });
 
