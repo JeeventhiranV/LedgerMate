@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.46.0';
+const CACHE_VERSION = 'lm-v2.47.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -23,12 +23,6 @@ const STATIC_ASSETS = [
   './assets/icons/icon-192.png',
   './assets/icons/icon-study-192.png',
   './assets/icons/icon-512.png',
-  './assets/icons/icon-maskable-512.png',
-  './assets/icons/shortcut-add.png',
-  './assets/icons/shortcut-scan.png',
-  './assets/icons/shortcut-split.png',
-  './assets/icons/shortcut-cards.png',
-  './assets/icons/shortcut-study.png',
 
   /* Stylesheets (complete set matching index.html) */
   './src/styles/design-tokens.css',

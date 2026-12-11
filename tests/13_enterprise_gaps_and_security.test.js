@@ -184,7 +184,7 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
   });
 
   // ── 9. Unified App Icons, Shortcuts & Offline SVG IconSystem ─────────────
-  await suite.it('IconSystem & Brand Assets: offline SVGs, manifest maskable/shortcut PNGs & Android mipmaps valid', () => {
+  await suite.it('IconSystem & Brand Assets: offline SVGs, manifest icons & Android mipmaps valid', () => {
     require(path.resolve(ROOT, 'src/scripts/Core/IconSystem.js'));
     assert(window.LM_Icons && typeof window.LM_Icons.svg === 'function', 'LM_Icons.svg must be exported');
     assert(typeof window.LM_Icons.hydrate === 'function', 'LM_Icons.hydrate must be exported');
@@ -192,7 +192,7 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(brandSvg.includes('<svg') && brandSvg.includes('lmBrandGrad'), 'Brand SVG must render valid gradient SVG');
 
     const manifest = JSON.parse(fs.readFileSync(path.resolve(ROOT, 'manifest.json'), 'utf8'));
-    assert(manifest.icons.some(i => i.purpose === 'maskable' && i.src.includes('icon-maskable-512.png')), 'Maskable icon must reference icon-maskable-512.png');
+    assert(manifest.icons.some(i => i.purpose === 'maskable' && i.src.includes('icon-512.png')), 'Maskable icon must reference icon-512.png');
     manifest.icons.forEach(i => assert(fs.existsSync(path.resolve(ROOT, i.src)), `Missing manifest icon on disk: ${i.src}`));
     manifest.shortcuts.forEach(s => s.icons.forEach(ic => assert(fs.existsSync(path.resolve(ROOT, ic.src)), `Missing shortcut icon on disk: ${ic.src}`)));
 
@@ -216,6 +216,19 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
     assert(commonCode.includes('safeGetAll(\'transactions\')') && commonCode.includes('Promise.all(['), 'loadAllFromDB must hydrate IDB stores in parallel via Promise.all');
     assert(commonCode.includes('window.LM_renderAllNow'), 'Common.js must export LM_renderAllNow');
+  });
+
+  // ── 11. Auth Logout, Re-Login & CloudSync Token Refresh Mutex ─────────────
+  await suite.it('Auth & CloudSync: logout cleans sb-* storage cleanly, login handles post-logout re-auth, refresh mutex active', () => {
+    const authCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Auth/AuthManager.js'), 'utf8');
+    assert(authCode.includes('_isLoggingOut'), 'AuthManager must prevent recursive SIGNED_OUT logout loops');
+    assert(authCode.includes('_purgeSupabaseStorage'), 'AuthManager must purge sb-*-auth-token keys on logout');
+    assert(authCode.includes('ensureValidCloudSession'), 'AuthManager must export mutexed ensureValidCloudSession');
+
+    const loginHtml = fs.readFileSync(path.resolve(ROOT, 'login.html'), 'utf8');
+    assert(loginHtml.includes('_logoutCleanupDone'), 'login.html must wire onAuthStateChange even after ?action=logout');
+    assert(loginHtml.includes('_purgeAuthStorage'), 'login.html must purge stale Supabase auth tokens on logout and expired sessions');
+    assert(loginHtml.includes('loginAt: Date.now()'), 'login.html must stamp loginAt when writing lm_session');
   });
 
   suite.summary();

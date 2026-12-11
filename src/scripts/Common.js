@@ -5083,7 +5083,7 @@ function openE2eeUnlockModal(detail) {
     submitBtn.disabled = true;
     submitBtn.textContent = '⏳ Decrypting…';
     try {
-      const ok = await window.LM_CloudSync?.unlockE2EE?.(pass, detail?.e2ee_salt);
+      const ok = await window.LM_CloudSync?.unlockE2EE?.(pass, detail?.salt || detail?.e2ee_salt);
       if (!ok) throw new Error('Passphrase incorrect or vault key derivation failed.');
       await window.LM_CloudSync?.load?.({ force: true });
       if (typeof window.LM_refreshAllUIAfterSync === 'function') await window.LM_refreshAllUIAfterSync();
@@ -6500,9 +6500,12 @@ window.LM_StartApp = async function LM_StartApp() {
         ? window.LM_CloudSync.getSyncMode()
         : (localStorage.getItem('lm_sync_mode') || 'cloud');
 
-      // Stale-While-Revalidate Cloud Sync Check & Pending Offline Flush
+      // Stale-While-Revalidate Cloud Sync Check & Pending Offline Flush (ensure valid JWT before hitting Supabase)
       if (syncMode === 'cloud' && window.LM_CloudSync && (typeof navigator === 'undefined' || navigator.onLine)) {
         try {
+          if (window.LM_Auth && typeof window.LM_Auth.ensureValidCloudSession === 'function') {
+            await window.LM_Auth.ensureValidCloudSession(false);
+          }
           if (typeof window.LM_CloudSync.syncBidirectional === 'function') {
             await window.LM_CloudSync.syncBidirectional({ forcePull: false });
           } else if (typeof window.LM_CloudSync.checkAndSyncBackground === 'function') {

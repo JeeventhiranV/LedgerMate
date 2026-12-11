@@ -1366,12 +1366,33 @@ body {
     try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
   }
 
+  var _redirectInFlight = false;
   function redirect() {
+    if (_redirectInFlight) return;
+    _redirectInFlight = true;
     if (window.LM_DEPLOY_ID) {
       localStorage.setItem('lm_active_deploy_commit', window.LM_DEPLOY_ID);
     }
     localStorage.removeItem('lm_oauth_app');
     window.location.replace(APPS[_app].redirectUrl());
+  }
+
+  function _purgeAuthStorage() {
+    try {
+      [window.localStorage, window.sessionStorage].forEach(function (store) {
+        if (!store || typeof store.length !== 'number') return;
+        var keys = [];
+        for (var i = 0; i < store.length; i++) {
+          var k = store.key(i);
+          if (!k) continue;
+          if (/^(sb-.*-auth-token|supabase\.auth\.|lm_session$|study_user_meta$)/.test(k) ||
+              (k.startsWith('sb-') && k.includes('auth'))) {
+            keys.push(k);
+          }
+        }
+        keys.forEach(function (k) { try { store.removeItem(k); } catch (e) {} });
+      });
+    } catch (e) {}
   }
 
   /* Check user_profiles.active before redirecting */
@@ -1381,7 +1402,8 @@ body {
       var r = await _supabase.from('user_profiles').select('active,role').eq('id', userId).single();
       var prof = r.data;
       if (!prof || !prof.active) {
-        await _supabase.auth.signOut();
+        try { await _supabase.auth.signOut({ scope: 'local' }); } catch (_) {}
+        _purgeAuthStorage();
         showMsg('signinMsg', 'Account pending approval — once the admin approves you, you can sign in.', 'warning');
         setLoading(document.getElementById('signinBtn'), false, BTN_SIGNIN_HTML);
         _dismissLoader();
@@ -1406,12 +1428,14 @@ body {
           username: em,
           displayName: disp,
           role: prof.role || 'user',
-          email: em
+          email: em,
+          loginAt: Date.now()
         }));
       }
     } catch (e) {
       showMsg('signinMsg', 'Unable to verify account status. Please check your connection and try again.', 'error');
-      try { await _supabase.auth.signOut(); } catch (_) {}
+      try { await _supabase.auth.signOut({ scope: 'local' }); } catch (_) {}
+      _purgeAuthStorage();
       setLoading(document.getElementById('signinBtn'), false, BTN_SIGNIN_HTML);
       _dismissLoader();
       return;
@@ -1524,48 +1548,71 @@ body {
     });
   }
 
-  /* Only auto-redirect if NOT coming from a logout */
-  if (hasSupabase && !_isLogout) {
-    try {
-      _supabase.auth.getSession().then(async function (r) {
-        if (!_isLogout && r && r.data && r.data.session) {
-          try {
-            var aal = await _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-            if (aal && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
-              _dismissLoader();
-              await handleMfaChallenge();
-              return;
-            }
-          } catch (e) {}
-          redirect();
-        } else {
-          _dismissLoader();
-        }
-      }).catch(function() { _dismissLoader(); });
-      
-      _supabase.auth.onAuthStateChange(async function (event, session) {
-        if (!_isLogout && event === 'SIGNED_IN' && session) {
-          try {
-            var aal = await _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-            if (aal && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
-              await handleMfaChallenge();
-              return;
-            }
-          } catch (e) {}
-          checkProfileAndRedirect(session.user.id);
-        }
-      });
-    } catch (e) { _dismissLoader(); }
-  } else {
+  /* Initialize Auth Listeners (runs BOTH for normal visits and after logout!) */
+  var _logoutCleanupDone = !_isLogout;
+  (async function initLoginGateway() {
     if (hasSupabase && _isLogout) {
       try {
-        _supabase.auth.signOut();
-        localStorage.removeItem('lm_session');
+        await Promise.race([
+          _supabase.auth.signOut({ scope: 'local' }),
+          new Promise(function (resolve) { setTimeout(resolve, 1200); })
+        ]);
       } catch (e) {}
+      _purgeAuthStorage();
+      _logoutCleanupDone = true;
+      _dismissLoader();
+    } else if (hasSupabase) {
+      try {
+        var r = await _supabase.auth.getSession();
+        var sess = r && r.data && r.data.session;
+        if (sess && sess.user) {
+          var nowSec = Math.floor(Date.now() / 1000);
+          if (sess.expires_at && sess.expires_at <= nowSec + 30 && typeof _supabase.auth.refreshSession === 'function') {
+            try {
+              var ref = await _supabase.auth.refreshSession();
+              sess = (ref && ref.data && ref.data.session) ? ref.data.session : null;
+            } catch (e) {
+              sess = null;
+            }
+          }
+          if (sess && sess.user) {
+            try {
+              var aal = await _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+              if (aal && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
+                _dismissLoader();
+                await handleMfaChallenge();
+                return;
+              }
+            } catch (e) {}
+            await checkProfileAndRedirect(sess.user.id);
+            return;
+          } else {
+            _purgeAuthStorage();
+          }
+        }
+      } catch (e) {}
+      _dismissLoader();
+    } else {
+      _dismissLoader();
     }
-    setTimeout(_dismissLoader, 250);
-  }
-  setTimeout(_dismissLoader, 2000);
+
+    if (hasSupabase) {
+      _supabase.auth.onAuthStateChange(async function (event, session) {
+        if (!_logoutCleanupDone) return;
+        if (event === 'SIGNED_IN' && session && session.user && !_redirectInFlight) {
+          try {
+            var aal = await _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+            if (aal && aal.data && aal.data.nextLevel === 'aal2' && aal.data.currentLevel === 'aal1') {
+              await handleMfaChallenge();
+              return;
+            }
+          } catch (e) {}
+          await checkProfileAndRedirect(session.user.id);
+        }
+      });
+    }
+  })();
+  setTimeout(_dismissLoader, 1200);
 
   /* Password Visibility Toggle with Crisp SVG Icon */
   var pwToggle = document.getElementById('pwToggle');
@@ -1623,7 +1670,12 @@ body {
           console.warn('[MFA] AAL check error:', e);
         }
 
-        // Redirect handled by onAuthStateChange / checkProfileAndRedirect
+        _logoutCleanupDone = true;
+        if (res.data && res.data.user && res.data.user.id) {
+          await checkProfileAndRedirect(res.data.user.id);
+        } else {
+          redirect();
+        }
       } else {
         // Local / Offline authentication fallback
         var displayName = email.split('@')[0] || 'User';

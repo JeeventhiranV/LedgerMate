@@ -14,6 +14,83 @@
   const SESSION_KEY   = 'lm_session';
   const LAST_PAGE_KEY = 'lm_lastPage';
   let _cloudSessionValid = null; /* null = unchecked, true = verified, false = expired/missing */
+  let _isLoggingOut = false;
+  let _refreshSessionPromise = null;
+
+  function _purgeSupabaseStorage() {
+    try {
+      [window.localStorage, window.sessionStorage].forEach(store => {
+        if (!store || typeof store.length !== 'number') return;
+        const keysToRemove = [];
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          if (!k) continue;
+          if (/^(sb-.*-auth-token|supabase\.auth\.|lm_session$|study_user_meta$)/.test(k) ||
+              (k.startsWith('sb-') && k.includes('auth'))) {
+            keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach(k => { try { store.removeItem(k); } catch (e) {} });
+      });
+    } catch (e) {}
+  }
+
+  function _withTimeout(promise, ms) {
+    let t = null;
+    const timeoutP = new Promise(resolve => { t = setTimeout(() => resolve({ __timedOut: true }), ms); });
+    return Promise.race([Promise.resolve(promise), timeoutP]).finally(() => { if (t) clearTimeout(t); });
+  }
+
+  /* Single shared mutex preventing concurrent refreshSession() token rotation collisions */
+  async function ensureValidCloudSession(forceRefresh) {
+    if (typeof _supabase === 'undefined' || !_supabase || !_supabase.auth) {
+      return { valid: false, reason: 'no-supabase', session: null, userId: null };
+    }
+    if (_refreshSessionPromise) return _refreshSessionPromise;
+
+    _refreshSessionPromise = (async () => {
+      try {
+        const res = await _supabase.auth.getSession();
+        let sbSession = (res && res.data && res.data.session) ? res.data.session : null;
+        const nowSec = Math.floor(Date.now() / 1000);
+        const expiresAt = Number((sbSession && sbSession.expires_at) || 0);
+        const needsRefresh = !!forceRefresh || !sbSession || (expiresAt > 0 && expiresAt < nowSec + 60);
+
+        if (needsRefresh && typeof _supabase.auth.refreshSession === 'function') {
+          try {
+            const ref = await _withTimeout(_supabase.auth.refreshSession(), 5000);
+            if (ref && !ref.__timedOut && ref.data && ref.data.session) {
+              sbSession = ref.data.session;
+            } else if (ref && ref.error && !sbSession) {
+              _setCloudSessionValid(false, { reason: 'auth-required' });
+              return { valid: false, reason: 'auth-required', session: null, userId: null };
+            }
+          } catch (e) {
+            if (!sbSession) {
+              return { valid: false, reason: 'network-or-expired', session: null, userId: null };
+            }
+          }
+        }
+
+        if (sbSession && sbSession.user && sbSession.user.id) {
+          const freshExp = Number(sbSession.expires_at || 0);
+          if (freshExp > 0 && freshExp <= nowSec - 10) {
+            _setCloudSessionValid(false, { reason: 'auth-required' });
+            return { valid: false, reason: 'auth-required', session: null, userId: null };
+          }
+          _setCloudSessionValid(true, { userId: sbSession.user.id });
+          return { valid: true, session: sbSession, userId: sbSession.user.id };
+        }
+
+        _setCloudSessionValid(false, { reason: 'auth-required' });
+        return { valid: false, reason: 'auth-required', session: null, userId: null };
+      } finally {
+        _refreshSessionPromise = null;
+      }
+    })();
+
+    return _refreshSessionPromise;
+  }
 
   function _setCloudSessionValid(valid, meta) {
     _cloudSessionValid = !!valid;
@@ -199,16 +276,19 @@
   }
 
   async function logout() {
+    if (_isLoggingOut) return;
+    _isLoggingOut = true;
     stopInactivityWatcher();
 
-    /* ── Save to cloud BEFORE wiping state ──────────────── */
-    if (window.LM_CloudSync) {
-      try { await window.LM_CloudSync.saveOnLogout(); } catch (e) {}
+    /* ── Save to cloud BEFORE wiping state (bounded timeout so hung network never traps logout) ── */
+    if (window.LM_CloudSync && typeof window.LM_CloudSync.saveOnLogout === 'function') {
+      try { await _withTimeout(window.LM_CloudSync.saveOnLogout(), 2200); } catch (e) {}
     }
 
-    /* ── Supabase sign out (must complete before redirect) ── */
+    /* ── Supabase local+remote sign out with explicit timeout guard ── */
     if (typeof _supabase !== 'undefined' && _supabase?.auth) {
-      try { await _supabase.auth.signOut(); } catch (e) {}
+      try { await _withTimeout(_supabase.auth.signOut({ scope: 'local' }), 1500); } catch (e) {}
+      try { _supabase.auth.signOut().catch?.(() => {}); } catch (e) {}
     }
 
     const session = getSession();
@@ -235,18 +315,17 @@
     if (typeof window.LM_resetDB === 'function') {
       window.LM_resetDB();
     } else {
-      /* Fallback if LM_resetDB not yet defined */
       try { if (window.db) { window.db.close(); } } catch {}
       window.db = null;
       window.LM_DB_READY = false;
     }
 
+    /* Unconditionally purge localStorage Supabase + session tokens so re-login always starts fresh */
     clearSession();
+    _purgeSupabaseStorage();
     _cloudSessionValid = null;
     showLoginScreen();
     _renderLoginError('');
-    /* Re-bind login form for next session */
-    setTimeout(_bindLoginForm, 100);
   }
 
   /* ══════════════════════════════════════════════════════
@@ -1300,22 +1379,14 @@
         }
       }
 
-      // Background Validation: Verify Supabase session & user profile non-blockingly
+      // Background Validation: Verify Supabase session via shared mutexed refresh
       if (typeof _supabase !== 'undefined' && _supabase?.auth) {
         setTimeout(async () => {
           try {
-            let { data } = await _supabase.auth.getSession();
-            let sbSession = data && data.session ? data.session : null;
-
-            if (!sbSession && typeof _supabase.auth.refreshSession === 'function') {
-              try {
-                const ref = await _supabase.auth.refreshSession();
-                if (ref && ref.data && ref.data.session) sbSession = ref.data.session;
-              } catch (refErr) {}
-            }
+            const authCheck = await ensureValidCloudSession(false);
+            const sbSession = authCheck && authCheck.valid ? authCheck.session : null;
 
             if (sbSession) {
-              _setCloudSessionValid(true, { userId: sbSession.user.id });
               const { data: profile } = await _supabase
                 .from('user_profiles')
                 .select('role, active, display_name, allowed_modules')
@@ -1323,15 +1394,15 @@
                 .single();
 
               if (!profile || !profile.active) {
-                try { await _supabase.auth.signOut(); } catch (e) {}
+                try { await _supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
                 clearSession();
+                _purgeSupabaseStorage();
                 var _msgCode   = profile ? 'pending' : 'noprofile';
                 var _loginBase = window.location.href.split('/').slice(0, -1).join('/');
                 window.location.replace(_loginBase + '/login.html?action=logout&msg=' + _msgCode);
                 return;
               }
 
-              // Update session metadata seamlessly in background
               const refreshedUser = {
                 id             : sbSession.user.id,
                 username       : sbSession.user.email,
@@ -1343,14 +1414,14 @@
               };
               const newSess = setSession(refreshedUser);
               updateUIForUser(newSess);
-            } else {
+            } else if (authCheck && authCheck.reason === 'auth-required') {
               _setCloudSessionValid(false, { reason: 'auth-required' });
               console.warn('[Auth] Supabase cloud session missing or expired — local vault intact, re-auth needed for Cloud Sync.');
             }
           } catch (err) {
             console.warn('[Auth] Background session revalidation skipped (offline / transient error):', err.message);
           }
-        }, 600);
+        }, 500);
       } else {
         _setCloudSessionValid(false, { reason: 'no-supabase' });
       }
@@ -1447,6 +1518,8 @@
     logout,
     isLoggedIn,
     isCloudSessionValid,
+    ensureValidCloudSession,
+    purgeSupabaseStorage: _purgeSupabaseStorage,
     getCurrentUser,
     getCurrentUserId,
     isAdmin,

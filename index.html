@@ -622,7 +622,7 @@
               💬 Reviews &amp; Suggestions
             </button>
             <div class="topbar-user-menu-divider"></div>
-            <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); if(confirm('Sign out?')) window.LM_Auth.logout();" style="color:var(--rose)">
+            <button class="topbar-user-menu-item" onclick="(async()=>{ document.getElementById('userDropdownMenu').classList.remove('open'); const ok = window.LM_Dialog?.confirm ? await window.LM_Dialog.confirm('Sign out of LedgerMate on this device?', { title: 'Sign Out', confirmText: 'Sign Out' }) : confirm('Sign out?'); if(ok) window.LM_Auth.logout(); })()" style="color:var(--rose)">
               🚪 Sign Out
             </button>
           </div>
@@ -2349,12 +2349,24 @@ function setGreeting() {
       let cloudSuccess = true;
       let syncRes = null;
       try {
+        if (window.LM_Auth && typeof window.LM_Auth.ensureValidCloudSession === 'function') {
+          await window.LM_Auth.ensureValidCloudSession(false);
+        }
         if (window.LM_CloudSync && typeof window.LM_CloudSync.syncBidirectional === 'function') {
           syncRes = await window.LM_CloudSync.syncBidirectional({ forcePull: true });
+          if (syncRes && syncRes.success === false && syncRes.reason === 'auth-required' && window.LM_Auth?.ensureValidCloudSession) {
+            const refreshed = await window.LM_Auth.ensureValidCloudSession(true);
+            if (refreshed && refreshed.valid) {
+              syncRes = await window.LM_CloudSync.syncBidirectional({ forcePull: true });
+            }
+          }
           if (syncRes && syncRes.success === false) {
             cloudSuccess = false;
             if (syncRes.reason === 'auth-required') {
-              if (typeof window.showToast === 'function') {
+              if (window.LM_Dialog?.confirm) {
+                const relog = await window.LM_Dialog.confirm('Your Cloud Sync session expired on this device. Sign out and sign in again now to resume syncing?', { title: 'Cloud Sync Re-Authentication', confirmText: 'Sign In Again' });
+                if (relog && window.LM_Auth?.logout) { window.LM_Auth.logout(); return; }
+              } else if (typeof window.showToast === 'function') {
                 window.showToast('🔐 Cloud Sync paused — please sign out & sign in again to link cloud account', 'warning');
               }
             } else {

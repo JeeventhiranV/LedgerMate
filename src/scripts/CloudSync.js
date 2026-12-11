@@ -222,21 +222,29 @@
     return typeof navigator === 'undefined' || navigator.onLine !== false;
   }
 
-  // ── Supabase user ID ────────────────────────────────────────
+  // ── Supabase user ID (expiry-aware + shared mutex refresh) ──
   function _uid() {
     if (isOfflineMode()) return Promise.resolve(null);
     if (typeof _supabase === 'undefined' || !_supabase || !_supabase.auth) {
       return Promise.resolve(null);
     }
+    if (typeof window !== 'undefined' && window.LM_Auth && typeof window.LM_Auth.ensureValidCloudSession === 'function') {
+      return window.LM_Auth.ensureValidCloudSession(false).then(function (res) {
+        return (res && res.valid && res.userId) ? res.userId : null;
+      }).catch(function () { return null; });
+    }
     return _supabase.auth.getSession().then(function (r) {
-      var user = (r.data && r.data.session && r.data.session.user) ? r.data.session.user : null;
-      if (user && user.id) return user.id;
+      var session = (r.data && r.data.session) ? r.data.session : null;
+      var user = (session && session.user) ? session.user : null;
+      var nowSec = Math.floor(Date.now() / 1000);
+      var exp = Number((session && session.expires_at) || 0);
+      if (user && user.id && (exp === 0 || exp > nowSec + 60)) return user.id;
       if (typeof _supabase.auth.refreshSession === 'function') {
         return _supabase.auth.refreshSession().then(function (rr) {
           return (rr.data && rr.data.session && rr.data.session.user) ? rr.data.session.user.id : null;
         }).catch(function () { return null; });
       }
-      return null;
+      return (user && user.id) ? user.id : null;
     }).catch(function () { return null; });
   }
 
