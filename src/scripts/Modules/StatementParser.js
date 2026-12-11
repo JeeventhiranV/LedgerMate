@@ -559,7 +559,7 @@
           matchedLedgerIdx = tier2.idx;
           isDup = true;
           dupStatus = 'exact_hash';
-          dupReason = 'Already imported';
+          dupReason = 'Already imported (' + (tier2.date || 'ledger') + ')';
         }
 
         // Tier 3: Unique Reference / 12-digit UTR match against ledger (even across edits or ±2 days)
@@ -571,7 +571,7 @@
             matchedLedgerIdx = tier3.idx;
             isDup = true;
             dupStatus = 'utr_match';
-            dupReason = 'Matched UTR/Ref';
+            dupReason = 'Matched UTR (' + (tier3.note || tier3.date || '').slice(0, 18) + ')';
           }
         }
 
@@ -597,7 +597,7 @@
             matchedLedgerIdx = bestTier4.idx;
             isDup = true;
             dupStatus = 'manual_match';
-            dupReason = 'Already in ledger';
+            dupReason = 'In ledger: ' + (bestTier4.note || bestTier4.account || 'Existing').slice(0, 22);
           }
         }
 
@@ -612,7 +612,7 @@
           });
           if (tier5) {
             dupStatus = 'near_match';
-            dupReason = 'Possible ±1d match';
+            dupReason = '±1d match: ' + (tier5.note || tier5.date || '').slice(0, 20);
           }
         }
       }
@@ -1383,53 +1383,146 @@
 
     var newCount = txs.filter(t => !t.isDuplicate).length;
     var dupCount = txs.filter(t => t.isDuplicate).length;
+    var expCount = txs.filter(t => t.type === 'out').length;
+    var incCount = txs.filter(t => t.type === 'in').length;
+    var trfCount = txs.filter(t => t.type === 'transfer').length;
     var reviewCount = txs.filter(t => t.dupStatus === 'near_match' || t.category === 'Other').length;
 
     var modal = document.createElement('div');
     modal.className = 'modal-overlay show';
     modal.id = 'lm-stmt-modal';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.78);backdrop-filter:blur(6px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:10px;';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.8);backdrop-filter:blur(6px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:6px;';
 
     modal.innerHTML = `
+      <style>
+        #lm-stmt-modal .lm-stmt-shell {
+          background: var(--surface-card,#0c1026);
+          border: 1px solid var(--border,rgba(255,255,255,0.12));
+          border-radius: 14px;
+          max-width: 1120px;
+          width: 100%;
+          height: 96vh;
+          max-height: 96vh;
+          display: flex;
+          flex-direction: column;
+          box-shadow: 0 20px 56px rgba(0,0,0,0.7);
+          overflow: hidden;
+        }
+        #lm-stmt-modal .lm-stmt-table-scroll {
+          flex: 1 1 auto;
+          min-height: 280px;
+          overflow-y: auto;
+          padding: 4px 14px 10px;
+          -webkit-overflow-scrolling: touch;
+        }
+        #lm-stmt-modal thead th {
+          position: sticky;
+          top: 0;
+          z-index: 4;
+          background: var(--surface-card,#0c1026);
+          border-bottom: 1px solid rgba(255,255,255,0.12);
+        }
+        #lm-stmt-modal .lm-pill-scroll {
+          display: flex;
+          gap: 5px;
+          overflow-x: auto;
+          flex-wrap: nowrap;
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+        }
+        #lm-stmt-modal .lm-pill-scroll::-webkit-scrollbar { display: none; }
+        @media (max-width: 720px) {
+          #lm-stmt-modal { padding: 0 !important; }
+          #lm-stmt-modal .lm-stmt-shell { height: 100vh; max-height: 100vh; border-radius: 0; border: none; }
+          #lm-stmt-modal .lm-stmt-table-scroll { padding: 4px 10px 8px; }
+          #lm-stmt-modal table, #lm-stmt-modal tbody { display: block; width: 100%; }
+          #lm-stmt-modal thead { display: none; }
+          #lm-stmt-modal tr.lm-stmt-row {
+            display: grid;
+            grid-template-columns: 24px 1fr auto;
+            grid-template-areas:
+              "cb desc amt"
+              "meta meta meta";
+            gap: 5px 8px;
+            align-items: center;
+            padding: 8px 6px;
+            border-bottom: 1px solid rgba(255,255,255,0.07) !important;
+          }
+          #lm-stmt-modal tr.lm-stmt-row td { display: block; padding: 0 !important; border: none; width: auto !important; min-width: 0 !important; }
+          #lm-stmt-modal tr.lm-stmt-row td:nth-child(1) { grid-area: cb; }
+          #lm-stmt-modal tr.lm-stmt-row td:nth-child(3) { grid-area: desc; }
+          #lm-stmt-modal tr.lm-stmt-row td:nth-child(5) { grid-area: amt; }
+          #lm-stmt-modal tr.lm-stmt-row td:nth-child(2),
+          #lm-stmt-modal tr.lm-stmt-row td:nth-child(4),
+          #lm-stmt-modal tr.lm-stmt-row td:nth-child(6),
+          #lm-stmt-modal tr.lm-stmt-row td:nth-child(7) {
+            grid-row: 2;
+          }
+          #lm-stmt-modal tr.lm-stmt-row {
+            grid-template-columns: 24px minmax(0,1fr) auto;
+          }
+          #lm-stmt-modal tr.lm-stmt-detail-row { display: block; }
+          #lm-stmt-modal tr.lm-stmt-detail-row > td { display: block; width: 100%; box-sizing: border-box; }
+          #lm-stmt-modal .lm-mob-subrow { display: flex !important; flex-wrap: wrap; gap: 6px; align-items: center; grid-column: 1 / -1; }
+        }
+      </style>
       <datalist id="lm-stmt-cat-datalist">
         ${categoryList.map(c => `<option value="${_esc(c)}"></option>`).join('')}
       </datalist>
-      <div style="background:var(--surface-card,#0c1026);border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:16px;max-width:1060px;width:100%;max-height:94vh;display:flex;flex-direction:column;box-shadow:0 16px 48px rgba(0,0,0,0.6);overflow:hidden;">
+      <div class="lm-stmt-shell">
 
-        <!-- Header & Stepper -->
-        <div style="padding:12px 18px;border-bottom:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div>
-            <h3 style="margin:0;font-size:16px;font-weight:700;color:var(--text,#f1f5f9);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span>📄</span> ${fileLabel}
-              ${bankBadge ? `<span style="font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(0,240,255,0.15);color:#00f0ff;font-weight:700;">${_esc(bankBadge)}</span>` : ''}
-              ${parsedResult.isCreditCard ? `<span style="font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(168,85,247,0.15);color:#c084fc;font-weight:700;">Credit Card</span>` : ''}
-              ${balAudit && balAudit.verifiedCount > 0 ? `<span style="font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.15);color:#10b981;font-weight:700;">✓ Balance Verified (${balAudit.verifiedCount}/${balAudit.totalWithBalance})</span>` : ''}
-            </h3>
-            <div style="display:flex;align-items:center;gap:10px;font-size:11px;margin-top:4px;flex-wrap:wrap;">
-              <span id="lm-step-pill-1" style="padding:2px 8px;border-radius:6px;background:rgba(0,240,255,0.16);color:#00f0ff;font-weight:700;">1. Edit, Select &amp; Details</span>
+        <!-- Compact Header & Stepper -->
+        <div style="padding:8px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <h3 style="margin:0;font-size:14px;font-weight:700;color:var(--text,#f1f5f9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px;">📄 ${fileLabel}</h3>
+              ${bankBadge ? `<span style="font-size:10px;padding:1px 7px;border-radius:999px;background:rgba(0,240,255,0.15);color:#00f0ff;font-weight:700;">${_esc(bankBadge)}</span>` : ''}
+              ${parsedResult.isCreditCard ? `<span style="font-size:10px;padding:1px 7px;border-radius:999px;background:rgba(168,85,247,0.15);color:#c084fc;font-weight:700;">Card</span>` : ''}
+              ${balAudit && balAudit.verifiedCount > 0 ? `<span style="font-size:10px;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,0.15);color:#10b981;font-weight:700;">✓ Bal Proof ${balAudit.verifiedCount}/${balAudit.totalWithBalance}</span>` : ''}
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;font-size:10.5px;margin-top:2px;flex-wrap:wrap;">
+              <span id="lm-step-pill-1" style="padding:1px 6px;border-radius:5px;background:rgba(0,240,255,0.16);color:#00f0ff;font-weight:700;">1. Review &amp; Edit</span>
               <span style="color:#64748b;">→</span>
-              <span id="lm-step-pill-2" style="padding:2px 8px;border-radius:6px;background:transparent;color:#94a3b8;font-weight:600;">2. Preview &amp; Approve Populate</span>
+              <span id="lm-step-pill-2" style="padding:1px 6px;border-radius:5px;color:#94a3b8;font-weight:600;">2. Approve (${txs.length})</span>
               <span style="color:#64748b;">·</span>
-              <span style="color:#94a3b8;">${txs.length} parsed · <strong style="color:#10b981;">${newCount} new</strong> · <strong style="color:${dupCount ? '#f59e0b' : '#94a3b8'};">${dupCount} duplicate-protected</strong></span>
+              <span style="color:#94a3b8;"><strong style="color:#10b981;">${newCount} new</strong>${dupCount ? ` · <strong style="color:#f59e0b;">${dupCount} dup</strong>` : ''}</span>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <button type="button" id="lm-stmt-history-btn" style="padding:6px 10px;background:rgba(255,255,255,0.05);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:8px;color:var(--text-2,#cbd5e1);font-size:11px;cursor:pointer;">📜 History (${history.length})</button>
-            <button id="lm-stmt-close" style="background:none;border:none;color:var(--text-3,#64748b);font-size:24px;cursor:pointer;">×</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button type="button" id="lm-stmt-history-btn" style="padding:5px 9px;background:rgba(255,255,255,0.05);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:7px;color:var(--text-2,#cbd5e1);font-size:11px;cursor:pointer;">📜 (${history.length})</button>
+            <button id="lm-stmt-close" style="background:none;border:none;color:var(--text-3,#64748b);font-size:22px;cursor:pointer;line-height:1;">×</button>
           </div>
         </div>
 
         ${priorBatch ? `
-          <div style="padding:8px 18px;background:rgba(245,158,11,0.14);border-bottom:1px solid rgba(245,158,11,0.3);color:#fbbf24;font-size:12px;">
-            ⚠️ <strong>Exact File Previously Imported:</strong> You imported "${_esc(priorBatch.fileName)}" into ${_esc(priorBatch.targetAccount)} on ${new Date(priorBatch.importedAt).toLocaleDateString()} (${priorBatch.importedCount} txns). Duplicate entries remain deselected automatically.
+          <div style="padding:5px 14px;background:rgba(245,158,11,0.14);border-bottom:1px solid rgba(245,158,11,0.3);color:#fbbf24;font-size:11px;flex-shrink:0;">
+            ⚠️ Previously imported into <strong>${_esc(priorBatch.targetAccount)}</strong> (${new Date(priorBatch.importedAt).toLocaleDateString()}). Duplicates remain unchecked.
           </div>
         ` : ''}
 
         <!-- ==================== STAGE 1: EDIT, MULTI-SELECT & DETAILS ==================== -->
         <div id="lm-stmt-stage-1" style="flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;">
 
-          <!-- Global Defaults Bar -->
-          <div style="padding:10px 18px;background:rgba(0,0,0,0.25);display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;font-size:11px;border-bottom:1px solid var(--border,rgba(255,255,255,0.06));">
+          <!-- Ultra-Slim Single Sticky Control Bar (Keeps ~78% screen height for transactions!) -->
+          <div style="padding:6px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,0.08));background:rgba(0,0,0,0.28);display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="lm-toggle-defaults-btn" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(0,240,255,0.3);background:rgba(0,240,255,0.08);color:#00f0ff;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">🏦 <span id="lm-acc-chip-label">${_esc(defaultTarget ? defaultTarget.value : 'Bank Account')}</span> ▾</button>
+              <button type="button" id="lm-toggle-bulk-btn" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(129,140,248,0.35);background:rgba(99,102,241,0.12);color:#a5b4fc;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">🛠️ Select &amp; Bulk ▾</button>
+              <input type="text" id="lm-stmt-search-input" placeholder="🔍 Search narration, ref, ₹…" style="flex:1;min-width:135px;background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:7px;color:#fff;padding:4px 9px;font-size:11px;" />
+            </div>
+            <div class="lm-pill-scroll" style="font-size:10.5px;">
+              <button type="button" class="lm-stmt-filter-btn active" data-filter="all" style="padding:3px 9px;border-radius:999px;border:1px solid rgba(0,240,255,0.4);background:rgba(0,240,255,0.15);color:#00f0ff;font-weight:600;cursor:pointer;white-space:nowrap;">All (${txs.length})</button>
+              <button type="button" class="lm-stmt-filter-btn" data-filter="new" style="padding:3px 9px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,0.1));background:transparent;color:var(--text-2,#94a3b8);font-weight:600;cursor:pointer;white-space:nowrap;">✅ New (${newCount})</button>
+              <button type="button" class="lm-stmt-filter-btn" data-filter="out" style="padding:3px 9px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,0.1));background:transparent;color:#fda4af;font-weight:600;cursor:pointer;white-space:nowrap;">💸 Exp (${expCount})</button>
+              <button type="button" class="lm-stmt-filter-btn" data-filter="in" style="padding:3px 9px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,0.1));background:transparent;color:#6ee7b7;font-weight:600;cursor:pointer;white-space:nowrap;">💰 Cr (${incCount})</button>
+              <button type="button" class="lm-stmt-filter-btn" data-filter="transfer" style="padding:3px 9px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,0.1));background:transparent;color:#7dd3fc;font-weight:600;cursor:pointer;white-space:nowrap;">⇄ Trf (${trfCount})</button>
+              <button type="button" class="lm-stmt-filter-btn" data-filter="duplicates" style="padding:3px 9px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,0.1));background:transparent;color:#fbbf24;font-weight:600;cursor:pointer;white-space:nowrap;">⚠️ Dups (${dupCount})</button>
+              <button type="button" class="lm-stmt-filter-btn" data-filter="review" style="padding:3px 9px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,0.1));background:transparent;color:var(--text-2,#94a3b8);font-weight:600;cursor:pointer;white-space:nowrap;">🔍 Review (${reviewCount})</button>
+            </div>
+          </div>
+
+          <!-- Collapsible Global Defaults Drawer (Hidden by default -> saves ~180px on mobile!) -->
+          <div id="lm-defaults-drawer" style="display:none;padding:10px 14px;background:rgba(15,23,42,0.92);grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;font-size:11px;border-bottom:1px solid rgba(0,240,255,0.2);flex-shrink:0;">
             <label style="display:flex;flex-direction:column;gap:3px;color:var(--text-2,#94a3b8);">
               Target Account / Card:
               <select id="lm-stmt-target-account" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:6px;color:#fff;padding:5px 8px;font-size:11px;">
@@ -1466,33 +1559,18 @@
             </label>
           </div>
 
-          <!-- Multi-Select / Unselect + Filter + Search + Bulk Edit Strip -->
-          <div style="padding:8px 18px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--border,rgba(255,255,255,0.06));background:rgba(255,255,255,0.015);">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <div style="display:flex;gap:5px;flex-wrap:wrap;font-size:11px;">
-                <button type="button" id="lm-sel-new" style="padding:4px 8px;border-radius:6px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.12);color:#10b981;font-weight:600;cursor:pointer;">☑ Select New</button>
-                <button type="button" id="lm-sel-visible" style="padding:4px 8px;border-radius:6px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.12);color:#38bdf8;font-weight:600;cursor:pointer;">☑ Select Visible</button>
-                <button type="button" id="lm-unsel-visible" style="padding:4px 8px;border-radius:6px;border:1px solid var(--border,rgba(255,255,255,0.12));background:transparent;color:var(--text-2,#cbd5e1);font-weight:600;cursor:pointer;">☐ Unselect Visible</button>
-                <button type="button" id="lm-unsel-all" style="padding:4px 8px;border-radius:6px;border:1px solid var(--border,rgba(255,255,255,0.12));background:transparent;color:#f43f5e;font-weight:600;cursor:pointer;">☐ Clear All</button>
-                <button type="button" id="lm-sel-invert" style="padding:4px 8px;border-radius:6px;border:1px solid var(--border,rgba(255,255,255,0.12));background:transparent;color:var(--text-2,#94a3b8);font-weight:600;cursor:pointer;">⇄ Invert</button>
-              </div>
-              <div id="lm-stmt-selected-summary" style="font-size:12px;color:var(--teal,#00f0ff);font-weight:700;">—</div>
+          <!-- Collapsible Select & Bulk Update Drawer (Hidden by default -> saves ~140px!) -->
+          <div id="lm-bulk-drawer" style="display:none;padding:8px 14px;flex-direction:column;gap:7px;border-bottom:1px solid rgba(129,140,248,0.25);background:rgba(15,23,42,0.92);flex-shrink:0;">
+            <div style="display:flex;gap:5px;flex-wrap:wrap;font-size:11px;">
+              <button type="button" id="lm-sel-new" style="padding:4px 8px;border-radius:6px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.12);color:#10b981;font-weight:600;cursor:pointer;">☑ Select New</button>
+              <button type="button" id="lm-sel-visible" style="padding:4px 8px;border-radius:6px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.12);color:#38bdf8;font-weight:600;cursor:pointer;">☑ Select Visible</button>
+              <button type="button" id="lm-unsel-visible" style="padding:4px 8px;border-radius:6px;border:1px solid var(--border,rgba(255,255,255,0.12));background:transparent;color:var(--text-2,#cbd5e1);font-weight:600;cursor:pointer;">☐ Unselect Visible</button>
+              <button type="button" id="lm-unsel-all" style="padding:4px 8px;border-radius:6px;border:1px solid var(--border,rgba(255,255,255,0.12));background:transparent;color:#f43f5e;font-weight:600;cursor:pointer;">☐ Clear All</button>
+              <button type="button" id="lm-sel-invert" style="padding:4px 8px;border-radius:6px;border:1px solid var(--border,rgba(255,255,255,0.12));background:transparent;color:var(--text-2,#94a3b8);font-weight:600;cursor:pointer;">⇄ Invert</button>
             </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11px;">
-                <button type="button" class="lm-stmt-filter-btn active" data-filter="all" style="padding:4px 10px;border-radius:999px;border:1px solid rgba(0,240,255,0.4);background:rgba(0,240,255,0.15);color:#00f0ff;font-weight:600;cursor:pointer;">All (${txs.length})</button>
-                <button type="button" class="lm-stmt-filter-btn" data-filter="new" style="padding:4px 10px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,0.1));background:transparent;color:var(--text-2,#94a3b8);font-weight:600;cursor:pointer;">✅ New (${newCount})</button>
-                <button type="button" class="lm-stmt-filter-btn" data-filter="duplicates" style="padding:4px 10px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,0.1));background:transparent;color:var(--text-2,#94a3b8);font-weight:600;cursor:pointer;">⚠️ Duplicates (${dupCount})</button>
-                <button type="button" class="lm-stmt-filter-btn" data-filter="review" style="padding:4px 10px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,0.1));background:transparent;color:var(--text-2,#94a3b8);font-weight:600;cursor:pointer;">🔍 Needs Review (${reviewCount})</button>
-              </div>
-              <input type="text" id="lm-stmt-search-input" placeholder="🔍 Search description, ref, category, amount… (Shift+click for range)" style="flex:1;min-width:210px;max-width:340px;background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:8px;color:#fff;padding:5px 10px;font-size:11px;" />
-            </div>
-
-            <!-- Bulk Edit Selected Bar -->
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;padding-top:4px;border-top:1px dashed rgba(255,255,255,0.06);">
-              <span style="color:#94a3b8;font-weight:600;">Bulk Update Checked:</span>
-              <input type="text" id="lm-bulk-cat" list="lm-stmt-cat-datalist" placeholder="Set Category…" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:6px;color:#fff;padding:3px 7px;font-size:11px;width:115px;" />
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;">
+              <span style="color:#94a3b8;font-weight:600;">Bulk:</span>
+              <input type="text" id="lm-bulk-cat" list="lm-stmt-cat-datalist" placeholder="Set Category…" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:6px;color:#fff;padding:3px 7px;font-size:11px;width:110px;" />
               <select id="lm-bulk-type" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:6px;color:#fff;padding:3px 6px;font-size:11px;">
                 <option value="">Type (Keep)</option>
                 <option value="out">EXPENSE</option>
@@ -1507,18 +1585,18 @@
                 <option value="Credit Card">Credit Card</option>
                 <option value="Cash">Cash</option>
               </select>
-              <input type="text" id="lm-bulk-tags" placeholder="Set Tags…" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:6px;color:#fff;padding:3px 7px;font-size:11px;width:105px;" />
-              <button type="button" id="lm-bulk-apply-btn" style="padding:4px 10px;border-radius:6px;border:none;background:rgba(99,102,241,0.25);color:#a5b4fc;font-weight:700;cursor:pointer;">Apply to Checked</button>
+              <input type="text" id="lm-bulk-tags" placeholder="Set Tags…" style="background:var(--bg3,#111736);border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:6px;color:#fff;padding:3px 7px;font-size:11px;width:95px;" />
+              <button type="button" id="lm-bulk-apply-btn" style="padding:4px 10px;border-radius:6px;border:none;background:rgba(99,102,241,0.28);color:#a5b4fc;font-weight:700;cursor:pointer;">Apply Checked</button>
               <button type="button" id="lm-bulk-flip-drcr-btn" style="padding:4px 10px;border-radius:6px;border:1px solid rgba(56,189,248,0.35);background:rgba(56,189,248,0.12);color:#38bdf8;font-weight:700;cursor:pointer;" title="Flip Expense ↔ Income on checked rows">⇄ Flip Dr/Cr</button>
             </div>
           </div>
 
-          <!-- Transaction Edit Table -->
-          <div style="flex:1;overflow-y:auto;padding:8px 18px;-webkit-overflow-scrolling:touch;">
+          <!-- Transaction Edit Table (Primary Workspace — Full Height!) -->
+          <div class="lm-stmt-table-scroll">
             <table style="width:100%;border-collapse:collapse;font-size:12px;color:var(--text,#f1f5f9);">
               <thead>
-                <tr style="border-bottom:1px solid var(--border,rgba(255,255,255,0.1));text-align:left;color:var(--text-3,#64748b);">
-                  <th style="padding:7px 4px;width:28px;"></th>
+                <tr style="text-align:left;color:var(--text-3,#64748b);">
+                  <th style="padding:7px 4px;width:28px;"><input type="checkbox" id="lm-master-vis-cb" title="Select/Unselect all visible rows" ${newCount > 0 ? 'checked' : ''} style="cursor:pointer;" /></th>
                   <th style="padding:7px 4px;">Date</th>
                   <th style="padding:7px 6px;">Description &amp; Status</th>
                   <th style="padding:7px 6px;">Category</th>
@@ -1538,7 +1616,7 @@
                     statusBadge = `<span style="font-size:10px;color:#10b981;background:rgba(16,185,129,0.14);padding:1px 6px;border-radius:4px;font-weight:600;">✓ Valid Repeat #${t.seqIndex}</span>`;
                   }
                   return `
-                  <tr class="lm-stmt-row" data-idx="${idx}" data-dup="${t.isDuplicate ? '1' : '0'}" data-review="${(t.dupStatus === 'near_match' || t.category === 'Other') ? '1' : '0'}" style="border-bottom:1px solid rgba(255,255,255,0.04);${t.isDuplicate ? 'opacity:0.5;background:rgba(245,158,11,0.04);' : ''}">
+                  <tr class="lm-stmt-row" data-idx="${idx}" data-type="${_esc(t.type || 'out')}" data-dup="${t.isDuplicate ? '1' : '0'}" data-review="${(t.dupStatus === 'near_match' || t.category === 'Other') ? '1' : '0'}" style="border-bottom:1px solid rgba(255,255,255,0.04);${t.isDuplicate ? 'opacity:0.5;background:rgba(245,158,11,0.04);' : ''}">
                     <td style="padding:6px 4px;">
                       <input type="checkbox" class="lm-stmt-row-cb" data-idx="${idx}" ${t.selected ? 'checked' : ''} style="cursor:pointer;" />
                     </td>
@@ -1635,12 +1713,15 @@
             </table>
           </div>
 
-          <div style="padding:12px 18px;border-top:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-            <button id="lm-stmt-cancel" style="padding:8px 16px;background:transparent;border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:8px;color:var(--text-2,#94a3b8);cursor:pointer;">Cancel</button>
+          <div style="padding:8px 14px;border-top:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;flex-shrink:0;background:rgba(0,0,0,0.22);">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <button id="lm-stmt-cancel" style="padding:7px 12px;background:transparent;border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:8px;color:var(--text-2,#94a3b8);font-size:12px;cursor:pointer;">Cancel</button>
+              <div id="lm-stmt-selected-summary" style="font-size:11.5px;color:var(--teal,#00f0ff);font-weight:700;">—</div>
+            </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button id="lm-stmt-reconcile-btn" style="padding:9px 15px;background:rgba(0,240,255,0.1);border:1px solid rgba(0,240,255,0.35);border-radius:8px;color:var(--teal,#00f0ff);font-weight:600;cursor:pointer;">⚖️ Reconcile Matrix</button>
-              <button id="lm-stmt-next-approve" style="padding:9px 20px;background:linear-gradient(135deg,#06b6d4,#3b82f6);border:none;border-radius:8px;color:#fff;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(6,182,212,0.3);">
-                Next: Review &amp; Approve →
+              <button id="lm-stmt-reconcile-btn" style="padding:8px 12px;background:rgba(0,240,255,0.1);border:1px solid rgba(0,240,255,0.35);border-radius:8px;color:var(--teal,#00f0ff);font-size:12px;font-weight:600;cursor:pointer;">⚖️ Reconcile</button>
+              <button id="lm-stmt-next-approve" style="padding:8px 18px;background:linear-gradient(135deg,#06b6d4,#3b82f6);border:none;border-radius:8px;color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(6,182,212,0.3);">
+                Next: Approve →
               </button>
             </div>
           </div>
@@ -1713,7 +1794,14 @@
         var t = txs[idx];
         var isD = row.dataset.dup === '1';
         var isR = row.dataset.review === '1';
-        var tabMatch = activeFilter === 'all' || (activeFilter === 'new' && !isD) || (activeFilter === 'duplicates' && isD) || (activeFilter === 'review' && isR);
+        var rType = t.type || row.dataset.type || 'out';
+        var tabMatch = activeFilter === 'all'
+          || (activeFilter === 'new' && !isD)
+          || (activeFilter === 'duplicates' && isD)
+          || (activeFilter === 'review' && isR)
+          || (activeFilter === 'out' && rType === 'out')
+          || (activeFilter === 'in' && rType === 'in')
+          || (activeFilter === 'transfer' && rType === 'transfer');
         var qMatch = !query || (
           String(t.name || '').toLowerCase().includes(query) ||
           String(t.rawDescription || '').toLowerCase().includes(query) ||
@@ -1899,6 +1987,34 @@
       };
     });
     document.getElementById('lm-stmt-search-input').oninput = applyVisibilityFilters;
+
+    // Collapsible Defaults & Bulk Toolbars + Master Visible Checkbox
+    var defBtn = document.getElementById('lm-toggle-defaults-btn');
+    var defDrawer = document.getElementById('lm-defaults-drawer');
+    if (defBtn && defDrawer) {
+      defBtn.onclick = function () {
+        var open = defDrawer.style.display === 'none' || !defDrawer.style.display;
+        defDrawer.style.display = open ? 'grid' : 'none';
+      };
+    }
+    var bulkBtn = document.getElementById('lm-toggle-bulk-btn');
+    var bulkDrawer = document.getElementById('lm-bulk-drawer');
+    if (bulkBtn && bulkDrawer) {
+      bulkBtn.onclick = function () {
+        var open = bulkDrawer.style.display === 'none' || !bulkDrawer.style.display;
+        bulkDrawer.style.display = open ? 'flex' : 'none';
+      };
+    }
+    var masterVisCb = document.getElementById('lm-master-vis-cb');
+    if (masterVisCb) {
+      masterVisCb.onchange = function () {
+        var check = !!this.checked;
+        modal.querySelectorAll('.lm-stmt-row').forEach(row => {
+          if (row.style.display !== 'none') setRowSelection(parseInt(row.dataset.idx, 10), check);
+        });
+        updateSelectedSummary();
+      };
+    }
 
     // Multi-Select / Unselect toolbar handlers
     document.getElementById('lm-sel-new').onclick = function () {
