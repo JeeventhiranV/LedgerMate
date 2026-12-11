@@ -553,7 +553,15 @@ function bindUI(){
   });
 
   const searchTx = document.getElementById('searchTx');
-  if (searchTx) searchTx.oninput = refreshRecentList;
+  if (searchTx) {
+    searchTx.oninput = () => {
+      if (typeof window._lmScheduleTxSearch === 'function') {
+        window._lmScheduleTxSearch();
+      } else {
+        refreshRecentList();
+      }
+    };
+  }
 
   const openBudgets = document.getElementById('openBudgets');
   if (openBudgets) openBudgets.onclick = showBudgetsModal;
@@ -564,7 +572,12 @@ function bindUI(){
   if (invBtn) invBtn.onclick = () => showPage('investments');
 
   const accFilter = document.getElementById('accountFilter');
-  if (accFilter) accFilter.onchange = refreshRecentList;
+  if (accFilter) {
+    accFilter.onchange = () => {
+      if (window._lmTxLedgerState) window._lmTxLedgerState.visibleLimit = window._lmTxLedgerState.pageSize || 50;
+      refreshRecentList();
+    };
+  }
 
   const clearData = document.getElementById('clearData');
   if (clearData) clearData.addEventListener('click', clearAllData);
@@ -599,17 +612,25 @@ function bindUI(){
  
 // --- Modal implementations --- for Quick Actions
 function showTransactionsModal() {
-  const txs = state.transactions.slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
+  const allTxs = Array.isArray(state.transactions) ? state.transactions : [];
+  const cap = 150;
+  const txs = (window.LM_TransactionService && typeof window.LM_TransactionService.queryTransactions === 'function')
+    ? window.LM_TransactionService.queryTransactions(allTxs, { limit: cap }).items
+    : allTxs.slice().sort((a, b) => (Date.parse(b.createdAt || b.date) || 0) - (Date.parse(a.createdAt || a.date) || 0)).slice(0, cap);
+
   const rows = txs.map(t =>
     `<tr>
-      <td class="p-1">${t.date}</td>
-      <td class="p-1">${t.category}</td>
-      <td class="p-1">${t.account}</td>
-      <td class="p-1">${t.type==='in'?'+':''}${fmtINR(t.amount)}</td>
-      <td class="p-1">${t.note||''}</td>
+      <td class="p-1">${escapeHtml(t.date || '')}</td>
+      <td class="p-1">${escapeHtml(t.category || '')}</td>
+      <td class="p-1">${escapeHtml(t.account || '')}</td>
+      <td class="p-1">${t.type === 'in' ? '+' : ''}${escapeHtml(fmtINR(t.amount))}</td>
+      <td class="p-1">${escapeHtml(t.note || '')}</td>
     </tr>`
   ).join('');
-  showSimpleModal('All Transactions', `<table class="w-full text-xs"><tr><th>Date</th><th>Category</th><th>Account</th><th>Amount</th><th>Note</th></tr>${rows||'<tr><td colspan=5>No transactions</td></tr>'}</table>`);
+  const banner = allTxs.length > cap
+    ? `<div style="font-size:11.5px;color:var(--text-3);margin-bottom:8px;">Showing latest ${cap} of ${allTxs.length.toLocaleString('en-IN')} transactions. Use <b>Master Transactions Ledger</b> for full search &amp; period filtering.</div>`
+    : '';
+  showSimpleModal('All Transactions', `${banner}<table class="w-full text-xs"><tr><th>Date</th><th>Category</th><th>Account</th><th>Amount</th><th>Note</th></tr>${rows || '<tr><td colspan=5>No transactions</td></tr>'}</table>`);
 }
 async function showBudgetsModal() {
   const month = new Date().toISOString().slice(0, 7);
@@ -1878,6 +1899,7 @@ window.LM_getActivePage = function() {
 
 function _doRenderAll(){
   _renderAllTimer = null;
+  try { window.LM_TransactionService?.invalidateIndex?.(); } catch (e) {}
   renderDropdowns();
   checkBudgetAlerts();
   //renderNotifications();
@@ -1890,7 +1912,7 @@ function _doRenderAll(){
     try { renderHeroCard(); } catch(e) { console.warn('[LM] renderHeroCard error:', e); }
     renderKPIs();
     renderCharts();
-    refreshRecentList();
+    window._lmTxListDirty = true;
     renderHeatmap();
     renderBudgetOverview();
     renderDashboardCreditCardReminders();
@@ -1899,15 +1921,43 @@ function _doRenderAll(){
     try { window.LM_DashboardUpgrade?.refresh(); } catch(e) {}
     try { applyDashboardConfig(); } catch(e) {}
   } else if (curPage === 'transactions') {
-    refreshRecentList();
+    refreshRecentList(true);
+  } else {
+    window._lmTxListDirty = true;
   }
 }
 
 function renderDropdowns(){
+  const esc = typeof escapeHtml === 'function' ? escapeHtml : (s => String(s == null ? '' : s));
   const sel = document.getElementById('accountFilter');
-  if (!sel) return;
-  sel.innerHTML = '<option value="all">All Accounts</option>' +
-    (state.dropdowns?.accounts || []).map(a=>`<option value="${a}">${a}</option>`).join('');
+  if (sel) {
+    const prevVal = sel.value || 'all';
+    const configured = (state.dropdowns?.accounts || []);
+    const indexed = (window.LM_TransactionService?.getFacets?.(state.transactions || [])?.accounts) || [];
+    const accounts = Array.from(new Set(configured.concat(indexed))).filter(Boolean);
+    sel.innerHTML = '<option value="all">All Accounts</option>' +
+      accounts.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
+    if (prevVal && (prevVal === 'all' || accounts.includes(prevVal))) {
+      sel.value = prevVal;
+    } else {
+      sel.value = 'all';
+    }
+  }
+
+  const catSel = document.getElementById('txCatFilter');
+  if (catSel) {
+    const prevCat = catSel.value || 'all';
+    const cfgCats = (state.dropdowns?.categories || []);
+    const idxCats = (window.LM_TransactionService?.getFacets?.(state.transactions || [])?.categories) || [];
+    const cats = Array.from(new Set(cfgCats.concat(idxCats))).filter(Boolean).sort((a, b) => a.localeCompare(b));
+    catSel.innerHTML = '<option value="all">All Categories</option>' +
+      cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    if (prevCat && (prevCat === 'all' || cats.includes(prevCat))) {
+      catSel.value = prevCat;
+    } else {
+      catSel.value = 'all';
+    }
+  }
 }
 function parseKpiRange(){
   const el = document.getElementById('kpiRange');
@@ -2265,12 +2315,31 @@ function renderHeatmap() {
 }
 
 window._lmTxQuickFilter = 'all';
+window._lmTxLedgerState = {
+  pageSize: 50,
+  visibleLimit: 50,
+  period: 'all',
+  dateFrom: '',
+  dateTo: '',
+  category: 'all',
+  sortBy: 'newest',
+  selectionMode: false,
+  selectedIds: new Set(),
+  lastMatchedItems: [],
+  lastAllMatchedCount: 0,
+  initializedControls: false,
+  autoPeriodInitialized: false
+};
+
 window.applyTxQuickFilter = function(filter) {
   window._lmTxQuickFilter = filter || 'all';
+  if (window._lmTxLedgerState) {
+    window._lmTxLedgerState.visibleLimit = window._lmTxLedgerState.pageSize || 50;
+  }
   document.querySelectorAll('.tx-quick-chip').forEach(c => {
-    c.classList.toggle('active', c.dataset.filter === filter);
+    c.classList.toggle('active', c.dataset.filter === window._lmTxQuickFilter);
   });
-  refreshRecentList();
+  refreshRecentList(true);
 };
 
 async function handleDeleteTx(id) {
@@ -2303,6 +2372,7 @@ async function handleDeleteTx(id) {
     const deletedTx = (state.transactions || []).find((x) => x.id === id);
     await del('transactions', id);
     state.transactions = state.transactions.filter((x) => x.id !== id);
+    if (window._lmTxLedgerState?.selectedIds) window._lmTxLedgerState.selectedIds.delete(id);
     renderAll();
     autoBackup();
     try { window.LM_Haptic?.success(); } catch (err) {}
@@ -2331,9 +2401,126 @@ async function handleDeleteTx(id) {
   }
 }
 
+function _updateTxBulkBar() {
+  const st = window._lmTxLedgerState;
+  const bar = document.getElementById('txBulkActionBar');
+  const toggleBtn = document.getElementById('txBulkToggleBtn');
+  const countEl = document.getElementById('txBulkCountLabel');
+  if (toggleBtn) {
+    toggleBtn.classList.toggle('active', Boolean(st.selectionMode));
+    toggleBtn.textContent = st.selectionMode ? '✕ Done Select' : '☑️ Select';
+  }
+  if (!bar) return;
+  bar.style.display = st.selectionMode ? 'flex' : 'none';
+  if (countEl) {
+    countEl.textContent = `${st.selectedIds.size} selected`;
+  }
+}
+
+function openInspectTransactionModal(id) {
+  const t = (state.transactions || []).find(x => String(x.id) === String(id));
+  if (!t) return;
+  const esc = typeof escapeHtml === 'function' ? escapeHtml : (s => String(s == null ? '' : s));
+  const normType = t.type === 'expense' ? 'out' : (t.type === 'income' ? 'in' : (t.type || 'out'));
+  const typeLabel = normType === 'in' ? '💰 Income' : normType === 'transfer' ? '🔄 Transfer' : '💸 Expense';
+  const amtSign = normType === 'in' ? '+' : normType === 'transfer' ? '⇄ ' : '−';
+  const amtColor = normType === 'in' ? 'var(--emerald)' : normType === 'transfer' ? '#38bdf8' : 'var(--rose)';
+  const acctText = normType === 'transfer' && (t.toAccount || t.transferTo)
+    ? `${esc(t.account || '—')} → ${esc(t.toAccount || t.transferTo)}`
+    : esc(t.account || '—');
+
+  const metaRow = (label, val) => val
+    ? `<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12.5px;"><span style="color:var(--text-3);">${label}</span><span style="color:var(--text);font-weight:600;text-align:right;word-break:break-word;">${val}</span></div>`
+    : '';
+
+  const html = `
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div style="padding:14px;border-radius:14px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div>
+          <div style="font-size:11px;color:var(--text-3);margin-bottom:2px;">${typeLabel} · ${esc(t.category || 'Uncategorized')}</div>
+          <div style="font-size:15px;font-weight:700;color:var(--text);">${esc(t.note || '(No Note)')}</div>
+        </div>
+        <div style="font-family:var(--font-m);font-size:18px;font-weight:800;color:${amtColor};white-space:nowrap;">${amtSign}${esc(fmtINR(t.amount))}</div>
+      </div>
+      <div>
+        ${metaRow('Date', esc(t.date || '—'))}
+        ${metaRow('Account', acctText)}
+        ${metaRow('Payment Mode', esc(t.paymentMode || ''))}
+        ${metaRow('UTR / Ref #', t.refNo ? `<span style="font-family:var(--font-m);">${esc(t.refNo)}</span>` : '')}
+        ${metaRow('Tags', esc(t.tags || ''))}
+        ${metaRow('Recurrence', t.recurrence && t.recurrence !== 'none' && t.recurrence !== 'None' ? esc(t.recurrence) : '')}
+        ${metaRow('Reconciled', t.reconciled ? '<span style="color:var(--emerald);">✓ Verified with Statement</span>' : '<span style="color:var(--text-3);">Unreconciled</span>')}
+        ${t.interlink?.sourceModule ? metaRow('Source Module', esc(`${t.interlink.sourceModule}${t.interlink.entityName ? ' · ' + t.interlink.entityName : ''}`)) : ''}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:4px;">
+        <button type="button" id="inspectToggleRecBtn" class="lm-btn lm-btn-secondary" style="flex:1;min-width:120px;">${t.reconciled ? 'Mark Unreconciled' : '✓ Mark Reconciled'}</button>
+        <button type="button" id="inspectDupBtn" class="lm-btn lm-btn-secondary" style="flex:1;min-width:110px;">⧉ Duplicate</button>
+        <button type="button" id="inspectEditBtn" class="lm-btn lm-btn-primary" style="flex:1;min-width:100px;">✏️ Edit</button>
+        <button type="button" id="inspectSplitBtn" class="lm-btn lm-btn-secondary" style="flex:1;min-width:95px;">✂️ Split</button>
+        <button type="button" id="inspectDelBtn" class="lm-btn lm-btn-secondary" style="color:var(--rose);border-color:rgba(244,63,94,0.35);">🗑️ Delete</button>
+      </div>
+    </div>`;
+
+  showSimpleModal('Transaction Details', html);
+  const closeSimple = () => {
+    const ov = document.getElementById('simpleModalOverlay') || document.querySelector('.modal-overlay.show');
+    if (ov) ov.querySelector('.modal-close')?.click?.();
+  };
+
+  setTimeout(() => {
+    const recBtn = document.getElementById('inspectToggleRecBtn');
+    if (recBtn) {
+      recBtn.onclick = async () => {
+        t.reconciled = !t.reconciled;
+        t.modifiedAt = nowISO1();
+        await put('transactions', t);
+        closeSimple();
+        renderAll();
+        autoBackup();
+        showToast(t.reconciled ? 'Marked reconciled' : 'Marked unreconciled', 'success');
+      };
+    }
+    const dupBtn = document.getElementById('inspectDupBtn');
+    if (dupBtn) {
+      dupBtn.onclick = () => {
+        closeSimple();
+        openAddTransactionModal({
+          type: normType,
+          amount: t.amount,
+          category: t.category,
+          account: t.account,
+          toAccount: t.toAccount,
+          note: t.note,
+          date: nowISO()
+        });
+      };
+    }
+    const editBtn = document.getElementById('inspectEditBtn');
+    if (editBtn) editBtn.onclick = () => { closeSimple(); openEditTransactionModal(t.id); };
+    const splitBtn = document.getElementById('inspectSplitBtn');
+    if (splitBtn) splitBtn.onclick = () => { closeSimple(); if (typeof openSplitModal === 'function') openSplitModal(t.id); };
+    const delBtn = document.getElementById('inspectDelBtn');
+    if (delBtn) delBtn.onclick = () => { closeSimple(); handleDeleteTx(t.id); };
+  }, 20);
+}
+window.openInspectTransactionModal = openInspectTransactionModal;
+
 function _attachTxListDelegation(listEl) {
   if (!listEl || listEl._lmDelegated) return;
   listEl._lmDelegated = true;
+
+  listEl.addEventListener('change', (e) => {
+    const cb = e.target.closest('.tx-row-select');
+    if (!cb) return;
+    const id = cb.dataset.id;
+    const st = window._lmTxLedgerState;
+    if (!id || !st) return;
+    if (cb.checked) st.selectedIds.add(id);
+    else st.selectedIds.delete(id);
+    const row = cb.closest('.tx-item');
+    if (row) row.classList.toggle('tx-item-selected', cb.checked);
+    _updateTxBulkBar();
+  });
 
   listEl.addEventListener('click', (e) => {
     const delBtn = e.target.closest('.delTx');
@@ -2366,80 +2553,414 @@ function _attachTxListDelegation(listEl) {
       }
       return;
     }
+
+    if (e.target.closest('.tx-select-wrap')) return;
+
+    const inspectEl = e.target.closest('.tx-left[data-inspect-id]');
+    if (inspectEl) {
+      const id = inspectEl.dataset.inspectId;
+      if (window._lmTxLedgerState?.selectionMode) {
+        const cb = inspectEl.closest('.tx-item')?.querySelector('.tx-row-select');
+        if (cb) {
+          cb.checked = !cb.checked;
+          cb.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        return;
+      }
+      openInspectTransactionModal(id);
+    }
   });
 }
 
-function refreshRecentList() {
+function _resetTxLedgerFilters() {
+  const st = window._lmTxLedgerState;
+  st.period = 'all';
+  st.dateFrom = '';
+  st.dateTo = '';
+  st.category = 'all';
+  st.sortBy = 'newest';
+  st.visibleLimit = st.pageSize;
+  window._lmTxQuickFilter = 'all';
+
+  const periodEl = document.getElementById('txPeriodFilter');
+  const accEl = document.getElementById('accountFilter');
+  const catEl = document.getElementById('txCatFilter');
+  const sortEl = document.getElementById('txSortSelect');
+  const searchEl = document.getElementById('searchTx');
+  const customRow = document.getElementById('txCustomDateRow');
+  const clearBtn = document.getElementById('txSearchClearBtn');
+
+  if (periodEl) periodEl.value = 'all';
+  if (accEl) accEl.value = 'all';
+  if (catEl) catEl.value = 'all';
+  if (sortEl) sortEl.value = 'newest';
+  if (searchEl) searchEl.value = '';
+  if (customRow) customRow.style.display = 'none';
+  if (clearBtn) clearBtn.style.display = 'none';
+  document.querySelectorAll('.tx-quick-chip').forEach(c => c.classList.toggle('active', c.dataset.filter === 'all'));
+  refreshRecentList(true);
+}
+
+function _initTxLedgerControls() {
+  const st = window._lmTxLedgerState;
+  if (st.initializedControls) return;
+  const pageEl = document.getElementById('page-transactions');
+  if (!pageEl) return;
+  st.initializedControls = true;
+
+  const periodEl = document.getElementById('txPeriodFilter');
+  const customRow = document.getElementById('txCustomDateRow');
+  const applyCustomBtn = document.getElementById('txApplyCustomDateBtn');
+  const catEl = document.getElementById('txCatFilter');
+  const sortEl = document.getElementById('txSortSelect');
+  const bulkBtn = document.getElementById('txBulkToggleBtn');
+  const clearBtn = document.getElementById('txSearchClearBtn');
+  const resetBtn = document.getElementById('txResetFiltersBtn');
+  const searchEl = document.getElementById('searchTx');
+
+  if (periodEl) {
+    periodEl.onchange = () => {
+      st.period = periodEl.value || 'all';
+      st.visibleLimit = st.pageSize;
+      if (customRow) customRow.style.display = st.period === 'custom' ? 'flex' : 'none';
+      if (st.period !== 'custom') refreshRecentList(true);
+    };
+  }
+  if (applyCustomBtn) {
+    applyCustomBtn.onclick = () => {
+      st.dateFrom = document.getElementById('txDateFrom')?.value || '';
+      st.dateTo = document.getElementById('txDateTo')?.value || '';
+      st.visibleLimit = st.pageSize;
+      refreshRecentList(true);
+    };
+  }
+  if (catEl) {
+    catEl.onchange = () => {
+      st.category = catEl.value || 'all';
+      st.visibleLimit = st.pageSize;
+      refreshRecentList(true);
+    };
+  }
+  if (sortEl) {
+    sortEl.onchange = () => {
+      st.sortBy = sortEl.value || 'newest';
+      refreshRecentList(true);
+    };
+  }
+  if (bulkBtn) {
+    bulkBtn.onclick = () => {
+      st.selectionMode = !st.selectionMode;
+      if (!st.selectionMode) st.selectedIds.clear();
+      _updateTxBulkBar();
+      refreshRecentList(true);
+    };
+  }
+  if (clearBtn && searchEl) {
+    clearBtn.onclick = () => {
+      searchEl.value = '';
+      clearBtn.style.display = 'none';
+      document.getElementById('searchSuggestions')?.classList.add('hidden');
+      st.visibleLimit = st.pageSize;
+      refreshRecentList(true);
+      searchEl.focus();
+    };
+  }
+  if (resetBtn) {
+    resetBtn.onclick = _resetTxLedgerFilters;
+  }
+
+  // Bulk toolbar buttons
+  document.getElementById('txBulkSelLoadedBtn')?.addEventListener('click', () => {
+    (st.lastMatchedItems || []).forEach(t => st.selectedIds.add(t.id));
+    _updateTxBulkBar();
+    refreshRecentList(true);
+  });
+  document.getElementById('txBulkClearSelBtn')?.addEventListener('click', () => {
+    st.selectedIds.clear();
+    _updateTxBulkBar();
+    refreshRecentList(true);
+  });
+  document.getElementById('txBulkReconcileBtn')?.addEventListener('click', async () => {
+    const ids = Array.from(st.selectedIds);
+    if (!ids.length) { showToast('Select at least one transaction', 'info'); return; }
+    const count = await window.LM_TransactionService.bulkUpdate(ids, { reconciled: true });
+    st.selectedIds.clear();
+    renderAll();
+    autoBackup();
+    showToast(`✓ Marked ${count} transaction${count === 1 ? '' : 's'} as reconciled`, 'success');
+  });
+  document.getElementById('txBulkCategoryBtn')?.addEventListener('click', () => {
+    const ids = Array.from(st.selectedIds);
+    if (!ids.length) { showToast('Select at least one transaction', 'info'); return; }
+    const cats = (state.dropdowns?.categories || ['Food', 'Groceries', 'Transport', 'Bills', 'Shopping', 'Other']);
+    const esc = typeof escapeHtml === 'function' ? escapeHtml : (s => String(s == null ? '' : s));
+    showSimpleModal('Set Category for ' + ids.length + ' Transactions', `
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <select id="lmBulkCatPick" class="form-input">${cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
+        <button type="button" id="lmBulkCatSaveBtn" class="lm-btn lm-btn-primary">Apply Category</button>
+      </div>
+    `);
+    setTimeout(() => {
+      const btn = document.getElementById('lmBulkCatSaveBtn');
+      if (btn) btn.onclick = async () => {
+        const picked = document.getElementById('lmBulkCatPick')?.value;
+        if (!picked) return;
+        const count = await window.LM_TransactionService.bulkUpdate(ids, { category: picked });
+        document.querySelector('.modal-overlay.show .modal-close')?.click();
+        st.selectedIds.clear();
+        renderAll();
+        autoBackup();
+        showToast(`Updated category to ${picked} for ${count} row(s)`, 'success');
+      };
+    }, 20);
+  });
+  document.getElementById('txBulkExportBtn')?.addEventListener('click', () => {
+    const ids = st.selectedIds;
+    const subset = ids.size > 0
+      ? (state.transactions || []).filter(t => ids.has(t.id))
+      : st.lastMatchedItems;
+    exportTransactionsCSV(subset, ids.size > 0 ? 'transactions-selected' : 'transactions-filtered');
+  });
+  document.getElementById('txBulkDeleteBtn')?.addEventListener('click', async () => {
+    const ids = Array.from(st.selectedIds);
+    if (!ids.length) { showToast('Select at least one transaction', 'info'); return; }
+    if (!confirm(`Delete ${ids.length} selected transaction${ids.length === 1 ? '' : 's'}?`)) return;
+    const removed = await window.LM_TransactionService.bulkDelete(ids);
+    state.transactions = (state.transactions || []).filter(t => !st.selectedIds.has(t.id));
+    st.selectedIds.clear();
+    renderAll();
+    autoBackup();
+    if (typeof window.showUndoToast === 'function' && removed.length) {
+      window.showUndoToast(`Deleted ${removed.length} transactions`, async () => {
+        for (const item of removed) {
+          await put('transactions', item);
+          state.transactions.push(item);
+          if (window.LM_CloudSync?.removeTombstone) window.LM_CloudSync.removeTombstone('transactions', item.id);
+        }
+        window.LM_TransactionService?.invalidateIndex();
+        renderAll();
+        autoBackup();
+        showToast(`Restored ${removed.length} transactions`, 'success');
+      }, 6000);
+    } else {
+      showToast(`Deleted ${removed.length} transactions`, 'success');
+    }
+  });
+}
+
+function _renderTxSummaryStrip(summary, totalDatasetCount) {
+  const stripEl = document.getElementById('txLedgerSummaryStrip');
+  if (!stripEl) return;
+  const esc = typeof escapeHtml === 'function' ? escapeHtml : (s => String(s == null ? '' : s));
+  const net = summary.netCashflow || 0;
+  const netCls = net >= 0 ? 'in' : 'out';
+  const netSign = net >= 0 ? '+' : '−';
+  stripEl.innerHTML = `
+    <div class="tx-sum-pill">
+      <span class="tx-sum-label">Matched Inflow</span>
+      <span class="tx-sum-val in">+${esc(fmtINR(summary.totalIn || 0))}</span>
+      <span class="tx-sum-sub">${summary.matchedCount.toLocaleString('en-IN')} matched</span>
+    </div>
+    <div class="tx-sum-pill">
+      <span class="tx-sum-label">Matched Outflow</span>
+      <span class="tx-sum-val out">−${esc(fmtINR(summary.totalOut || 0))}</span>
+      <span class="tx-sum-sub">${summary.unreconciledCount.toLocaleString('en-IN')} unreconciled</span>
+    </div>
+    <div class="tx-sum-pill">
+      <span class="tx-sum-label">Transfers</span>
+      <span class="tx-sum-val transfer">⇄ ${esc(fmtINR(summary.totalTransfer || 0))}</span>
+      <span class="tx-sum-sub">${totalDatasetCount.toLocaleString('en-IN')} total stored</span>
+    </div>
+    <div class="tx-sum-pill">
+      <span class="tx-sum-label">Net Cashflow</span>
+      <span class="tx-sum-val ${netCls}">${netSign}${esc(fmtINR(Math.abs(net)))}</span>
+      <span class="tx-sum-sub">${net >= 0 ? 'Surplus' : 'Net Spend'}</span>
+    </div>
+  `;
+}
+
+function _renderTxLedgerFooter(loadedCount, matchedCount, totalDatasetCount, hasMore, listEl) {
+  const footerEl = document.getElementById('txLedgerFooter');
+  if (!footerEl) return;
+  if (matchedCount === 0) {
+    footerEl.innerHTML = `<span>0 of ${totalDatasetCount.toLocaleString('en-IN')} total transactions</span>`;
+    return;
+  }
+
+  const remaining = Math.max(0, matchedCount - loadedCount);
+  const nextStep = Math.min(window._lmTxLedgerState.pageSize || 50, remaining);
+  footerEl.innerHTML = `
+    <span>Showing <strong>${loadedCount.toLocaleString('en-IN')}</strong> of <strong>${matchedCount.toLocaleString('en-IN')}</strong> matched${matchedCount < totalDatasetCount ? ` (${totalDatasetCount.toLocaleString('en-IN')} total)` : ''}</span>
+    <div class="tx-footer-actions">
+      ${hasMore ? `<button type="button" id="txLoadMoreBtn" class="lm-btn lm-btn-secondary" style="padding:6px 12px;font-size:12px;">+ Load Next ${nextStep}</button>` : ''}
+      ${remaining > nextStep ? `<button type="button" id="txLoadAllBtn" class="lm-btn lm-btn-secondary" style="padding:6px 10px;font-size:12px;">Load All (${matchedCount})</button>` : ''}
+      ${loadedCount > 20 ? `<button type="button" id="txScrollTopBtn" class="lm-btn lm-btn-secondary" style="padding:6px 10px;font-size:12px;">↑ Top</button>` : ''}
+    </div>
+  `;
+
+  const loadBtn = document.getElementById('txLoadMoreBtn');
+  if (loadBtn) {
+    loadBtn.onclick = () => {
+      window._lmTxLedgerState.visibleLimit += (window._lmTxLedgerState.pageSize || 50);
+      refreshRecentList(true);
+    };
+  }
+  const loadAllBtn = document.getElementById('txLoadAllBtn');
+  if (loadAllBtn) {
+    loadAllBtn.onclick = () => {
+      window._lmTxLedgerState.visibleLimit = matchedCount;
+      refreshRecentList(true);
+    };
+  }
+  const topBtn = document.getElementById('txScrollTopBtn');
+  if (topBtn) {
+    topBtn.onclick = () => {
+      if (window._lmRecentListVirtual) window._lmRecentListVirtual.scrollToIndex(0);
+      else if (listEl) listEl.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+  }
+}
+
+function refreshRecentList(force = false) {
   const searchEl = document.getElementById('searchTx');
   const listEl   = document.getElementById('recentList');
   const accEl    = document.getElementById('accountFilter');
+  const catEl    = document.getElementById('txCatFilter');
+  const periodEl = document.getElementById('txPeriodFilter');
+  const sortEl   = document.getElementById('txSortSelect');
   if (!listEl) return;
+
+  // Defer DOM work if Transactions page is currently hidden and not forced
+  const pageTxEl = document.getElementById('page-transactions');
+  if (!force && pageTxEl && pageTxEl.style.display === 'none') {
+    window._lmTxListDirty = true;
+    return;
+  }
+  window._lmTxListDirty = false;
+
+  _initTxLedgerControls();
+  _attachTxListDelegation(listEl);
+
+  const st = window._lmTxLedgerState;
+  const allTxs = Array.isArray(state.transactions) ? state.transactions : [];
+
+  // Adaptive default period on first visit with large dataset (>250 txs): keep initial view crisp
+  if (!st.autoPeriodInitialized && allTxs.length > 250 && periodEl && periodEl.value === 'all' && !searchEl?.value) {
+    st.autoPeriodInitialized = true;
+    st.period = 'last_90';
+    periodEl.value = 'last_90';
+  } else {
+    st.autoPeriodInitialized = true;
+  }
 
   const q   = searchEl?.value?.toLowerCase?.()?.trim() || '';
   const acc = accEl?.value || 'all';
+  const cat = catEl?.value || st.category || 'all';
+  const sortBy = sortEl?.value || st.sortBy || 'newest';
+  const period = periodEl?.value || st.period || 'all';
+  st.period = period;
+  st.category = cat;
+  st.sortBy = sortBy;
 
-  _attachTxListDelegation(listEl);
+  const clearBtn = document.getElementById('txSearchClearBtn');
+  if (clearBtn) clearBtn.style.display = q ? 'flex' : 'none';
 
-  let items = [];
-  if (window.LM_TransactionService && typeof window.LM_TransactionService.filterTransactions === 'function') {
-    items = window.LM_TransactionService.filterTransactions(state.transactions || [], q, acc, window._lmTxQuickFilter);
-  } else {
-    // Fallback filter
-    const tokens = q ? q.split(/\s+/) : [];
-    let sourceTx = (state.transactions || []).slice();
-    if (!q) {
-      sourceTx.sort((a, b) => new Date(b.createdAt || b.date) - new Date(a.createdAt || a.date));
-      sourceTx = sourceTx.slice(0, 100);
-    }
-    items = sourceTx.sort((a, b) => new Date(b.createdAt || b.date) - new Date(a.createdAt || a.date)).filter(t => {
-      if (acc !== 'all' && acc && acc !== t.account) return false;
-      return true;
+  const hasCustomFilter = Boolean(q || acc !== 'all' || cat !== 'all' || period !== 'all' || (window._lmTxQuickFilter && window._lmTxQuickFilter !== 'all'));
+  const resetBtn = document.getElementById('txResetFiltersBtn');
+  if (resetBtn) resetBtn.style.display = hasCustomFilter ? 'inline-flex' : 'none';
+
+  // Auto-expand search across All History if user actively queries while narrowed by default window? No, keep explicit or fallback cleanly; allow TransactionService query
+  let queryRes;
+  if (window.LM_TransactionService && typeof window.LM_TransactionService.queryTransactions === 'function') {
+    queryRes = window.LM_TransactionService.queryTransactions(allTxs, {
+      query: q,
+      account: acc,
+      quickFilter: window._lmTxQuickFilter,
+      category: cat,
+      period,
+      dateFrom: st.dateFrom,
+      dateTo: st.dateTo,
+      sortBy,
+      limit: st.visibleLimit
     });
+  } else {
+    const sliced = allTxs.slice(0, st.visibleLimit);
+    queryRes = {
+      items: sliced,
+      allMatchedCount: allTxs.length,
+      totalDatasetCount: allTxs.length,
+      summary: { totalIn: 0, totalOut: 0, totalTransfer: 0, netCashflow: 0, matchedCount: allTxs.length, unreconciledCount: 0 },
+      groupStats: {},
+      hasMore: sliced.length < allTxs.length
+    };
   }
+
+  const items = queryRes.items;
+  st.lastMatchedItems = items;
+  st.lastAllMatchedCount = queryRes.allMatchedCount;
+
+  _renderTxSummaryStrip(queryRes.summary, queryRes.totalDatasetCount);
+  _renderTxLedgerFooter(items.length, queryRes.allMatchedCount, queryRes.totalDatasetCount, queryRes.hasMore, listEl);
+  _updateTxBulkBar();
 
   if (items.length === 0) {
     if (window._lmRecentListVirtual) {
       window._lmRecentListVirtual.destroy();
       window._lmRecentListVirtual = null;
     }
-    listEl.innerHTML = '<div class="tx-empty-msg">📋 No transactions found</div>';
+    const hint = (period !== 'all' && allTxs.length > 0)
+      ? `<div style="margin-top:8px;"><button type="button" class="lm-btn lm-btn-secondary" style="font-size:12px;" onclick="document.getElementById('txPeriodFilter').value='all';document.getElementById('txPeriodFilter').dispatchEvent(new Event('change'));">Switch to All History (${allTxs.length.toLocaleString('en-IN')} txs)</button></div>`
+      : '';
+    listEl.innerHTML = `<div class="tx-empty-msg">📋 No transactions match these filters${hint}</div>`;
     return;
   }
 
-  // Build items with date separators
-  const displayItems = [];
-  let lastDateGroup = null;
-  items.forEach((t) => {
-    const dateLabel = window.LM_TransactionService
-      ? window.LM_TransactionService.getDateLabel(t.date)
-      : (t.date || 'Transactions');
-    if (dateLabel !== lastDateGroup) {
-      lastDateGroup = dateLabel;
-      displayItems.push({ _isDateHeader: true, label: dateLabel });
-    }
-    displayItems.push(t);
-  });
+  const displayItems = window.LM_TransactionService?.buildDisplayItems
+    ? window.LM_TransactionService.buildDisplayItems(items, queryRes.groupStats, sortBy)
+    : items;
 
-  // Use VirtualList for large lists (> 25 items) if available
-  if (window.LM_VirtualList && displayItems.length > 25) {
+  const rowOpts = {
+    selectionMode: st.selectionMode,
+    selectedIds: st.selectedIds
+  };
+
+  // Virtualized scrolling for lists (> 20 display items) with heterogeneous row heights
+  if (window.LM_VirtualList && displayItems.length > 20) {
+    const onEndTrigger = queryRes.hasMore
+      ? () => {
+          st.visibleLimit += (st.pageSize || 50);
+          refreshRecentList(true);
+        }
+      : null;
+
     if (window._lmRecentListVirtual && window._lmRecentListVirtual.container === listEl) {
+      window._lmRecentListVirtual.onEndReached = onEndTrigger;
+      window._lmRecentListVirtual.renderItem = (item) => {
+        if (item._isDateHeader) {
+          return window.LM_TransactionService?.buildDateHeaderNode
+            ? window.LM_TransactionService.buildDateHeaderNode(item)
+            : `<div class="tx-date-separator"><span class="tx-date-badge">${item.label}</span></div>`;
+        }
+        return window.LM_TransactionService ? window.LM_TransactionService.buildRowHTML(item, q, rowOpts) : '';
+      };
       window._lmRecentListVirtual.updateItems(displayItems);
     } else {
       if (window._lmRecentListVirtual) window._lmRecentListVirtual.destroy();
       window._lmRecentListVirtual = new window.LM_VirtualList({
         container: listEl,
         items: displayItems,
-        itemHeight: 70,
+        itemHeight: 72,
+        getItemHeight: (item) => item._isDateHeader ? 36 : 74,
         overscan: 6,
+        onEndReached: onEndTrigger,
         renderItem: (item) => {
           if (item._isDateHeader) {
-            const sep = document.createElement('div');
-            sep.className = 'tx-date-separator';
-            sep.innerHTML = `<span class="tx-date-badge">${item.label}</span>`;
-            return sep;
+            return window.LM_TransactionService?.buildDateHeaderNode
+              ? window.LM_TransactionService.buildDateHeaderNode(item)
+              : `<div class="tx-date-separator"><span class="tx-date-badge">${item.label}</span></div>`;
           }
           if (window.LM_TransactionService) {
-            return window.LM_TransactionService.buildRowHTML(item, q);
+            return window.LM_TransactionService.buildRowHTML(item, q, rowOpts);
           }
           return '';
         }
@@ -2448,31 +2969,32 @@ function refreshRecentList() {
     return;
   }
 
-  // Direct DOM render for short lists or if VirtualList is not active
   if (window._lmRecentListVirtual) {
     window._lmRecentListVirtual.destroy();
     window._lmRecentListVirtual = null;
   }
   listEl.innerHTML = '';
+  const frag = document.createDocumentFragment();
   displayItems.forEach(item => {
     if (item._isDateHeader) {
-      const sep = document.createElement('div');
-      sep.className = 'tx-date-separator';
-      sep.innerHTML = `<span class="tx-date-badge">${item.label}</span>`;
-      listEl.appendChild(sep);
+      if (window.LM_TransactionService?.buildDateHeaderNode) {
+        frag.appendChild(window.LM_TransactionService.buildDateHeaderNode(item));
+      } else {
+        const sep = document.createElement('div');
+        sep.className = 'tx-date-separator';
+        sep.innerHTML = `<span class="tx-date-badge">${item.label}</span>`;
+        frag.appendChild(sep);
+      }
     } else if (window.LM_TransactionService) {
-      const rowHTML = window.LM_TransactionService.buildRowHTML(item, q);
+      const rowHTML = window.LM_TransactionService.buildRowHTML(item, q, rowOpts);
       const temp = document.createElement('div');
       temp.innerHTML = rowHTML;
-      listEl.appendChild(temp.firstElementChild || temp);
+      frag.appendChild(temp.firstElementChild || temp);
     }
   });
-
-  // Direct onclick fallback bindings
-  document.querySelectorAll('.delTx').forEach(btn => btn.onclick = (e) => handleDeleteTx(e.target.dataset.id));
-  document.querySelectorAll('.editTx').forEach(btn => btn.onclick = (e) => openEditTransactionModal(e.target.dataset.id));
-  document.querySelectorAll('.splitTx').forEach(btn => btn.onclick = (e) => openSplitModal(e.target.dataset.id));
+  listEl.appendChild(frag);
 }
+if (typeof window !== 'undefined') window.refreshRecentList = refreshRecentList;
 function openEditTransactionModal(id) {
   const t = state.transactions.find(x => x.id === id);
   if (!t) return;
@@ -3640,8 +4162,36 @@ async function importCSVText(txt){
   showToast('Imported '+imported.length+' rows', 'success');
 }
 
-async function exportTransactionsCSV(){
-  const rowObjects = state.transactions.map(t => ({
+async function exportTransactionsCSV(customTxList = null, filePrefix = 'transactions'){
+  let sourceList = Array.isArray(customTxList) ? customTxList : null;
+  if (!sourceList) {
+    const st = window._lmTxLedgerState;
+    const isTxPage = window.LM_getActivePage?.() === 'transactions';
+    const hasFilter = isTxPage && (
+      (document.getElementById('searchTx')?.value?.trim()) ||
+      (document.getElementById('accountFilter')?.value && document.getElementById('accountFilter').value !== 'all') ||
+      (st?.category && st.category !== 'all') ||
+      (st?.period && st.period !== 'all') ||
+      (window._lmTxQuickFilter && window._lmTxQuickFilter !== 'all')
+    );
+    if (hasFilter && window.LM_TransactionService?.queryTransactions) {
+      sourceList = window.LM_TransactionService.queryTransactions(state.transactions || [], {
+        query: document.getElementById('searchTx')?.value?.trim() || '',
+        account: document.getElementById('accountFilter')?.value || 'all',
+        quickFilter: window._lmTxQuickFilter || 'all',
+        category: st?.category || 'all',
+        period: st?.period || 'all',
+        dateFrom: st?.dateFrom || '',
+        dateTo: st?.dateTo || '',
+        sortBy: st?.sortBy || 'newest'
+      }).items;
+      filePrefix = 'transactions-filtered';
+    } else {
+      sourceList = Array.isArray(state.transactions) ? state.transactions : [];
+    }
+  }
+
+  const rowObjects = sourceList.map(t => ({
     date: _csvSafeVal(t.date || ''),
     type: _csvSafeVal(t.type || 'out'),
     amount: Number(t.amount || 0),
@@ -3655,10 +4205,12 @@ async function exportTransactionsCSV(){
     note: _csvSafeVal(t.note || '')
   }));
   const txt = rowObjects.length ? arrayToCSV(rowObjects) : 'date,type,amount,category,account,toAccount,paymentMode,refNo,tags,reconciled,note\n';
+  const fname = `${filePrefix}-${nowISO()}.csv`;
   if (state.dataFolderHandle && window.showDirectoryPicker){
-    try{ const fh = await state.dataFolderHandle.getFileHandle(`transactions-${nowISO()}.csv`, {create:true}); const w = await fh.createWritable(); await w.write(txt); await w.close(); showToast('CSV written to folder', 'success'); return; }catch(e){ console.warn(e); }
+    try{ const fh = await state.dataFolderHandle.getFileHandle(fname, {create:true}); const w = await fh.createWritable(); await w.write(txt); await w.close(); showToast(`Exported ${rowObjects.length} rows to CSV`, 'success'); return; }catch(e){ console.warn(e); }
   }
-  const blob = new Blob([txt],{type:'text/csv'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`transactions-${nowISO()}.csv`; a.click(); URL.revokeObjectURL(url);
+  const blob = new Blob([txt],{type:'text/csv'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=fname; a.click(); URL.revokeObjectURL(url);
+  showToast(`Exported ${rowObjects.length} row${rowObjects.length === 1 ? '' : 's'} to CSV`, 'success');
 }
 window.exportTransactionsCSV = exportTransactionsCSV;
  
@@ -4603,45 +5155,45 @@ function nowISO1() {
 const searchInput = document.getElementById('searchTx');
 const suggestionsBox = document.getElementById('searchSuggestions');
 let activeIndex = -1;
+let _txSearchDebounceTimer = null;
+
+function _lmScheduleTxSearch() {
+  if (_txSearchDebounceTimer) clearTimeout(_txSearchDebounceTimer);
+  const qNow = searchInput?.value?.trim?.() || '';
+  const clearBtn = document.getElementById('txSearchClearBtn');
+  if (clearBtn) clearBtn.style.display = qNow ? 'flex' : 'none';
+
+  _txSearchDebounceTimer = setTimeout(() => {
+    _txSearchDebounceTimer = null;
+    if (window._lmTxLedgerState) {
+      window._lmTxLedgerState.visibleLimit = window._lmTxLedgerState.pageSize || 50;
+    }
+    refreshRecentList(true);
+    if (document.activeElement === searchInput) {
+      updateSuggestions();
+    }
+  }, 140);
+}
+window._lmScheduleTxSearch = _lmScheduleTxSearch;
 
 function updateSuggestions() {
+  if (!searchInput || !suggestionsBox) return;
   const q = searchInput.value.toLowerCase().trim();
-  const suggestions = [];
+  if (!q) {
+    suggestionsBox.classList.add('hidden');
+    return;
+  }
 
-  // 1️⃣ Smart keywords
-  const keywords = ['today', 'yesterday', 'this week', 'last week', 'this month', 'last month'];
-  keywords.forEach(k => { if (fuzzyMatch(k, q)) suggestions.push({ type: 'keyword', text: k }); });
+  const esc = typeof escapeHtml === 'function' ? escapeHtml : (s => String(s == null ? '' : s));
+  let suggestions = [];
+  let txMatches = [];
 
-  // 2️⃣ Field-specific
-  const fields = ['amount>', 'amount<', 'amount=', 'category:', 'account:'];
-  fields.forEach(f => { if (fuzzyMatch(f, q)) suggestions.push({ type: 'field', text: f }); });
+  if (window.LM_TransactionService && typeof window.LM_TransactionService.getSuggestions === 'function') {
+    const res = window.LM_TransactionService.getSuggestions(state.transactions || [], q, 5);
+    suggestions = res.suggestions;
+    txMatches = res.txMatches;
+  }
 
-  // 3️⃣ Dynamic categories & accounts
-  const categories = [...new Set(state.transactions.map(t => t.category).filter(Boolean))];
-  const accounts = [...new Set(state.transactions.map(t => t.account).filter(Boolean))];
-  categories.forEach(c => {
-    const token = `category:${c.toLowerCase()}`;
-    if (fuzzyMatch(token, q)) suggestions.push({ type: 'category', text: token });
-  });
-  accounts.forEach(a => {
-    const token = `account:${a.toLowerCase()}`;
-    if (fuzzyMatch(token, q)) suggestions.push({ type: 'account', text: token });
-  });
-
-  // 4️⃣ Matching transactions
-  const txMatches = state.transactions.filter(t => {
-    const searchText = [
-      t.note || '',
-      t.category || '',
-      t.account || '',
-      String(t.amount || ''),
-      t.date || '',
-      t.createdAt || ''
-    ].join(' ').toLowerCase();
-    return fuzzyMatch(searchText, q);
-  }).slice(0, 5);
-
-  // Render dropdown
   if (!suggestions.length && !txMatches.length) {
     suggestionsBox.classList.add('hidden');
     return;
@@ -4649,27 +5201,27 @@ function updateSuggestions() {
 
   suggestionsBox.innerHTML = `
     ${suggestions.map((s, i) => `
-      <div class="suggestion" data-index="${i}" data-text="${s.text}">
+      <div class="suggestion" data-index="${i}" data-text="${esc(s.text)}">
         <div class="suggestion-keyword">
           <span>🔍</span>
-          <span>${s.text}</span>
+          <span>${esc(s.text)}</span>
         </div>
       </div>
     `).join('')}
     ${txMatches.map((t, i) => `
-      <div class="suggestion" data-index="${suggestions.length + i}" data-text="${t.note || t.category || ''}">
+      <div class="suggestion" data-index="${suggestions.length + i}" data-text="${esc(t.note || t.category || '')}">
         <div class="suggestion-tx-title">
-          <span>${t.note || '(No Note)'}</span>
+          <span>${esc(t.note || '(No Note)')}</span>
           <span class="${t.type === 'in' ? 'suggestion-tx-amount-in' : 'suggestion-tx-amount-out'}">
-            ${t.type === 'in' ? '+' : '-'}${fmtINR(t.amount)}
+            ${t.type === 'in' ? '+' : '-'}${esc(fmtINR(t.amount))}
           </span>
         </div>
         <div class="suggestion-tx-meta">
-          <span>${t.category || 'Uncategorized'}</span>
+          <span>${esc(t.category || 'Uncategorized')}</span>
           <span>•</span>
-          <span>${t.account || 'Account'}</span>
+          <span>${esc(t.account || 'Account')}</span>
           <span>•</span>
-          <span>${t.date || ''}</span>
+          <span>${esc(t.date || '')}</span>
         </div>
       </div>
     `).join('')}
@@ -4677,75 +5229,55 @@ function updateSuggestions() {
   suggestionsBox.classList.remove('hidden');
   activeIndex = -1;
 
-  // Click handling
-  [...suggestionsBox.querySelectorAll('.suggestion')].forEach(el => {
+  suggestionsBox.querySelectorAll('.suggestion').forEach(el => {
     el.onclick = () => selectSuggestion(el.dataset.text);
   });
 }
 
 function selectSuggestion(text) {
+  if (!searchInput) return;
   searchInput.value = text;
-  suggestionsBox.classList.add('hidden');
-  refreshRecentList();
+  if (suggestionsBox) suggestionsBox.classList.add('hidden');
+  if (window._lmTxLedgerState) window._lmTxLedgerState.visibleLimit = window._lmTxLedgerState.pageSize || 50;
+  refreshRecentList(true);
 }
 
 function highlightSuggestion(index) {
+  if (!suggestionsBox) return;
   const items = suggestionsBox.querySelectorAll('.suggestion');
   items.forEach((el, i) => {
     el.classList.toggle('active', i === index);
   });
 }
 
-searchInput.addEventListener('keydown', (e) => {
-  const items = suggestionsBox.querySelectorAll('.suggestion');
-  if (!items.length) return;
+if (searchInput) {
+  searchInput.addEventListener('keydown', (e) => {
+    const items = suggestionsBox ? suggestionsBox.querySelectorAll('.suggestion') : [];
+    if (!items.length) return;
 
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    activeIndex = (activeIndex + 1) % items.length;
-    highlightSuggestion(activeIndex);
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    activeIndex = (activeIndex - 1 + items.length) % items.length;
-    highlightSuggestion(activeIndex);
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    if (activeIndex >= 0) {
-      const el = items[activeIndex];
-      selectSuggestion(el.dataset.text);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      activeIndex = (activeIndex + 1) % items.length;
+      highlightSuggestion(activeIndex);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      activeIndex = (activeIndex - 1 + items.length) % items.length;
+      highlightSuggestion(activeIndex);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (activeIndex >= 0 && items[activeIndex]) {
+        selectSuggestion(items[activeIndex].dataset.text);
+      }
+    } else if (e.key === 'Escape') {
+      suggestionsBox?.classList.add('hidden');
     }
-  } else if (e.key === 'Escape') {
-    suggestionsBox.classList.add('hidden');
-  }
-});
-function fuzzyMatch(str, query) {
-  if (!query) return true;
-  str = str.toLowerCase();
-  query = query.toLowerCase();
-  // Basic fuzzy matching: contains OR small typo tolerance
-  return str.includes(query) || levenshteinDistance(str, query) <= 2;
+  });
+
+  searchInput.addEventListener('focus', () => {
+    if (searchInput.value.trim().length > 0) updateSuggestions();
+  });
+  searchInput.addEventListener('blur', () => setTimeout(() => suggestionsBox?.classList.add('hidden'), 200));
 }
-
-// Very small Levenshtein for typos
-function levenshteinDistance(a, b) {
-  const dp = Array.from({ length: a.length + 1 }, () => []);
-  for (let i = 0; i <= a.length; i++) dp[i][0] = i;
-  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
-
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      if (a[i - 1] === b[j - 1]) dp[i][j] = dp[i - 1][j - 1];
-      else dp[i][j] = 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
-    }
-  }
-  return dp[a.length][b.length];
-}
-
-searchInput.addEventListener('input', updateSuggestions);
-searchInput.addEventListener('focus', () => {
-  if (searchInput.value.trim().length > 0) updateSuggestions();
-});
-searchInput.addEventListener('blur', () => setTimeout(() => suggestionsBox.classList.add('hidden'), 250));
 
 function getAccountSummaries() {
   const summaries = {};

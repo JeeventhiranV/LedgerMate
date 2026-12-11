@@ -17,6 +17,8 @@ require(path.resolve(ROOT, 'src/scripts/Core/CurrencyFormatter.js'));
 require(path.resolve(ROOT, 'src/scripts/Core/DateUtils.js'));
 require(path.resolve(ROOT, 'src/scripts/Modules/CategoryRules.js'));
 require(path.resolve(ROOT, 'src/scripts/Modules/StatementParser.js'));
+require(path.resolve(ROOT, 'src/scripts/Core/VirtualList.js'));
+require(path.resolve(ROOT, 'src/scripts/Core/TransactionService.js'));
 
 // ── Ledger Calculation Tests ───────────────────────────────────────────
 suite.it('Ledger: correctly computes net income, expenses, and current liquid balance', () => {
@@ -147,6 +149,150 @@ suite.it('StatementParser: parses bank statement into typed transactions with au
   assert.strictEqual(t2.amount, 80000);
   assert.strictEqual(t2.type, 'in');
   assert.strictEqual(t2.category, 'Salary');
+});
+
+// ── Bank-Grade TransactionService & Variable VirtualList Tests ──────────
+suite.it('TransactionService: queryTransactions supports period window, transfer destination, sorting, summary & chunked paging', () => {
+  const TS = window.LM_TransactionService;
+  assert(TS && typeof TS.queryTransactions === 'function');
+  TS.invalidateIndex();
+
+  const today = new Date();
+  const ymd = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  const d0 = ymd(today);
+  const d10 = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 10));
+  const dOld = '2024-01-15';
+
+  const txs = [
+    { id: 't1', type: 'in', amount: 50000, category: 'Salary', account: 'HDFC', date: d0, note: 'Monthly Pay', reconciled: true },
+    { id: 't2', type: 'out', amount: 1200, category: 'Food', account: 'HDFC', date: d0, note: 'Swiggy Lunch', reconciled: false },
+    { id: 't3', type: 'transfer', amount: 10000, category: 'Transfer', account: 'SBI', toAccount: 'HDFC', date: d10, note: 'Self Transfer', reconciled: true },
+    { id: 't4', type: 'out', amount: 4000, category: 'Rent', account: 'ICICI', date: dOld, note: 'Old Rent', reconciled: false }
+  ];
+
+  // Transfer destination account match: filtering by HDFC includes SBI -> HDFC transfer
+  const hdfcRes = TS.queryTransactions(txs, { account: 'HDFC', period: 'all' });
+  assert.strictEqual(hdfcRes.allMatchedCount, 3);
+  assert.strictEqual(hdfcRes.summary.totalIn, 50000);
+  assert.strictEqual(hdfcRes.summary.totalOut, 1200);
+  assert.strictEqual(hdfcRes.summary.totalTransfer, 10000);
+  assert.strictEqual(hdfcRes.summary.netCashflow, 48800);
+  assert.strictEqual(hdfcRes.summary.unreconciledCount, 1);
+
+  // Period window: last_30 excludes 2024 row
+  const res30 = TS.queryTransactions(txs, { period: 'last_30' });
+  assert.strictEqual(res30.allMatchedCount, 3);
+
+  // Sort + Pagination limit: amount_desc with limit 2
+  const sorted = TS.queryTransactions(txs, { sortBy: 'amount_desc', limit: 2 });
+  assert.strictEqual(sorted.items.length, 2);
+  assert.strictEqual(sorted.hasMore, true);
+  assert.strictEqual(sorted.items[0].id, 't1');
+  assert.strictEqual(sorted.items[1].id, 't3');
+
+  // Quick filter: unreconciled
+  const unrec = TS.queryTransactions(txs, { quickFilter: 'unreconciled' });
+  assert.strictEqual(unrec.allMatchedCount, 2);
+});
+
+suite.it('TransactionService: builds display items with daily totals, non-blocking suggestions & escapes XSS', () => {
+  const TS = window.LM_TransactionService;
+  const txs = [
+    { id: 'x1', type: 'out', amount: 500, category: 'Food', account: 'Cash', date: '2026-12-07', note: '<script>alert(1)</script> Swiggy' },
+    { id: 'x2', type: 'in', amount: 2000, category: 'Refund', account: 'HDFC', date: '2026-12-07', note: 'Refund', paymentMode: 'UPI', refNo: 'UTR99' }
+  ];
+  const res = TS.queryTransactions(txs, {});
+  const display = TS.buildDisplayItems(res.items, res.groupStats, 'newest');
+  assert.strictEqual(display.length, 3); // 1 header + 2 rows
+  assert.strictEqual(display[0]._isDateHeader, true);
+  assert.strictEqual(display[0].stats.count, 2);
+  assert.strictEqual(display[0].stats.totalIn, 2000);
+  assert.strictEqual(display[0].stats.totalOut, 500);
+
+  const rowHtml = TS.buildRowHTML(txs[0], 'swiggy', { selectionMode: true, selectedIds: new Set(['x1']) });
+  assert(!rowHtml.includes('<script>'), 'XSS script tag must be escaped');
+  assert(rowHtml.includes('tx-row-select'), 'Selection mode checkbox must render');
+  assert(rowHtml.includes('tx-item-selected'), 'Selected class must apply');
+
+  const sug = TS.getSuggestions(txs, 'swiggy', 5);
+  assert.strictEqual(sug.txMatches.length, 1);
+  assert.strictEqual(sug.txMatches[0].id, 'x1');
+});
+
+suite.it('TransactionService: supports 10,000-row index build & chunked query under tight latency budget', () => {
+  const TS = window.LM_TransactionService;
+  TS.invalidateIndex();
+  const big = new Array(10000);
+  const cats = ['Food', 'Groceries', 'Transport', 'Bills', 'Salary'];
+  const accs = ['HDFC', 'SBI', 'ICICI', 'Cash'];
+  for (let i = 0; i < 10000; i++) {
+    const m = String((i % 12) + 1).padStart(2, '0');
+    const d = String((i % 28) + 1).padStart(2, '0');
+    big[i] = {
+      id: 'b_' + i,
+      type: i % 10 === 0 ? 'in' : 'out',
+      amount: (i % 500) + 10,
+      category: cats[i % cats.length],
+      account: accs[i % accs.length],
+      date: `2026-${m}-${d}`,
+      note: `Merchant Order #${i} UPI`
+    };
+  }
+
+  const t0 = Date.now();
+  const firstPage = TS.queryTransactions(big, { account: 'HDFC', category: 'Food', limit: 50 });
+  const coldMs = Date.now() - t0;
+
+  const t1 = Date.now();
+  const warmPage = TS.queryTransactions(big, { query: 'Merchant amount>200', limit: 50 });
+  const warmMs = Date.now() - t1;
+
+  assert.strictEqual(firstPage.items.length, 50);
+  assert(firstPage.allMatchedCount > 50 && firstPage.hasMore === true);
+  assert.strictEqual(warmPage.items.length, 50);
+  assert(coldMs < 1000, `Cold index+query of 10k rows too slow: ${coldMs}ms`);
+  assert(warmMs < 250, `Warm indexed query of 10k rows too slow: ${warmMs}ms`);
+});
+
+suite.it('LM_VirtualList: handles variable item heights, binary search offsets & onEndReached callback', () => {
+  const VL = window.LM_VirtualList;
+  assert(typeof VL === 'function');
+  const container = document.createElement('div');
+  container.style.overflowY = 'auto';
+  container.clientHeight = 200;
+  container.scrollTop = 0;
+
+  const items = [];
+  for (let i = 0; i < 60; i++) {
+    if (i % 6 === 0) items.push({ _isDateHeader: true, label: 'Day ' + i });
+    else items.push({ id: i, text: 'Row ' + i });
+  }
+
+  let endReachedCalls = 0;
+  const vl = new VL({
+    container,
+    items,
+    itemHeight: 70,
+    getItemHeight: (it) => it._isDateHeader ? 36 : 74,
+    overscan: 2,
+    onEndReached: () => { endReachedCalls++; },
+    renderItem: (it) => `<div class="row">${it.label || it.text}</div>`
+  });
+
+  const stats1 = vl.getScrollStats();
+  assert.strictEqual(stats1.totalItems, 60);
+  assert.strictEqual(stats1.startIndex, 0);
+  assert(stats1.endIndex < 15, 'Should only render small visible + overscan slice');
+  assert.strictEqual(stats1.totalHeight, 10 * 36 + 50 * 74);
+
+  // Simulate scrolling near the end
+  container.scrollTop = stats1.totalHeight - 150;
+  vl.render();
+  vl._checkEndReached();
+  const stats2 = vl.getScrollStats();
+  assert(stats2.startIndex > 40, 'Binary search start index should jump near bottom');
+  assert.strictEqual(endReachedCalls, 1, 'onEndReached should fire once at bottom');
+  vl.destroy();
 });
 
 suite.summary();

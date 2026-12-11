@@ -517,9 +517,11 @@
       if (!container) return;
 
       var txs = (typeof state === 'object' && Array.isArray(state.transactions)) ? state.transactions : [];
-      var recent = txs.slice().sort(function (a, b) {
-        return new Date(b.createdAt || b.date) - new Date(a.createdAt || a.date);
-      }).slice(0, 5);
+      var recent = (window.LM_TransactionService && typeof window.LM_TransactionService.queryTransactions === 'function')
+        ? window.LM_TransactionService.queryTransactions(txs, { limit: 5 }).items
+        : txs.slice().sort(function (a, b) {
+            return (Date.parse(b.createdAt || b.date) || 0) - (Date.parse(a.createdAt || a.date) || 0);
+          }).slice(0, 5);
 
       if (recent.length === 0) {
         container.innerHTML = '<div style="text-align:center; padding:16px; color:var(--text-3); font-size:12px;">No transactions logged yet. Tap + Expense to get started!</div>';

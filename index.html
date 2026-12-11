@@ -1181,7 +1181,7 @@
 
       <!-- ─── TRANSACTIONS PAGE ───────────────────────── -->
         <div id="page-transactions" style="display:none;">
-          <div class="fade-up fade-up-1 page-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+          <div class="fade-up fade-up-1 page-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
             <div>
               <div class="page-greeting">Smart Financial Tracking</div>
               <h1 class="page-title">Master Transactions Ledger</h1>
@@ -1189,60 +1189,109 @@
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button type="button" class="lm-btn lm-btn-primary" onclick="openAddTransactionModal()">+ Add Transaction</button>
               <button type="button" class="lm-btn lm-btn-secondary" onclick="window.LM_StatementParser && window.LM_StatementParser.openFilePicker()" title="Upload monthly PDF, Word (.docx), Excel (.xlsx), or CSV statement">📄 Import Statement</button>
-              <button type="button" class="lm-btn lm-btn-secondary" onclick="window.exportTransactionsCSV && window.exportTransactionsCSV()" title="Export transactions to CSV">📥 Export CSV</button>
+              <button type="button" class="lm-btn lm-btn-secondary" onclick="window.exportTransactionsCSV && window.exportTransactionsCSV()" title="Export filtered or full transactions to CSV">📥 Export CSV</button>
               <button type="button" class="lm-btn lm-btn-secondary" onclick="window.LM_CategoryRules && window.LM_CategoryRules.showRulesModal()" title="Automate category assignment">🏷️ Category Rules</button>
             </div>
           </div>
-       <div class="lm-card w-full text-left p-4 rounded-xl" id="toggleRecentTxCard">
 
-  <!-- HEADER -->
-  <div class="flex items-center justify-between mb-3"> 
+          <!-- 📊 LIVE LEDGER SUMMARY STRIP -->
+          <div id="txLedgerSummaryStrip" class="tx-summary-strip fade-up fade-up-1" aria-live="polite"></div>
 
-    <div class="flex items-center gap-2">
-      <select id="accountFilter" class="tx-filter-select"></select>
+       <div class="lm-card w-full text-left rounded-xl tx-ledger-card" id="toggleRecentTxCard">
 
-      <!--<button
-        id="toggleRecentTx"
-        class="text-xs px-2 py-1 rounded glass"
-        aria-label="Toggle Transactions History">
-        <span id="recentTxToggleIcon">−</span>
-      </button>-->
+  <!-- TOP TOOLBAR: PERIOD + FILTERS + SORT + BULK TOGGLE -->
+  <div class="tx-toolbar-row">
+    <div class="tx-toolbar-group">
+      <select id="txPeriodFilter" class="tx-filter-select" aria-label="Time Period">
+        <option value="all">📅 All History</option>
+        <option value="this_month">📅 This Month</option>
+        <option value="last_30">📅 Last 30 Days</option>
+        <option value="last_month">📅 Last Month</option>
+        <option value="last_90">📅 Last 90 Days</option>
+        <option value="this_fy">📅 This FY</option>
+        <option value="custom">📅 Custom Dates…</option>
+      </select>
+      <select id="accountFilter" class="tx-filter-select" aria-label="Filter by Account"></select>
+      <select id="txCatFilter" class="tx-filter-select" aria-label="Filter by Category">
+        <option value="all">All Categories</option>
+      </select>
+      <select id="txTypeFilter" class="tx-filter-select hidden" aria-label="Filter by Type"></select>
+    </div>
+    <div class="tx-toolbar-group tx-toolbar-right">
+      <select id="txSortSelect" class="tx-filter-select" aria-label="Sort Transactions">
+        <option value="newest">↓ Newest First</option>
+        <option value="oldest">↑ Oldest First</option>
+        <option value="amount_desc">₹ High → Low</option>
+        <option value="amount_asc">₹ Low → High</option>
+      </select>
+      <button type="button" id="txBulkToggleBtn" class="tx-toolbar-btn" title="Select multiple transactions for bulk edit, reconcile, export or delete">☑️ Select</button>
     </div>
   </div>
 
-  <!-- SEARCH + FILTER UI -->
-  <div class="tx-search-wrap mb-3">
-    <input 
-      id="searchTx"
-      type="text" 
-      class="tx-search-input"
-      placeholder="🔍 Search transactions..."
-      autocomplete="off"
-    />
+  <!-- CUSTOM DATE RANGE ROW (shown only when Period === Custom) -->
+  <div id="txCustomDateRow" class="tx-custom-date-row" style="display:none;">
+    <label class="tx-date-range-field">
+      <span>From</span>
+      <input type="date" id="txDateFrom" class="tx-filter-select" />
+    </label>
+    <label class="tx-date-range-field">
+      <span>To</span>
+      <input type="date" id="txDateTo" class="tx-filter-select" />
+    </label>
+    <button type="button" id="txApplyCustomDateBtn" class="lm-btn lm-btn-secondary" style="padding:7px 12px;font-size:12px;">Apply Range</button>
+  </div>
 
-    <!-- OPTIONAL: you can connect later -->
-    <!-- keep hidden if not used -->
-    <select class="tx-filter-select hidden" id="txTypeFilter"></select>
-    <select class="tx-filter-select hidden" id="txCatFilter"></select>
+  <!-- SEARCH + SUGGESTIONS UI -->
+  <div class="tx-search-wrap">
+    <div class="tx-search-box">
+      <input 
+        id="searchTx"
+        type="text" 
+        class="tx-search-input"
+        placeholder="🔍 Search merchant, category, UTR, amount>500, today…"
+        autocomplete="off"
+      />
+      <button type="button" id="txSearchClearBtn" class="tx-search-clear-btn" style="display:none;" title="Clear search" aria-label="Clear search">✕</button>
+    </div>
 
     <!-- Suggestions Dropdown -->
     <div id="searchSuggestions" class="search-suggestions-dropdown hidden"></div>
   </div>
 
   <!-- 🏷️ 1-TAP QUICK FILTER CHIPS -->
-  <div class="tx-quick-chips-wrap mb-3" id="txQuickFilterChips">
-    <button type="button" class="tx-quick-chip active" data-filter="all" onclick="applyTxQuickFilter('all')">All</button>
-    <button type="button" class="tx-quick-chip" data-filter="out" onclick="applyTxQuickFilter('out')">💸 Expenses</button>
-    <button type="button" class="tx-quick-chip" data-filter="in" onclick="applyTxQuickFilter('in')">💰 Income</button>
-    <button type="button" class="tx-quick-chip" data-filter="transfer" onclick="applyTxQuickFilter('transfer')">🔄 Transfers</button>
-    <button type="button" class="tx-quick-chip" data-filter="high" onclick="applyTxQuickFilter('high')">⚡ &gt; ₹5,000</button>
-    <button type="button" class="tx-quick-chip" data-filter="recent7" onclick="applyTxQuickFilter('recent7')">📅 Last 7 Days</button>
+  <div class="tx-quick-chips-bar">
+    <div class="tx-quick-chips-wrap" id="txQuickFilterChips">
+      <button type="button" class="tx-quick-chip active" data-filter="all" onclick="applyTxQuickFilter('all')">All</button>
+      <button type="button" class="tx-quick-chip" data-filter="out" onclick="applyTxQuickFilter('out')">💸 Expenses</button>
+      <button type="button" class="tx-quick-chip" data-filter="in" onclick="applyTxQuickFilter('in')">💰 Income</button>
+      <button type="button" class="tx-quick-chip" data-filter="transfer" onclick="applyTxQuickFilter('transfer')">🔄 Transfers</button>
+      <button type="button" class="tx-quick-chip" data-filter="high" onclick="applyTxQuickFilter('high')">⚡ &gt; ₹5,000</button>
+      <button type="button" class="tx-quick-chip" data-filter="recent7" onclick="applyTxQuickFilter('recent7')">📅 Last 7 Days</button>
+      <button type="button" class="tx-quick-chip" data-filter="unreconciled" onclick="applyTxQuickFilter('unreconciled')">🔍 Unreconciled</button>
+    </div>
+    <button type="button" id="txResetFiltersBtn" class="tx-reset-btn" style="display:none;">↺ Reset Filters</button>
   </div>
 
-  <!-- LIST (IMPORTANT: ID SAME) -->
-  <div id="recentTxSection" class="transition-all duration-300">
-    <div id="recentList" class="tx-list lm-recent-scroll text-sm"></div>
+  <!-- ☑️ BULK ACTION TOOLBAR -->
+  <div id="txBulkActionBar" class="tx-bulk-bar" style="display:none;">
+    <span id="txBulkCountLabel" class="tx-bulk-count">0 selected</span>
+    <div class="tx-bulk-actions">
+      <button type="button" id="txBulkSelLoadedBtn" class="tx-bulk-btn">Select Loaded</button>
+      <button type="button" id="txBulkClearSelBtn" class="tx-bulk-btn">Clear</button>
+      <button type="button" id="txBulkReconcileBtn" class="tx-bulk-btn tx-bulk-btn-ok">✓ Reconcile</button>
+      <button type="button" id="txBulkCategoryBtn" class="tx-bulk-btn">🏷️ Category</button>
+      <button type="button" id="txBulkExportBtn" class="tx-bulk-btn">📥 CSV</button>
+      <button type="button" id="txBulkDeleteBtn" class="tx-bulk-btn tx-bulk-btn-danger">🗑️ Delete</button>
+    </div>
   </div>
+
+  <!-- VIRTUALIZED LIST CONTAINER -->
+  <div id="recentTxSection" class="transition-all duration-300">
+    <div id="recentList" class="tx-list lm-recent-scroll lm-recent-scroll-ledger text-sm"></div>
+  </div>
+
+  <!-- 📄 CHUNKED PAGINATION & STATUS FOOTER -->
+  <div id="txLedgerFooter" class="tx-ledger-footer"></div>
 
 </div>
 </div>
@@ -1740,7 +1789,12 @@ function showPage(page) {
       }, 50);
     }
     if (page === 'transactions') {
-      try { refreshRecentList(); } catch (e) {}
+      try {
+        if (typeof refreshRecentList === 'function') refreshRecentList(true);
+        if (window._lmRecentListVirtual && typeof window._lmRecentListVirtual.refreshViewport === 'function') {
+          window._lmRecentListVirtual.refreshViewport();
+        }
+      } catch (e) {}
     }
     if (page === 'gold') {
       try { showGoldRates(); } catch (e) {}

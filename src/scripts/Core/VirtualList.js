@@ -2,14 +2,17 @@
  * LedgerMate – VirtualList.js
  * ─────────────────────────────────────────────────────────────────────────────
  * Zero-dependency, 60fps high-performance DOM windowing component.
- * Enables buttery-smooth scrolling across 10,000+ items with fixed DOM footprint.
+ * Supports uniform AND variable-height items via prefix-sum offsets, binary search,
+ * post-render height reconciliation, and progressive end-of-list triggers.
  *
  * Usage:
  *   const vl = new LM_VirtualList({
  *     container: document.getElementById('recentList'),
- *     items: state.transactions,
+ *     items: displayItems,
  *     itemHeight: 72,
+ *     getItemHeight: (item) => item._isDateHeader ? 38 : 74,
  *     overscan: 6,
+ *     onEndReached: () => loadMoreTransactions(),
  *     renderItem: (tx, idx) => createTxElement(tx),
  *     emptyMessage: '<div class="tx-empty-msg">No transactions</div>'
  *   });
@@ -27,25 +30,88 @@
 
       this.items = Array.isArray(options.items) ? options.items : [];
       this.itemHeight = Number(options.itemHeight) || 72;
+      this.getItemHeight = typeof options.getItemHeight === 'function' ? options.getItemHeight : null;
       this.overscan = Number(options.overscan) >= 0 ? Number(options.overscan) : 6;
       this.renderItem = typeof options.renderItem === 'function' ? options.renderItem : (item => String(item));
       this.onScroll = typeof options.onScroll === 'function' ? options.onScroll : null;
+      this.onEndReached = typeof options.onEndReached === 'function' ? options.onEndReached : null;
+      this.endReachedThreshold = Number(options.endReachedThreshold) >= 0 ? Number(options.endReachedThreshold) : 220;
       this.emptyMessage = options.emptyMessage || '<div class="tx-empty-msg">No items found</div>';
 
       this._startIndex = -1;
       this._endIndex = -1;
       this._rafId = null;
       this._isDestroyed = false;
+      this._endTriggeredForLen = -1;
+
+      this._heights = [];
+      this._offsets = [0];
+      this._measured = new Uint8Array(0);
+      this._rebuildMetrics();
 
       this._initDOM();
       this._attachEvents();
       this.render();
     }
 
+    _estimateHeight(item, index) {
+      if (this.getItemHeight) {
+        const h = Number(this.getItemHeight(item, index));
+        if (h > 0) return h;
+      }
+      return this.itemHeight;
+    }
+
+    _rebuildMetrics() {
+      const n = this.items.length;
+      this._heights = new Array(n);
+      this._offsets = new Array(n + 1);
+      this._measured = typeof Uint8Array !== 'undefined' ? new Uint8Array(n) : new Array(n).fill(0);
+      this._offsets[0] = 0;
+      for (let i = 0; i < n; i++) {
+        const h = this._estimateHeight(this.items[i], i);
+        this._heights[i] = h;
+        this._offsets[i + 1] = this._offsets[i] + h;
+      }
+    }
+
+    _recomputeOffsetsFrom(startIdx) {
+      const n = this.items.length;
+      for (let i = startIdx; i < n; i++) {
+        this._offsets[i + 1] = this._offsets[i] + this._heights[i];
+      }
+    }
+
+    _findStartIndex(scrollTop) {
+      const n = this.items.length;
+      if (n === 0 || scrollTop <= 0) return 0;
+      let lo = 0;
+      let hi = n - 1;
+      let ans = 0;
+      while (lo <= hi) {
+        const mid = (lo + hi) >>> 1;
+        if (this._offsets[mid + 1] > scrollTop) {
+          ans = mid;
+          hi = mid - 1;
+        } else {
+          lo = mid + 1;
+        }
+      }
+      return ans;
+    }
+
+    _findEndIndex(rawStart, bottomOffset) {
+      const n = this.items.length;
+      let i = rawStart;
+      while (i < n && this._offsets[i] < bottomOffset) {
+        i++;
+      }
+      return Math.min(n, i);
+    }
+
     _initDOM() {
       this.container.innerHTML = '';
 
-      // Wrapper to prevent margin collapse and hold spacers
       this._wrapper = document.createElement('div');
       this._wrapper.className = 'lm-vl-viewport-wrapper';
       this._wrapper.style.position = 'relative';
@@ -77,19 +143,21 @@
         if (this._isDestroyed) return;
         if (this._rafId) return;
 
-        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-          this._rafId = window.requestAnimationFrame(() => {
-            this._rafId = null;
-            this.render();
-            if (this.onScroll) this.onScroll(this.getScrollStats());
-          });
-        } else {
+        const run = () => {
+          this._rafId = null;
+          if (this._isDestroyed) return;
           this.render();
           if (this.onScroll) this.onScroll(this.getScrollStats());
+          this._checkEndReached();
+        };
+
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          this._rafId = window.requestAnimationFrame(run);
+        } else {
+          run();
         }
       };
 
-      // Cache scroll target once instead of running getComputedStyle every scroll frame
       this._scrollTarget = this._computeScrollTarget();
       this._scrollTarget.addEventListener('scroll', this._scrollHandler, { passive: true });
       if (typeof window !== 'undefined') {
@@ -99,6 +167,10 @@
 
     _computeScrollTarget() {
       if (typeof window === 'undefined') return this.container;
+      const inlineOy = this.container.style ? this.container.style.overflowY : '';
+      if (inlineOy === 'auto' || inlineOy === 'scroll') {
+        return this.container;
+      }
       const overflowY = window.getComputedStyle ? window.getComputedStyle(this.container).overflowY : '';
       if (overflowY === 'auto' || overflowY === 'scroll') {
         return this.container;
@@ -121,9 +193,9 @@
     _getViewportHeight() {
       const target = this._getScrollTarget();
       if (typeof window !== 'undefined' && target === window) {
-        return window.innerHeight || 600;
+        return window.innerHeight || 640;
       }
-      return this.container.clientHeight || 600;
+      return this.container.clientHeight || 560;
     }
 
     _getContainerTopOffset() {
@@ -131,6 +203,28 @@
       const rect = this.container.getBoundingClientRect();
       const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
       return rect.top + scrollTop;
+    }
+
+    _checkEndReached() {
+      if (!this.onEndReached || this.items.length === 0) return;
+      if (this._endTriggeredForLen === this.items.length) return;
+
+      const totalHeight = this._offsets[this.items.length] || 0;
+      const scrollTop = this._getScrollTop();
+      const viewportHeight = this._getViewportHeight();
+      const isWindowScroll = (this._getScrollTarget() === window);
+      const relTop = isWindowScroll ? Math.max(0, scrollTop - this._getContainerTopOffset()) : scrollTop;
+
+      if (relTop + viewportHeight >= totalHeight - this.endReachedThreshold) {
+        this._endTriggeredForLen = this.items.length;
+        this.onEndReached(this.getScrollStats());
+      }
+    }
+
+    refreshViewport() {
+      this._startIndex = -1;
+      this._endIndex = -1;
+      this.render();
     }
 
     render() {
@@ -161,14 +255,12 @@
         relativeScrollTop = Math.max(0, scrollTop - containerTop);
       }
 
-      // Calculate slice indices
-      const rawStart = Math.floor(relativeScrollTop / this.itemHeight);
-      const visibleCount = Math.ceil(viewportHeight / this.itemHeight);
+      const rawStart = this._findStartIndex(relativeScrollTop);
+      const rawEnd = this._findEndIndex(rawStart, relativeScrollTop + viewportHeight);
 
       const startIndex = Math.max(0, rawStart - this.overscan);
-      const endIndex = Math.min(total, rawStart + visibleCount + this.overscan);
+      const endIndex = Math.min(total, rawEnd + this.overscan);
 
-      // Skip render if slice hasn't changed
       if (startIndex === this._startIndex && endIndex === this._endIndex) {
         return;
       }
@@ -176,15 +268,16 @@
       this._startIndex = startIndex;
       this._endIndex = endIndex;
 
-      // Update spacer heights
-      const topHeight = startIndex * this.itemHeight;
-      const bottomHeight = Math.max(0, (total - endIndex) * this.itemHeight);
+      const topHeight = this._offsets[startIndex] || 0;
+      const totalHeight = this._offsets[total] || 0;
+      const renderedEstimatedHeight = (this._offsets[endIndex] || 0) - topHeight;
+      const bottomHeight = Math.max(0, totalHeight - topHeight - renderedEstimatedHeight);
 
       this._topSpacer.style.height = topHeight + 'px';
       this._bottomSpacer.style.height = bottomHeight + 'px';
 
-      // Render visible items
       const fragment = document.createDocumentFragment ? document.createDocumentFragment() : null;
+      const renderedNodes = [];
       this._content.innerHTML = '';
 
       for (let i = startIndex; i < endIndex; i++) {
@@ -192,33 +285,70 @@
         const rendered = this.renderItem(item, i);
 
         const isNode = rendered && (rendered.nodeType || (typeof HTMLElement !== 'undefined' && rendered instanceof HTMLElement));
+        let node = null;
         if (isNode) {
-          if (fragment) fragment.appendChild(rendered);
-          else this._content.appendChild(rendered);
+          node = rendered;
         } else if (typeof rendered === 'string') {
           const temp = document.createElement('div');
           temp.innerHTML = rendered.trim();
-          const child = temp.firstElementChild || temp;
-          if (fragment) fragment.appendChild(child);
-          else this._content.appendChild(child);
+          node = temp.firstElementChild || temp;
+        }
+        if (node) {
+          renderedNodes.push({ index: i, node });
+          if (fragment) fragment.appendChild(node);
+          else this._content.appendChild(node);
         }
       }
 
       if (fragment) {
         this._content.appendChild(fragment);
       }
+
+      // Measure actual rendered heights (browser only) so variable-height rows never drift
+      if (renderedNodes.length > 0 && typeof window !== 'undefined') {
+        let firstChanged = -1;
+        for (let k = 0; k < renderedNodes.length; k++) {
+          const entry = renderedNodes[k];
+          const measured = entry.node.offsetHeight || 0;
+          if (measured > 0 && Math.abs(measured - this._heights[entry.index]) >= 1) {
+            this._heights[entry.index] = measured;
+            this._measured[entry.index] = 1;
+            if (firstChanged === -1) firstChanged = entry.index;
+          } else if (measured > 0) {
+            this._measured[entry.index] = 1;
+          }
+        }
+        if (firstChanged !== -1) {
+          this._recomputeOffsetsFrom(firstChanged);
+          const newTotalHeight = this._offsets[total] || 0;
+          const newRenderedH = (this._offsets[endIndex] || 0) - (this._offsets[startIndex] || 0);
+          this._bottomSpacer.style.height = Math.max(0, newTotalHeight - (this._offsets[startIndex] || 0) - newRenderedH) + 'px';
+        }
+      }
     }
 
-    updateItems(newItems = []) {
+    updateItems(newItems = [], options = {}) {
       this.items = Array.isArray(newItems) ? newItems : [];
       this._startIndex = -1;
       this._endIndex = -1;
+      this._endTriggeredForLen = -1;
+      this._rebuildMetrics();
+
+      if (options.resetScroll && this._getScrollTarget() === this.container) {
+        this.container.scrollTop = 0;
+      } else if (this._getScrollTarget() === this.container) {
+        const maxScroll = Math.max(0, (this._offsets[this.items.length] || 0) - this._getViewportHeight());
+        if (this.container.scrollTop > maxScroll) {
+          this.container.scrollTop = maxScroll;
+        }
+      }
+
       this.render();
     }
 
     scrollToIndex(index) {
       if (index < 0 || index >= this.items.length) return;
-      const targetScroll = index * this.itemHeight;
+      const targetScroll = this._offsets[index] != null ? this._offsets[index] : index * this.itemHeight;
       const target = this._getScrollTarget();
       if (typeof window !== 'undefined' && target === window) {
         const containerTop = this._getContainerTopOffset();
@@ -234,6 +364,7 @@
         startIndex: this._startIndex,
         endIndex: this._endIndex,
         itemHeight: this.itemHeight,
+        totalHeight: this._offsets[this.items.length] || 0,
         scrollTop: this._getScrollTop()
       };
     }

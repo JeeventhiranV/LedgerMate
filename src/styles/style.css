@@ -297,6 +297,10 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+#recentList.lm-recent-scroll-ledger {
+  min-height: 320px;
+  max-height: clamp(380px, 68vh, 860px);
+}
 
 /* ── Standardized Form Controls ──────────────── */
 .lm-input, .lm-select {
@@ -1198,10 +1202,228 @@ body.sidebar-open #voiceTxBtn {
 
 /* Search bar */
 .tx-search-wrap {
-  padding: 14px 18px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--border);
   display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
   position: relative;
+}
+.tx-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 180px;
+}
+.tx-search-box .tx-search-input {
+  padding-right: 34px;
+}
+.tx-search-clear-btn {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 13px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tx-search-clear-btn:hover { background: var(--surface); color: var(--text); }
+
+/* Ledger KPI Summary Strip */
+.tx-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+@media (min-width: 720px) {
+  .tx-summary-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.tx-sum-pill {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tx-sum-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tx-sum-val {
+  font-family: var(--font-m);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.tx-sum-val.in { color: var(--emerald); }
+.tx-sum-val.out { color: var(--rose); }
+.tx-sum-val.transfer { color: #38bdf8; }
+.tx-sum-sub {
+  font-size: 10.5px;
+  color: var(--text-3);
+  font-family: var(--font-m);
+}
+
+/* Bank-Grade Ledger Controls */
+.tx-ledger-card { padding: 0 !important; overflow: hidden; }
+.tx-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.015);
+}
+.tx-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+}
+.tx-toolbar-right {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+.tx-toolbar-btn {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.tx-toolbar-btn:hover { border-color: var(--teal); }
+.tx-toolbar-btn.active {
+  background: rgba(0, 212, 180, 0.14);
+  border-color: var(--teal);
+  color: var(--teal);
+}
+.tx-custom-date-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(0, 212, 180, 0.03);
+}
+.tx-date-range-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.tx-quick-chips-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.tx-quick-chips-bar .tx-quick-chips-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+  margin-bottom: 0;
+}
+.tx-quick-chips-bar .tx-quick-chips-wrap::-webkit-scrollbar { display: none; }
+.tx-reset-btn {
+  background: rgba(244, 63, 94, 0.1);
+  border: 1px solid rgba(244, 63, 94, 0.25);
+  color: #fb7185;
+  border-radius: 99px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tx-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(0, 212, 180, 0.08);
+  border-bottom: 1px solid rgba(0, 212, 180, 0.28);
+}
+.tx-bulk-count { font-size: 12px; font-weight: 700; color: var(--teal); }
+.tx-bulk-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tx-bulk-btn {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.tx-bulk-btn:hover { border-color: var(--teal); }
+.tx-bulk-btn-ok { color: var(--emerald); border-color: rgba(16,185,129,0.35); }
+.tx-bulk-btn-danger { color: var(--rose); border-color: rgba(244,63,94,0.35); }
+
+.tx-select-wrap {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+  cursor: pointer;
+}
+.tx-row-select {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+.tx-item-selected {
+  background: rgba(0, 212, 180, 0.08) !important;
+}
+.tx-left[data-inspect-id] { cursor: pointer; }
+
+.tx-ledger-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.015);
+  font-size: 12px;
+  color: var(--text-3);
+}
+.tx-footer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .tx-toolbar-group { width: 100%; }
+  .tx-toolbar-group .tx-filter-select { flex: 1 1 44%; min-width: 0; font-size: 12px; padding: 8px 10px; }
+  .tx-toolbar-right { width: 100%; justify-content: space-between; }
+  #recentList.lm-recent-scroll-ledger { max-height: 64vh; }
 }
 .tx-search-input {
   flex: 1; min-width: 160px;
@@ -1334,17 +1556,26 @@ body.sidebar-open #voiceTxBtn {
    ✅ TRANSACTION ITEM — MODERN FINTECH ACTIVITY ROW
 ═══════════════════════════════════════════════ */
 .tx-date-separator {
-  position: sticky;
-  top: 0;
-  z-index: 5;
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  padding: 8px 12px 6px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 14px 5px;
   background: var(--bg2, #0d111c);
-  margin: 6px 0 2px 0;
+  margin: 4px 0 2px 0;
   border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,0.06));
 }
+.tx-date-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-family: var(--font-m);
+}
+.tx-date-count { color: var(--text-3); }
+.tx-date-net.income { color: var(--emerald); font-weight: 700; }
+.tx-date-net.expense { color: var(--rose); font-weight: 700; }
 
 .tx-date-badge {
   display: inline-flex;
