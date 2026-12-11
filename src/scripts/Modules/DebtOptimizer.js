@@ -39,7 +39,7 @@
 
     emiLoans.forEach(function (e, idx) {
       if (!e) return;
-      var bal = parseFloat(e.outstanding ?? e.principal) || 0;
+      var bal = parseFloat(e.outstanding ?? e.remainingAmount ?? e.principal) || 0;
       if (bal > 0) {
         var rate = parseFloat(e.interestRate ?? e.annualRate ?? e.rate);
         debts.push({
@@ -47,7 +47,7 @@
           name: e.loanName || e.name || 'EMI Loan',
           balance: bal,
           rate: Number.isFinite(rate) ? rate : 12,
-          minPayment: parseFloat(e.monthlyEmi || e.emi) || (bal * 0.04)
+          minPayment: parseFloat(e.monthlyEmi || e.emiAmount || e.emi) || (bal * 0.04)
         });
       }
     });
@@ -160,6 +160,9 @@
       var monthsSaved = baseline.totalMonths - avalanche.totalMonths;
 
       var fmt = (v) => '₹' + Math.round(v).toLocaleString('en-IN');
+      var esc = (s) => (typeof window !== 'undefined' && typeof window.escapeHtml === 'function')
+        ? window.escapeHtml(s)
+        : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
       modal.innerHTML = `
         <div style="background:var(--card,#151922);border:1px solid var(--border,#262f45);border-radius:16px;max-width:760px;width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.6);color:var(--text,#e8eaf6);font-family:Inter,sans-serif;">
@@ -215,7 +218,7 @@
               ${debts.map(d => `
                 <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(255,255,255,0.02);border:1px solid var(--border,#262f45);border-radius:8px;font-size:11px;flex-wrap:wrap;gap:6px;">
                   <div>
-                    <strong style="color:var(--text,#e8eaf6);">${d.name}</strong>
+                    <strong style="color:var(--text,#e8eaf6);">${esc(d.name)}</strong>
                     <div style="font-size:10px;color:var(--text2,#8896b8);margin-top:1px;">Interest: ${d.rate}% p.a. · Min: ${fmt(d.minPayment)}/mo</div>
                   </div>
                   <div style="text-align:right;">

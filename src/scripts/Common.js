@@ -2926,15 +2926,14 @@ function refreshRecentList(force = false) {
 
   // Virtualized scrolling for lists (> 20 display items) with heterogeneous row heights
   if (window.LM_VirtualList && displayItems.length > 20) {
-    const onEndTrigger = queryRes.hasMore
-      ? () => {
-          st.visibleLimit += (st.pageSize || 50);
-          refreshRecentList(true);
-        }
-      : null;
+    if (listEl && listEl.style) {
+      listEl.style.overflowAnchor = 'none';
+      listEl.style.scrollBehavior = 'auto';
+    }
 
     if (window._lmRecentListVirtual && window._lmRecentListVirtual.container === listEl) {
-      window._lmRecentListVirtual.onEndReached = onEndTrigger;
+      window._lmRecentListVirtual.onEndReached = null;
+      window._lmRecentListVirtual.getItemHeight = (item) => item._isDateHeader ? 32 : 64;
       window._lmRecentListVirtual.renderItem = (item) => {
         if (item._isDateHeader) {
           return window.LM_TransactionService?.buildDateHeaderNode
@@ -2949,10 +2948,9 @@ function refreshRecentList(force = false) {
       window._lmRecentListVirtual = new window.LM_VirtualList({
         container: listEl,
         items: displayItems,
-        itemHeight: 72,
-        getItemHeight: (item) => item._isDateHeader ? 36 : 74,
+        itemHeight: 64,
+        getItemHeight: (item) => item._isDateHeader ? 32 : 64,
         overscan: 6,
-        onEndReached: onEndTrigger,
         renderItem: (item) => {
           if (item._isDateHeader) {
             return window.LM_TransactionService?.buildDateHeaderNode

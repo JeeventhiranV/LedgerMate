@@ -296,6 +296,11 @@
   max-height: 480px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
+  scroll-behavior: auto;
+}
+.lm-vl-viewport-wrapper, .lm-vl-rendered-content {
+  overflow-anchor: none;
 }
 #recentList.lm-recent-scroll-ledger {
   min-height: 320px;

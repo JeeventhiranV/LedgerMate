@@ -117,20 +117,29 @@
       this._wrapper.style.position = 'relative';
       this._wrapper.style.width = '100%';
       this._wrapper.style.minHeight = '100%';
+      this._wrapper.style.overflowAnchor = 'none';
 
       this._topSpacer = document.createElement('div');
       this._topSpacer.className = 'lm-vl-spacer-top';
       this._topSpacer.style.width = '100%';
       this._topSpacer.style.height = '0px';
+      this._topSpacer.style.overflowAnchor = 'none';
 
       this._content = document.createElement('div');
       this._content.className = 'lm-vl-rendered-content';
       this._content.style.width = '100%';
+      this._content.style.overflowAnchor = 'none';
 
       this._bottomSpacer = document.createElement('div');
       this._bottomSpacer.className = 'lm-vl-spacer-bottom';
       this._bottomSpacer.style.width = '100%';
       this._bottomSpacer.style.height = '0px';
+      this._bottomSpacer.style.overflowAnchor = 'none';
+
+      if (this.container && this.container.style) {
+        this.container.style.overflowAnchor = 'none';
+        this.container.style.scrollBehavior = 'auto';
+      }
 
       this._wrapper.appendChild(this._topSpacer);
       this._wrapper.appendChild(this._content);
@@ -215,7 +224,7 @@
       const isWindowScroll = (this._getScrollTarget() === window);
       const relTop = isWindowScroll ? Math.max(0, scrollTop - this._getContainerTopOffset()) : scrollTop;
 
-      if (relTop + viewportHeight >= totalHeight - this.endReachedThreshold) {
+      if (totalHeight > viewportHeight + 20 && relTop > 0 && relTop + viewportHeight >= totalHeight - this.endReachedThreshold) {
         this._endTriggeredForLen = this.items.length;
         this.onEndReached(this.getScrollStats());
       }
@@ -304,11 +313,13 @@
         this._content.appendChild(fragment);
       }
 
-      // Measure actual rendered heights (browser only) so variable-height rows never drift
+      // Measure only rows at or below the current viewport start (rawStart)
+      // so _topSpacer and scrollTop above viewport never jump mid-scroll.
       if (renderedNodes.length > 0 && typeof window !== 'undefined') {
         let firstChanged = -1;
         for (let k = 0; k < renderedNodes.length; k++) {
           const entry = renderedNodes[k];
+          if (entry.index < rawStart) continue;
           const measured = entry.node.offsetHeight || 0;
           if (measured > 0 && Math.abs(measured - this._heights[entry.index]) >= 1) {
             this._heights[entry.index] = measured;

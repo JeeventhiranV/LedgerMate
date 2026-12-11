@@ -114,5 +114,85 @@ require(path.resolve(ROOT, 'src/scripts/Modules/MonteCarloFIRE.js'));
     assert.strictEqual(typeof window.LM_MonteCarloFIRE.open, 'function', 'LM_MonteCarloFIRE.open alias must exist for ModuleHubUI');
   });
 
+  await suite.it('AmortizationCalc: avoids Jan 31 calendar skip & computes P+I split + refinance savings', () => {
+    const janSched = window.LM_Amortization.generateSchedule(120000, 12, 3, '2026-01-31');
+    assert.strictEqual(janSched.schedule.length, 3);
+    assert.strictEqual(janSched.schedule[0].date, '2026-01');
+    assert.strictEqual(janSched.schedule[1].date, '2026-02', 'February must never be skipped when startDate is 31st');
+    assert.strictEqual(janSched.schedule[2].date, '2026-03');
+
+    const sp = window.LM_Amortization.getPaymentSplit(100000, 12, 10000);
+    assert.strictEqual(sp.interestComponent, 1000);
+    assert.strictEqual(sp.principalComponent, 9000);
+    assert.strictEqual(sp.closingBalance, 91000);
+
+    const refi = window.LM_Amortization.calculateRefinanceComparison(1000000, 10.5, 8.5, 120, 5000);
+    assert(refi.monthlySavings > 0);
+    assert(refi.netSavings > 0);
+  });
+
+  await suite.it('Wealth Loans: Interest-First Waterfall balances to the paisa & renders all 4 bank-grade tabs', () => {
+    global.fmtINR = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+    global.escapeHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    global.state = {
+      dropdowns: { accounts: ['HDFC', 'Cash'], persons: ['Asha'] },
+      investments: [],
+      credit_cards: [],
+      loans: [
+        {
+          id: 'l_int_1',
+          type: 'given',
+          person: 'Asha',
+          amount: 10000,
+          interestRate: 12,
+          startDate: '2025-01-01',
+          dueDate: '2026-06-01',
+          repayments: [
+            { id: 'r1', date: '2026-01-01', amount: 1200 },
+            { id: 'r2', date: '2026-01-01', amount: 9300 }
+          ]
+        }
+      ],
+      emi_loans: [
+        {
+          id: 77,
+          name: 'HDFC Home Loan',
+          type: 'Home Loan',
+          lender: 'HDFC',
+          principal: 2500000,
+          outstanding: 2000000,
+          interestRate: 8.5,
+          monthlyEmi: 22000,
+          tenureMonths: 180,
+          nextDueDate: '2026-12-15'
+        }
+      ],
+      transactions: []
+    };
+
+    require(path.resolve(ROOT, 'src/scripts/Wealth/Wealth.js'));
+
+    // After ₹1,200 + ₹9,300 = ₹10,500 paid against ₹10,000 principal + ₹1,200 accrued interest -> ₹700 remaining!
+    const fin = window.getLoanFinancialDetails(global.state.loans[0], '2026-01-01');
+    assert.strictEqual(fin.totalRepaid, 10500);
+    assert.strictEqual(fin.accruedInterest, 1200);
+    assert.strictEqual(fin.interestPaid, 1200, 'First repayment must settle accrued interest before principal');
+    assert.strictEqual(fin.principalPaid, 9300);
+    assert.strictEqual(fin.remainingPrincipal, 700);
+    assert.strictEqual(fin.totalBalance, 700);
+    assert.strictEqual(fin.isSettled, false);
+
+    const container = document.createElement('div');
+    container.id = 'loansOverview';
+    window.renderWealthLoans(container);
+    assert(container.innerHTML.includes('HDFC Home Loan'), 'Bank EMI loan must render in Overview');
+    assert(container.innerHTML.includes('TOTAL DEBT LIABILITY'), 'Unified KPI ribbon must render');
+    assert(container.innerHTML.includes('Asha'), 'Personal loan must render');
+
+    window._loanMainTab = 'calculators';
+    window.renderWealthLoans(container);
+    assert(container.innerHTML.includes('Interactive Bank EMI Calculator'), 'Calculators tab must render');
+  });
+
   suite.summary();
 })();

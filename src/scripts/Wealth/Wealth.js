@@ -248,7 +248,34 @@ function getAssetCategoryFromType(type) {
   return 'Cash & Savings';
 }
 
-// ─── Loan Financial & Interest Calculation Engine ────────────────
+// ─── Date Parsing Helpers (Timezone-safe local midnight) ───────────
+function _parseLocalDateYMD(dateStr) {
+  if (!dateStr) return null;
+  const s = String(dateStr).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) {
+    const dt = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    dt.setHours(0, 0, 0, 0);
+    return isNaN(dt.getTime()) ? null : dt;
+  }
+  const dt = new Date(s);
+  if (isNaN(dt.getTime())) return null;
+  dt.setHours(0, 0, 0, 0);
+  return dt;
+}
+
+function _addMonthsSafeYMD(dateStr, monthsToAdd = 1) {
+  const base = _parseLocalDateYMD(dateStr) || new Date();
+  const y = base.getFullYear();
+  const m = base.getMonth();
+  const d = base.getDate();
+  const targetYM = new Date(y, m + monthsToAdd, 1);
+  const lastDay = new Date(targetYM.getFullYear(), targetYM.getMonth() + 1, 0).getDate();
+  const finalDt = new Date(targetYM.getFullYear(), targetYM.getMonth(), Math.min(d, lastDay));
+  return `${finalDt.getFullYear()}-${String(finalDt.getMonth() + 1).padStart(2, '0')}-${String(finalDt.getDate()).padStart(2, '0')}`;
+}
+
+// ─── Loan Financial & Interest Calculation Engine (Interest-First Waterfall) ───
 function getLoanFinancialDetails(loan, asOfDate = new Date()) {
   if (!loan) {
     return {
@@ -277,66 +304,103 @@ function getLoanFinancialDetails(loan, asOfDate = new Date()) {
     totalRepaid = toNum(loan.collectedAmount || (loan.collected ? principal : 0));
   }
 
-  // Determine start date
-  let start = new Date(loan.startDate || loan.createdAt || loan.date || Date.now());
-  if (isNaN(start.getTime())) start = new Date();
-  start.setHours(0, 0, 0, 0);
-
-  const today = new Date(asOfDate);
+  const start = _parseLocalDateYMD(loan.startDate || loan.createdAt || loan.date) || _parseLocalDateYMD(new Date().toISOString().slice(0, 10));
+  const today = _parseLocalDateYMD(asOfDate instanceof Date ? `${asOfDate.getFullYear()}-${String(asOfDate.getMonth() + 1).padStart(2, '0')}-${String(asOfDate.getDate()).padStart(2, '0')}` : asOfDate) || new Date();
   today.setHours(0, 0, 0, 0);
 
   const diffMs = Math.max(0, today - start);
   const daysElapsed = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
-  // Accrued interest on principal / reducing balance
   let accruedInterest = 0;
-  if (rate > 0 && principal > 0) {
-    if (repayments.length === 0) {
-      accruedInterest = Number((principal * (rate / 100) * (daysElapsed / 365)).toFixed(2));
-    } else {
-      // Piecewise interest calculation across repayment events
-      let currentPrincipal = principal;
-      let lastDate = new Date(start);
-      let totalCalculatedInterest = 0;
+  let interestPaid = 0;
+  let principalPaid = 0;
+  let remainingPrincipal = principal;
+  let unpaidInterest = 0;
 
-      const sortedRepayments = [...repayments].sort((a, b) => new Date(a.date) - new Date(b.date));
-      for (const rep of sortedRepayments) {
-        const repDate = new Date(rep.date || lastDate);
-        repDate.setHours(0, 0, 0, 0);
-        const segmentDays = Math.max(0, Math.floor((repDate - lastDate) / (1000 * 60 * 60 * 24)));
-        totalCalculatedInterest += currentPrincipal * (rate / 100) * (segmentDays / 365);
-        currentPrincipal = Math.max(0, currentPrincipal - toNum(rep.principalPaid !== undefined ? rep.principalPaid : rep.amount));
-        lastDate = repDate;
+  if (repayments.length === 0) {
+    if (rate > 0 && principal > 0) {
+      accruedInterest = Number((principal * (rate / 100) * (daysElapsed / 365)).toFixed(2));
+    }
+    if (loan.collected) {
+      principalPaid = principal;
+      interestPaid = accruedInterest;
+      remainingPrincipal = 0;
+      unpaidInterest = 0;
+    } else if (totalRepaid > 0) {
+      interestPaid = Math.min(totalRepaid, accruedInterest);
+      principalPaid = Math.min(principal, Math.max(0, totalRepaid - interestPaid));
+      remainingPrincipal = Math.max(0, principal - principalPaid);
+      unpaidInterest = Math.max(0, accruedInterest - interestPaid);
+    } else {
+      remainingPrincipal = principal;
+      unpaidInterest = accruedInterest;
+    }
+  } else {
+    // Chronological Interest-First Reducing Balance Waterfall
+    let curPrincipal = principal;
+    let curUnpaidInt = 0;
+    let lastDate = new Date(start);
+    let totalCalculatedInterest = 0;
+
+    const sortedRepayments = [...repayments].sort((a, b) => {
+      const da = _parseLocalDateYMD(a.date) || lastDate;
+      const db = _parseLocalDateYMD(b.date) || lastDate;
+      return da - db;
+    });
+
+    for (const rep of sortedRepayments) {
+      const repDate = _parseLocalDateYMD(rep.date) || lastDate;
+      const segmentDays = Math.max(0, Math.floor((repDate - lastDate) / (1000 * 60 * 60 * 24)));
+      if (rate > 0 && curPrincipal > 0 && segmentDays > 0) {
+        const segInt = curPrincipal * (rate / 100) * (segmentDays / 365);
+        totalCalculatedInterest += segInt;
+        curUnpaidInt += segInt;
       }
 
-      // Remaining segment until today
-      const finalDays = Math.max(0, Math.floor((today - lastDate) / (1000 * 60 * 60 * 24)));
-      totalCalculatedInterest += currentPrincipal * (rate / 100) * (finalDays / 365);
-      accruedInterest = Number(totalCalculatedInterest.toFixed(2));
+      const amt = toNum(rep.amount || 0);
+      let repIntPaid = 0;
+      let repPrinPaid = 0;
+      if (rep.interestPaid !== undefined && rep.principalPaid !== undefined) {
+        repIntPaid = toNum(rep.interestPaid);
+        repPrinPaid = toNum(rep.principalPaid);
+      } else {
+        // Interest-first waterfall: pay accrued unpaid interest before reducing principal
+        repIntPaid = Math.min(amt, curUnpaidInt);
+        repPrinPaid = Math.min(curPrincipal, Math.max(0, amt - repIntPaid));
+      }
+
+      interestPaid += repIntPaid;
+      principalPaid += repPrinPaid;
+      curUnpaidInt = Math.max(0, curUnpaidInt - repIntPaid);
+      curPrincipal = Math.max(0, curPrincipal - repPrinPaid);
+      lastDate = repDate > lastDate ? repDate : lastDate;
     }
+
+    const finalDays = Math.max(0, Math.floor((today - lastDate) / (1000 * 60 * 60 * 24)));
+    if (rate > 0 && curPrincipal > 0 && finalDays > 0) {
+      const tailInt = curPrincipal * (rate / 100) * (finalDays / 365);
+      totalCalculatedInterest += tailInt;
+      curUnpaidInt += tailInt;
+    }
+
+    accruedInterest = Number(totalCalculatedInterest.toFixed(2));
+    interestPaid = Number(interestPaid.toFixed(2));
+    principalPaid = Number(principalPaid.toFixed(2));
+    remainingPrincipal = Number(Math.max(0, curPrincipal).toFixed(2));
+    unpaidInterest = Number(Math.max(0, curUnpaidInt).toFixed(2));
   }
 
-  let interestPaid = repayments.reduce((s, r) => s + toNum(r.interestPaid || 0), 0);
-  let principalPaid = repayments.reduce((s, r) => s + toNum(r.principalPaid !== undefined ? r.principalPaid : r.amount), 0);
-  if (repayments.length === 0 && loan.collected) {
-    principalPaid = principal;
-  }
+  let totalBalance = Number(Math.max(0, remainingPrincipal + unpaidInterest).toFixed(2));
 
-  const remainingPrincipal = Math.max(0, principal - principalPaid);
-  const unpaidInterest = Math.max(0, accruedInterest - interestPaid);
-  let totalBalance = remainingPrincipal + unpaidInterest;
-
-  // If marked collected explicitly or balance is <= 0.50
-  const isSettled = loan.collected === true || (principal > 0 && totalRepaid >= (principal + accruedInterest) - 0.5);
+  const isSettled = loan.collected === true || (principal > 0 && totalBalance <= 0.5);
   if (isSettled) {
     totalBalance = 0;
   }
 
   let isOverdue = false;
   if (!isSettled && loan.dueDate) {
-    const due = new Date(loan.dueDate);
-    due.setHours(0, 0, 0, 0);
-    if (!isNaN(due.getTime()) && due < today) {
+    const due = _parseLocalDateYMD(loan.dueDate);
+    if (due && due < today) {
       isOverdue = true;
     }
   }
@@ -344,7 +408,7 @@ function getLoanFinancialDetails(loan, asOfDate = new Date()) {
   return {
     principal,
     interestRate: rate,
-    totalRepaid,
+    totalRepaid: Number(totalRepaid.toFixed(2)),
     principalPaid,
     interestPaid,
     remainingPrincipal,
@@ -1052,30 +1116,162 @@ function renderWealthLiabilities(container) {
 // Global UI State for Loans
 window._loanActiveSubtab = window._loanActiveSubtab || 'all'; // 'all' | 'given' | 'taken' | 'overdue' | 'settled'
 window._loanSearchQuery = window._loanSearchQuery || '';
+window._loanMainTab = window._loanMainTab || 'overview'; // 'overview' | 'emi' | 'personal' | 'calculators'
+window._loanActiveSubtab = window._loanActiveSubtab || 'all'; // 'all' | 'given' | 'taken' | 'overdue' | 'settled'
+window._loanSearchQuery = window._loanSearchQuery || '';
 window._loanViewMode = window._loanViewMode || 'cards'; // 'cards' | 'people'
 
-// ------------------------------------------------------------
-// 1. RENDER WEALTH LOANS (Main View)
-// ------------------------------------------------------------
-function renderWealthLoans(container) {
-  if (!container) return;
-  const loans = state.loans || [];
-  const s = getLoanSummary();
-  const activeSubtab = window._loanActiveSubtab || 'all';
-  const searchQuery = (window._loanSearchQuery || '').trim().toLowerCase();
-  const viewMode = window._loanViewMode || 'cards';
+function _computeLoanPortfolioMetrics(loans, emiLoans, personalSummary) {
+  const today = _parseLocalDateYMD(new Date().toISOString().slice(0, 10)) || new Date();
+  let totalEmiOutstanding = 0;
+  let totalEmiPrincipal = 0;
+  let totalMonthlyEmi = 0;
+  let weightedRateNum = 0;
+  let weightedRateDen = 0;
+  const dueSoonEmis = [];
 
-  // Counts for Subtabs
-  const allCount = loans.length;
-  const givenCount = loans.filter(l => l.type === 'given' && !getLoanFinancialDetails(l).isSettled).length;
-  const takenCount = loans.filter(l => l.type === 'taken' && !getLoanFinancialDetails(l).isSettled).length;
-  const overdueCount = loans.filter(l => {
-    const fin = getLoanFinancialDetails(l);
-    return fin.isOverdue && !fin.isSettled;
-  }).length;
-  const settledCount = loans.filter(l => getLoanFinancialDetails(l).isSettled).length;
+  for (const el of emiLoans) {
+    const out = toNum(el.outstanding ?? el.remainingAmount ?? 0);
+    const orig = Math.max(out, toNum(el.principal || out));
+    const rate = toNum(el.interestRate ?? el.rate ?? 0);
+    const emi = toNum(el.monthlyEmi ?? el.emiAmount ?? el.emi ?? 0);
 
-  // Filter loans according to subtab & search query
+    totalEmiOutstanding += out;
+    totalEmiPrincipal += orig;
+    if (out > 0) {
+      totalMonthlyEmi += emi;
+      weightedRateNum += out * rate;
+      weightedRateDen += out;
+
+      const dueStr = el.nextDueDate || el.dueDate;
+      if (dueStr) {
+        const d = _parseLocalDateYMD(dueStr);
+        if (d) {
+          const days = Math.round((d - today) / 86400000);
+          if (days <= 7) {
+            dueSoonEmis.push({ loan: el, days, dueStr });
+          }
+        }
+      }
+    }
+  }
+
+  // Personal taken also counts toward debt portfolio weighted rate
+  for (const l of loans) {
+    if (l.type === 'taken') {
+      const fin = getLoanFinancialDetails(l);
+      if (!fin.isSettled && fin.totalBalance > 0) {
+        weightedRateNum += fin.totalBalance * fin.interestRate;
+        weightedRateDen += fin.totalBalance;
+      }
+    }
+  }
+
+  const totalDebtLiability = totalEmiOutstanding + personalSummary.takenOut;
+  const totalReceivable = personalSummary.givenOut;
+  const netBorrowingPosition = totalReceivable - totalDebtLiability;
+  const weightedAvgRate = weightedRateDen > 0 ? Number((weightedRateNum / weightedRateDen).toFixed(2)) : 0;
+
+  return {
+    totalEmiOutstanding,
+    totalEmiPrincipal,
+    totalMonthlyEmi,
+    totalDebtLiability,
+    totalReceivable,
+    netBorrowingPosition,
+    weightedAvgRate,
+    dueSoonEmis
+  };
+}
+
+function _buildEmiCardHtml(el, metricsTotalDebt) {
+  const out = toNum(el.outstanding ?? el.remainingAmount ?? 0);
+  const orig = Math.max(out, toNum(el.principal || out));
+  const paidOff = Math.max(0, orig - out);
+  const paidPct = orig > 0 ? Math.min(100, Math.round((paidOff / orig) * 100)) : 0;
+  const rate = toNum(el.interestRate ?? el.rate ?? 0);
+  const emi = toNum(el.monthlyEmi ?? el.emiAmount ?? el.emi ?? 0);
+  const tenure = parseInt(el.tenureMonths || 0, 10);
+  const dueStr = el.nextDueDate || el.dueDate || '';
+
+  const today = _parseLocalDateYMD(new Date().toISOString().slice(0, 10)) || new Date();
+  let duePillHtml = '';
+  if (out <= 0) {
+    duePillHtml = `<span class="emi-due-pill settled">✅ Paid Off</span>`;
+  } else if (dueStr) {
+    const dueDt = _parseLocalDateYMD(dueStr);
+    if (dueDt) {
+      const days = Math.round((dueDt - today) / 86400000);
+      if (days < 0) duePillHtml = `<span class="emi-due-pill overdue">⚠️ ${Math.abs(days)}d overdue</span>`;
+      else if (days === 0) duePillHtml = `<span class="emi-due-pill soon">⏳ Due Today</span>`;
+      else if (days <= 7) duePillHtml = `<span class="emi-due-pill soon">⏳ Due in ${days}d</span>`;
+      else duePillHtml = `<span class="emi-due-pill ok">📅 Due ${escapeHtml(dueStr)}</span>`;
+    }
+  }
+
+  const sharePct = metricsTotalDebt > 0 ? Math.round((out / metricsTotalDebt) * 100) : 0;
+  const monthlyIntEst = Number(((out * (rate / 100)) / 12).toFixed(0));
+
+  return `
+    <div class="emi-enterprise-card ${out <= 0 ? 'settled' : ''}">
+      <div class="emi-card-top">
+        <div class="emi-card-id">
+          <div class="emi-card-icon">🏦</div>
+          <div style="min-width:0;">
+            <div class="emi-card-title">${escapeHtml(el.name || 'EMI Loan')}</div>
+            <div class="emi-card-sub">
+              <span>${escapeHtml(el.type || 'Loan')}</span>
+              ${el.lender ? `<span>· ${escapeHtml(el.lender)}</span>` : ''}
+              ${el.accountNo ? `<span>· #${escapeHtml(el.accountNo)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div class="emi-card-bal" style="color:${out <= 0 ? 'var(--emerald)' : 'var(--rose)'};">${fmtINR(out)}</div>
+          <div class="emi-card-share">${out > 0 && sharePct > 0 ? `${sharePct}% of debt` : (out <= 0 ? 'Closed' : 'Outstanding')}</div>
+        </div>
+      </div>
+
+      <div class="emi-progress-block">
+        <div class="emi-progress-meta">
+          <span>Paid ${fmtINR(paidOff)} of ${fmtINR(orig)}</span>
+          <span style="font-weight:700;color:var(--teal);">${paidPct}% cleared</span>
+        </div>
+        <div class="emi-progress-track">
+          <div class="emi-progress-fill" style="width:${paidPct}%;"></div>
+        </div>
+      </div>
+
+      <div class="emi-metrics-strip">
+        <div>
+          <span class="emi-m-lbl">Monthly EMI</span>
+          <span class="emi-m-val">${emi > 0 ? fmtINR(emi) : '—'}</span>
+        </div>
+        <div>
+          <span class="emi-m-lbl">Interest</span>
+          <span class="emi-m-val">${rate}% <small style="color:var(--text-3);">(~${fmtINR(monthlyIntEst)}/mo)</small></span>
+        </div>
+        <div>
+          <span class="emi-m-lbl">Tenure</span>
+          <span class="emi-m-val">${tenure > 0 ? tenure + ' mo' : '—'}</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:flex-end;">
+          ${duePillHtml}
+        </div>
+      </div>
+
+      <div class="emi-card-actions">
+        ${out > 0 ? `<button type="button" class="emi-act-btn emi-act-pay" onclick="openPayEmiModal('${escapeHtml(String(el.id))}')">💳 Pay EMI</button>` : ''}
+        <button type="button" class="emi-act-btn" onclick="openLoanScheduleModal('${escapeHtml(String(el.id))}')">📅 Schedule</button>
+        ${out > 0 ? `<button type="button" class="emi-act-btn" onclick="openLoanPrepaymentModal('${escapeHtml(String(el.id))}')">🧮 Prepay</button>` : ''}
+        <button type="button" class="emi-act-btn" onclick="openEditLiabilityModal('${escapeHtml(String(el.id))}')">✏️ Edit</button>
+        <button type="button" class="emi-act-btn emi-act-del" onclick="deleteLiability('${escapeHtml(String(el.id))}')" title="Delete EMI Loan">🗑️</button>
+      </div>
+    </div>
+  `;
+}
+
+function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMode) {
   let filteredLoans = loans.filter(l => {
     const fin = getLoanFinancialDetails(l);
     if (activeSubtab === 'given' && (l.type !== 'given' || fin.isSettled)) return false;
@@ -1094,7 +1290,6 @@ function renderWealthLoans(container) {
     );
   }
 
-  // Sort: Active first (overdue first, then soonest due date), Settled last
   filteredLoans.sort((a, b) => {
     const finA = getLoanFinancialDetails(a);
     const finB = getLoanFinancialDetails(b);
@@ -1103,476 +1298,532 @@ function renderWealthLoans(container) {
     if (!finA.isSettled && !finB.isSettled) {
       if (finA.isOverdue && !finB.isOverdue) return -1;
       if (!finA.isOverdue && finB.isOverdue) return 1;
-      if (a.dueDate && b.dueDate) return new Date(a.dueDate) - new Date(b.dueDate);
+      const dA = _parseLocalDateYMD(a.dueDate);
+      const dB = _parseLocalDateYMD(b.dueDate);
+      if (dA && dB) return dA - dB;
     }
-    return new Date(b.createdAt || b.startDate || 0) - new Date(a.createdAt || a.startDate || 0);
+    return (Date.parse(b.createdAt || b.startDate || 0) || 0) - (Date.parse(a.createdAt || a.startDate || 0) || 0);
   });
-
-  const emiLoans = state.emi_loans || [];
-  const totalEmiOutstanding = emiLoans.reduce((s, e) => s + toNum(e.outstanding || 0), 0);
-  const totalMonthlyEmiOutflow = emiLoans.reduce((s, e) => s + toNum(e.monthlyEmi || 0), 0);
-
-  const emiSectionHtml = `
-    <div id="emiLoansSection" style="margin-top:20px;">
-      <div class="section-heading" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-        <div class="section-title"><span class="dot" style="background:#38bdf8;"></span>🏦 Formal &amp; Bank EMI Loans (${emiLoans.length}) ${totalEmiOutstanding > 0 ? `· <span style="color:var(--rose);font-family:var(--font-m);">${fmtINR(totalEmiOutstanding)}</span>` : ''}${totalMonthlyEmiOutflow > 0 ? ` <span style="font-size:11px;color:var(--text-3);">(${fmtINR(totalMonthlyEmiOutflow)}/mo EMI)</span>` : ''}</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          ${window.LM_DebtOptimizer ? `<button class="section-action" onclick="window.LM_DebtOptimizer.showModal()" style="padding:5px 12px;color:#00f0ff;border-color:rgba(0,240,255,0.35);">🎯 Debt Optimizer</button>` : ''}
-          <button class="section-action" onclick="openAddLiabilityModal()" style="padding:5px 12px;">+ Add EMI Loan</button>
-        </div>
-      </div>
-      ${emiLoans.length ? `
-        <div id="emiLoansList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px;">
-          ${emiLoans.map(el => `
-            <div class="tx-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-                <div>
-                  <div style="font-weight:700;font-size:14px;color:var(--text);">${escapeHtml(el.name || 'EMI Loan')}</div>
-                  <div style="font-size:11px;color:var(--text-3);">${escapeHtml(el.type || 'Loan')}${el.lender ? ' · ' + escapeHtml(el.lender) : ''}${el.accountNo ? ' · #' + escapeHtml(el.accountNo) : ''}</div>
-                </div>
-                <div style="text-align:right;">
-                  <div style="font-family:var(--font-m);font-weight:700;color:var(--rose);font-size:14px;">${fmtINR(el.outstanding || 0)}</div>
-                  <div style="font-size:10.5px;color:var(--text-3);">${toNum(el.interestRate)}% · EMI ${fmtINR(el.monthlyEmi || 0)}</div>
-                </div>
-              </div>
-              <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;">
-                <button class="section-action" onclick="openLoanScheduleModal('${el.id}')" style="padding:4px 9px;font-size:11px;color:#38bdf8;">📅 Schedule</button>
-                <button class="section-action" onclick="openLoanPrepaymentModal('${el.id}')" style="padding:4px 9px;font-size:11px;color:var(--teal);">🧮 Prepay</button>
-                <button class="section-action" onclick="openEditLiabilityModal('${el.id}')" style="padding:4px 9px;font-size:11px;">✏️ Edit</button>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      ` : `<div class="tx-card" style="padding:14px;font-size:12px;color:var(--text-3);text-align:center;">No active Home, Auto, or Bank EMI loans tracked. Click <strong>+ Add EMI Loan</strong> above to track schedules &amp; prepayments.</div>`}
-    </div>`;
-
-  // Empty state if no loans at all (still show EMI / Bank Loans & Debt Optimizer!)
-  if (loans.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state" style="padding:32px 0 20px;text-align:center;">
-        <div class="empty-state-icon" style="font-size:44px;margin-bottom:10px;">🤝</div>
-        <div class="empty-state-text" style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:6px;">No Personal Loans Tracked</div>
-        <div class="empty-state-sub" style="font-size:13px;color:var(--text-3);max-width:420px;margin:0 auto 18px;">Record money given to or borrowed from friends, family, or contacts with optional interest rate and partial repayments.</div>
-        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-          <button class="btn-submit" style="width:auto;padding:10px 24px;border-radius:12px;cursor:pointer;" onclick="openAddLoanModal()">+ Add Personal Loan</button>
-          <button class="section-action" style="padding:10px 18px;border-radius:12px;cursor:pointer;" onclick="openAddLiabilityModal()">🏦 + Add EMI / Bank Loan</button>
-        </div>
-      </div>
-      ${emiSectionHtml}`;
-    ensureFAB();
-    return;
-  }
-
-  // Overdue Banner
-  const overdueBanner = s.overdue.length ? `
-    <div class="loan-overdue-banner" style="background:rgba(251,113,133,0.12);border:1px solid rgba(251,113,133,0.35);border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:13px;color:var(--rose);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="font-size:18px;">⚠️</span>
-        <div>
-          <strong>${s.overdue.length} overdue loan${s.overdue.length !== 1 ? 's' : ''}</strong>: 
-          ${s.overdue.map(l => `<em>${escapeHtml(l.person)}</em> (${fmtINR(getLoanFinancialDetails(l).totalBalance)}, due ${l.dueDate})`).join(', ')}
-        </div>
-      </div>
-      <button class="loan-filter-pill" style="background:rgba(251,113,133,0.2);color:var(--rose);border:1px solid rgba(251,113,133,0.4);border-radius:8px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;" onclick="setLoanSubtab('overdue')">View Overdue →</button>
-    </div>` : '';
-
-  // Modern Compact KPI Summary Ribbon
-  const netColor = s.netBalance >= 0 ? 'var(--emerald)' : 'var(--rose)';
-  const netLabel = s.netBalance > 0 ? 'Net Creditor' : s.netBalance < 0 ? 'Net Debtor' : 'Balanced';
-  const totalInterestCombined = (s.totalInterestGiven || 0) + (s.totalInterestTaken || 0);
-
-  const kpiStripHtml = `
-    <div class="loan-kpi-ribbon" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;margin-bottom:16px;">
-      <div class="kpi-card emerald" style="position:relative;border-radius:12px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);">
-        <div style="font-size:10.5px;font-weight:700;letter-spacing:0.5px;color:var(--text-3);display:flex;justify-content:space-between;align-items:center;">
-          <span>💸 GIVEN (OUTSTANDING)</span>
-          <span style="color:var(--emerald);font-size:10px;">${s.totalGiven > 0 ? Math.round((s.collectedGiven / s.totalGiven) * 100) : 0}% collected</span>
-        </div>
-        <div style="color:var(--emerald);font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${fmtINR(s.givenOut)}</div>
-        <div style="font-size:10.5px;color:var(--text-3);">
-          Principal: ${fmtINR(s.totalGiven)} ${s.totalInterestGiven > 0 ? `· <span style="color:var(--gold);">+${fmtINR(s.totalInterestGiven)} Int</span>` : ''}
-        </div>
-      </div>
-
-      <div class="kpi-card rose" style="position:relative;border-radius:12px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);">
-        <div style="font-size:10.5px;font-weight:700;letter-spacing:0.5px;color:var(--text-3);display:flex;justify-content:space-between;align-items:center;">
-          <span>📥 TAKEN (OUTSTANDING)</span>
-          <span style="color:var(--rose);font-size:10px;">${s.totalTaken > 0 ? Math.round((s.collectedTaken / s.totalTaken) * 100) : 0}% repaid</span>
-        </div>
-        <div style="color:var(--rose);font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${fmtINR(s.takenOut)}</div>
-        <div style="font-size:10.5px;color:var(--text-3);">
-          Principal: ${fmtINR(s.totalTaken)} ${s.totalInterestTaken > 0 ? `· <span style="color:var(--gold);">+${fmtINR(s.totalInterestTaken)} Int</span>` : ''}
-        </div>
-      </div>
-
-      <div class="kpi-card teal" style="position:relative;border-radius:12px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);">
-        <div style="font-size:10.5px;font-weight:700;letter-spacing:0.5px;color:var(--text-3);display:flex;justify-content:space-between;align-items:center;">
-          <span>⚖️ NET POSITION</span>
-          <span style="color:${netColor};font-size:10px;">${netLabel}</span>
-        </div>
-        <div style="color:${netColor};font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${s.netBalance >= 0 ? '+' : ''}${fmtINR(s.netBalance)}</div>
-        <div style="font-size:10.5px;color:var(--text-3);">
-          ${s.netBalance > 0 ? 'You are owed overall' : s.netBalance < 0 ? 'You owe overall' : 'All accounts settled'}
-        </div>
-      </div>
-
-      ${totalInterestCombined > 0 ? `
-        <div class="kpi-card gold" style="position:relative;border-radius:12px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);">
-          <div style="font-size:10.5px;font-weight:700;letter-spacing:0.5px;color:var(--text-3);">✨ ACCRUED INTEREST</div>
-          <div style="color:var(--gold);font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">+${fmtINR(totalInterestCombined)}</div>
-          <div style="font-size:10.5px;color:var(--text-3);">Given: +${fmtINR(s.totalInterestGiven)} · Taken: +${fmtINR(s.totalInterestTaken)}</div>
-        </div>
-      ` : ''}
-    </div>
-  `;
-
-  // Subtabs & Search Navigation Bar
-  const navBarHtml = `
-    <div class="loan-nav-bar" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
-      <div class="loan-subtabs-scroll" style="display:flex;align-items:center;gap:6px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px;max-width:100%;-webkit-overflow-scrolling:touch;">
-        <button class="loan-tab-btn ${activeSubtab === 'all' ? 'active' : ''}" onclick="setLoanSubtab('all')">
-          All <span class="loan-badge">${allCount}</span>
-        </button>
-        <button class="loan-tab-btn ${activeSubtab === 'given' ? 'active' : ''}" onclick="setLoanSubtab('given')">
-          💸 Given <span class="loan-badge">${givenCount}</span>
-        </button>
-        <button class="loan-tab-btn ${activeSubtab === 'taken' ? 'active' : ''}" onclick="setLoanSubtab('taken')">
-          📥 Taken <span class="loan-badge">${takenCount}</span>
-        </button>
-        <button class="loan-tab-btn ${activeSubtab === 'overdue' ? 'active' : ''}" onclick="setLoanSubtab('overdue')">
-          ⚠️ Overdue <span class="loan-badge ${overdueCount > 0 ? 'badge-warn' : ''}">${overdueCount}</span>
-        </button>
-        <button class="loan-tab-btn ${activeSubtab === 'settled' ? 'active' : ''}" onclick="setLoanSubtab('settled')">
-          ✅ Settled <span class="loan-badge">${settledCount}</span>
-        </button>
-      </div>
-
-      <div class="loan-controls-wrap" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-grow:1;justify-content:flex-end;">
-        <div class="loan-search-wrap" style="position:relative;min-width:180px;flex:1;max-width:280px;">
-          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-3);font-size:12px;pointer-events:none;">🔍</span>
-          <input type="text" class="loan-search-input" placeholder="Search person, note..." value="${escapeHtml(window._loanSearchQuery || '')}" oninput="handleLoanSearch(this.value)" style="width:100%;padding:6px 28px 6px 30px;font-size:12px;border-radius:10px;border:1px solid var(--border);background:var(--bg3);color:var(--text);" />
-          ${window._loanSearchQuery ? `<button onclick="handleLoanSearch('')" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-3);font-size:14px;cursor:pointer;">×</button>` : ''}
-        </div>
-        <div class="loan-view-toggle" style="display:inline-flex;background:var(--bg3);padding:3px;border-radius:10px;border:1px solid var(--border);">
-          <button class="loan-view-btn ${viewMode === 'cards' ? 'active' : ''}" onclick="setLoanViewMode('cards')" title="Cards Grid View" style="padding:4px 10px;border-radius:7px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:${viewMode === 'cards' ? 'var(--teal)' : 'transparent'};color:${viewMode === 'cards' ? '#000' : 'var(--text-3)'};">📇 Compact</button>
-          <button class="loan-view-btn ${viewMode === 'people' ? 'active' : ''}" onclick="setLoanViewMode('people')" title="By Person Summary" style="padding:4px 10px;border-radius:7px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:${viewMode === 'people' ? 'var(--teal)' : 'transparent'};color:${viewMode === 'people' ? '#000' : 'var(--text-3)'};">👥 People</button>
-        </div>
-        <button class="btn-submit" style="width:auto;padding:7px 16px;font-size:12px;border-radius:10px;cursor:pointer;white-space:nowrap;" onclick="openAddLoanModal()">+ Add Loan</button>
-      </div>
-    </div>
-  `;
-
-  // --- Render based on view mode ---
-  let mainContentHtml = '';
 
   if (viewMode === 'cards') {
     if (filteredLoans.length === 0) {
-      mainContentHtml = `
-        <div class="tx-card" style="padding:36px 16px;text-align:center;color:var(--text-3);">
-          <div style="font-size:32px;margin-bottom:8px;">🔍</div>
-          <div style="font-size:14px;font-weight:600;color:var(--text-2);">No loans found</div>
-          <div style="font-size:12px;margin-top:4px;">Try selecting another subtab or clearing your search query.</div>
+      return `
+        <div class="tx-card" style="padding:32px 16px;text-align:center;color:var(--text-3);">
+          <div style="font-size:30px;margin-bottom:6px;">🤝</div>
+          <div style="font-size:14px;font-weight:600;color:var(--text-2);">${loans.length === 0 ? 'No Personal / Friend Loans Yet' : 'No matching personal loans'}</div>
+          <div style="font-size:12px;margin:4px auto 12px;max-width:360px;">${loans.length === 0 ? 'Record money lent to or borrowed from friends & family with partial repayments & WhatsApp reminders.' : 'Try changing the subtab or clearing your search query.'}</div>
+          ${loans.length === 0 ? `<button type="button" class="lm-btn lm-btn-primary" onclick="openAddLoanModal()">+ Add Personal Loan</button>` : ''}
         </div>`;
-    } else {
-      const cardsHtml = filteredLoans.map(l => {
-        const fin = getLoanFinancialDetails(l);
-        const isGiven = l.type === 'given';
-        const totalTarget = fin.principal + fin.accruedInterest;
-        const progressPct = totalTarget > 0 ? Math.min(100, Math.round((fin.totalRepaid / totalTarget) * 100)) : (fin.isSettled ? 100 : 0);
-        const isExpanded = window._expandedLoanIds && window._expandedLoanIds.has(l.id);
+    }
 
-        // Days calculation
-        let dueStatusHtml = '';
-        if (fin.isSettled) {
-          dueStatusHtml = `<span style="font-size:11px;font-weight:600;color:var(--emerald);">Settled</span>`;
-        } else if (l.dueDate) {
-          const due = new Date(l.dueDate);
-          const today = new Date();
-          today.setHours(0,0,0,0);
-          due.setHours(0,0,0,0);
-          const days = Math.round((due - today) / (1000 * 60 * 60 * 24));
-          if (days < 0) {
-            dueStatusHtml = `<span style="color:var(--rose);font-weight:700;font-size:11px;">⚠️ ${Math.abs(days)}d overdue</span>`;
-          } else if (days === 0) {
-            dueStatusHtml = `<span style="color:var(--gold);font-weight:700;font-size:11px;">⏳ Due Today</span>`;
-          } else {
-            dueStatusHtml = `<span style="color:var(--text-3);font-size:11px;">Due in ${days}d</span>`;
-          }
+    const today = _parseLocalDateYMD(new Date().toISOString().slice(0, 10)) || new Date();
+    const cardsHtml = filteredLoans.map(l => {
+      const fin = getLoanFinancialDetails(l);
+      const isGiven = l.type === 'given';
+      const totalTarget = fin.principal + fin.accruedInterest;
+      const progressPct = totalTarget > 0 ? Math.min(100, Math.round((fin.totalRepaid / totalTarget) * 100)) : (fin.isSettled ? 100 : 0);
+      const isExpanded = window._expandedLoanIds && window._expandedLoanIds.has(l.id);
+
+      let dueStatusHtml = '';
+      if (fin.isSettled) {
+        dueStatusHtml = `<span style="font-size:11px;font-weight:600;color:var(--emerald);">Settled</span>`;
+      } else if (l.dueDate) {
+        const due = _parseLocalDateYMD(l.dueDate);
+        if (due) {
+          const days = Math.round((due - today) / 86400000);
+          if (days < 0) dueStatusHtml = `<span style="color:var(--rose);font-weight:700;font-size:11px;">⚠️ ${Math.abs(days)}d overdue</span>`;
+          else if (days === 0) dueStatusHtml = `<span style="color:var(--gold);font-weight:700;font-size:11px;">⏳ Due Today</span>`;
+          else dueStatusHtml = `<span style="color:var(--text-3);font-size:11px;">Due in ${days}d</span>`;
         }
+      }
 
-        // Repayment ledger rows
-        const repayments = Array.isArray(l.repayments) ? l.repayments : [];
-        const repaymentsHtml = repayments.length > 0 ? repayments.map((r) => `
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:11.5px;">
-            <div>
-              <span style="font-weight:600;color:var(--text);font-family:var(--font-m);">${r.date || 'N/A'}</span>
-              <span style="color:var(--text-3);margin-left:6px;">· ${escapeHtml(r.account || 'Cash')}</span>
-              ${r.note ? `<span style="color:var(--text-3);margin-left:6px;font-style:italic;">"${escapeHtml(r.note)}"</span>` : ''}
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-family:var(--font-m);font-weight:700;color:var(--emerald);">+${fmtINR(r.amount)}</span>
-              <button onclick="deleteLoanRepayment('${l.id}', '${r.id}')" title="Delete this payment entry" style="background:none;border:none;color:var(--rose);cursor:pointer;font-size:12px;padding:0 2px;">🗑️</button>
-            </div>
+      const repayments = Array.isArray(l.repayments) ? l.repayments : [];
+      const repaymentsHtml = repayments.length > 0 ? repayments.map((r) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:11.5px;">
+          <div>
+            <span style="font-weight:600;color:var(--text);font-family:var(--font-m);">${escapeHtml(r.date || 'N/A')}</span>
+            <span style="color:var(--text-3);margin-left:6px;">· ${escapeHtml(r.account || 'Cash')}</span>
+            ${r.note ? `<span style="color:var(--text-3);margin-left:6px;font-style:italic;">"${escapeHtml(r.note)}"</span>` : ''}
           </div>
-        `).join('') : '<div style="font-size:11px;color:var(--text-3);font-style:italic;padding:6px 0;">No partial repayments recorded yet.</div>';
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-family:var(--font-m);font-weight:700;color:var(--emerald);">+${fmtINR(r.amount)}</span>
+            <button onclick="deleteLoanRepayment('${escapeHtml(String(l.id))}', '${escapeHtml(String(r.id))}')" title="Delete this payment entry" style="background:none;border:none;color:var(--rose);cursor:pointer;font-size:12px;padding:0 2px;">🗑️</button>
+          </div>
+        </div>
+      `).join('') : '<div style="font-size:11px;color:var(--text-3);font-style:italic;padding:6px 0;">No partial repayments recorded yet.</div>';
 
-        return `
-          <div class="compact-loan-card ${fin.isSettled ? 'settled' : ''} ${fin.isOverdue && !fin.isSettled ? 'overdue' : ''} ${isExpanded ? 'expanded' : ''}" id="loan_card_${l.id}">
-            <!-- Collapsed Header Row -->
-            <div class="compact-loan-head" onclick="toggleLoanExpand('${l.id}')">
-              <!-- Left: Avatar + Name + Subtitle -->
-              <div class="compact-loan-left">
-                <div class="compact-loan-avatar ${isGiven ? 'given' : 'taken'}">
-                  ${(l.person || '?').charAt(0).toUpperCase()}
+      return `
+        <div class="compact-loan-card ${fin.isSettled ? 'settled' : ''} ${fin.isOverdue && !fin.isSettled ? 'overdue' : ''} ${isExpanded ? 'expanded' : ''}" id="loan_card_${escapeHtml(String(l.id))}">
+          <div class="compact-loan-head" onclick="toggleLoanExpand('${escapeHtml(String(l.id))}')">
+            <div class="compact-loan-left">
+              <div class="compact-loan-avatar ${isGiven ? 'given' : 'taken'}">
+                ${escapeHtml((l.person || '?').charAt(0).toUpperCase())}
+              </div>
+              <div class="compact-loan-meta">
+                <div class="compact-loan-name-row">
+                  <span class="compact-loan-name">${escapeHtml(l.person || 'Unknown')}</span>
+                  <span class="loan-badge ${isGiven ? 'badge-given' : 'badge-taken'}">${isGiven ? '💸 Given' : '📥 Taken'}</span>
+                  ${fin.interestRate > 0 ? `<span class="compact-loan-int-badge">${fin.interestRate}% p.a.</span>` : ''}
                 </div>
-                <div class="compact-loan-meta">
-                  <div class="compact-loan-name-row">
-                    <span class="compact-loan-name">${escapeHtml(l.person || 'Unknown')}</span>
-                    <span class="loan-badge ${isGiven ? 'badge-given' : 'badge-taken'}">${isGiven ? '💸 Given' : '📥 Taken'}</span>
-                    ${fin.interestRate > 0 ? `<span class="compact-loan-int-badge">${fin.interestRate}% p.a.</span>` : ''}
-                  </div>
-                  <div class="compact-loan-sub">
-                    <span>${escapeHtml(l.category || 'Personal')}</span>
-                    <span>·</span>
-                    <span>${escapeHtml(l.loanAccount || 'Cash')}</span>
-                    ${l.dueDate ? `<span>· Due ${l.dueDate}</span>` : ''}
-                  </div>
+                <div class="compact-loan-sub">
+                  <span>${escapeHtml(l.category || 'Personal')}</span>
+                  <span>·</span>
+                  <span>${escapeHtml(l.loanAccount || 'Cash')}</span>
+                  ${l.dueDate ? `<span>· Due ${escapeHtml(l.dueDate)}</span>` : ''}
                 </div>
               </div>
-
-              <!-- Center: Mini Progress Bar -->
-              <div class="compact-loan-center">
-                <div class="compact-loan-prog-wrap">
-                  <div class="compact-loan-prog-bar" style="width:${progressPct}%;background:${isGiven ? 'linear-gradient(90deg, #10b981, #14b8a6)' : 'linear-gradient(90deg, #f43f5e, #fb7185)'};"></div>
-                </div>
-                <div class="compact-loan-prog-txt">
-                  ${progressPct}% (${fmtINR(fin.totalRepaid)} / ${fmtINR(totalTarget)})
-                </div>
-              </div>
-
-              <!-- Right: Outstanding Balance & Status -->
-              <div class="compact-loan-right">
-                <div class="compact-loan-bal" style="color:${fin.isSettled ? 'var(--text-3)' : (isGiven ? 'var(--emerald)' : 'var(--rose)')};">
-                  ${fmtINR(fin.totalBalance)}
-                </div>
-                <div class="compact-loan-status">
-                  ${dueStatusHtml}
-                </div>
-              </div>
-
-              <!-- Expand Toggle Chevron -->
-              <span class="compact-loan-chevron ${isExpanded ? 'expanded' : ''}">❯</span>
             </div>
 
-            <!-- Expandable Drawer -->
-            ${isExpanded ? `
-              <div class="compact-loan-drawer">
-                <!-- 4-Metric Grid -->
-                <div class="compact-loan-stats">
-                  <div class="compact-loan-stat-item">
-                    <span class="compact-loan-stat-lbl">Original Principal</span>
-                    <span class="compact-loan-stat-val">${fmtINR(fin.principal)}</span>
-                  </div>
-                  <div class="compact-loan-stat-item">
-                    <span class="compact-loan-stat-lbl">Accrued Interest</span>
-                    <span class="compact-loan-stat-val ${fin.accruedInterest > 0 ? 'gold' : ''}">
-                      ${fin.accruedInterest > 0 ? `+${fmtINR(fin.accruedInterest)} (${fin.interestRate}%)` : '₹0 (0%)'}
-                    </span>
-                  </div>
-                  <div class="compact-loan-stat-item">
-                    <span class="compact-loan-stat-lbl">Due Date</span>
-                    <span class="compact-loan-stat-val">${l.dueDate || 'N/A'}</span>
-                  </div>
-                  <div class="compact-loan-stat-item">
-                    <span class="compact-loan-stat-lbl">Total Repaid</span>
-                    <span class="compact-loan-stat-val" style="color:var(--emerald);">${fmtINR(fin.totalRepaid)}</span>
-                  </div>
+            <div class="compact-loan-center">
+              <div class="compact-loan-prog-wrap">
+                <div class="compact-loan-prog-bar" style="width:${progressPct}%;background:${isGiven ? 'linear-gradient(90deg, #10b981, #14b8a6)' : 'linear-gradient(90deg, #f43f5e, #fb7185)'};"></div>
+              </div>
+              <div class="compact-loan-prog-txt">
+                ${progressPct}% (${fmtINR(fin.totalRepaid)} / ${fmtINR(totalTarget)})
+              </div>
+            </div>
+
+            <div class="compact-loan-right">
+              <div class="compact-loan-bal" style="color:${fin.isSettled ? 'var(--text-3)' : (isGiven ? 'var(--emerald)' : 'var(--rose)')};">
+                ${fmtINR(fin.totalBalance)}
+              </div>
+              <div class="compact-loan-status">${dueStatusHtml}</div>
+            </div>
+
+            <span class="compact-loan-chevron ${isExpanded ? 'expanded' : ''}">❯</span>
+          </div>
+
+          ${isExpanded ? `
+            <div class="compact-loan-drawer">
+              <div class="compact-loan-stats">
+                <div class="compact-loan-stat-item">
+                  <span class="compact-loan-stat-lbl">Original Principal</span>
+                  <span class="compact-loan-stat-val">${fmtINR(fin.principal)}</span>
                 </div>
-
-                ${l.note ? `
-                  <div style="font-size:12px;color:var(--text-2);margin-bottom:12px;padding:6px 10px;background:rgba(255,255,255,0.03);border-radius:8px;border:1px solid var(--border);">
-                    📝 <em>${escapeHtml(l.note)}</em>
-                  </div>
-                ` : ''}
-
-                <!-- Repayment Ledger -->
-                <div style="margin-bottom:12px;">
-                  <div style="font-size:11px;font-weight:700;color:var(--text-3);text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
-                    <span>📜 Repayment Ledger</span>
-                    <span>${fin.repaymentsCount} entry(ies)</span>
-                  </div>
-                  <div class="loan-history-list" style="background:var(--bg3);border-radius:8px;padding:8px 10px;max-height:160px;overflow-y:auto;border:1px solid var(--border);">
-                    ${repaymentsHtml}
-                  </div>
+                <div class="compact-loan-stat-item">
+                  <span class="compact-loan-stat-lbl">Accrued Interest</span>
+                  <span class="compact-loan-stat-val ${fin.accruedInterest > 0 ? 'gold' : ''}">
+                    ${fin.accruedInterest > 0 ? `+${fmtINR(fin.accruedInterest)} (${fin.interestRate}%)` : '₹0 (0%)'}
+                  </span>
                 </div>
+                <div class="compact-loan-stat-item">
+                  <span class="compact-loan-stat-lbl">Unpaid Prin. / Int.</span>
+                  <span class="compact-loan-stat-val">${fmtINR(fin.remainingPrincipal)} / ${fmtINR(fin.unpaidInterest)}</span>
+                </div>
+                <div class="compact-loan-stat-item">
+                  <span class="compact-loan-stat-lbl">Total Repaid</span>
+                  <span class="compact-loan-stat-val" style="color:var(--emerald);">${fmtINR(fin.totalRepaid)}</span>
+                </div>
+              </div>
 
-                <!-- Action Buttons Toolbar -->
-                <div class="compact-loan-actions">
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    ${!fin.isSettled ? `
-                      <button onclick="openRepayLoanModal('${l.id}')" style="background:${isGiven ? 'var(--emerald)' : '#3b82f6'};color:#000;border:none;border-radius:8px;padding:6px 14px;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
-                        💳 ${isGiven ? 'Collect / Repay' : 'Make Payment'}
-                      </button>
-                      ${isGiven ? `<button onclick="sendLoanWhatsAppReminder('${l.id}')" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.35);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;" title="Send friendly WhatsApp reminder">📲 Remind</button>` : ''}
-                    ` : `
-                      <button onclick="reopenLoanById('${l.id}')" style="background:var(--bg3);color:var(--text-2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">
-                        🔄 Reopen
-                      </button>
-                    `}
-                    <button onclick="openEditLoanModalById('${l.id}')" style="background:var(--bg3);color:var(--text-2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">
-                      ✏️ Edit
+              ${l.note ? `
+                <div style="font-size:12px;color:var(--text-2);margin-bottom:12px;padding:6px 10px;background:rgba(255,255,255,0.03);border-radius:8px;border:1px solid var(--border);">
+                  📝 <em>${escapeHtml(l.note)}</em>
+                </div>
+              ` : ''}
+
+              <div style="margin-bottom:12px;">
+                <div style="font-size:11px;font-weight:700;color:var(--text-3);text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+                  <span>📜 Repayment Ledger</span>
+                  <span>${fin.repaymentsCount} entry(ies)</span>
+                </div>
+                <div class="loan-history-list" style="background:var(--bg3);border-radius:8px;padding:8px 10px;max-height:160px;overflow-y:auto;border:1px solid var(--border);">
+                  ${repaymentsHtml}
+                </div>
+              </div>
+
+              <div class="compact-loan-actions">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  ${!fin.isSettled ? `
+                    <button onclick="openRepayLoanModal('${escapeHtml(String(l.id))}')" style="background:${isGiven ? 'var(--emerald)' : '#3b82f6'};color:#000;border:none;border-radius:8px;padding:6px 14px;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
+                      💳 ${isGiven ? 'Collect / Repay' : 'Make Payment'}
                     </button>
-                  </div>
-                  <button onclick="deleteLoanById('${l.id}')" title="Delete Loan" style="background:rgba(239,68,68,0.1);color:var(--rose);border:1px solid rgba(239,68,68,0.25);border-radius:8px;padding:6px 12px;font-size:11.5px;cursor:pointer;">
-                    🗑️ Delete
+                    ${isGiven ? `<button onclick="sendLoanWhatsAppReminder('${escapeHtml(String(l.id))}')" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.35);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;" title="Send friendly WhatsApp reminder">📲 Remind</button>` : ''}
+                  ` : `
+                    <button onclick="reopenLoanById('${escapeHtml(String(l.id))}')" style="background:var(--bg3);color:var(--text-2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">
+                      🔄 Reopen
+                    </button>
+                  `}
+                  <button onclick="openEditLoanModalById('${escapeHtml(String(l.id))}')" style="background:var(--bg3);color:var(--text-2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">
+                    ✏️ Edit
                   </button>
                 </div>
-              </div>
-            ` : ''}
-          </div>
-        `;
-      }).join('');
-
-      mainContentHtml = `<div class="compact-loans-list">${cardsHtml}</div>`;
-    }
-  } else {
-    // --- By Person Summary View ---
-    const groups = buildLoanGroups();
-    const byPerson = {};
-    groups.forEach(g => {
-      if (!byPerson[g.person]) byPerson[g.person] = { given: 0, taken: 0, givenInterest: 0, takenInterest: 0, givenColl: 0, takenColl: 0, loans: [] };
-      if (g.type === 'given') {
-        byPerson[g.person].given += g.pendingAmt;
-        byPerson[g.person].givenColl += g.collectedAmt;
-        byPerson[g.person].givenInterest += g.totalInterest;
-      } else {
-        byPerson[g.person].taken += g.pendingAmt;
-        byPerson[g.person].takenColl += g.collectedAmt;
-        byPerson[g.person].takenInterest += g.totalInterest;
-      }
-      byPerson[g.person].loans.push(...g.loans);
-    });
-
-    let personEntries = Object.entries(byPerson);
-    if (searchQuery) {
-      personEntries = personEntries.filter(([p]) => p.toLowerCase().includes(searchQuery));
-    }
-    personEntries.sort((a, b) => (b[1].given + b[1].taken) - (a[1].given + a[1].taken));
-
-    const personRows = personEntries.map(([person, d]) => {
-      const net = d.given - d.taken;
-      const netColor2 = net > 0 ? 'var(--emerald)' : net < 0 ? 'var(--rose)' : 'var(--text-3)';
-      const netLabel2 = net > 0 ? `You get ${fmtINR(net)}` : net < 0 ? `You owe ${fmtINR(Math.abs(net))}` : 'Settled';
-      const overdueCount = d.loans.filter(l => {
-        const fin = getLoanFinancialDetails(l);
-        return !fin.isSettled && fin.isOverdue;
-      }).length;
-
-      const personLoanDetails = d.loans.map(l => {
-        const fin = getLoanFinancialDetails(l);
-        return `
-          <div class="loan-detail-item" style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span style="font-size:14px;">${l.type === 'given' ? '💸' : '📥'}</span>
-              <div>
-                <div style="font-size:12.5px;font-weight:600;color:${l.type === 'given' ? 'var(--emerald)' : 'var(--rose)'};">
-                  ${l.type === 'given' ? 'Given' : 'Taken'}: ${fmtINR(fin.principal)}
-                  ${fin.interestRate > 0 ? `<span style="font-size:10px;color:var(--gold);margin-left:4px;">(${fin.interestRate}% · +${fmtINR(fin.accruedInterest)})</span>` : ''}
-                </div>
-                <div style="font-size:11px;color:var(--text-3);">
-                  Due: ${l.dueDate || 'N/A'} · Bal: <strong>${fmtINR(fin.totalBalance)}</strong> · ${escapeHtml(l.category || 'Personal')}
-                  ${fin.isOverdue && !fin.isSettled ? '<span style="color:var(--rose);font-weight:700;"> · OVERDUE</span>' : ''}
-                  ${fin.isSettled ? '<span style="color:var(--emerald);"> · SETTLED</span>' : ''}
-                </div>
+                <button onclick="deleteLoanById('${escapeHtml(String(l.id))}')" title="Delete Loan" style="background:rgba(239,68,68,0.1);color:var(--rose);border:1px solid rgba(239,68,68,0.25);border-radius:8px;padding:6px 12px;font-size:11.5px;cursor:pointer;">
+                  🗑️ Delete
+                </button>
               </div>
             </div>
-            <div style="display:flex;gap:6px;">
-              ${!fin.isSettled ? `<button onclick="openRepayLoanModal('${l.id}')" style="background:${l.type==='given'?'var(--emerald)':'#3b82f6'};color:#000;border:none;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600;cursor:pointer;">💳 Pay</button>` : ''}
-              <button onclick="openEditLoanModalById('${l.id}')" style="background:#3b82f6;border:none;border-radius:6px;padding:3px 8px;font-size:11px;color:white;cursor:pointer;">✏️</button>
-              <button onclick="deleteLoanById('${l.id}')" style="background:#ef4444;border:none;border-radius:6px;padding:3px 8px;font-size:11px;color:white;cursor:pointer;">🗑️</button>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      const cleanPersonId = person.replace(/[^a-zA-Z0-9]/g, '_');
-      return `
-        <tr style="cursor:pointer;" onclick="togglePersonLoans('person_${cleanPersonId}')">
-          <td>
-            <div style="display:flex;align-items:center;gap:10px;">
-              <div style="width:34px;height:34px;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;">
-                ${person.charAt(0).toUpperCase()}
-              </div>
-              <div>
-                <div class="list-item-name" style="margin:0;font-weight:600;">${escapeHtml(person)}</div>
-                <div class="list-item-sub" style="margin:0;font-size:11px;color:var(--text-3);">${d.loans.length} loan${d.loans.length !== 1 ? 's' : ''}
-                  ${overdueCount ? `<span style="color:var(--rose);font-weight:700;"> · ${overdueCount} overdue</span>` : ''}
-                </div>
-              </div>
-            </div>
-          </td>
-          <td class="wealth-td-mono" style="color:var(--emerald);">
-            ${d.given > 0 ? fmtINR(d.given) : '—'}
-            ${d.givenColl > 0 ? `<br><span style="font-size:10px;color:var(--text-3);">+${fmtINR(d.givenColl)} coll.</span>` : ''}
-          </td>
-          <td class="wealth-td-mono" style="color:var(--rose);">
-            ${d.taken > 0 ? fmtINR(d.taken) : '—'}
-            ${d.takenColl > 0 ? `<br><span style="font-size:10px;color:var(--text-3);">+${fmtINR(d.takenColl)} repaid</span>` : ''}
-          </td>
-          <td class="wealth-td-mono" style="color:${netColor2};font-weight:700;">${netLabel2}</td>
-          <td><span id="person_${cleanPersonId}_icon" style="color:var(--text-3);">▼</span></td>
-        </tr>
-        <tr id="person_${cleanPersonId}" style="display:none;">
-          <td colspan="5" style="padding:0 0 10px 44px;">
-            <div style="border-left:2px solid var(--border);padding-left:12px;">
-              ${personLoanDetails || '<div class="text-slate-500 italic text-sm p-2">No loans for this person</div>'}
-            </div>
-          </td>
-        </tr>
+          ` : ''}
+        </div>
       `;
     }).join('');
 
-    mainContentHtml = `
-      <div class="tx-card" style="overflow-x:auto;">
-        <table class="wealth-table">
-          <thead>
-            <tr>
-              <th>PERSON</th>
-              <th style="color:var(--emerald);">GIVEN (OUTSTANDING)</th>
-              <th style="color:var(--rose);">TAKEN (OUTSTANDING)</th>
-              <th>NET POSITION</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="loanPersonBody">${personRows || '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--text-3);">No person records found</td></tr>'}</tbody>
-        </table>
-      </div>
-    `;
+    return `<div class="compact-loans-list">${cardsHtml}</div>`;
   }
 
-  // Combine full layout
+  // By-Person Net Summary View
+  const groups = buildLoanGroups();
+  const byPerson = {};
+  groups.forEach(g => {
+    if (!byPerson[g.person]) byPerson[g.person] = { given: 0, taken: 0, givenInterest: 0, takenInterest: 0, givenColl: 0, takenColl: 0, loans: [] };
+    if (g.type === 'given') {
+      byPerson[g.person].given += g.pendingAmt;
+      byPerson[g.person].givenColl += g.collectedAmt;
+      byPerson[g.person].givenInterest += g.totalInterest;
+    } else {
+      byPerson[g.person].taken += g.pendingAmt;
+      byPerson[g.person].takenColl += g.collectedAmt;
+      byPerson[g.person].takenInterest += g.totalInterest;
+    }
+    byPerson[g.person].loans.push(...g.loans);
+  });
+
+  let personEntries = Object.entries(byPerson);
+  if (searchQuery) {
+    personEntries = personEntries.filter(([p]) => p.toLowerCase().includes(searchQuery));
+  }
+  personEntries.sort((a, b) => (b[1].given + b[1].taken) - (a[1].given + a[1].taken));
+
+  const personRows = personEntries.map(([person, d]) => {
+    const net = d.given - d.taken;
+    const netColor2 = net > 0 ? 'var(--emerald)' : net < 0 ? 'var(--rose)' : 'var(--text-3)';
+    const netLabel2 = net > 0 ? `You get ${fmtINR(net)}` : net < 0 ? `You owe ${fmtINR(Math.abs(net))}` : 'Settled';
+    const overdueCount = d.loans.filter(l => {
+      const fin = getLoanFinancialDetails(l);
+      return !fin.isSettled && fin.isOverdue;
+    }).length;
+
+    const personLoanDetails = d.loans.map(l => {
+      const fin = getLoanFinancialDetails(l);
+      return `
+        <div class="loan-detail-item" style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:14px;">${l.type === 'given' ? '💸' : '📥'}</span>
+            <div>
+              <div style="font-size:12.5px;font-weight:600;color:${l.type === 'given' ? 'var(--emerald)' : 'var(--rose)'};">
+                ${l.type === 'given' ? 'Given' : 'Taken'}: ${fmtINR(fin.principal)}
+                ${fin.interestRate > 0 ? `<span style="font-size:10px;color:var(--gold);margin-left:4px;">(${fin.interestRate}% · +${fmtINR(fin.accruedInterest)})</span>` : ''}
+              </div>
+              <div style="font-size:11px;color:var(--text-3);">
+                Due: ${escapeHtml(l.dueDate || 'N/A')} · Bal: <strong>${fmtINR(fin.totalBalance)}</strong> · ${escapeHtml(l.category || 'Personal')}
+                ${fin.isOverdue && !fin.isSettled ? '<span style="color:var(--rose);font-weight:700;"> · OVERDUE</span>' : ''}
+                ${fin.isSettled ? '<span style="color:var(--emerald);"> · SETTLED</span>' : ''}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            ${!fin.isSettled ? `<button onclick="openRepayLoanModal('${escapeHtml(String(l.id))}')" style="background:${l.type==='given'?'var(--emerald)':'#3b82f6'};color:#000;border:none;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600;cursor:pointer;">💳 Pay</button>` : ''}
+            <button onclick="openEditLoanModalById('${escapeHtml(String(l.id))}')" style="background:#3b82f6;border:none;border-radius:6px;padding:3px 8px;font-size:11px;color:white;cursor:pointer;">✏️</button>
+            <button onclick="deleteLoanById('${escapeHtml(String(l.id))}')" style="background:#ef4444;border:none;border-radius:6px;padding:3px 8px;font-size:11px;color:white;cursor:pointer;">🗑️</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const cleanPersonId = person.replace(/[^a-zA-Z0-9]/g, '_');
+    return `
+      <tr style="cursor:pointer;" onclick="togglePersonLoans('person_${cleanPersonId}')">
+        <td>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:34px;height:34px;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;">
+              ${escapeHtml(person.charAt(0).toUpperCase())}
+            </div>
+            <div>
+              <div class="list-item-name" style="margin:0;font-weight:600;">${escapeHtml(person)}</div>
+              <div class="list-item-sub" style="margin:0;font-size:11px;color:var(--text-3);">${d.loans.length} loan${d.loans.length !== 1 ? 's' : ''}
+                ${overdueCount ? `<span style="color:var(--rose);font-weight:700;"> · ${overdueCount} overdue</span>` : ''}
+              </div>
+            </div>
+          </div>
+        </td>
+        <td class="wealth-td-mono" style="color:var(--emerald);">
+          ${d.given > 0 ? fmtINR(d.given) : '—'}
+          ${d.givenColl > 0 ? `<br><span style="font-size:10px;color:var(--text-3);">+${fmtINR(d.givenColl)} coll.</span>` : ''}
+        </td>
+        <td class="wealth-td-mono" style="color:var(--rose);">
+          ${d.taken > 0 ? fmtINR(d.taken) : '—'}
+          ${d.takenColl > 0 ? `<br><span style="font-size:10px;color:var(--text-3);">+${fmtINR(d.takenColl)} repaid</span>` : ''}
+        </td>
+        <td class="wealth-td-mono" style="color:${netColor2};font-weight:700;">${netLabel2}</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:8px;justify-content:flex-end;">
+            ${net !== 0 ? `<button type="button" onclick="event.stopPropagation();sendPersonNetWhatsApp('${escapeHtml(person)}', ${d.given}, ${d.taken})" title="Share Net Balance Summary via WhatsApp" style="background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#10b981;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;">📲</button>` : ''}
+            <span id="person_${cleanPersonId}_icon" style="color:var(--text-3);">▼</span>
+          </div>
+        </td>
+      </tr>
+      <tr id="person_${cleanPersonId}" style="display:none;">
+        <td colspan="5" style="padding:0 0 10px 44px;">
+          <div style="border-left:2px solid var(--border);padding-left:12px;">
+            ${personLoanDetails || '<div class="text-slate-500 italic text-sm p-2">No loans for this person</div>'}
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  return `
+    <div class="tx-card" style="overflow-x:auto;">
+      <table class="wealth-table">
+        <thead>
+          <tr>
+            <th>PERSON</th>
+            <th style="color:var(--emerald);">GIVEN (OUTSTANDING)</th>
+            <th style="color:var(--rose);">TAKEN (OUTSTANDING)</th>
+            <th>NET POSITION</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="loanPersonBody">${personRows || '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--text-3);">No person records found</td></tr>'}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+function _buildLoanCalculatorsHtml() {
+  return `
+    <div class="loan-calc-studio">
+      <div class="tx-card" style="padding:16px 18px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+          <div>
+            <h3 style="margin:0;font-size:15px;font-weight:700;color:var(--text);">🧮 Interactive Bank EMI Calculator</h3>
+            <p style="margin:2px 0 0;font-size:11.5px;color:var(--text-3);">Test monthly EMI &amp; interest burden before taking a loan</p>
+          </div>
+          ${window.LM_DebtOptimizer ? `<button type="button" class="section-action" onclick="window.LM_DebtOptimizer.showModal()" style="padding:6px 12px;color:#00f0ff;border-color:rgba(0,240,255,0.35);">🎯 Launch Debt Optimizer</button>` : ''}
+        </div>
+        <div class="lm-grid-3" style="gap:10px;margin-bottom:14px;">
+          <div>
+            <label class="loan-form-label">LOAN AMOUNT (₹)</label>
+            <input type="number" id="calcEmiPrin" class="form-input" value="1000000" min="1000" step="10000" oninput="window.recalcLoanStudio()" />
+          </div>
+          <div>
+            <label class="loan-form-label">INTEREST RATE (% P.A.)</label>
+            <input type="number" id="calcEmiRate" class="form-input" value="8.75" min="0" max="50" step="0.1" oninput="window.recalcLoanStudio()" />
+          </div>
+          <div>
+            <label class="loan-form-label">TENURE (MONTHS)</label>
+            <input type="number" id="calcEmiTenure" class="form-input" value="120" min="1" max="480" step="6" oninput="window.recalcLoanStudio()" />
+          </div>
+        </div>
+        <div id="calcEmiLiveOut" style="background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:14px;"></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+          <button type="button" class="lm-btn lm-btn-primary" onclick="window.createEmiLoanFromCalc()">🏦 Save as Active EMI Loan →</button>
+        </div>
+      </div>
+
+      <div class="tx-card" style="padding:16px 18px;">
+        <h3 style="margin:0 0 4px;font-size:15px;font-weight:700;color:var(--text);">⚡ Refinance / Rate-Drop Simulator</h3>
+        <p style="margin:0 0 14px;font-size:11.5px;color:var(--text-3);">See how much you save by shifting an existing loan to a lower interest rate</p>
+        <div class="lm-grid-2" style="gap:10px;margin-bottom:12px;">
+          <div>
+            <label class="loan-form-label">OUTSTANDING BAL (₹)</label>
+            <input type="number" id="calcRefiBal" class="form-input" value="1500000" min="1000" step="10000" oninput="window.recalcLoanStudio()" />
+          </div>
+          <div>
+            <label class="loan-form-label">REMAINING MONTHS</label>
+            <input type="number" id="calcRefiTenure" class="form-input" value="120" min="1" max="420" oninput="window.recalcLoanStudio()" />
+          </div>
+          <div>
+            <label class="loan-form-label">CURRENT RATE (%)</label>
+            <input type="number" id="calcRefiCurR" class="form-input" value="9.5" step="0.1" oninput="window.recalcLoanStudio()" />
+          </div>
+          <div>
+            <label class="loan-form-label">NEW OFFER RATE (%)</label>
+            <input type="number" id="calcRefiNewR" class="form-input" value="8.35" step="0.1" oninput="window.recalcLoanStudio()" />
+          </div>
+        </div>
+        <div id="calcRefiLiveOut" style="background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:14px;"></div>
+      </div>
+    </div>`;
+}
+
+// ------------------------------------------------------------
+// 1. RENDER WEALTH LOANS (Bank-Grade Unified Loan Command Center)
+// ------------------------------------------------------------
+function renderWealthLoans(container) {
+  if (!container) return;
+  const loans = state.loans || [];
+  const emiLoans = state.emi_loans || [];
+  const s = getLoanSummary();
+  const pm = _computeLoanPortfolioMetrics(loans, emiLoans, s);
+
+  const activeMainTab = window._loanMainTab || 'overview';
+  const activeSubtab = window._loanActiveSubtab || 'all';
+  const searchQuery = (window._loanSearchQuery || '').trim().toLowerCase();
+  const viewMode = window._loanViewMode || 'cards';
+
+  const allCount = loans.length;
+  const givenCount = loans.filter(l => l.type === 'given' && !getLoanFinancialDetails(l).isSettled).length;
+  const takenCount = loans.filter(l => l.type === 'taken' && !getLoanFinancialDetails(l).isSettled).length;
+  const overdueCount = loans.filter(l => {
+    const fin = getLoanFinancialDetails(l);
+    return fin.isOverdue && !fin.isSettled;
+  }).length;
+  const settledCount = loans.filter(l => getLoanFinancialDetails(l).isSettled).length;
+
+  const netColor = pm.netBorrowingPosition >= 0 ? 'var(--emerald)' : 'var(--rose)';
+  const netLabel = pm.netBorrowingPosition > 0 ? 'Net Creditor' : pm.netBorrowingPosition < 0 ? 'Net Borrower' : 'Balanced';
+  const collectedPct = s.totalGiven > 0 ? Math.round((s.collectedGiven / s.totalGiven) * 100) : 0;
+  const urgentCount = s.overdue.length + pm.dueSoonEmis.length;
+
+  const topActionBarHtml = `
+    <div class="loan-command-header">
+      <div class="loan-workspace-tabs" role="tablist">
+        <button type="button" class="loan-ws-tab ${activeMainTab === 'overview' ? 'active' : ''}" onclick="setLoanMainTab('overview')">📊 Overview</button>
+        <button type="button" class="loan-ws-tab ${activeMainTab === 'emi' ? 'active' : ''}" onclick="setLoanMainTab('emi')">🏦 Bank &amp; EMI (${emiLoans.length})</button>
+        <button type="button" class="loan-ws-tab ${activeMainTab === 'personal' ? 'active' : ''}" onclick="setLoanMainTab('personal')">🤝 Personal (${loans.length})</button>
+        <button type="button" class="loan-ws-tab ${activeMainTab === 'calculators' ? 'active' : ''}" onclick="setLoanMainTab('calculators')">🧮 Calculators</button>
+      </div>
+      <div class="loan-command-actions">
+        <button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 12px;font-size:12px;" onclick="openAddLiabilityModal()">🏦 + EMI Loan</button>
+        <button type="button" class="lm-btn lm-btn-primary" style="padding:7px 12px;font-size:12px;" onclick="openAddLoanModal()">🤝 + Personal Loan</button>
+        ${window.LM_DebtOptimizer ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;color:#00f0ff;border-color:rgba(0,240,255,0.35);" onclick="window.LM_DebtOptimizer.showModal()">🎯 Optimizer</button>` : ''}
+        ${(loans.length + emiLoans.length) > 0 ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;" onclick="exportLoansCSV()" title="Export Loans to CSV">📥 CSV</button>` : ''}
+      </div>
+    </div>`;
+
+  const kpiRibbonHtml = `
+    <div class="loan-kpi-grid">
+      <div class="kpi-card rose" style="border-radius:12px;padding:11px 14px;background:var(--surface);border:1px solid var(--border);">
+        <div style="font-size:10.5px;font-weight:700;color:var(--text-3);display:flex;justify-content:space-between;gap:4px;">
+          <span>🏦 TOTAL DEBT LIABILITY</span>
+          ${pm.totalMonthlyEmi > 0 ? `<span style="color:var(--rose);">${fmtINR(pm.totalMonthlyEmi)}/mo</span>` : ''}
+        </div>
+        <div style="color:var(--rose);font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${fmtINR(pm.totalDebtLiability)}</div>
+        <div style="font-size:10.5px;color:var(--text-3);">Bank EMI: ${fmtINR(pm.totalEmiOutstanding)} · Personal: ${fmtINR(s.takenOut)}</div>
+      </div>
+
+      <div class="kpi-card emerald" style="border-radius:12px;padding:11px 14px;background:var(--surface);border:1px solid var(--border);">
+        <div style="font-size:10.5px;font-weight:700;color:var(--text-3);display:flex;justify-content:space-between;gap:4px;">
+          <span>💸 RECEIVABLES (GIVEN)</span>
+          <span style="color:var(--emerald);">${collectedPct}% collected</span>
+        </div>
+        <div style="color:var(--emerald);font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${fmtINR(pm.totalReceivable)}</div>
+        <div style="font-size:10.5px;color:var(--text-3);">Principal: ${fmtINR(s.totalGiven)}${s.totalInterestGiven > 0 ? ` · +${fmtINR(s.totalInterestGiven)} Int` : ''}</div>
+      </div>
+
+      <div class="kpi-card teal" style="border-radius:12px;padding:11px 14px;background:var(--surface);border:1px solid var(--border);">
+        <div style="font-size:10.5px;font-weight:700;color:var(--text-3);display:flex;justify-content:space-between;gap:4px;">
+          <span>⚖️ NET POSITION</span>
+          <span style="color:${netColor};">${netLabel}</span>
+        </div>
+        <div style="color:${netColor};font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${pm.netBorrowingPosition >= 0 ? '+' : ''}${fmtINR(pm.netBorrowingPosition)}</div>
+        <div style="font-size:10.5px;color:var(--text-3);">${pm.weightedAvgRate > 0 ? `Weighted Cost: ${pm.weightedAvgRate}% p.a.` : 'Debt-to-Receivable net'}</div>
+      </div>
+
+      <div class="kpi-card ${urgentCount > 0 ? 'gold' : ''}" style="border-radius:12px;padding:11px 14px;background:var(--surface);border:1px solid var(--border);">
+        <div style="font-size:10.5px;font-weight:700;color:var(--text-3);display:flex;justify-content:space-between;gap:4px;">
+          <span>🔔 DUES &amp; OVERDUE</span>
+          <span style="color:${urgentCount > 0 ? 'var(--gold)' : 'var(--emerald)'};">${urgentCount > 0 ? `${urgentCount} alert${urgentCount === 1 ? '' : 's'}` : 'All clear'}</span>
+        </div>
+        <div style="color:${s.overdue.length > 0 ? 'var(--rose)' : 'var(--text)'};font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${s.overdue.length} overdue · ${pm.dueSoonEmis.length} due ≤7d</div>
+        <div style="font-size:10.5px;color:var(--text-3);">${emiLoans.length} EMI · ${loans.length} Personal tracked</div>
+      </div>
+    </div>`;
+
+  const alertsBanner = (s.overdue.length || pm.dueSoonEmis.length) ? `
+    <div class="loan-overdue-banner" style="background:rgba(251,113,133,0.1);border:1px solid rgba(251,113,133,0.32);border-radius:12px;padding:11px 14px;margin-bottom:14px;font-size:12.5px;color:var(--rose);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="font-size:17px;">⚠️</span>
+        <div>
+          ${s.overdue.length ? `<strong>${s.overdue.length} overdue personal loan${s.overdue.length !== 1 ? 's' : ''}</strong> (${s.overdue.slice(0, 3).map(l => `${escapeHtml(l.person)} ${fmtINR(getLoanFinancialDetails(l).totalBalance)}`).join(', ')})` : ''}
+          ${s.overdue.length && pm.dueSoonEmis.length ? ' · ' : ''}
+          ${pm.dueSoonEmis.length ? `<strong>${pm.dueSoonEmis.length} EMI${pm.dueSoonEmis.length !== 1 ? 's' : ''} due soon</strong>` : ''}
+        </div>
+      </div>
+      ${s.overdue.length ? `<button type="button" class="loan-filter-pill" style="background:rgba(251,113,133,0.2);color:var(--rose);border:1px solid rgba(251,113,133,0.4);border-radius:8px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;" onclick="setLoanMainTab('personal');setLoanSubtab('overdue')">Review Overdue →</button>` : ''}
+    </div>` : '';
+
+  const emiCardsSection = `
+    <div id="emiLoansSection" style="margin-bottom:18px;">
+      <div class="section-heading" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <div class="section-title"><span class="dot" style="background:#38bdf8;"></span>🏦 Formal &amp; Bank EMI Loans (${emiLoans.length})${pm.totalEmiOutstanding > 0 ? ` · <span style="color:var(--rose);font-family:var(--font-m);">${fmtINR(pm.totalEmiOutstanding)}</span>` : ''}</div>
+        <button type="button" class="section-action" onclick="openAddLiabilityModal()" style="padding:5px 12px;">+ Add EMI Loan</button>
+      </div>
+      ${emiLoans.length > 0
+        ? `<div id="emiLoansList" class="emi-cards-grid">${emiLoans.map(el => _buildEmiCardHtml(el, pm.totalDebtLiability)).join('')}</div>`
+        : `<div class="tx-card" style="padding:18px;text-align:center;color:var(--text-3);font-size:12.5px;">No Home, Auto, or Bank EMI loans tracked yet. Add one to track monthly Principal vs Interest splits, full amortization schedules &amp; prepayment savings.</div>`}
+    </div>`;
+
+  const personalHeaderControls = `
+    <div class="section-heading" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <div class="section-title"><span class="dot" style="background:var(--emerald);"></span>🤝 Personal &amp; P2P Loans (${loans.length})</div>
+      <button type="button" class="section-action" onclick="openAddLoanModal()" style="padding:5px 12px;">+ Add Personal Loan</button>
+    </div>
+    <div class="loan-nav-bar" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+      <div class="loan-subtabs-scroll" style="display:flex;align-items:center;gap:6px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px;max-width:100%;-webkit-overflow-scrolling:touch;">
+        <button class="loan-tab-btn ${activeSubtab === 'all' ? 'active' : ''}" onclick="setLoanSubtab('all')">All <span class="loan-badge">${allCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'given' ? 'active' : ''}" onclick="setLoanSubtab('given')">💸 Given <span class="loan-badge">${givenCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'taken' ? 'active' : ''}" onclick="setLoanSubtab('taken')">📥 Taken <span class="loan-badge">${takenCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'overdue' ? 'active' : ''}" onclick="setLoanSubtab('overdue')">⚠️ Overdue <span class="loan-badge ${overdueCount > 0 ? 'badge-warn' : ''}">${overdueCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'settled' ? 'active' : ''}" onclick="setLoanSubtab('settled')">✅ Settled <span class="loan-badge">${settledCount}</span></button>
+      </div>
+      <div class="loan-controls-wrap" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-grow:1;justify-content:flex-end;">
+        <div class="loan-search-wrap" style="position:relative;min-width:180px;flex:1;max-width:280px;">
+          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-3);font-size:12px;pointer-events:none;">🔍</span>
+          <input type="text" id="loanSearchInput" class="loan-search-input" placeholder="Search person, note..." value="${escapeHtml(window._loanSearchQuery || '')}" oninput="handleLoanSearch(this.value)" style="width:100%;padding:6px 28px 6px 30px;font-size:12px;border-radius:10px;border:1px solid var(--border);background:var(--bg3);color:var(--text);" />
+          ${window._loanSearchQuery ? `<button type="button" onclick="handleLoanSearch('', true)" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-3);font-size:14px;cursor:pointer;">×</button>` : ''}
+        </div>
+        <div class="loan-view-toggle" style="display:inline-flex;background:var(--bg3);padding:3px;border-radius:10px;border:1px solid var(--border);">
+          <button class="loan-view-btn ${viewMode === 'cards' ? 'active' : ''}" onclick="setLoanViewMode('cards')" style="padding:4px 10px;border-radius:7px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:${viewMode === 'cards' ? 'var(--teal)' : 'transparent'};color:${viewMode === 'cards' ? '#000' : 'var(--text-3)'};">📇 Compact</button>
+          <button class="loan-view-btn ${viewMode === 'people' ? 'active' : ''}" onclick="setLoanViewMode('people')" style="padding:4px 10px;border-radius:7px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:${viewMode === 'people' ? 'var(--teal)' : 'transparent'};color:${viewMode === 'people' ? '#000' : 'var(--text-3)'};">👥 People</button>
+        </div>
+      </div>
+    </div>`;
+
+  const personalBodyHtml = `<div id="loanPersonalBodyWrap">${_buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMode)}</div>`;
+
+  let workspaceHtml = '';
+  if (activeMainTab === 'emi') {
+    workspaceHtml = emiCardsSection;
+  } else if (activeMainTab === 'personal') {
+    workspaceHtml = personalHeaderControls + personalBodyHtml;
+  } else if (activeMainTab === 'calculators') {
+    workspaceHtml = _buildLoanCalculatorsHtml();
+  } else {
+    workspaceHtml = alertsBanner + emiCardsSection + personalHeaderControls + personalBodyHtml;
+  }
+
   container.innerHTML = `
-    ${overdueBanner}
-    ${kpiStripHtml}
-    ${navBarHtml}
-    ${mainContentHtml}
-    ${emiSectionHtml}
+    ${topActionBarHtml}
+    ${kpiRibbonHtml}
+    ${workspaceHtml}
   `;
 
+  if (activeMainTab === 'calculators' && typeof window.recalcLoanStudio === 'function') {
+    window.recalcLoanStudio();
+  }
   ensureFAB();
 }
 
 // ------------------------------------------------------------
 // 2. LOAN NAVIGATION & FILTER HELPERS
 // ------------------------------------------------------------
+function setLoanMainTab(tab) {
+  window._loanMainTab = tab || 'overview';
+  const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
+  if (wealthContainer) renderWealthLoans(wealthContainer);
+}
+
 function setLoanSubtab(subtab) {
   window._loanActiveSubtab = subtab;
   const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
   if (wealthContainer) renderWealthLoans(wealthContainer);
 }
 
-function handleLoanSearch(val) {
+function handleLoanSearch(val, forceFull = false) {
   window._loanSearchQuery = val || '';
+  const bodyWrap = document.getElementById('loanPersonalBodyWrap');
+  if (bodyWrap && !forceFull) {
+    // Focus-safe partial DOM update: keeps input focus & mobile keyboard open!
+    bodyWrap.innerHTML = _buildPersonalSectionBodyHtml(
+      state.loans || [],
+      window._loanActiveSubtab || 'all',
+      (window._loanSearchQuery || '').trim().toLowerCase(),
+      window._loanViewMode || 'cards'
+    );
+    return;
+  }
   const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
   if (wealthContainer) renderWealthLoans(wealthContainer);
 }
@@ -1591,10 +1842,139 @@ function toggleLoanExpand(loanId) {
   } else {
     window._expandedLoanIds.add(loanId);
   }
+  const bodyWrap = document.getElementById('loanPersonalBodyWrap');
+  if (bodyWrap) {
+    bodyWrap.innerHTML = _buildPersonalSectionBodyHtml(
+      state.loans || [],
+      window._loanActiveSubtab || 'all',
+      (window._loanSearchQuery || '').trim().toLowerCase(),
+      window._loanViewMode || 'cards'
+    );
+    return;
+  }
   const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
   if (wealthContainer) renderWealthLoans(wealthContainer);
 }
 window.toggleLoanExpand = toggleLoanExpand;
+
+window.recalcLoanStudio = function () {
+  const prin = parseFloat(document.getElementById('calcEmiPrin')?.value) || 0;
+  const rate = parseFloat(document.getElementById('calcEmiRate')?.value) || 0;
+  const tenure = parseInt(document.getElementById('calcEmiTenure')?.value, 10) || 0;
+  const emiOut = document.getElementById('calcEmiLiveOut');
+  if (emiOut && window.LM_Amortization) {
+    const sched = window.LM_Amortization.generateSchedule(prin, rate, tenure);
+    const totalPay = sched.totalPayment || (prin + sched.totalInterest);
+    const intPct = totalPay > 0 ? Math.round((sched.totalInterest / totalPay) * 100) : 0;
+    emiOut.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center;">
+        <div>
+          <div style="font-size:10px;color:var(--text-3);text-transform:uppercase;">Monthly EMI</div>
+          <div style="font-size:16px;font-weight:800;color:var(--teal);font-family:var(--font-m);margin-top:2px;">${fmtINR(sched.emi)}</div>
+        </div>
+        <div>
+          <div style="font-size:10px;color:var(--text-3);text-transform:uppercase;">Total Interest (${intPct}%)</div>
+          <div style="font-size:16px;font-weight:800;color:var(--gold);font-family:var(--font-m);margin-top:2px;">${fmtINR(sched.totalInterest)}</div>
+        </div>
+        <div>
+          <div style="font-size:10px;color:var(--text-3);text-transform:uppercase;">Total Payable</div>
+          <div style="font-size:16px;font-weight:800;color:var(--text);font-family:var(--font-m);margin-top:2px;">${fmtINR(totalPay)}</div>
+        </div>
+      </div>
+      <div style="height:6px;background:rgba(16,185,129,0.28);border-radius:99px;overflow:hidden;margin-top:10px;">
+        <div style="height:100%;width:${intPct}%;background:var(--gold);border-radius:99px;"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--text-3);margin-top:4px;">
+        <span>🟢 Principal (${100 - intPct}%)</span><span>🟡 Interest (${intPct}%)</span>
+      </div>`;
+  }
+
+  const rBal = parseFloat(document.getElementById('calcRefiBal')?.value) || 0;
+  const rTen = parseInt(document.getElementById('calcRefiTenure')?.value, 10) || 0;
+  const rCur = parseFloat(document.getElementById('calcRefiCurR')?.value) || 0;
+  const rNew = parseFloat(document.getElementById('calcRefiNewR')?.value) || 0;
+  const refiOut = document.getElementById('calcRefiLiveOut');
+  if (refiOut && window.LM_Amortization?.calculateRefinanceComparison) {
+    const cmp = window.LM_Amortization.calculateRefinanceComparison(rBal, rCur, rNew, rTen);
+    refiOut.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center;">
+        <div>
+          <div style="font-size:10px;color:var(--text-3);text-transform:uppercase;">New EMI</div>
+          <div style="font-size:15px;font-weight:800;color:var(--teal);font-family:var(--font-m);">${fmtINR(cmp.newEmi)}</div>
+        </div>
+        <div>
+          <div style="font-size:10px;color:var(--text-3);text-transform:uppercase;">Monthly Savings</div>
+          <div style="font-size:15px;font-weight:800;color:var(--emerald);font-family:var(--font-m);">${cmp.monthlySavings >= 0 ? '+' : ''}${fmtINR(cmp.monthlySavings)}</div>
+        </div>
+        <div>
+          <div style="font-size:10px;color:var(--text-3);text-transform:uppercase;">Total Interest Saved</div>
+          <div style="font-size:15px;font-weight:800;color:var(--emerald);font-family:var(--font-m);">${fmtINR(cmp.grossInterestSaved)}</div>
+        </div>
+      </div>`;
+  }
+};
+
+window.createEmiLoanFromCalc = function () {
+  const p = parseFloat(document.getElementById('calcEmiPrin')?.value) || 0;
+  const r = parseFloat(document.getElementById('calcEmiRate')?.value) || 0;
+  const n = parseInt(document.getElementById('calcEmiTenure')?.value, 10) || 60;
+  const emi = window.LM_Amortization ? window.LM_Amortization.calculateEMI(p, r, n) : 0;
+  openAddLiabilityModal({ principal: p, outstanding: p, interestRate: r, tenureMonths: n, monthlyEmi: emi });
+};
+
+window.sendPersonNetWhatsApp = function (person, givenAmt, takenAmt) {
+  const net = givenAmt - takenAmt;
+  const summaryLine = net > 0
+    ? `Net receivable balance is ${fmtINR(net)} (Given ${fmtINR(givenAmt)} − Taken ${fmtINR(takenAmt)})`
+    : `Net payable balance is ${fmtINR(Math.abs(net))} (Taken ${fmtINR(takenAmt)} − Given ${fmtINR(givenAmt)})`;
+  const msg = `Hi ${person}, quick loan ledger summary: ${summaryLine}. Let me know once convenient. Thanks!`;
+  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+};
+
+window.exportLoansCSV = function () {
+  const rows = [];
+  const safeCsv = typeof window._csvSafeVal === 'function' ? window._csvSafeVal : (v => String(v == null ? '' : v));
+  (state.emi_loans || []).forEach(e => {
+    rows.push({
+      Category: 'Bank / EMI Loan',
+      NameOrPerson: safeCsv(e.name || 'EMI Loan'),
+      Type: safeCsv(e.type || 'Loan'),
+      LenderOrAccount: safeCsv(e.lender || ''),
+      Principal: toNum(e.principal || e.outstanding || 0),
+      Outstanding: toNum(e.outstanding ?? e.remainingAmount ?? 0),
+      InterestRatePct: toNum(e.interestRate || 0),
+      MonthlyEMI: toNum(e.monthlyEmi || 0),
+      DueDate: safeCsv(e.nextDueDate || e.dueDate || ''),
+      Status: toNum(e.outstanding || 0) <= 0 ? 'Closed' : 'Active'
+    });
+  });
+  (state.loans || []).forEach(l => {
+    const fin = getLoanFinancialDetails(l);
+    rows.push({
+      Category: 'Personal / P2P',
+      NameOrPerson: safeCsv(l.person || ''),
+      Type: l.type === 'given' ? 'Given' : 'Taken',
+      LenderOrAccount: safeCsv(l.loanAccount || 'Cash'),
+      Principal: fin.principal,
+      Outstanding: fin.totalBalance,
+      InterestRatePct: fin.interestRate,
+      MonthlyEMI: 0,
+      DueDate: safeCsv(l.dueDate || ''),
+      Status: fin.isSettled ? 'Settled' : (fin.isOverdue ? 'Overdue' : 'Active')
+    });
+  });
+  const csv = typeof arrayToCSV === 'function' && rows.length
+    ? arrayToCSV(rows)
+    : 'Category,NameOrPerson,Type,LenderOrAccount,Principal,Outstanding,InterestRatePct,MonthlyEMI,DueDate,Status\n';
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `loans-portfolio-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  if (typeof showToast === 'function') showToast(`Exported ${rows.length} loan record(s) to CSV`, 'success');
+};
 
 function toggleLoanHistory(loanId) {
   const el = document.getElementById(`loan_history_${loanId}`);
@@ -1958,7 +2338,7 @@ function openRepayLoanModal(loanId) {
             <div>
               <label class="loan-form-label block mb-1">PAYMENT ACCOUNT</label>
               <select id="repayAccount" class="loan-select">
-                ${loanAccounts.map(a => `<option value="${a}" ${loan.loanAccount === a ? 'selected' : ''}>🏦 ${a}</option>`).join('')}
+                ${loanAccounts.map(a => `<option value="${escapeHtml(a)}" ${loan.loanAccount === a ? 'selected' : ''}>🏦 ${escapeHtml(a)}</option>`).join('')}
               </select>
             </div>
 
@@ -2055,6 +2435,7 @@ function openRepayLoanModal(loanId) {
 
     const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
     if (wealthContainer && typeof renderWealthLoans === 'function') renderWealthLoans(wealthContainer);
+    if (typeof renderAll === 'function') renderAll();
   };
 }
 
@@ -2156,6 +2537,7 @@ async function deleteLoanById(loanId) {
 
   const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
   if (wealthContainer && typeof renderWealthLoans === 'function') renderWealthLoans(wealthContainer);
+  if (typeof renderAll === 'function') renderAll();
 }
 
 async function reopenLoanById(loanId) {
@@ -2329,7 +2711,7 @@ function openAddLoanModal(prefill = {}) {
               <div>
                 <label class="loan-form-label">PAYMENT ACCOUNT</label>
                 <select id="loanAccountPopup" class="loan-select">
-                  ${loanAccounts.map(a => `<option value="${a}">🏦 ${a}</option>`).join('')}
+                  ${loanAccounts.map(a => `<option value="${escapeHtml(a)}">🏦 ${escapeHtml(a)}</option>`).join('')}
                 </select>
               </div>
               <div>
@@ -2497,6 +2879,7 @@ function openAddLoanModal(prefill = {}) {
 
     const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
     if (wealthContainer && typeof renderWealthLoans === 'function') renderWealthLoans(wealthContainer);
+    if (typeof renderAll === 'function') renderAll();
 
     if (scrollPos > 0) {
       requestAnimationFrame(() => { window.scrollTo({ top: scrollPos, behavior: 'instant' }); });
@@ -2566,8 +2949,8 @@ function openEditLoanModal(loan, onSaveCallback) {
             <div class="loan-form-section">
               <label class="loan-form-label">BORROWER / LENDER NAME *</label>
               <select id="editLoanPerson" class="loan-select">
-                ${persons.map(p => `<option value="${p}" ${loan.person === p ? 'selected' : ''}>👤 ${p}</option>`).join('')}
-                ${!persons.includes(loan.person) ? `<option value="${loan.person}" selected>👤 ${loan.person}</option>` : ''}
+                ${persons.map(p => `<option value="${escapeHtml(p)}" ${loan.person === p ? 'selected' : ''}>👤 ${escapeHtml(p)}</option>`).join('')}
+                ${!persons.includes(loan.person) ? `<option value="${escapeHtml(loan.person)}" selected>👤 ${escapeHtml(loan.person)}</option>` : ''}
               </select>
             </div>
 
@@ -2636,7 +3019,7 @@ function openEditLoanModal(loan, onSaveCallback) {
               <div>
                 <label class="loan-form-label">PAYMENT ACCOUNT</label>
                 <select id="editLoanAccount" class="loan-select">
-                  ${loanAccounts.map(a => `<option value="${a}" ${loan.loanAccount === a ? 'selected' : ''}>🏦 ${a}</option>`).join('')}
+                  ${loanAccounts.map(a => `<option value="${escapeHtml(a)}" ${loan.loanAccount === a ? 'selected' : ''}>🏦 ${escapeHtml(a)}</option>`).join('')}
                 </select>
               </div>
               <div>
@@ -2776,6 +3159,7 @@ function openEditLoanModal(loan, onSaveCallback) {
       const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
       if (wealthContainer && typeof renderWealthLoans === 'function') renderWealthLoans(wealthContainer);
     }
+    if (typeof renderAll === 'function') renderAll();
 
     if (scrollPos > 0) {
       requestAnimationFrame(() => { window.scrollTo({ top: scrollPos, behavior: 'instant' }); });
@@ -2798,27 +3182,33 @@ function closeEditLoanModal() {
 // 8. HELPER: Floating Action Button
 // ------------------------------------------------------------
 function ensureFAB() {
-  if (document.getElementById('wealthLoansFAB')) return;
+  const isLoansPage = typeof window !== 'undefined' && (window._currentActivePage === 'loans' || window.LM_getActivePage?.() === 'loans');
+  const existing = document.getElementById('wealthLoansFAB');
+  if (existing) {
+    existing.style.display = isLoansPage ? 'flex' : 'none';
+    return;
+  }
   const fab = document.createElement('button');
   fab.id = 'wealthLoansFAB';
   fab.innerHTML = '+';
-  fab.style.display = 'flex';
+  fab.title = 'Add Personal Loan';
+  fab.style.display = isLoansPage ? 'flex' : 'none';
   fab.style.alignItems = 'center';
   fab.style.justifyContent = 'center';
   fab.style.position = 'fixed';
   fab.style.bottom = '5rem';
   fab.style.right = '16px';
-  fab.style.width = '56px';
-  fab.style.height = '56px';
+  fab.style.width = '52px';
+  fab.style.height = '52px';
   fab.style.borderRadius = '50%';
   fab.style.backgroundColor = '#10b981';
   fab.style.color = 'white';
-  fab.style.fontSize = '28px';
+  fab.style.fontSize = '26px';
   fab.style.fontWeight = 'normal';
   fab.style.lineHeight = '1';
   fab.style.border = 'none';
-  fab.style.boxShadow = '0 4px 12px rgba(0,0,0,0.2)';
-  fab.style.zIndex = '9999';
+  fab.style.boxShadow = '0 4px 12px rgba(0,0,0,0.25)';
+  fab.style.zIndex = '999';
   fab.style.cursor = 'pointer';
   fab.onclick = () => openAddLoanModal();
   document.body.appendChild(fab);
@@ -3431,56 +3821,72 @@ async function deleteAsset(id) {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   MODAL — Add/Edit Liability (EMI Loan)
+   MODAL — Add/Edit Liability (Bank / Formal EMI Loan)
 ───────────────────────────────────────────────────────────── */
 function openAddLiabilityModal(prefill = {}) {
+  const accounts = (state.dropdowns?.accounts || ['Bank Account', 'Cash']);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const nextDue = prefill.nextDueDate || prefill.dueDate || '';
   const html = `
     <div class="modal-overlay show" id="addLiabOverlay">
-      <div class="modal" style="max-width:540px;">
+      <div class="modal" style="max-width:560px;">
         <div class="modal-header">
-          <h3 class="modal-title">🏦 ${prefill.id?'Edit':'Add'} Liability</h3>
+          <h3 class="modal-title">🏦 ${prefill.id ? 'Edit' : 'Add'} Bank / EMI Loan</h3>
           <button class="modal-close" onclick="closeWealthModal('addLiabOverlay')">×</button>
         </div>
         <div class="modal-body">
           <form id="addLiabForm" class="space-y-4">
-            <div><label class="form-label">Name*</label>
-              <input id="liab_name" class="form-input" value="${prefill.name||''}" required /></div>
+            <div><label class="form-label">Loan Name *</label>
+              <input id="liab_name" class="form-input" placeholder="e.g. HDFC Home Loan" value="${escapeHtml(prefill.name || '')}" required /></div>
             <div class="grid-2">
-              <div><label class="form-label">Type*</label>
+              <div><label class="form-label">Type *</label>
                 <select id="liab_type" class="form-input">
-                  ${LIABILITY_TYPES.map(t=>`<option value="${t}" ${prefill.type===t?'selected':''}>${t}</option>`).join('')}
+                  ${LIABILITY_TYPES.map(t => `<option value="${escapeHtml(t)}" ${prefill.type === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
                 </select></div>
-              <div><label class="form-label">Outstanding Amount*</label>
-                <input id="liab_outstanding" type="number" step="0.01" class="form-input" value="${prefill.outstanding||''}" required /></div>
+              <div><label class="form-label">Lender / Bank</label>
+                <input id="liab_lender" class="form-input" placeholder="e.g. HDFC / SBI" value="${escapeHtml(prefill.lender || '')}" /></div>
             </div>
             <div class="grid-2">
-              <div><label class="form-label">Interest Rate (%)</label>
-                <input id="liab_rate" type="number" step="0.01" class="form-input" value="${prefill.interestRate||''}" /></div>
-              <div><label class="form-label">Monthly EMI</label>
-                <input id="liab_emi" type="number" step="0.01" class="form-input" value="${prefill.monthlyEmi||''}" /></div>
+              <div><label class="form-label">Original Principal (₹)</label>
+                <input id="liab_principal" type="number" step="0.01" class="form-input" value="${prefill.principal || ''}" /></div>
+              <div><label class="form-label">Current Outstanding (₹) *</label>
+                <input id="liab_outstanding" type="number" step="0.01" min="0" class="form-input" value="${prefill.outstanding ?? prefill.remainingAmount ?? ''}" required /></div>
+            </div>
+            <div class="grid-2">
+              <div><label class="form-label">Interest Rate (% p.a.)</label>
+                <input id="liab_rate" type="number" step="0.01" min="0" max="60" class="form-input" value="${prefill.interestRate ?? prefill.rate ?? ''}" /></div>
+              <div><label class="form-label">Remaining Tenure (Months)</label>
+                <input id="liab_tenure" type="number" min="1" max="480" class="form-input" placeholder="e.g. 60" value="${prefill.tenureMonths || ''}" /></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <label class="form-label" style="margin:0;">Monthly EMI (₹)</label>
+                <button type="button" id="liab_calc_emi_btn" class="section-action" style="padding:2px 8px;font-size:11px;color:var(--teal);">⚡ Auto-Calc EMI</button>
+              </div>
+              <input id="liab_emi" type="number" step="0.01" min="0" class="form-input" value="${prefill.monthlyEmi ?? prefill.emiAmount ?? ''}" />
             </div>
             <div class="grid-2">
               <div><label class="form-label">Start Date</label>
-                <input id="liab_startDate" type="date" class="form-input" value="${prefill.startDate||''}" /></div>
-              <div><label class="form-label">Due Date</label>
-                <input id="liab_dueDate" type="date" class="form-input" value="${prefill.dueDate||''}" /></div>
-            </div>
-            <div class="grid-2">
-              <div><label class="form-label">Principal Amount</label>
-                <input id="liab_principal" type="number" step="0.01" class="form-input" value="${prefill.principal||''}" /></div>
-              <div><label class="form-label">Lender / Bank</label>
-                <input id="liab_lender" class="form-input" value="${prefill.lender||''}" /></div>
+                <input id="liab_startDate" type="date" class="form-input" value="${escapeHtml(prefill.startDate || '')}" /></div>
+              <div><label class="form-label">Next EMI Due Date</label>
+                <input id="liab_dueDate" type="date" class="form-input" value="${escapeHtml(nextDue || '')}" /></div>
             </div>
             <div class="grid-2">
               <div><label class="form-label">Loan Account No.</label>
-                <input id="liab_accountNo" class="form-input" value="${prefill.accountNo||''}" /></div>
-              <div><label class="form-label">Collateral</label>
-                <input id="liab_collateral" class="form-input" value="${prefill.collateral||''}" /></div>
+                <input id="liab_accountNo" class="form-input" value="${escapeHtml(prefill.accountNo || '')}" /></div>
+              <div><label class="form-label">Auto-Debit / Payment Account</label>
+                <select id="liab_account" class="form-input">
+                  ${accounts.map(a => `<option value="${escapeHtml(a)}" ${(prefill.paymentAccount || '') === a ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
+                </select></div>
             </div>
-            <div><label class="form-label">Notes</label>
-              <textarea id="liab_notes" class="form-input form-textarea" rows="2">${prefill.notes||''}</textarea></div>
             <div class="grid-2">
-              <button type="submit" class="btn-submit">💾 Save</button>
+              <div><label class="form-label">Collateral / Security</label>
+                <input id="liab_collateral" class="form-input" value="${escapeHtml(prefill.collateral || '')}" /></div>
+              <div><label class="form-label">Notes</label>
+                <input id="liab_notes" class="form-input" value="${escapeHtml(prefill.notes || '')}" /></div>
+            </div>
+            <div class="grid-2">
+              <button type="submit" class="btn-submit">💾 Save EMI Loan</button>
               <button type="button" class="btn-secondary" onclick="closeWealthModal('addLiabOverlay')">Cancel</button>
             </div>
           </form>
@@ -3489,40 +3895,208 @@ function openAddLiabilityModal(prefill = {}) {
     </div>`;
   document.getElementById('wealthModals').innerHTML = html;
 
+  const autoCalc = () => {
+    const out = parseFloat(document.getElementById('liab_outstanding')?.value) || parseFloat(document.getElementById('liab_principal')?.value) || 0;
+    const rate = parseFloat(document.getElementById('liab_rate')?.value) || 0;
+    const tenure = parseInt(document.getElementById('liab_tenure')?.value, 10) || 0;
+    if (out > 0 && tenure > 0 && window.LM_Amortization) {
+      document.getElementById('liab_emi').value = window.LM_Amortization.calculateEMI(out, rate, tenure);
+    } else if (typeof showToast === 'function') {
+      showToast('Enter Outstanding/Principal and Tenure (months) to calculate EMI', 'info');
+    }
+  };
+  document.getElementById('liab_calc_emi_btn').onclick = autoCalc;
+
   document.getElementById('addLiabForm').onsubmit = async (e) => {
     e.preventDefault();
-    const liab = {
-      name:         document.getElementById('liab_name').value.trim(),
-      type:         document.getElementById('liab_type').value,
-      outstanding:  parseFloat(document.getElementById('liab_outstanding').value)||0,
-      interestRate: parseFloat(document.getElementById('liab_rate').value)||0,
-      monthlyEmi:   parseFloat(document.getElementById('liab_emi').value)||0,
-      startDate:    document.getElementById('liab_startDate').value,
-      dueDate:      document.getElementById('liab_dueDate').value,
-      principal:    parseFloat(document.getElementById('liab_principal').value)||0,
-      lender:       document.getElementById('liab_lender').value.trim(),
-      accountNo:    document.getElementById('liab_accountNo').value.trim(),
-      collateral:   document.getElementById('liab_collateral').value.trim(),
-      notes:        document.getElementById('liab_notes').value.trim(),
-      createdAt:    new Date().toISOString()
-    };
+    const outstandingVal = parseFloat(document.getElementById('liab_outstanding').value) || 0;
+    const principalVal = parseFloat(document.getElementById('liab_principal').value) || outstandingVal;
+    const rateVal = parseFloat(document.getElementById('liab_rate').value) || 0;
+    const tenureVal = parseInt(document.getElementById('liab_tenure').value, 10) || 0;
+    let emiVal = parseFloat(document.getElementById('liab_emi').value) || 0;
+    if (emiVal <= 0 && outstandingVal > 0 && tenureVal > 0 && window.LM_Amortization) {
+      emiVal = window.LM_Amortization.calculateEMI(outstandingVal, rateVal, tenureVal);
+    }
+    const dueStr = document.getElementById('liab_dueDate').value || '';
+
+    const liab = Object.assign({}, prefill, {
+      name:           document.getElementById('liab_name').value.trim(),
+      type:           document.getElementById('liab_type').value,
+      outstanding:    outstandingVal,
+      remainingAmount: outstandingVal,
+      interestRate:   rateVal,
+      tenureMonths:   tenureVal || prefill.tenureMonths || 60,
+      monthlyEmi:     emiVal,
+      emiAmount:      emiVal,
+      startDate:      document.getElementById('liab_startDate').value || prefill.startDate || todayStr,
+      dueDate:        dueStr,
+      nextDueDate:    dueStr,
+      principal:      principalVal,
+      lender:         document.getElementById('liab_lender').value.trim(),
+      accountNo:      document.getElementById('liab_accountNo').value.trim(),
+      paymentAccount: document.getElementById('liab_account')?.value || prefill.paymentAccount || 'Bank Account',
+      collateral:     document.getElementById('liab_collateral').value.trim(),
+      notes:          document.getElementById('liab_notes').value.trim(),
+      createdAt:      prefill.createdAt || new Date().toISOString(),
+      updatedAt:      new Date().toISOString()
+    });
+
     if (prefill.id) {
       liab.id = prefill.id;
       await put('emi_loans', liab);
-      state.emi_loans = state.emi_loans.map(l=>l.id===liab.id?liab:l);
-      showToast('✅ Liability updated!','success');
+      state.emi_loans = (state.emi_loans || []).map(l => String(l.id) === String(liab.id) ? liab : l);
+      showToast('✅ Bank EMI loan updated!', 'success');
     } else {
       const id = await put('emi_loans', liab);
       liab.id = id;
-      state.emi_loans = [...(state.emi_loans||[]), liab];
-      showToast('✅ Liability added!','success');
+      state.emi_loans = [...(state.emi_loans || []), liab];
+      showToast('✅ Bank EMI loan added!', 'success');
     }
     closeWealthModal('addLiabOverlay');
     if (document.getElementById('wealth-tab-content')) switchWealthTab('liabilities');
     const loEl = document.getElementById('loansOverview');
     if (loEl && typeof renderWealthLoans === 'function') renderWealthLoans(loEl);
+    if (typeof renderAll === 'function') renderAll();
   };
 }
+
+// 1-Click Bank EMI Payment Modal with Principal / Interest Split & Ledger Sync
+window.openPayEmiModal = function (loanId) {
+  const loan = (state.emi_loans || []).find(l => String(l.id) === String(loanId));
+  if (!loan) {
+    if (typeof showToast === 'function') showToast('EMI Loan not found', 'error');
+    return;
+  }
+  const out = toNum(loan.outstanding ?? loan.remainingAmount ?? 0);
+  const rate = toNum(loan.interestRate ?? loan.rate ?? 0);
+  const emi = toNum(loan.monthlyEmi ?? loan.emiAmount ?? loan.emi ?? 0) || Math.min(out, Math.round(out * 0.03));
+  const split = window.LM_Amortization?.getPaymentSplit
+    ? window.LM_Amortization.getPaymentSplit(out, rate, emi)
+    : { interestComponent: 0, principalComponent: Math.min(out, emi), closingBalance: Math.max(0, out - emi) };
+
+  const accounts = (state.dropdowns?.accounts || ['Bank Account', 'Cash']);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const defAcct = loan.paymentAccount || accounts[0] || 'Bank Account';
+
+  const modalHtml = `
+    <div class="modal-overlay show" id="payEmiOverlay">
+      <div class="modal" style="max-width:480px;">
+        <div class="modal-header">
+          <h3 class="modal-title">💳 Record Monthly EMI — ${escapeHtml(loan.name || 'Loan')}</h3>
+          <button class="modal-close" onclick="closeWealthModal('payEmiOverlay')">×</button>
+        </div>
+        <div class="modal-body">
+          <div style="background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:14px;">
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;">
+              <div><div style="font-size:10px;color:var(--text-3);">OUTSTANDING</div><div style="font-family:var(--font-m);font-weight:700;color:var(--rose);">${fmtINR(out)}</div></div>
+              <div><div style="font-size:10px;color:var(--text-3);">INTEREST SHARE</div><div id="emiPayIntPreview" style="font-family:var(--font-m);font-weight:700;color:var(--gold);">${fmtINR(split.interestComponent)}</div></div>
+              <div><div style="font-size:10px;color:var(--text-3);">PRINCIPAL REDUCTION</div><div id="emiPayPrinPreview" style="font-family:var(--font-m);font-weight:700;color:var(--emerald);">${fmtINR(split.principalComponent)}</div></div>
+            </div>
+          </div>
+          <form id="payEmiForm" class="space-y-4">
+            <div class="grid-2">
+              <div><label class="form-label">EMI Amount (₹) *</label>
+                <input id="payEmiAmt" type="number" step="0.01" min="1" class="form-input" value="${emi}" required /></div>
+              <div><label class="form-label">Payment Date *</label>
+                <input id="payEmiDate" type="date" class="form-input" value="${todayStr}" required /></div>
+            </div>
+            <div><label class="form-label">Debit Account</label>
+              <select id="payEmiAccount" class="form-input">
+                ${accounts.map(a => `<option value="${escapeHtml(a)}" ${defAcct === a ? 'selected' : ''}>🏦 ${escapeHtml(a)}</option>`).join('')}
+              </select></div>
+            <label class="loan-toggle-label">
+              <input type="checkbox" id="payEmiLogTx" class="loan-toggle-input" checked />
+              <span class="loan-toggle-switch"></span>
+              <span class="loan-toggle-text">
+                <strong>💰 Record EMI Expense in Transactions Ledger</strong>
+                <small style="color:var(--text-3);display:block;">Links transaction back to this loan</small>
+              </span>
+            </label>
+            <div class="grid-2">
+              <button type="submit" class="btn-submit">✅ Confirm EMI Payment</button>
+              <button type="button" class="btn-secondary" onclick="closeWealthModal('payEmiOverlay')">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('wealthModals').innerHTML = modalHtml;
+
+  const amtEl = document.getElementById('payEmiAmt');
+  amtEl.oninput = () => {
+    const val = parseFloat(amtEl.value) || 0;
+    const sp = window.LM_Amortization?.getPaymentSplit
+      ? window.LM_Amortization.getPaymentSplit(out, rate, val)
+      : { interestComponent: 0, principalComponent: Math.min(out, val) };
+    document.getElementById('emiPayIntPreview').textContent = fmtINR(sp.interestComponent);
+    document.getElementById('emiPayPrinPreview').textContent = fmtINR(sp.principalComponent);
+  };
+
+  document.getElementById('payEmiForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const val = parseFloat(amtEl.value) || 0;
+    const payDate = document.getElementById('payEmiDate').value || todayStr;
+    const acct = document.getElementById('payEmiAccount').value || 'Bank Account';
+    const logTx = document.getElementById('payEmiLogTx').checked;
+    if (val <= 0) return;
+
+    const sp = window.LM_Amortization?.getPaymentSplit
+      ? window.LM_Amortization.getPaymentSplit(out, rate, val)
+      : { interestComponent: 0, principalComponent: Math.min(out, val), closingBalance: Math.max(0, out - val) };
+
+    loan.outstanding = sp.closingBalance;
+    loan.remainingAmount = sp.closingBalance;
+    if (parseInt(loan.tenureMonths || 0, 10) > 0) {
+      loan.tenureMonths = Math.max(0, parseInt(loan.tenureMonths, 10) - 1);
+    }
+    const baseDue = loan.nextDueDate || loan.dueDate || payDate;
+    const nextDue = sp.closingBalance > 0 ? _addMonthsSafeYMD(baseDue, 1) : '';
+    loan.nextDueDate = nextDue;
+    loan.dueDate = nextDue;
+    loan.updatedAt = new Date().toISOString();
+
+    let linkedTxId = null;
+    if (logTx && typeof put === 'function') {
+      const tx = {
+        id: typeof uid === 'function' ? uid('tx') : 'tx_' + Date.now(),
+        date: payDate,
+        type: 'out',
+        amount: val,
+        account: acct,
+        category: 'EMI',
+        recurrence: 'none',
+        note: `EMI Payment: ${loan.name || 'Loan'} (Prin ${fmtINR(sp.principalComponent)}, Int ${fmtINR(sp.interestComponent)})`,
+        interlink: { sourceModule: 'loans', entityId: loan.id, entityName: loan.name || 'EMI Loan' },
+        createdAt: new Date().toISOString()
+      };
+      await put('transactions', tx);
+      if (Array.isArray(state.transactions)) state.transactions.push(tx);
+      linkedTxId = tx.id;
+    }
+
+    if (!Array.isArray(loan.emiHistory)) loan.emiHistory = [];
+    loan.emiHistory.push({
+      id: 'emi_' + Date.now(),
+      date: payDate,
+      amount: val,
+      principalPaid: sp.principalComponent,
+      interestPaid: sp.interestComponent,
+      account: acct,
+      linkedTxId
+    });
+
+    await put('emi_loans', loan);
+    closeWealthModal('payEmiOverlay');
+    if (typeof autoBackup === 'function') autoBackup();
+    if (document.getElementById('wealth-tab-content')) switchWealthTab('liabilities');
+    const loEl = document.getElementById('loansOverview');
+    if (loEl && typeof renderWealthLoans === 'function') renderWealthLoans(loEl);
+    if (typeof renderAll === 'function') renderAll();
+    if (typeof showToast === 'function') {
+      showToast(`✅ EMI Paid (${fmtINR(sp.principalComponent)} principal, ${fmtINR(sp.interestComponent)} interest)`, 'success');
+    }
+  };
+};
 
 // Friendly WhatsApp payment reminder for personal Given loans
 window.sendLoanWhatsAppReminder = function (loanId) {
@@ -3598,15 +4172,18 @@ function openEditLiabilityModal(id) {
 }
 
 async function deleteLiability(id) {
-  if (!confirm('Delete this liability?')) return;
+  if (!confirm('Delete this Bank / EMI loan?')) return;
   try {
-    await del('emi_loans', Number(id));
-    state.emi_loans = state.emi_loans.filter(l=>String(l.id)!==String(id));
-    showToast('Liability deleted','info');
+    const existing = (state.emi_loans || []).find(l => String(l.id) === String(id));
+    const rawKey = existing ? existing.id : (Number.isFinite(Number(id)) && String(Number(id)) === String(id) ? Number(id) : id);
+    await del('emi_loans', rawKey);
+    state.emi_loans = (state.emi_loans || []).filter(l => String(l.id) !== String(id));
+    showToast('EMI Loan deleted', 'info');
     if (document.getElementById('wealth-tab-content')) switchWealthTab('liabilities');
     const loEl = document.getElementById('loansOverview');
     if (loEl && typeof renderWealthLoans === 'function') renderWealthLoans(loEl);
-  } catch(e) { showToast('Failed to delete','error'); }
+    if (typeof renderAll === 'function') renderAll();
+  } catch (e) { showToast('Failed to delete EMI loan', 'error'); }
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -3760,12 +4337,16 @@ window.openLoanPrepaymentModal = function (loanId) {
       strategy: strat
     });
 
-    loan.outstanding = Math.max(0, p - lump);
+    loan.outstanding = Math.max(0, Number((p - lump).toFixed(2)));
+    loan.remainingAmount = loan.outstanding;
     if (strat === 'reduce_tenure') {
       loan.tenureMonths = sim.newTenure;
     } else {
       loan.monthlyEmi = sim.newEmi;
+      loan.emiAmount = sim.newEmi;
     }
+    if (!Array.isArray(loan.prepayments)) loan.prepayments = [];
+    loan.prepayments.push({ date: new Date().toISOString().slice(0, 10), amount: lump, strategy: strat, interestSaved: sim.interestSaved });
     loan.updatedAt = new Date().toISOString();
 
     if (typeof put === 'function') {
@@ -3775,7 +4356,10 @@ window.openLoanPrepaymentModal = function (loanId) {
       showToast(`✅ Prepayment of ${fmtINR(lump)} applied! Saved ${fmtINR(sim.interestSaved)} in interest.`, 'success');
     }
     closeModal();
-    if (typeof switchWealthTab === 'function') switchWealthTab('liabilities');
+    if (document.getElementById('wealth-tab-content') && typeof switchWealthTab === 'function') switchWealthTab('liabilities');
+    const loEl = document.getElementById('loansOverview');
+    if (loEl && typeof renderWealthLoans === 'function') renderWealthLoans(loEl);
+    if (typeof renderAll === 'function') renderAll();
   };
 };
 
@@ -4065,9 +4649,13 @@ function switchToEssentialsGoals() {
 
 window.toNum = window.toNum || function(v) { const n=parseFloat(v); return isNaN(n)?0:n; };
 window.renderWealthLoans = renderWealthLoans;
+window.setLoanMainTab = setLoanMainTab;
 window.setLoanSubtab = setLoanSubtab;
 window.handleLoanSearch = handleLoanSearch;
 window.setLoanViewMode = setLoanViewMode;
+window.openAddLiabilityModal = openAddLiabilityModal;
+window.openEditLiabilityModal = openEditLiabilityModal;
+window.deleteLiability = deleteLiability;
 window.openRepayLoanModal = openRepayLoanModal;
 window.closeRepayLoanModal = closeRepayLoanModal;
 window.setRepayAmount = setRepayAmount;
