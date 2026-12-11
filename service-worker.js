@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.44.0';
+const CACHE_VERSION = 'lm-v2.46.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -23,6 +23,12 @@ const STATIC_ASSETS = [
   './assets/icons/icon-192.png',
   './assets/icons/icon-study-192.png',
   './assets/icons/icon-512.png',
+  './assets/icons/icon-maskable-512.png',
+  './assets/icons/shortcut-add.png',
+  './assets/icons/shortcut-scan.png',
+  './assets/icons/shortcut-split.png',
+  './assets/icons/shortcut-cards.png',
+  './assets/icons/shortcut-study.png',
 
   /* Stylesheets (complete set matching index.html) */
   './src/styles/design-tokens.css',
@@ -48,6 +54,7 @@ const STATIC_ASSETS = [
   './assets/vendor/pdf.worker.min.js',
 
   /* Core JS */
+  './src/scripts/Core/IconSystem.js',
   './src/scripts/Core/AppBus.js',
   './src/scripts/Core/CurrencyFormatter.js',
   './src/scripts/Core/DateUtils.js',
@@ -199,57 +206,70 @@ const STATIC_ASSETS = [
 
 
 
-/* ── Install: pre-cache fresh static assets and skip waiting ── */
+/* ── Install: pre-cache fresh static assets in throttled batches & skip waiting ── */
 self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_STATIC)
-      .then(cache => {
-        return Promise.allSettled(
-          STATIC_ASSETS.map(url => {
-            return fetch(url, { cache: 'reload' })
-              .then(res => {
-                if (res && res.ok) return cache.put(url, res);
-              })
-              .catch(err => {
-                console.warn('[SW] Pre-cache skipped asset:', url, err);
-              });
-          })
-        );
+      .then(async cache => {
+        const CHUNK = 6;
+        for (let i = 0; i < STATIC_ASSETS.length; i += CHUNK) {
+          const batch = STATIC_ASSETS.slice(i, i + CHUNK);
+          await Promise.allSettled(
+            batch.map(url =>
+              fetch(url, { cache: 'reload' })
+                .then(res => { if (res && res.ok) return cache.put(url, res); })
+                .catch(err => console.warn('[SW] Pre-cache skipped asset:', url, err))
+            )
+          );
+        }
       })
-      .catch(err => {
-        console.warn('[SW] Pre-cache failed:', err);
-      })
+      .catch(err => console.warn('[SW] Pre-cache failed:', err))
   );
 });
 
-/* ── Activate: purge stale caches and claim clients immediately ── */
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(
-        keys
-          .filter(k => k.startsWith('lm-') && k !== CACHE_STATIC)
-          .map(k => {
-            console.log('[SW] Deleting old cache:', k);
-            return caches.delete(k);
-          })
-      ))
-      .then(() => clients.claim())
-  );
-});
+/* Helper: fetch with strict timeout so slow cellular connections never freeze app startup */
+function fetchWithTimeout(request, options, timeoutMs) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  const reqOpts = controller ? Object.assign({}, options || {}, { signal: controller.signal }) : (options || {});
+  return fetch(request, reqOpts).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
 
-/* ── Fetch: Network-First for App Code & HTML, Cache-First for static media ── */
+/* ── Fetch: Enterprise Offline-First SWR + Timed HTML Navigation ── */
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
 
-  /* Only handle same-origin GET requests */
+  /* Only handle GET requests */
   if (event.request.method !== 'GET') return;
-  if (url.origin !== self.location.origin) return;
 
-  /* supabase-config.js contains live credentials generated at deploy time.
-     Never serve it from cache — always let the browser fetch it fresh so a
-     new deploy is picked up immediately without a SW update cycle. */
+  /* Fast Stale-While-Revalidate for external jsDelivr vendor UMD bundles (e.g. supabase-js) */
+  if (url.origin !== self.location.origin) {
+    if (url.hostname === 'cdn.jsdelivr.net' && /\.(js|css|json)(\?|$)/i.test(url.pathname)) {
+      event.respondWith(
+        caches.open(CACHE_STATIC).then(cache =>
+          cache.match(event.request).then(cached => {
+            const netUpdate = fetchWithTimeout(event.request, { mode: 'cors' }, 4000)
+              .then(res => {
+                if (res && res.ok) cache.put(event.request, res.clone());
+                return res;
+              })
+              .catch(() => cached);
+            if (cached) {
+              event.waitUntil(netUpdate);
+              return cached;
+            }
+            return netUpdate;
+          })
+        )
+      );
+    }
+    return;
+  }
+
+  /* supabase-config.js contains live credentials generated at deploy time — always fresh */
   if (url.pathname.endsWith('/auth/supabase-config.js')) return;
 
   /* version.json and APK files must never be cached by SW (Network-Only) */
@@ -257,76 +277,81 @@ self.addEventListener('fetch', event => {
 
   /* External / network-only origins — never cache */
   const NETWORK_ONLY_HOSTS = [
-    'supabase.co',       // Supabase REST + Realtime
-    'googleapis.com',    // Google fonts / APIs
-    'jsdelivr.net',      // CDN libs (always fresh)
-    'fonts.gstatic.com', // Google font files
+    'supabase.co',
+    'googleapis.com',
+    'fonts.gstatic.com',
   ];
   if (NETWORK_ONLY_HOSTS.some(h => url.hostname.includes(h))) return;
 
-  /* External API calls (gold rates, etc.) → network only */
-  if (url.pathname.startsWith('/api/') || url.hostname.includes('gold')) {
-    return;
-  }
+  /* External API calls → network only */
+  if (url.pathname.startsWith('/api/') || url.hostname.includes('gold')) return;
 
-  /* HTML pages → Network-First (always fetch fresh; cache = offline fallback only) */
-  if (url.pathname === '/' || url.pathname.endsWith('.html')) {
+  /* HTML pages → Fast Network-First (1.2s timeout -> instant cache fallback + background refresh) */
+  if (url.pathname === '/' || url.pathname.endsWith('/') || url.pathname.endsWith('.html')) {
     event.respondWith(
-      fetch(event.request, { cache: 'no-store' })
-        .then(response => {
-          if (response && response.ok) {
-            const toCache = response.clone();
-            caches.open(CACHE_STATIC).then(c => c.put(event.request, toCache));
-          }
-          return response;
+      caches.open(CACHE_STATIC).then(cache =>
+        cache.match(event.request).then(cached => {
+          const networkPromise = fetchWithTimeout(event.request, { cache: 'no-cache' }, 1200)
+            .then(response => {
+              if (response && response.ok) cache.put(event.request, response.clone());
+              return response;
+            });
+
+          return networkPromise.catch(() => {
+            if (cached) {
+              /* Complete background refresh for next load when initial 1.2s deadline timed out */
+              event.waitUntil(
+                fetch(event.request, { cache: 'no-cache' })
+                  .then(r => { if (r && r.ok) return cache.put(event.request, r); })
+                  .catch(() => {})
+              );
+              return cached;
+            }
+            return cache.match('./index.html').then(idx => idx || fetch(event.request));
+          });
         })
-        .catch(() =>
-          caches.match(event.request).then(c => c || caches.match('./index.html'))
-        )
+      )
     );
     return;
   }
 
-  /* Vendor Libs & Static Media (Images, Fonts, Vendor Bundles) → Cache-First */
+  /* Vendor Libs & Static Media → Cache-First */
   const isVendorOrMedia = /\.(png|jpg|jpeg|svg|ico|webp|gif|woff|woff2|ttf|eot)$/i.test(url.pathname) ||
                           url.pathname.includes('/assets/vendor/');
 
   if (isVendorOrMedia) {
     event.respondWith(
-      caches.match(event.request)
-        .then(cached => {
-          if (cached) return cached;
-          return fetch(event.request)
-            .then(response => {
-              if (!response || !response.ok) return response;
-              const toCache = response.clone();
-              caches.open(CACHE_STATIC).then(c => c.put(event.request, toCache));
-              return response;
-            })
-            .catch(() => null);
-        })
+      caches.match(event.request).then(cached => {
+        if (cached) return cached;
+        return fetch(event.request).then(response => {
+          if (!response || !response.ok) return response;
+          const toCache = response.clone();
+          caches.open(CACHE_STATIC).then(c => c.put(event.request, toCache));
+          return response;
+        }).catch(() => null);
+      })
     );
     return;
   }
 
-  /* Application Code (JS/CSS/JSON) & All Other Assets → Network-First with Fast Cache Fallback
-     Guarantees that on first load after deployment, the browser executes 100% fresh code immediately! */
+  /* Application Code (JS/CSS/JSON) → Stale-While-Revalidate (<3ms cached boot + background freshness) */
   event.respondWith(
-    fetch(event.request, { cache: 'no-cache' })
-      .then(response => {
-        if (response && response.ok) {
-          const toCache = response.clone();
-          caches.open(CACHE_STATIC).then(c => c.put(event.request, toCache));
+    caches.open(CACHE_STATIC).then(cache =>
+      cache.match(event.request).then(cached => {
+        const revalidate = fetch(event.request, { cache: 'no-cache' })
+          .then(response => {
+            if (response && response.ok) cache.put(event.request, response.clone());
+            return response;
+          })
+          .catch(() => cached);
+
+        if (cached) {
+          event.waitUntil(revalidate);
+          return cached;
         }
-        return response;
+        return revalidate.then(res => res || new Response('Offline resource unavailable', { status: 503, statusText: 'Offline' }));
       })
-      .catch(() => {
-        return caches.match(event.request).then(cached => {
-          if (cached) return cached;
-          if (url.pathname.endsWith('.html')) return caches.match('./index.html');
-          return new Response('Network error and not found in offline cache', { status: 503, statusText: 'Offline' });
-        });
-      })
+    )
   );
 });
 

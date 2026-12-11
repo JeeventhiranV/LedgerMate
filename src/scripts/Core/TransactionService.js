@@ -724,6 +724,13 @@
         ? `<label class="tx-select-wrap" onclick="event.stopPropagation();"><input type="checkbox" class="tx-row-select" data-id="${this._esc(t.id)}" ${isSelected ? 'checked' : ''} aria-label="Select transaction"></label>`
         : '';
 
+      const icoFn = (typeof window !== 'undefined' && window.LM_Icons && typeof window.LM_Icons.svg === 'function')
+        ? window.LM_Icons.svg
+        : null;
+      const icoEdit  = icoFn ? icoFn('pencil', { size: 14 })   : '✏️';
+      const icoSplit = icoFn ? icoFn('scissors', { size: 14 }) : '✂️';
+      const icoDel   = icoFn ? icoFn('trash', { size: 14 })    : '🗑️';
+
       return `
         <div class="tx-item${isSelected ? ' tx-item-selected' : ''}" data-id="${this._esc(t.id)}">
           <div class="tx-row">
@@ -747,9 +754,9 @@
             <div class="tx-right">
               <div class="tx-amount ${typeCls}"${amtStyle}>${amtPrefix}${formattedAmount}</div>
               <div class="tx-actions">
-                <button data-id="${this._esc(t.id)}" class="editTx"  title="Edit">✏️</button>
-                <button data-id="${this._esc(t.id)}" class="splitTx" title="Split">✂️</button>
-                <button data-id="${this._esc(t.id)}" class="delTx"   title="Delete">🗑️</button>
+                <button data-id="${this._esc(t.id)}" class="editTx"  title="Edit" aria-label="Edit transaction">${icoEdit}</button>
+                <button data-id="${this._esc(t.id)}" class="splitTx" title="Split" aria-label="Split transaction">${icoSplit}</button>
+                <button data-id="${this._esc(t.id)}" class="delTx"   title="Delete" aria-label="Delete transaction">${icoDel}</button>
               </div>
             </div>
           </div>

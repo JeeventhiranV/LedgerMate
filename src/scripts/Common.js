@@ -247,38 +247,83 @@ async function seedDefaults(){
 }
 
 async function loadAllFromDB(){
-  state.transactions = await getAll('transactions');
-  state.budgets = await getAll('budgets');
-  state.loans = await getAll('loans');
-  state.reminders = await getAll('reminders');
-  const dd = await getAll('dropdowns');
-if (dd.length) {
-  state.dropdowns = autoSortDropdowns(dd[0]);
-} else {
-  state.dropdowns = {id:'main',accounts:[],categories:[],persons:[],reminderTypes:[],recurrences:[]}; 
-}
- // state.dropdowns = dd.length?dd[0]:{id:'main',accounts:[],categories:[],persons:[],reminderTypes:[],recurrences:[]};
-  const settingsAll = await getAll('settings');
+  const hasStore = (name) => !db || !db.objectStoreNames || db.objectStoreNames.contains(name);
+  const safeGetAll = async (name) => {
+    if (!hasStore(name)) return [];
+    try {
+      const rows = await getAll(name);
+      return Array.isArray(rows) ? rows : [];
+    } catch (e) {
+      return [];
+    }
+  };
+
+  // Enterprise Parallel IndexedDB Hydration (single concurrent Promise.all wave vs 28+ serial waits)
+  const [
+    transactions, budgets, loans, reminders, dd, settingsAll,
+    users, savings, investments, trips, routes, credentials,
+    noteFolders, noteAttachments, noteVersions, notes, auditLogs,
+    emiLoans, netWorthSnapshots, allocationTargets, sipPlan, esAll,
+    savingsGoals, subscriptions, fdRd, txTemplates, dc,
+    creditCards, vehicles, receiptAttachments, businesses, businessTxs
+  ] = await Promise.all([
+    safeGetAll('transactions'),
+    safeGetAll('budgets'),
+    safeGetAll('loans'),
+    safeGetAll('reminders'),
+    safeGetAll('dropdowns'),
+    safeGetAll('settings'),
+    safeGetAll('users'),
+    safeGetAll('savings'),
+    safeGetAll('investments'),
+    safeGetAll('trips'),
+    safeGetAll('trip_routes'),
+    safeGetAll('credentials'),
+    safeGetAll('note_folders'),
+    safeGetAll('note_attachments'),
+    safeGetAll('note_versions'),
+    safeGetAll('notes'),
+    safeGetAll('audit_logs'),
+    safeGetAll('emi_loans'),
+    safeGetAll('net_worth_snapshots'),
+    safeGetAll('allocation_targets'),
+    safeGetAll('sip_plan'),
+    safeGetAll('essentials_settings'),
+    safeGetAll('savings_goals'),
+    safeGetAll('subscriptions'),
+    safeGetAll('fd_rd'),
+    safeGetAll('tx_templates'),
+    safeGetAll('dashboard_config'),
+    safeGetAll('credit_cards'),
+    safeGetAll('vehicles'),
+    safeGetAll('receipt_attachments'),
+    safeGetAll('businesses'),
+    safeGetAll('business_transactions')
+  ]);
+
+  state.transactions = transactions;
+  state.budgets = budgets;
+  state.loans = loans;
+  state.reminders = reminders;
+  state.dropdowns = dd.length
+    ? autoSortDropdowns(dd[0])
+    : { id: 'main', accounts: [], categories: [], persons: [], reminderTypes: [], recurrences: [] };
+
   const userId = window.LM_Auth?.getCurrentUserId?.() || 'default';
   const userSettingsKey = `${userId}_appSettings`;
 
-  /* 1. Look for user-scoped IDB record (written by new saveSettingsToStore) */
   const userRec = settingsAll.find(x => x.key === userSettingsKey);
-  /* 2. Fall back to legacy shared keys for existing installations */
   const legacyAppRec = settingsAll.find(x => x.key === 'appSettings');
   const legacyMetaRec = settingsAll.find(x => x.key === 'meta');
 
-  /* 3. Check user-scoped localStorage (fastest, set on last save) */
   let lsSettings = null;
   try {
     const raw = localStorage.getItem(`lm_u_${userId}_appSettings`);
     if (raw) lsSettings = JSON.parse(raw);
   } catch {}
 
-  /* Preference order: user-scoped IDB → user-scoped LS → legacy IDB → defaults */
   const loadedSettings = userRec?.value || lsSettings || legacyAppRec?.value || legacyMetaRec?.value || {};
 
-  /* If we loaded from legacy shared record, migrate it immediately to user-scoped */
   if (!userRec && (legacyAppRec || legacyMetaRec)) {
     try {
       const t = db.transaction(['settings'], 'readwrite').objectStore('settings');
@@ -287,9 +332,8 @@ if (dd.length) {
   }
 
   state.settings = loadedSettings;
-  /* Sync module-level settings variable */
   settings = { ...loadedSettings };
-  /* Re-apply theme immediately after loading from DB */
+
   const theme = settings.theme || 'dark';
   document.documentElement.setAttribute('data-theme', theme);
   document.body.setAttribute('data-theme', theme);
@@ -311,86 +355,34 @@ if (dd.length) {
   }
   window.updateThemeIconElements = updateThemeIconElements;
   updateThemeIconElements(theme);
-  state.users = await getAll('users');
-  state.savings = await getAll('savings');
-  state.investments = await getAll('investments');
-  state.trips = await getAll('trips');
-  state.routes = await getAll('trip_routes');
-  state.credentials = await getAll('credentials');
-  state.note_folders = await getAll('note_folders');
-  state.note_attachments = await getAll('note_attachments');
-  state.note_versions = await getAll('note_versions');
-  state.notes = await getAll('notes');
-  state.audit_logs = await getAll('audit_logs');
-  state.emi_loans = await getAll('emi_loans');
-  state.net_worth_snapshots = await getAll('net_worth_snapshots');
-  state.allocation_targets = await getAll('allocation_targets');
-  state.sip_plan = await getAll('sip_plan');
-  /* essentials_settings: now profile-scoped (records have {key, value, profile, id}) */
-  const esAll = await getAll('essentials_settings');
+
+  state.users = users;
+  state.savings = savings;
+  state.investments = investments;
+  state.trips = trips;
+  state.routes = routes;
+  state.credentials = credentials;
+  state.note_folders = noteFolders;
+  state.note_attachments = noteAttachments;
+  state.note_versions = noteVersions;
+  state.notes = notes;
+  state.audit_logs = auditLogs;
+  state.emi_loans = emiLoans;
+  state.net_worth_snapshots = netWorthSnapshots;
+  state.allocation_targets = allocationTargets;
+  state.sip_plan = sipPlan;
   state.essentials_settings = esAll.reduce((acc, x) => ({ ...acc, [x.key]: x.value }), {});
+  state.savings_goals = savingsGoals;
+  state.subscriptions = subscriptions;
+  state.fd_rd = fdRd;
+  state.tx_templates = txTemplates;
+  state.dashboard_config = dc[0] || { id: 'main', widgets: null };
+  state.credit_cards = creditCards;
+  state.vehicles = vehicles;
+  state.receipt_attachments = receiptAttachments;
+  state.businesses = businesses;
+  state.business_transactions = businessTxs;
 
-  /* savings_goals: per-user goals store */
-  if (db && db.objectStoreNames.contains('savings_goals')) {
-    state.savings_goals = await getAll('savings_goals');
-  } else {
-    state.savings_goals = [];
-  }
-  if (db && db.objectStoreNames.contains('subscriptions')) {
-    state.subscriptions = await getAll('subscriptions');
-  } else {
-    state.subscriptions = [];
-  }
-  if (db && db.objectStoreNames.contains('fd_rd')) {
-    state.fd_rd = await getAll('fd_rd');
-  } else {
-    state.fd_rd = [];
-  }
-  if (db && db.objectStoreNames.contains('tx_templates')) {
-    state.tx_templates = await getAll('tx_templates');
-  } else {
-    state.tx_templates = [];
-  }
-  if (db && db.objectStoreNames.contains('dashboard_config')) {
-    const dc = await getAll('dashboard_config');
-    state.dashboard_config = dc[0] || { id: 'main', widgets: null };
-  } else {
-    state.dashboard_config = { id: 'main', widgets: null };
-  }
-  if (db && db.objectStoreNames.contains('credit_cards')) {
-    state.credit_cards = await getAll('credit_cards');
-  } else {
-    state.credit_cards = [];
-  }
-  if (db && db.objectStoreNames.contains('vehicles')) {
-    state.vehicles = await getAll('vehicles');
-  } else {
-    state.vehicles = [];
-  }
-  if (db && db.objectStoreNames.contains('receipt_attachments')) {
-    state.receipt_attachments = await getAll('receipt_attachments');
-  } else {
-    state.receipt_attachments = [];
-  }
-  if (db && db.objectStoreNames.contains('businesses')) {
-    state.businesses = await getAll('businesses');
-  } else {
-    state.businesses = [];
-  }
-  if (db && db.objectStoreNames.contains('business_transactions')) {
-    state.business_transactions = await getAll('business_transactions');
-  } else {
-    state.business_transactions = [];
-  }
-  if (window.LM_BusinessService && typeof window.LM_BusinessService.init === 'function') {
-    try {
-      await window.LM_BusinessService.init();
-    } catch(e) {
-      console.warn('[LM] BusinessService init in loadAllFromDB error:', e);
-    }
-  }
-
-  // restore folder handle if present
   const fh = settingsAll.find(x => x.key === `${userId}_dataFolderHandle` || x.key === 'dataFolderHandle');
   if (fh) state.dataFolderHandle = fh.value;
 }
@@ -1888,7 +1880,13 @@ function renderAll(){
   if (_renderAllTimer) { clearTimeout(_renderAllTimer); }
   _renderAllTimer = setTimeout(_doRenderAll, 60);
 }
-if (typeof window !== 'undefined') window.renderAll = renderAll;
+if (typeof window !== 'undefined') {
+  window.renderAll = renderAll;
+  window.LM_renderAllNow = function () {
+    if (_renderAllTimer) { clearTimeout(_renderAllTimer); _renderAllTimer = null; }
+    _doRenderAll();
+  };
+}
 window.LM_getActivePage = function() {
   if (typeof window !== 'undefined' && window._currentActivePage) return window._currentActivePage;
   const activeEl = typeof document !== 'undefined' ? document.querySelector('[id^="page-"].active-page') : null;
@@ -1918,7 +1916,16 @@ function _doRenderAll(){
     renderDashboardCreditCardReminders();
     try { renderDashboardVehicleAlerts(); } catch (e) {}
     try { window.LM_InterlinkEngine?.renderDashboardInterlinkAnalysis(); } catch(e) {}
-    try { window.LM_DashboardUpgrade?.refresh(); } catch(e) {}
+    try {
+      if (window.LM_DashboardUpgrade) {
+        if (!window.LM_DashboardUpgrade._initDone && typeof window.LM_DashboardUpgrade.init === 'function') {
+          window.LM_DashboardUpgrade._initDone = true;
+          window.LM_DashboardUpgrade.init();
+        } else if (typeof window.LM_DashboardUpgrade.refresh === 'function') {
+          window.LM_DashboardUpgrade.refresh();
+        }
+      }
+    } catch(e) {}
     try { applyDashboardConfig(); } catch(e) {}
   } else if (curPage === 'transactions') {
     refreshRecentList(true);

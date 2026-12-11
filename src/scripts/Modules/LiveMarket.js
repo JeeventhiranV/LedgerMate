@@ -115,10 +115,10 @@
     return amountInInr / toRateInr;
   }
 
-  // Auto-init forex rates in background non-blockingly
+  // Auto-init forex rates in background non-blockingly after first interactive frame
   setTimeout(function() {
     fetchForexRates();
-  }, 1000);
+  }, 3500);
 
   window.LM_LiveMarket = {
     fetchForexRates: fetchForexRates,

@@ -183,5 +183,40 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert.strictEqual(missingFromSw.length, 0, `Assets loaded by index.html missing from service-worker STATIC_ASSETS: ${missingFromSw.join(', ')}`);
   });
 
+  // ── 9. Unified App Icons, Shortcuts & Offline SVG IconSystem ─────────────
+  await suite.it('IconSystem & Brand Assets: offline SVGs, manifest maskable/shortcut PNGs & Android mipmaps valid', () => {
+    require(path.resolve(ROOT, 'src/scripts/Core/IconSystem.js'));
+    assert(window.LM_Icons && typeof window.LM_Icons.svg === 'function', 'LM_Icons.svg must be exported');
+    assert(typeof window.LM_Icons.hydrate === 'function', 'LM_Icons.hydrate must be exported');
+    const brandSvg = window.LM_Icons.svg('brand', { size: 24 });
+    assert(brandSvg.includes('<svg') && brandSvg.includes('lmBrandGrad'), 'Brand SVG must render valid gradient SVG');
+
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(ROOT, 'manifest.json'), 'utf8'));
+    assert(manifest.icons.some(i => i.purpose === 'maskable' && i.src.includes('icon-maskable-512.png')), 'Maskable icon must reference icon-maskable-512.png');
+    manifest.icons.forEach(i => assert(fs.existsSync(path.resolve(ROOT, i.src)), `Missing manifest icon on disk: ${i.src}`));
+    manifest.shortcuts.forEach(s => s.icons.forEach(ic => assert(fs.existsSync(path.resolve(ROOT, ic.src)), `Missing shortcut icon on disk: ${ic.src}`)));
+
+    ['mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'].forEach(density => {
+      const p = path.resolve(ROOT, 'android/app/src/main/res', density, 'ic_launcher.png');
+      assert(fs.existsSync(p), `Missing Android launcher icon: ${density}/ic_launcher.png`);
+    });
+  });
+
+  // ── 10. Cold-Start Boot & Enterprise Performance Hardening ───────────────
+  await suite.it('Startup Performance: SW uses SWR + HTML timeout, HTML defers head scripts, IDB uses parallel Promise.all', () => {
+    const sw = fs.readFileSync(path.resolve(ROOT, 'service-worker.js'), 'utf8');
+    assert(sw.includes('fetchWithTimeout'), 'Service worker must enforce navigation fetch timeout');
+    assert(!sw.includes('fetch(event.request, { cache: \'no-cache\' })\n      .then(response'), 'Service worker must not block every JS/CSS file behind serial no-cache fetch');
+
+    const html = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
+    assert(html.includes('<script defer src="./assets/vendor/tailwind.min.js">'), 'tailwind.min.js must be deferred out of blocking <head>');
+    assert(html.includes('<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'), 'supabase-js CDN must be deferred');
+    assert(html.includes('LM_renderAllNow'), 'Dashboard showPage should use single-pass LM_renderAllNow without duplicate renderKPIs/renderCharts');
+
+    const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
+    assert(commonCode.includes('safeGetAll(\'transactions\')') && commonCode.includes('Promise.all(['), 'loadAllFromDB must hydrate IDB stores in parallel via Promise.all');
+    assert(commonCode.includes('window.LM_renderAllNow'), 'Common.js must export LM_renderAllNow');
+  });
+
   suite.summary();
 })();

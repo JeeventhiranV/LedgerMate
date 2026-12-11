@@ -766,8 +766,8 @@
                 </div>
               ` : ''}
               ${r.route ? `<button type="button" class="nr-btn nrOpenRouteBtn" data-route="${_esc(r.route)}" title="Open linked screen">↗</button>` : ''}
-              <button type="button" class="nr-btn editRem" data-id="${_esc(it.id)}" title="Edit">✏️</button>
-              <button type="button" class="nr-btn danger delRem" data-id="${_esc(it.id)}" title="Delete">🗑️</button>
+              <button type="button" class="nr-btn editRem" data-id="${_esc(it.id)}" title="Edit" aria-label="Edit reminder">${window.LM_Icons?.svg ? window.LM_Icons.svg('pencil', { size: 13 }) : '✏️'}</button>
+              <button type="button" class="nr-btn danger delRem" data-id="${_esc(it.id)}" title="Delete" aria-label="Delete reminder">${window.LM_Icons?.svg ? window.LM_Icons.svg('trash', { size: 13 }) : '🗑️'}</button>
             </div>
           </div>
         </div>`;

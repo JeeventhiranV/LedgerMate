@@ -7344,6 +7344,34 @@ footer span { color: var(--teal); font-weight: 600; }
   }
 }
 
+/* ── Offline Vector SVG Icon System Alignment ── */
+.lm-ico {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+[data-lm-icon],
+.nav-icon,
+.bnav-icon,
+.sidebar-nav-group-icon,
+.sidebar-nav-subitem-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tx-actions button,
+.nr-btn.editRem,
+.nr-btn.delRem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tx-actions button.editTx:hover { color: var(--teal); border-color: var(--teal); }
+.tx-actions button.splitTx:hover { color: #a78bfa; border-color: #a78bfa; }
+.tx-actions button.delTx:hover { color: var(--rose); border-color: var(--rose); }
+
+
 
 
 

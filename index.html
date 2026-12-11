@@ -18,6 +18,9 @@
 }());
 </script>
 <link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./assets/icons/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <meta name="theme-color" content="#0a0f1a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -56,6 +59,8 @@
 </script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="./src/styles/design-tokens.css">
 <link rel="stylesheet" href="./src/styles/common.css">
 <link rel="stylesheet" href="./src/styles/auth.css">
@@ -68,24 +73,25 @@
 <link rel="stylesheet" href="./src/styles/trip-planner.css">
 <link rel="stylesheet" href="./src/styles/business.css">
 <link rel="stylesheet" href="./src/styles/module-hub.css">
-  <script src="./assets/vendor/tailwind.min.js"></script>
-  <!-- Cloud auth + sync – MUST load before AuthManager -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="./auth/supabase-config.js"></script>
+  <script defer src="./assets/vendor/tailwind.min.js"></script>
+  <!-- Cloud auth + sync – MUST load before AuthManager (deferred in strict document order) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script defer src="./auth/supabase-config.js"></script>
   <!-- Haptics Engine FIRST – universal tactile feedback -->
-  <script src="./src/scripts/Common/HapticFeedback.js"></script>
+  <script defer src="./src/scripts/Common/HapticFeedback.js"></script>
   <!-- AppBus FIRST – event bus used by all modules -->
-  <script src="./src/scripts/Core/AppBus.js"></script>
+  <script defer src="./src/scripts/Core/IconSystem.js"></script>
+  <script defer src="./src/scripts/Core/AppBus.js"></script>
   <!-- Core Math & Utility Engines -->
-  <script src="./src/scripts/Core/CurrencyFormatter.js"></script>
-  <script src="./src/scripts/Core/DateUtils.js"></script>
-  <script src="./src/scripts/Core/AmortizationCalc.js"></script>
-  <script src="./src/scripts/Core/FXRateService.js"></script>
-  <script src="./src/scripts/Core/GeneralLedger.js"></script>
-  <script src="./src/scripts/Core/FinancialReportingEngine.js"></script>
+  <script defer src="./src/scripts/Core/CurrencyFormatter.js"></script>
+  <script defer src="./src/scripts/Core/DateUtils.js"></script>
+  <script defer src="./src/scripts/Core/AmortizationCalc.js"></script>
+  <script defer src="./src/scripts/Core/FXRateService.js"></script>
+  <script defer src="./src/scripts/Core/GeneralLedger.js"></script>
+  <script defer src="./src/scripts/Core/FinancialReportingEngine.js"></script>
   <!-- Auth layer – MUST load before Common.js -->
-  <script src="./src/scripts/Auth/AuthManager.js"></script>
-  <script src="./src/scripts/Auth/UserStore.js"></script>
+  <script defer src="./src/scripts/Auth/AuthManager.js"></script>
+  <script defer src="./src/scripts/Auth/UserStore.js"></script>
 </head>
 <body>
 
@@ -157,7 +163,7 @@
   <div class="login-card">
     <!-- Header -->
     <div class="login-header">
-      <div class="login-logo-wrap">📒</div>
+      <div class="login-logo-wrap" data-lm-icon="brand" data-size="34"></div>
       <div class="login-app-name">Ledger<em>Mate</em></div>
       <div class="login-tagline">Personal Finance · Cloud Sync</div>
     </div>
@@ -204,7 +210,7 @@
   <div id="sidebarOverlay"></div>
   <aside id="sidebar">
     <div class="sidebar-logo" onclick="window.LM_ProfileModal ? window.LM_ProfileModal.open() : null" style="cursor:pointer;" title="Tap to open Account &amp; Vault Profile">
-      <div class="sidebar-logo-icon">📒</div>
+      <div class="sidebar-logo-icon" data-lm-icon="brand" data-size="24"></div>
       <div style="flex: 1; min-width: 0;">
         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0;">
           <div class="sidebar-logo-text">LedgerMate</div>
@@ -218,16 +224,16 @@
     <div class="sidebar-section">
       <div class="sidebar-section-label">Overview</div>
       <button class="sidebar-nav-item active" onclick="showPage('dashboard')" data-module="dashboard">
-        <span class="nav-icon">📊</span> <span class="nav-label">Dashboard</span>
+        <span class="nav-icon" data-lm-icon="dashboard" data-size="16"></span> <span class="nav-label">Dashboard</span>
       </button>
       <button class="sidebar-nav-item" onclick="showPage('transactions')" data-module="transactions">
-        <span class="nav-icon">↕️</span> <span class="nav-label">Transactions</span>
+        <span class="nav-icon" data-lm-icon="transactions" data-size="16"></span> <span class="nav-label">Transactions</span>
       </button>
       <button class="sidebar-nav-item" onclick="showPage('analytics')" data-module="analytics">
-        <span class="nav-icon">📈</span> <span class="nav-label">Analytics</span>
+        <span class="nav-icon" data-lm-icon="analytics" data-size="16"></span> <span class="nav-label">Analytics</span>
       </button>
       <button class="sidebar-nav-item sidebar-hub-highlight" onclick="showPage('modules')" data-module="modules" id="openModuleHubSidebar">
-        <span class="nav-icon">⊞</span> <span class="nav-label">All Modules</span><span class="sidebar-hub-badge">40+</span>
+        <span class="nav-icon" data-lm-icon="modules" data-size="16"></span> <span class="nav-label">All Modules</span><span class="sidebar-hub-badge">40+</span>
       </button>
     </div>
 
@@ -253,7 +259,7 @@
       <!-- 1. BANKING & CREDIT -->
       <div class="sidebar-nav-group" id="sidebarGroup-banking" data-group="banking">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('banking', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon">💳</span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="credit-card" data-size="16"></span>
           <span class="sidebar-nav-group-label">Banking &amp; Credit</span>
           <span class="sidebar-nav-group-badge">4</span>
           <span class="sidebar-nav-chevron">›</span>
@@ -261,19 +267,19 @@
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('credit-cards')" id="openCreditCards" data-module="credit-cards">
-              <span class="sidebar-nav-subitem-icon">💳</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="credit-card" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Credit Cards</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" id="openBudgets" data-module="budgets">
-              <span class="sidebar-nav-subitem-icon">🎯</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="target" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Budgets</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('subscriptions')" data-module="subscriptions">
-              <span class="sidebar-nav-subitem-icon">🔄</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="repeat" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Subscriptions</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('templates')" data-module="templates">
-              <span class="sidebar-nav-subitem-icon">📋</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="file-text" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Tx Templates</span>
             </button>
           </div>
@@ -283,7 +289,7 @@
       <!-- 2. ENTERPRISE & BUSINESS -->
       <div class="sidebar-nav-group" id="sidebarGroup-business" data-group="business">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('business', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon">🏢</span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="building" data-size="16"></span>
           <span class="sidebar-nav-group-label">Enterprise &amp; Business</span>
           <span class="sidebar-nav-group-badge">3</span>
           <span class="sidebar-nav-chevron">›</span>
@@ -291,15 +297,15 @@
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('business')" id="openBusinessHub" data-module="business">
-              <span class="sidebar-nav-subitem-icon">🏢</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="building" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Business Hub</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('business'); setTimeout(()=>window.LM_BusinessUI?.switchTab('khata'), 150);" data-module="business">
-              <span class="sidebar-nav-subitem-icon">🤝</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="loans" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Khata &amp; Reminders</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('tax-planner')" data-module="tax-planner">
-              <span class="sidebar-nav-subitem-icon">📑</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="file-text" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Tax Planner</span>
             </button>
           </div>
@@ -309,7 +315,7 @@
       <!-- 3. DEBT & LIABILITIES -->
       <div class="sidebar-nav-group" id="sidebarGroup-debt" data-group="debt">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('debt', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon">🏦</span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="landmark" data-size="16"></span>
           <span class="sidebar-nav-group-label">Debt &amp; Liabilities</span>
           <span class="sidebar-nav-group-badge">4</span>
           <span class="sidebar-nav-chevron">›</span>
@@ -317,19 +323,19 @@
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('loans')" data-module="loans">
-              <span class="sidebar-nav-subitem-icon">🏦</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="landmark" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Loans &amp; EMIs</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('debt-payoff')" data-module="debt-payoff">
-              <span class="sidebar-nav-subitem-icon">⚡</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="zap" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Debt Payoff</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_DebtOptimizer?.showModal()" data-module="loans">
-              <span class="sidebar-nav-subitem-icon">🎯</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="target" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Debt Optimizer</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="openEMIModal()" data-module="loans">
-              <span class="sidebar-nav-subitem-icon">🧮</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="calculator" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">EMI Calculator</span>
             </button>
           </div>
@@ -339,7 +345,7 @@
       <!-- 4. WEALTH & INVESTMENTS -->
       <div class="sidebar-nav-group" id="sidebarGroup-wealth" data-group="wealth">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('wealth', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon">📈</span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="analytics" data-size="16"></span>
           <span class="sidebar-nav-group-label">Wealth &amp; Markets</span>
           <span class="sidebar-nav-group-badge">8</span>
           <span class="sidebar-nav-chevron">›</span>
@@ -347,35 +353,35 @@
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('stocks')" id="openStockPortfolio" data-module="stocks">
-              <span class="sidebar-nav-subitem-icon">📈</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="analytics" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Stocks &amp; Portfolio</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('investments')" id="openInvestments" data-module="investments">
-              <span class="sidebar-nav-subitem-icon">💼</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="briefcase" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Investments</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('wealth')" data-module="wealth">
-              <span class="sidebar-nav-subitem-icon">💎</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="gem" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Net Worth</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('wealth-goals')" data-module="wealth-goals">
-              <span class="sidebar-nav-subitem-icon">🎖️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="target" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Goals &amp; Milestones</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('savings-goals')" data-module="savings-goals">
-              <span class="sidebar-nav-subitem-icon">🏆</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="award" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Savings Goals</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('emergency-fund')" data-module="emergency-fund">
-              <span class="sidebar-nav-subitem-icon">🛡️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="shield" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Emergency Fund</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('essentials')" data-module="essentials">
-              <span class="sidebar-nav-subitem-icon">📦</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="package" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Essentials</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('gold')" data-module="gold">
-              <span class="sidebar-nav-subitem-icon">🪙</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="coins" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Gold &amp; Silver</span>
             </button>
           </div>
@@ -385,7 +391,7 @@
       <!-- 5. LIFESTYLE & TRAVEL -->
       <div class="sidebar-nav-group" id="sidebarGroup-lifestyle" data-group="lifestyle">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('lifestyle', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon">✈️</span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="plane" data-size="16"></span>
           <span class="sidebar-nav-group-label">Lifestyle &amp; Travel</span>
           <span class="sidebar-nav-group-badge">6</span>
           <span class="sidebar-nav-chevron">›</span>
@@ -393,27 +399,27 @@
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" id="openTripPlannerBtn" onclick="showPage('trips')" data-module="trips">
-              <span class="sidebar-nav-subitem-icon">✈️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="plane" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Trip Planner</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('vehicles')" data-module="vehicles">
-              <span class="sidebar-nav-subitem-icon">🏍️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="bike" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Bike &amp; Vehicles</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showNotesModal();" id="openNotes1" data-module="notes">
-              <span class="sidebar-nav-subitem-icon">📝</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="note" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Quick Notes</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('media-compressor')" data-module="media-compressor">
-              <span class="sidebar-nav-subitem-icon">🗜️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="package" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Media Compressor</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="openWidgetPage()" data-module="widget">
-              <span class="sidebar-nav-subitem-icon">📱</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="dashboard" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Home Widget</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.open('./study/index.html','_self')" data-module="views-browser">
-              <span class="sidebar-nav-subitem-icon">📚</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="book" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Study Resources</span>
             </button>
           </div>
@@ -423,7 +429,7 @@
       <!-- 6. REPORTS & INTELLIGENCE -->
       <div class="sidebar-nav-group" id="sidebarGroup-reports" data-group="reports">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('reports', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon">📊</span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="analytics" data-size="16"></span>
           <span class="sidebar-nav-group-label">Reports &amp; Intelligence</span>
           <span class="sidebar-nav-group-badge">7</span>
           <span class="sidebar-nav-chevron">›</span>
@@ -431,31 +437,31 @@
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_Sankey ? window.LM_Sankey.showModal() : (typeof openSankeyModal==='function'&&openSankeyModal())" data-module="analytics">
-              <span class="sidebar-nav-subitem-icon">🌊</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="transactions" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Cashflow Flow (Sankey)</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" id="openMonthlySummary" data-module="analytics">
-              <span class="sidebar-nav-subitem-icon">📅</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="calendar" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Monthly Summary</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('fy-summary')" data-module="fy-summary">
-              <span class="sidebar-nav-subitem-icon">📋</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="file-text" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">FY Annual Summary</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('month-comparison')" data-module="month-comparison">
-              <span class="sidebar-nav-subitem-icon">⚖️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="scale" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Month vs Month</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('spending-heatmap')" data-module="spending-heatmap">
-              <span class="sidebar-nav-subitem-icon">🗓️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="calendar" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Spend Heatmap</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('cash-flow-calendar')" data-module="cash-flow-calendar">
-              <span class="sidebar-nav-subitem-icon">📆</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="calendar" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Cash Flow Calendar</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="openWhatIfModal()" data-module="analytics">
-              <span class="sidebar-nav-subitem-icon">🔮</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="zap" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">What-If Simulator</span>
             </button>
           </div>
@@ -465,7 +471,7 @@
       <!-- 7. SETTINGS & SYSTEM -->
       <div class="sidebar-nav-group" id="sidebarGroup-settings" data-group="settings">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('settings', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon">⚙️</span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="settings" data-size="16"></span>
           <span class="sidebar-nav-group-label">Settings &amp; Tools</span>
           <span class="sidebar-nav-group-badge">5</span>
           <span class="sidebar-nav-chevron">›</span>
@@ -473,31 +479,31 @@
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="openDashboardCustomizer()" data-module="dashboard-config">
-              <span class="sidebar-nav-subitem-icon">🎛️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="sliders" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Customize Dashboard</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_CategoryRules?.showRulesModal()" data-module="transactions">
-              <span class="sidebar-nav-subitem-icon">🏷️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="tag" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Category Rules</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" id="openDropdownManagerBtn" data-module="transactions">
-              <span class="sidebar-nav-subitem-icon">🔽</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="sliders" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Dropdown Manager</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_CommandPalette?.open()">
-              <span class="sidebar-nav-subitem-icon">⚡</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="zap" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Command Palette</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_StatementParser?.openFilePicker()">
-              <span class="sidebar-nav-subitem-icon">📄</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="file-text" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Import Statement</span>
             </button>
             <button type="button" class="sidebar-nav-subitem pwa-install-trigger" id="pwaInstallBtn" style="display:none;color:var(--teal,#00d4b4);" onclick="window.LM_PWA?.install()">
-              <span class="sidebar-nav-subitem-icon">⬇️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="plus" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Install App</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" id="clearData" style="color:var(--rose);">
-              <span class="sidebar-nav-subitem-icon">🗑️</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="trash" data-size="14"></span>
               <span class="sidebar-nav-subitem-label">Clear All Data</span>
             </button>
           </div>
@@ -525,10 +531,10 @@
 
     <!-- TOPBAR -->
     <header id="topbar">
-      <button id="menuBtn" onclick="toggleSidebar()">☰</button>
+      <button id="menuBtn" onclick="toggleSidebar()" aria-label="Toggle menu"><span data-lm-icon="menu" data-size="18"></span></button>
       <div class="topbar-brand-wrap">
         <div class="topbar-brand-title">
-          <span class="topbar-brand-icon">📒</span>
+          <span class="topbar-brand-icon" data-lm-icon="brand" data-size="22"></span>
           <span class="topbar-brand-name">Ledger<em>Mate</em></span>
         </div>
         <div class="topbar-status-pill">
@@ -537,7 +543,7 @@
         </div>
       </div>
       <div class="topbar-quick-search" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch()" title="Search commands, txs, stocks (⌘K / Ctrl+K)">
-        <span>🔍</span>
+        <span data-lm-icon="search" data-size="14"></span>
         <span class="srch-placeholder">Search LedgerMate…</span>
         <span class="srch-kbd">⌘K</span>
       </div>
@@ -545,21 +551,21 @@
         <!-- hidden account filter -->
         <select id="accFilter" style="display:none;" onchange="renderAll()"><option value="all">All</option></select>
 
-        <!-- 📚 Module Switcher: Study Hub (Option A) -->
+        <!-- Module Switcher: Study Hub -->
         <a href="./study/index.html" class="topbar-switch-btn" title="Switch to Study Hub" aria-label="Switch to Study Hub">
-          <span class="switch-icon">📚</span>
+          <span class="switch-icon" data-lm-icon="book" data-size="16"></span>
           <span class="switch-text">Study Hub</span>
         </a>
 
-        <!-- ⊞ Executive Apps Hub -->
-        <button class="icon-btn topbar-hub-btn" title="All Modules & Tools Hub (⌘M)" onclick="showPage('modules')" aria-label="Modules Hub" style="font-size:15px;color:var(--teal,#00f0ff);font-weight:700;">⊞</button>
+        <!-- Executive Apps Hub -->
+        <button class="icon-btn topbar-hub-btn" title="All Modules & Tools Hub (⌘M)" onclick="showPage('modules')" aria-label="Modules Hub" style="color:var(--teal,#00f0ff);font-weight:700;"><span data-lm-icon="modules" data-size="17"></span></button>
 
-        <!-- 🔍 Search -->
-        <button class="icon-btn srch-trigger-btn" title="Search (Ctrl+K)" aria-label="Search LedgerMate" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch()">🔍</button>
+        <!-- Search -->
+        <button class="icon-btn srch-trigger-btn" title="Search (Ctrl+K)" aria-label="Search LedgerMate" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch()"><span data-lm-icon="search" data-size="17"></span></button>
 
-        <!-- 🔔 Notifications -->
+        <!-- Notifications -->
         <button id="notifBell" class="icon-btn notif-bell-btn" title="Notifications" aria-label="Notifications">
-          🔔
+          <span data-lm-icon="bell" data-size="18"></span>
           <span id="notifDot" class="notif-dot" style="display:none"></span>
           <span id="notifCount" class="notif-count-badge">0</span>
         </button>
@@ -1414,29 +1420,29 @@
 </div>
 
 <!-- ─── FAB ─────────────────────────────────────────── -->
-<button id="voiceTxBtn" title="Add Transaction via Voice" aria-label="Add Transaction via Voice">🎤</button>
-<button id="fabAddTx" title="Add Transaction" aria-label="Add Transaction">＋</button>
+<button id="voiceTxBtn" title="Add Transaction via Voice" aria-label="Add Transaction via Voice"><span data-lm-icon="mic" data-size="19"></span></button>
+<button id="fabAddTx" title="Add Transaction" aria-label="Add Transaction"><span data-lm-icon="plus" data-size="24"></span></button>
 
 <!-- ─── BOTTOM NAV (5 Balanced Thumb-Friendly Slots) ── -->
 <nav id="bottomNav" aria-label="Mobile Primary Navigation">
   <button class="bnav-item active" id="bnav-dashboard" aria-label="Dashboard">
-    <span class="bnav-icon">📊</span>
+    <span class="bnav-icon" data-lm-icon="dashboard" data-size="20"></span>
     <span class="bnav-label">Home</span>
   </button>
   <button class="bnav-item" id="bnav-transactions" aria-label="Transactions">
-    <span class="bnav-icon">↕️</span>
+    <span class="bnav-icon" data-lm-icon="transactions" data-size="20"></span>
     <span class="bnav-label">Activity</span>
   </button>
   <button class="bnav-item hub-center-btn" id="bnav-modules" aria-label="All Modules Hub">
-    <span class="bnav-icon">⊞</span>
+    <span class="bnav-icon" data-lm-icon="modules" data-size="20"></span>
     <span class="bnav-label">Modules</span>
   </button>
   <button class="bnav-item" id="bnav-loans" aria-label="Loans">
-    <span class="bnav-icon">💰</span>
+    <span class="bnav-icon" data-lm-icon="landmark" data-size="20"></span>
     <span class="bnav-label">Loans</span>
   </button>
   <button class="bnav-item" id="bnav-more" aria-label="More Tools &amp; Menu">
-    <span class="bnav-icon">⋯</span>
+    <span class="bnav-icon" data-lm-icon="more" data-size="20"></span>
     <span class="bnav-label">More</span>
   </button>
 </nav>
@@ -1775,21 +1781,10 @@ function showPage(page) {
   try {
     if (page === 'dashboard') {
       try {
-        if (typeof renderAll === 'function') {
+        if (typeof window.LM_renderAllNow === 'function') {
+          window.LM_renderAllNow();
+        } else if (typeof renderAll === 'function') {
           renderAll();
-        }
-        if (typeof renderKPIs === 'function') renderKPIs();
-        if (typeof renderCharts === 'function') renderCharts();
-        if (typeof refreshRecentList === 'function') refreshRecentList();
-        if (typeof renderAccountSummaries === 'function') renderAccountSummaries();
-        if (typeof renderDashboardCreditCardReminders === 'function') renderDashboardCreditCardReminders();
-        if (typeof renderDashboardWealthWidget === 'function') renderDashboardWealthWidget();
-        if (window.LM_VehicleUI && typeof window.LM_VehicleUI.renderDashboardWidget === 'function') window.LM_VehicleUI.renderDashboardWidget();
-        if (window.LM_InterlinkEngine && typeof window.LM_InterlinkEngine.renderDashboardInterlinkAnalysis === 'function') {
-          window.LM_InterlinkEngine.renderDashboardInterlinkAnalysis();
-        }
-        if (window.LM_DashboardUpgrade && typeof window.LM_DashboardUpgrade.init === 'function') {
-          window.LM_DashboardUpgrade.init();
         }
       } catch (e) {
         console.warn('[LM] Dashboard render error:', e);
@@ -2036,47 +2031,47 @@ function setGreeting() {
 }
 
 </script>
-  <!-- Core Interlinking Engine -->
-  <script src="./src/scripts/Core/InterlinkEngine.js"></script>
+  <!-- Core Interlinking Engine (all deferred in strict dependency order) -->
+  <script defer src="./src/scripts/Core/InterlinkEngine.js"></script>
   <!-- Executive Dashboard 2.0 Engine -->
-  <script src="./src/scripts/Core/DashboardUpgrade.js"></script>
+  <script defer src="./src/scripts/Core/DashboardUpgrade.js"></script>
   <!-- De-monolithized Core & Common Services -->
-  <script src="./src/scripts/Core/LedgerDB.js"></script>
-  <script src="./src/scripts/Common/CsvHelper.js"></script>
-  <script src="./src/scripts/Common/SidebarController.js"></script>
+  <script defer src="./src/scripts/Core/LedgerDB.js"></script>
+  <script defer src="./src/scripts/Common/CsvHelper.js"></script>
+  <script defer src="./src/scripts/Common/SidebarController.js"></script>
   <!-- Phase 1 Enterprise Scalability Engines -->
-  <script src="./src/scripts/Core/VirtualList.js"></script>
-  <script src="./src/scripts/Core/TransactionService.js"></script>
-  <script src="./src/scripts/Core/BudgetService.js"></script>
-  <script src="./src/scripts/Common/ModalController.js"></script>
-  <script src="./src/scripts/Common.js"></script>
+  <script defer src="./src/scripts/Core/VirtualList.js"></script>
+  <script defer src="./src/scripts/Core/TransactionService.js"></script>
+  <script defer src="./src/scripts/Core/BudgetService.js"></script>
+  <script defer src="./src/scripts/Common/ModalController.js"></script>
+  <script defer src="./src/scripts/Common.js"></script>
   <!-- CloudSync: cloud save/load — after Common.js so FinalJson is available -->
-  <script src="./src/scripts/CloudSync.js"></script>
+  <script defer src="./src/scripts/CloudSync.js"></script>
   <!-- LocalBackupService: Android SAF & Local Folder Backups with retention -->
-  <script src="./src/scripts/Common/LocalBackupService.js"></script>
+  <script defer src="./src/scripts/Common/LocalBackupService.js"></script>
   <!-- StorePatch MUST come right after Common.js to wrap put/getAll -->
-  <script src="./src/scripts/Auth/StorePatch.js"></script>
-  <script src="./src/scripts/Wealth/Wealth.js"></script>
-  <script src="./src/scripts/Wealth/Essentials.js"></script>
-  <script src="./src/scripts/Investments.js"></script>
-  <script src="./src/scripts/Charts/Doughnut.js"></script> 
-  <script src="./src/scripts/SpeechText/VoiceText.js"></script>
-  <script src="./src/scripts/Common/Notifications.js"></script>
-  <script src="./src/scripts/Common/GoldRateFetch.js"></script>
-  <script src="./src/scripts/Common/AMFINavService.js"></script>
-  <script src="./src/scripts/Common/AppUpdateService.js"></script>
-  <script src="./src/scripts/Common/BankProfileModal.js"></script>
-  <script src="./src/scripts/Core/QRCode.js"></script>
-  <script src="./src/scripts/Common/TripPlanner.js"></script>
-  <script src="./src/scripts/Common/Dropdown.js"></script>
-  <script src="./src/scripts/Common/MonthlySummary.js"></script>
-  <script src="./src/scripts/Common/Cred.js"></script>
-  <script src="./src/scripts/Common/Notes.js"></script>
+  <script defer src="./src/scripts/Auth/StorePatch.js"></script>
+  <script defer src="./src/scripts/Wealth/Wealth.js"></script>
+  <script defer src="./src/scripts/Wealth/Essentials.js"></script>
+  <script defer src="./src/scripts/Investments.js"></script>
+  <script defer src="./src/scripts/Charts/Doughnut.js"></script> 
+  <script defer src="./src/scripts/SpeechText/VoiceText.js"></script>
+  <script defer src="./src/scripts/Common/Notifications.js"></script>
+  <script defer src="./src/scripts/Common/GoldRateFetch.js"></script>
+  <script defer src="./src/scripts/Common/AMFINavService.js"></script>
+  <script defer src="./src/scripts/Common/AppUpdateService.js"></script>
+  <script defer src="./src/scripts/Common/BankProfileModal.js"></script>
+  <script defer src="./src/scripts/Core/QRCode.js"></script>
+  <script defer src="./src/scripts/Common/TripPlanner.js"></script>
+  <script defer src="./src/scripts/Common/Dropdown.js"></script>
+  <script defer src="./src/scripts/Common/MonthlySummary.js"></script>
+  <script defer src="./src/scripts/Common/Cred.js"></script>
+  <script defer src="./src/scripts/Common/Notes.js"></script>
   <!-- Admin Panel -->
   <script defer src="./src/scripts/Admin/AdminPanel.js"></script>
-  <script src="./src/scripts/Common/Search.js"></script>
+  <script defer src="./src/scripts/Common/Search.js"></script>
   <!-- Unified Toast & WebAuthn Biometrics -->
-  <script src="./src/scripts/Common/SharedToast.js"></script>
+  <script defer src="./src/scripts/Common/SharedToast.js"></script>
   <script defer src="./src/scripts/Auth/Biometrics.js"></script>
   <!-- Upgrade Modules: Statement Parser, Rules, Live Market, Visuals & Calculators -->
   <script defer src="./src/scripts/Modules/CategoryRules.js"></script>
@@ -2093,26 +2088,26 @@ function setGreeting() {
   <script defer src="./src/scripts/Modules/SpendingHeatmap.js"></script>
   <script defer src="./src/scripts/Modules/CommandPalette.js"></script>
   <!-- Indian Stock Market & Portfolio Tracking Module -->
-  <script src="./src/scripts/Modules/Stocks/StockRegistry.js"></script>
-  <script src="./src/scripts/Modules/Stocks/StockCalculations.js"></script>
-  <script src="./src/scripts/Modules/Stocks/MarketDataService.js"></script>
-  <script src="./src/scripts/Modules/Stocks/StockPortfolioService.js"></script>
+  <script defer src="./src/scripts/Modules/Stocks/StockRegistry.js"></script>
+  <script defer src="./src/scripts/Modules/Stocks/StockCalculations.js"></script>
+  <script defer src="./src/scripts/Modules/Stocks/MarketDataService.js"></script>
+  <script defer src="./src/scripts/Modules/Stocks/StockPortfolioService.js"></script>
   <script defer src="./src/scripts/Modules/Stocks/StockPortfolioUI.js"></script>
   <!-- Credit Cards Management Module -->
-  <script src="./src/scripts/Modules/CreditCards/CreditCardsService.js"></script>
+  <script defer src="./src/scripts/Modules/CreditCards/CreditCardsService.js"></script>
   <script defer src="./src/scripts/Modules/CreditCards/CreditCardsUI.js"></script>
   <script defer src="./src/scripts/Modules/CreditCards/CardOptimizer.js"></script>
   <!-- Bike & Vehicle Tracking Module -->
-  <script src="./src/scripts/Modules/Vehicles/VehicleService.js"></script>
+  <script defer src="./src/scripts/Modules/Vehicles/VehicleService.js"></script>
   <script defer src="./src/scripts/Modules/Vehicles/VehicleUI.js"></script>
   <!-- Business Hub Module (Credits, Debits, Charges & Party Khata) -->
-  <script src="./src/scripts/Modules/Business/BusinessService.js"></script>
+  <script defer src="./src/scripts/Modules/Business/BusinessService.js"></script>
   <script defer src="./src/scripts/Modules/Business/BusinessUI.js"></script>
   <!-- Enhanced Trip Planner & Expense Tracking Module -->
-  <script src="./src/scripts/Modules/Trips/TripService.js"></script>
+  <script defer src="./src/scripts/Modules/Trips/TripService.js"></script>
   <script defer src="./src/scripts/Modules/Trips/TripUI.js"></script>
   <!-- Next-Gen Bank Grade Enhancements: E2EE Master Crypto, WebP Vault, AI OCR, Bill Split, FIRE Simulator -->
-  <script src="./src/scripts/Auth/MasterCrypto.js"></script>
+  <script defer src="./src/scripts/Auth/MasterCrypto.js"></script>
   <script defer src="./src/scripts/Modules/ReceiptVault.js"></script>
   <script defer src="./src/scripts/Modules/ReceiptOCR.js"></script>
   <script defer src="./src/scripts/Modules/BillSplitter.js"></script>
@@ -2137,11 +2132,11 @@ function setGreeting() {
   <!-- Unified Upcoming Dues & Commitments Timeline -->
   <script defer src="./src/scripts/Modules/UnifiedDuesTimeline.js"></script>
   <!-- PWA install prompt — works on any page -->
-  <script src="./src/scripts/pwa-install.js"></script>
+  <script defer src="./src/scripts/pwa-install.js"></script>
   <!-- Unified Deep Link & Notification Screen Router -->
-  <script src="./src/scripts/Common/DeepLinkRouter.js"></script>
+  <script defer src="./src/scripts/Common/DeepLinkRouter.js"></script>
   <!-- Real-time push notifications -->
-  <script src="./src/scripts/pwa-push.js"></script>
+  <script defer src="./src/scripts/pwa-push.js"></script>
   <script>
   /* Android App Shortcut Action Deep Link Router */
   (function () {
@@ -2456,55 +2451,6 @@ function setGreeting() {
     }
   });
 
-  /* Reactive Listeners for Topbar Sync Button & Health Pill */
-  if (window.LM_Bus) {
-    LM_Bus.on('lm:sync:mode-changed', function () {
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton();
-    });
-    LM_Bus.on('lm:sync:in-progress', function () {
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton('in-progress');
-    });
-    LM_Bus.on('lm:sync:success', function () {
-      _syncLastSaved = new Date();
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton('synced');
-    });
-    LM_Bus.on('lm:sync:pending', function () {
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton();
-    });
-    LM_Bus.on('lm:sync:error', function () {
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton('error');
-    });
-    LM_Bus.on('lm:cloud:saved', function () {
-      _syncLastSaved = new Date();
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton('synced');
-    });
-    LM_Bus.on('lm:cloud:failed', function () {
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton('error');
-    });
-    LM_Bus.on('lm:auth:cloud-status', function () {
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton();
-    });
-    LM_Bus.on('lm:local-backup:status-changed', function () {
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton();
-    });
-    LM_Bus.on('lm:local-backup:saved', function () {
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton();
-    });
-    LM_Bus.on('lm:app:ready', function () {
-      window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton();
-    });
-  }
-
-  // Initial call on page load
-  window.addEventListener('DOMContentLoaded', function() {
-    window.LM_updateTopbarSyncButton && window.LM_updateTopbarSyncButton();
-  });
-
-  /* ── Hide default-credentials hint post first login */
-  const users = window.LM_UserStore?.getUsers() || [];
-  const hintEl = document.getElementById('loginDefaultHint');
-  if (users.some(u => u.loginCount > 0) && hintEl) hintEl.style.display = 'none';
-
   /* ── Page Loader Dismissal ──────────────────────── */
   window.LM_hidePageLoader = function () {
     const loader = document.getElementById('lmPageLoader');
@@ -2512,30 +2458,52 @@ function setGreeting() {
       loader.classList.add('lm-loader-hidden');
       setTimeout(() => {
         if (loader && loader.parentNode) loader.parentNode.removeChild(loader);
-      }, 550);
+      }, 350);
     }
   };
 
   /* Safety fallback so loader never blocks the UI */
-  setTimeout(window.LM_hidePageLoader, 2500);
+  setTimeout(window.LM_hidePageLoader, 2000);
 
-  /* ── Patch LM_StartApp to emit events + load bar ── */
-  const _origStartApp = window.LM_StartApp;
-  window.LM_StartApp = async function() {
-    showBar();
-    try {
-      if (typeof _origStartApp === 'function') await _origStartApp();
-    } finally {
-      hideBar();
-      window.LM_hidePageLoader();
+  function _wireBootRuntimeWrappers() {
+    if (window.LM_Bus && !window._lmTopbarBusWired) {
+      window._lmTopbarBusWired = true;
+      LM_Bus.on('lm:sync:mode-changed', () => window.LM_updateTopbarSyncButton?.());
+      LM_Bus.on('lm:sync:in-progress', () => window.LM_updateTopbarSyncButton?.('in-progress'));
+      LM_Bus.on('lm:sync:success', () => { _syncLastSaved = new Date(); window.LM_updateTopbarSyncButton?.('synced'); });
+      LM_Bus.on('lm:sync:pending', () => window.LM_updateTopbarSyncButton?.());
+      LM_Bus.on('lm:sync:error', () => window.LM_updateTopbarSyncButton?.('error'));
+      LM_Bus.on('lm:cloud:saved', () => { _syncLastSaved = new Date(); window.LM_updateTopbarSyncButton?.('synced'); });
+      LM_Bus.on('lm:cloud:failed', () => window.LM_updateTopbarSyncButton?.('error'));
+      LM_Bus.on('lm:auth:cloud-status', () => window.LM_updateTopbarSyncButton?.());
+      LM_Bus.on('lm:local-backup:status-changed', () => window.LM_updateTopbarSyncButton?.());
+      LM_Bus.on('lm:local-backup:saved', () => window.LM_updateTopbarSyncButton?.());
+      LM_Bus.on('lm:app:ready', () => window.LM_updateTopbarSyncButton?.());
     }
-    /* Apply store patch after DB opens */
-    if (typeof window.LM_applyStorePatch === 'function') window.LM_applyStorePatch();
-    /* Restore last-visited page */
-    setTimeout(() => {
-      if (typeof window._LM_restoreLastPage === 'function') window._LM_restoreLastPage();
-    }, 120);
-  };
+    window.LM_updateTopbarSyncButton?.();
+
+    const users = window.LM_UserStore?.getUsers() || [];
+    const hintEl = document.getElementById('loginDefaultHint');
+    if (users.some(u => u.loginCount > 0) && hintEl) hintEl.style.display = 'none';
+
+    if (!window._lmStartAppWrapped && typeof window.LM_StartApp === 'function') {
+      window._lmStartAppWrapped = true;
+      const _origStartApp = window.LM_StartApp;
+      window.LM_StartApp = async function() {
+        showBar();
+        try {
+          await _origStartApp();
+        } finally {
+          hideBar();
+          window.LM_hidePageLoader();
+        }
+        if (typeof window.LM_applyStorePatch === 'function') window.LM_applyStorePatch();
+        setTimeout(() => {
+          if (typeof window._LM_restoreLastPage === 'function') window._LM_restoreLastPage();
+        }, 40);
+      };
+    }
+  }
 
   /* ── Register service worker & background update check ────── */
   if ('serviceWorker' in navigator) {
@@ -2612,8 +2580,9 @@ function setGreeting() {
     }
   }
 
-  /* ── Bootstrap auth on DOMContentLoaded ─────────── */
+  /* ── Bootstrap auth on DOMContentLoaded (runs right after all deferred scripts) ─── */
   document.addEventListener('DOMContentLoaded', async function() {
+    _wireBootRuntimeWrappers();
     if (_handleSharedUpiPayLink()) return;
     if (window.LM_Auth && typeof window.LM_Auth.init === 'function') {
       try {
@@ -3071,11 +3040,17 @@ function setGreeting() {
 
       function attachScrollObserver() {
         const targets = document.querySelectorAll('.kpi-card, .chart-card, .card, .tx-item, .budget-card, .tx-row');
+        const vh = window.innerHeight || 900;
         targets.forEach(el => {
-          if (!el.classList.contains('scroll-reveal') && !el.classList.contains('in-view')) {
-            el.classList.add('scroll-reveal');
-            observer.observe(el);
+          if (el.classList.contains('scroll-reveal') || el.classList.contains('in-view')) return;
+          const rect = el.getBoundingClientRect();
+          // Reveal above-the-fold & already visible items instantaneously (0ms opacity fade latency)
+          if (rect.top < vh * 1.15) {
+            el.classList.add('in-view');
+            return;
           }
+          el.classList.add('scroll-reveal');
+          observer.observe(el);
         });
       }
 

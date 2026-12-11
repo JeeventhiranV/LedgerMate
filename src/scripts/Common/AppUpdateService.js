@@ -985,19 +985,16 @@
     checkForUpdates(false);
   }
 
-  // Initial badge setup & mobile update triggers
+  // Initial badge setup & deferred single mobile update check
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       updateSidebarVersionBadge(false);
-      setTimeout(triggerBackgroundUpdateCheck, 2000);
+      setTimeout(triggerBackgroundUpdateCheck, 5000);
     });
   } else {
     updateSidebarVersionBadge(false);
-    setTimeout(triggerBackgroundUpdateCheck, 2000);
+    setTimeout(triggerBackgroundUpdateCheck, 5000);
   }
-
-  // Backup check at 4s in case AndroidBridge injection was delayed
-  setTimeout(triggerBackgroundUpdateCheck, 4000);
 
   // Check on app foreground/visibility change (mobile only)
   document.addEventListener('visibilitychange', () => {
