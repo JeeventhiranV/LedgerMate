@@ -117,7 +117,7 @@
                 <button class="nr-btn payCcBillBtn" data-card-id="${_escNotif(cardId)}" style="background:#0f766e;color:#ffffff;border-color:#0f766e;font-weight:600;" title="Pay Credit Card Bill">💳 Pay Bill</button>
               ` : ''}
               ${isVehicleRem && !r.completed ? `
-                <button class="nr-btn viewVehBtn" onclick="showPage('vehicles'); if(typeof closeNotificationsModal==='function') closeNotificationsModal();" style="background:#0284c7;color:#ffffff;border-color:#0284c7;font-weight:600;" title="View Vehicle Maintenance">🏍️ View Vehicle</button>
+                <button class="nr-btn viewVehBtn" onclick="showPage('vehicles'); if(typeof closeNotifPanel==='function') closeNotifPanel();" style="background:#0284c7;color:#ffffff;border-color:#0284c7;font-weight:600;" title="View Vehicle Maintenance">🏍️ View Vehicle</button>
               ` : ''}
               <button class="nr-btn markDone ${r.completed ? 'active' : ''}" data-id="${_escNotif(r.id)}" title="${r.completed ? 'Mark pending' : 'Mark done'}">
                 ${r.completed ? '↩ Undo' : '✓ Done'}
@@ -213,6 +213,7 @@
     const rem = state.reminders.find(r => String(r.id) === String(id));
     if (!rem) return;
     rem.completed = !rem.completed;
+    rem.paid = !!rem.completed;
     rem.completedAt = rem.completed ? new Date().toISOString() : null;
 
     // If marked completed and belongs to a vehicle maintenance task, advance vehicle baseline
@@ -238,14 +239,19 @@
     showToast(rem.completed ? 'Marked done' : 'Marked pending', 'success');
   }
 
-  // Snooze
+  // Snooze (local timezone safe)
   async function snoozeReminder(id, days = 1) {
     const rem = state.reminders.find(r => String(r.id) === String(id));
     if (!rem) return;
     try {
-      const d = new Date(rem.dueDate || new Date().toISOString().slice(0,10));
+      const baseStr = (rem.dueDate && /^\d{4}-\d{2}-\d{2}/.test(rem.dueDate))
+        ? rem.dueDate.slice(0, 10)
+        : (DateUtils?.todayISO ? DateUtils.todayISO() : new Date().toISOString().slice(0, 10));
+      const parts = baseStr.split('-').map(Number);
+      const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
       d.setDate(d.getDate() + Number(days));
-      rem.dueDate = d.toISOString().slice(0,10);
+      const pad = n => String(n).padStart(2, '0');
+      rem.dueDate = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
       delete rem.lastAlerted;
       await put('reminders', rem);
       autoBackup();
@@ -279,6 +285,10 @@
     const upcomingCount = reminders.filter(r => !r.completed && parseDateTime(r.dueDate, r.time) >= now).length;
     const completedCount = reminders.filter(r => r.completed).length;
 
+    const _escForm = (typeof escapeHtml === 'function')
+      ? escapeHtml
+      : (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
     const listHtml = reminders.length ? reminders.map(r => {
       const p = r.priority || 'medium';
       const dueDateObj = parseDateTime(r.dueDate, r.time);
@@ -291,19 +301,19 @@
           <div class="rm-accent"></div>
           <div class="rm-content">
             <div class="rm-row">
-              <span class="rm-title">${r.tag ? `<span class="nr-tag">${r.tag}</span> ` : ''}${r.title}</span>
+              <span class="rm-title">${r.tag ? `<span class="nr-tag">${_escForm(r.tag)}</span> ` : ''}${_escForm(r.title)}</span>
               <span class="rm-pri" style="color:${accentColor}">${p.charAt(0).toUpperCase()+p.slice(1)}</span>
             </div>
-            ${r.dueDate ? `<div class="rm-date">📅 ${r.dueDate}${r.time ? ' · ' + r.time : ''}${r.category ? ' · ' + r.category : ''}${isOverdue ? ' <span style="color:var(--rose);font-weight:700;">· Overdue</span>' : ''}</div>` : ''}
-            ${r.note ? `<div class="rm-note">${r.note}</div>` : ''}
+            ${r.dueDate ? `<div class="rm-date">📅 ${_escForm(r.dueDate)}${r.time ? ' · ' + _escForm(r.time) : ''}${r.category ? ' · ' + _escForm(r.category) : ''}${isOverdue ? ' <span style="color:var(--rose);font-weight:700;">· Overdue</span>' : ''}</div>` : ''}
+            ${r.note ? `<div class="rm-note">${_escForm(r.note)}</div>` : ''}
             <div class="rm-btns">
               ${cardId && !r.completed ? `
-                <button class="rm-btn payCcBillBtn" data-card-id="${cardId}" style="background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600;">💳 Pay</button>
+                <button class="rm-btn payCcBillBtn" data-card-id="${_escForm(cardId)}" style="background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600;">💳 Pay</button>
               ` : ''}
-              <button class="rm-btn markDone ${r.completed?'active':''}" data-id="${r.id}">${r.completed ? '↩ Undo' : '✓ Done'}</button>
-              <button class="rm-btn snoozeBtn" data-id="${r.id}">⏱ Snooze</button>
-              <button class="rm-btn editRem" data-id="${r.id}">✏️ Edit</button>
-              <button class="rm-btn danger delRem" data-id="${r.id}">🗑️</button>
+              <button class="rm-btn markDone ${r.completed?'active':''}" data-id="${_escForm(r.id)}">${r.completed ? '↩ Undo' : '✓ Done'}</button>
+              <button class="rm-btn snoozeBtn" data-id="${_escForm(r.id)}">⏱ Snooze</button>
+              <button class="rm-btn editRem" data-id="${_escForm(r.id)}">✏️ Edit</button>
+              <button class="rm-btn danger delRem" data-id="${_escForm(r.id)}">🗑️</button>
             </div>
           </div>
         </div>`;
@@ -317,7 +327,7 @@
         <div class="rem-form-grid">
           <div class="rem-field rem-field-2">
             <label class="form-label">Title *</label>
-            <input id="remTitle" class="form-input" required placeholder="e.g. Pay electricity bill" value="${pre.title || ''}">
+            <input id="remTitle" class="form-input" required placeholder="e.g. Pay electricity bill" value="${_escForm(pre.title || '')}">
           </div>
           <div class="rem-field">
             <label class="form-label">Tag</label>
@@ -356,7 +366,7 @@
           </div>
           <div class="rem-field">
             <label class="form-label">Category</label>
-            <input id="remCategory" class="form-input" placeholder="e.g. Bills" value="${pre.category || ''}">
+            <input id="remCategory" class="form-input" placeholder="e.g. Bills" value="${_escForm(pre.category || '')}">
           </div>
           <div class="rem-field">
             <label class="form-label">Repeat</label>
@@ -376,7 +386,7 @@
           </div>
           <div class="rem-field rem-field-2">
             <label class="form-label">Note</label>
-            <textarea id="remNote" class="form-input form-textarea" placeholder="Optional note…">${pre.note || ''}</textarea>
+            <textarea id="remNote" class="form-input form-textarea" placeholder="Optional note…">${_escForm(pre.note || '')}</textarea>
           </div>
         </div>
         <div style="display:flex;gap:8px;margin-top:14px;">
@@ -430,6 +440,7 @@
         autoRepeat: document.getElementById('remAutoRepeat').checked,
         note: document.getElementById('remNote').value || '',
         completed: pre && pre.id ? (pre.completed || false) : false,
+        paid: pre && pre.id ? !!(pre.completed || pre.paid) : false,
         lastAlerted: pre && pre.lastAlerted ? pre.lastAlerted : null,
         createdAt: pre && pre.createdAt ? pre.createdAt : new Date().toISOString()
       };
@@ -662,6 +673,7 @@
         const key = `${personSlug}__${loan.type || 'given'}__${loan.dueDate}`;
         if (!loanGroups[key]) {
           loanGroups[key] = {
+            firstLoanId: loan.id || '',
             person: loan.person || 'Contact',
             personSlug: personSlug,
             type: loan.type || 'given',
@@ -700,7 +712,7 @@
           message  : msg,
           type     : isOverdue ? 'error' : 'warning',
           tag      : canonicalTag,
-          url      : './?route=loans&id=' + encodeURIComponent(loan.id || '') + '&tab=personal#page-loans',
+          url      : './?route=loans&id=' + encodeURIComponent(g.firstLoanId || '') + '&tab=personal#page-loans',
           isOverdue: isOverdue,
           isUrgent : isOverdue || isToday,
           timestamp: new Date(g.dueDate + 'T00:00:00').getTime()
@@ -821,7 +833,9 @@
 
           const pushTag = n.tag || 'lm-notif';
           sendBrowserNotification(n.title, n.message, { tag: pushTag, url: n.url || './' });
-          scheduleLocalNotification(n.timestamp, n.title, n.message, { tag: pushTag, url: n.url || './' });
+          if (n.timestamp && n.timestamp > Date.now() + 15000) {
+            scheduleLocalNotification(n.timestamp, n.title, n.message, { tag: pushTag, url: n.url || './' });
+          }
         });
         if (notifications.length > 0) {
           setTimeout(processNotifications, 3500);
@@ -1010,7 +1024,7 @@
       }));
 
     const compiledReminders = (Array.isArray(state.reminders) ? state.reminders : [])
-      .filter(r => !r.completed && r.dueDate)
+      .filter(r => !(r.completed || r.paid) && r.dueDate)
       .map(r => ({
         id: r.id || '',
         title: r.title || 'Reminder',
@@ -1026,6 +1040,56 @@
         tag: r.tag || '',
         route: resolveRemRoute(r)
       }));
+
+    // Include Khata/Business due invoices & Trip flight/hotel check-in milestones for Web Push + Android offline alarms
+    const moduleMilestones = [];
+    try {
+      const todayISO = (typeof DateUtils !== 'undefined' && typeof DateUtils.todayISO === 'function')
+        ? DateUtils.todayISO()
+        : now.toISOString().slice(0, 10);
+      const bizTxs = Array.isArray(state.business_transactions) ? state.business_transactions : [];
+      bizTxs.forEach(bt => {
+        if (!bt || bt.status === 'settled' || !bt.dueDate) return;
+        const dueStr = String(bt.dueDate).slice(0, 10);
+        if (dueStr < todayISO) return;
+        moduleMilestones.push({
+          id: 'khata_due_' + (bt.id || dueStr),
+          title: (bt.type === 'credit' ? '📒 Khata Receivable Due: ' : '📒 Khata Payable Due: ') + (bt.partyName || 'Party'),
+          note: '₹' + Number(bt.amount || 0).toLocaleString('en-IN') + (bt.note ? ' · ' + bt.note : ''),
+          dueDate: dueStr,
+          time: '09:30',
+          leadMinutes: 0,
+          priority: 'high',
+          category: 'business',
+          recurrence: 'none',
+          tag: 'Khata',
+          route: './?route=business&tab=khata#page-business'
+        });
+      });
+
+      const allTrips = Array.isArray(state.trips) ? state.trips : [];
+      allTrips.forEach(tr => {
+        if (!tr || !tr.id) return;
+        (tr.accommodations || tr.stays || []).forEach(st => {
+          const checkIn = String(st.checkInDate || '').slice(0, 10);
+          if (checkIn && checkIn >= todayISO) {
+            moduleMilestones.push({
+              id: 'trip_stay_' + tr.id + '_' + (st.id || checkIn),
+              title: '🏨 Check-in: ' + (st.name || tr.name || 'Trip Stay'),
+              note: (tr.name || 'Trip') + (st.checkInTime ? ' at ' + st.checkInTime : ''),
+              dueDate: checkIn,
+              time: (st.checkInTime && /^\d{2}:\d{2}/.test(st.checkInTime)) ? st.checkInTime.slice(0, 5) : '10:00',
+              leadMinutes: 120,
+              priority: 'medium',
+              category: 'trips',
+              recurrence: 'none',
+              tag: 'Trip',
+              route: './?route=trips&id=' + encodeURIComponent(tr.id) + '#page-trips'
+            });
+          }
+        });
+      });
+    } catch (e) {}
 
     // Include Study Hub SRS flashcard review & daily streak alerts
     const studyReminders = [];
@@ -1082,7 +1146,7 @@
     } catch (e) {}
 
     return {
-      reminders: compiledReminders.concat(studyReminders),
+      reminders: compiledReminders.concat(moduleMilestones).concat(studyReminders),
       creditCards: compiledCards,
       loans: compiledLoans,
       emiLoans: compiledEmis,
@@ -1123,7 +1187,14 @@
 
         if (act.type === 'mark_done' && !rem.completed) {
           rem.completed = true;
+          rem.paid = true;
           rem.completedAt = new Date(act.timestamp || Date.now()).toISOString();
+          const remIdStr = String(rem.id || '');
+          if (remIdStr.startsWith('rem_veh_oil_') && window.LM_VehicleService?.completeMaintenanceReminder) {
+            try { await window.LM_VehicleService.completeMaintenanceReminder(rem.vehicleId || remIdStr.replace('rem_veh_oil_', ''), 'oil'); } catch (e) {}
+          } else if (remIdStr.startsWith('rem_veh_srv_') && window.LM_VehicleService?.completeMaintenanceReminder) {
+            try { await window.LM_VehicleService.completeMaintenanceReminder(rem.vehicleId || remIdStr.replace('rem_veh_srv_', ''), 'service'); } catch (e) {}
+          }
           await put('reminders', rem);
           changed = true;
         } else if (act.type === 'snooze_1h' && act.timestamp) {

@@ -23,7 +23,11 @@
   }
 
   function _todayISO() {
-    return new Date().toISOString().split('T')[0];
+    if (typeof window !== 'undefined' && window.DateUtils && typeof window.DateUtils.todayISO === 'function') {
+      return window.DateUtils.todayISO();
+    }
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
   function _nowTimeHHMM() {
@@ -300,6 +304,19 @@
     },
 
     deleteTripFromDB: async function (tripId) {
+      // Roll back all linked ledger transactions across plans, stays, general expenses & settlements before deleting trip
+      const trip = this.getTrip(tripId);
+      if (trip && typeof window !== 'undefined' && window.LM_InterlinkEngine?.revertInterlinkedTx) {
+        const linkedIds = [];
+        (trip.plans || []).forEach(p => (p.expenses || []).forEach(e => { if (e && e.linkedTxId) linkedIds.push(e.linkedTxId); }));
+        (trip.expenses || []).forEach(e => { if (e && e.linkedTxId) linkedIds.push(e.linkedTxId); });
+        (trip.accommodations || trip.stays || []).forEach(s => (s.expenses || []).forEach(e => { if (e && e.linkedTxId) linkedIds.push(e.linkedTxId); }));
+        (trip.settlements || []).forEach(st => { if (st && st.linkedTxId) linkedIds.push(st.linkedTxId); });
+        for (const txId of Array.from(new Set(linkedIds))) {
+          try { await window.LM_InterlinkEngine.revertInterlinkedTx(txId, true); } catch (e) {}
+        }
+      }
+
       if (typeof del === 'function') {
         try {
           await del(STORE_NAME, tripId);
@@ -310,6 +327,10 @@
 
       if (typeof state === 'object' && Array.isArray(state.trips)) {
         state.trips = state.trips.filter(t => String(t.id) !== String(tripId));
+      }
+
+      if (typeof window !== 'undefined' && window.LM_Bus) {
+        try { window.LM_Bus.emit('lm:data:changed', { store: 'trips', action: 'delete', id: tripId }); } catch (e) {}
       }
 
       if (typeof autoBackup === 'function') {
@@ -1318,6 +1339,22 @@
       return expense;
     },
 
+    _syncLinkedExpenseTx: async function (exp) {
+      if (!exp || !exp.linkedTxId) return;
+      try {
+        const txs = (typeof state === 'object' && Array.isArray(state.transactions)) ? state.transactions : [];
+        const tx = txs.find(t => String(t.id) === String(exp.linkedTxId));
+        if (!tx) return;
+        tx.amount = Number(exp.amount) || tx.amount;
+        if (exp.date) tx.date = exp.date;
+        if (exp.title) tx.note = exp.title;
+        tx.modifiedAt = new Date().toISOString();
+        if (typeof put === 'function') await put('transactions', tx);
+      } catch (e) {
+        console.warn('[TripService] Linked tx sync warning:', e);
+      }
+    },
+
     updatePlanExpense: async function (tripId, planId, expId, updates) {
       const trip = this.getTrip(tripId);
       if (!trip || !Array.isArray(trip.plans)) throw new Error('Trip or plans not found');
@@ -1329,6 +1366,7 @@
       if (!exp) throw new Error('Plan expense not found');
 
       this._applyExpenseUpdates(trip, exp, updates, plan.category || 'General');
+      await this._syncLinkedExpenseTx(exp);
       await this.saveTripToDB(trip);
       return exp;
     },
@@ -1491,6 +1529,7 @@
       if (!exp) throw new Error('General expense not found');
 
       this._applyExpenseUpdates(trip, exp, updates, 'General');
+      await this._syncLinkedExpenseTx(exp);
       await this.saveTripToDB(trip);
       return exp;
     },
@@ -1707,7 +1746,7 @@
           (String(x.fromId || x.from) === String(d.id) && String(x.toId || x.to) === String(c.id)) ||
           (x.from === d.name && x.to === c.name)
         );
-        const isRecordSettled = existingRecord && (existingRecord.status === 'collected' || existingRecord.status === 'settled');
+        const isRecordSettled = existingRecord && (existingRecord.status === 'collected' || existingRecord.status === 'settled' || existingRecord.status === 'partial');
         const settledAmount = isRecordSettled
           ? _round2(Number(existingRecord.confirmedAmount ?? existingRecord.amount ?? amt) || 0)
           : 0;
@@ -1816,14 +1855,14 @@
         trip.settlements.push(s);
       }
 
-      if (options.incremental && (s.status === 'collected' || s.status === 'settled')) {
+      if (options.incremental && (s.status === 'collected' || s.status === 'settled' || s.status === 'partial')) {
         s.confirmedAmount = _round2((Number(s.confirmedAmount) || 0) + amtNum);
         s.amount = Math.max(Number(s.amount) || 0, s.confirmedAmount);
       } else {
         s.confirmedAmount = amtNum;
         if (!s.amount || amtNum > s.amount) s.amount = amtNum;
       }
-      s.status = s.confirmedAmount >= (s.amount || amtNum) - 0.01 ? 'collected' : 'uncollected';
+      s.status = s.confirmedAmount >= (s.amount || amtNum) - 0.01 ? 'collected' : (s.confirmedAmount > 0 ? 'partial' : 'uncollected');
       if (s.status === 'collected') s.settledAt = new Date().toISOString();
 
       // Interlink with Central Ledger / Bank Account if requested
@@ -2455,6 +2494,7 @@
       if (!exp) throw new Error('Stay expense not found');
 
       this._applyExpenseUpdates(trip, exp, updates, 'Stay');
+      await this._syncLinkedExpenseTx(exp);
       await this.saveTripToDB(trip);
       return exp;
     },

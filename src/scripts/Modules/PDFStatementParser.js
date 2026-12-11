@@ -180,8 +180,89 @@
       return 'Other';
     },
 
-    /* ── Parse Tabular Text Rows (supports multi-line bank narrations & Indian commas) ── */
-    parseTextLines(lines = [], bankProfile = 'GENERIC') {
+    /* ── Robust Indian & Global Payment Reference Extractor (UTR / RRN / NEFT / IMPS / CHQ) ── */
+    extractReferenceNumber(text = '') {
+      const s = String(text || '');
+      const tagged = s.match(/(?:UTR|RRN|UPI|IMPS|NEFT|RTGS|CHQ|REF|TXN)[-\/\s:#]*([A-Za-z0-9]{6,24})/i);
+      if (tagged && tagged[1]) {
+        const rrn12 = s.match(/(?:^|[-/\s])(\d{12})(?=$|[-/\s@])/);
+        if (rrn12 && /upi|imps|rrn|utr/i.test(s)) return rrn12[1];
+        return tagged[0].replace(/\s+/g, '').replace(/^[:#/-]+/, '');
+      }
+      const standaloneRrn = s.match(/(?:^|[-/\s])(\d{12,16})(?=$|[-/\s])/);
+      return standaloneRrn ? standaloneRrn[1] : '';
+    },
+
+    /* ── Detect Internal Transfer / Credit Card Bill Payment ── */
+    isInternalTransfer(desc = '') {
+      return /\b(credit\s*card\s*(?:bill|payment|pay)|cc\s*payment|cred\s*club|billdesk\s*cc|self\s*transfer|neft\s*(?:to\s*)?self|imps\s*self|own\s*account|sweep\s*transfer|wallet\s*load|paytm\s*wallet)\b/i.test(String(desc || ''));
+    },
+
+    /* ── Running-Balance Arithmetic Verifier (Proves Debit vs Credit mathematically) ── */
+    verifyAndRefineWithBalance(txs = []) {
+      if (!Array.isArray(txs) || txs.length < 2) {
+        return { verifiedCount: 0, totalWithBalance: 0, direction: 'unknown', openingBalance: null, closingBalance: null };
+      }
+
+      let ascHits = 0;
+      let descHits = 0;
+      for (let i = 1; i < txs.length; i++) {
+        const prev = txs[i - 1];
+        const curr = txs[i];
+        if (!prev.balance || !curr.balance || !curr.amount || !prev.amount) continue;
+        if (Math.abs(Math.abs(curr.balance - prev.balance) - curr.amount) <= 0.1) ascHits++;
+        if (Math.abs(Math.abs(prev.balance - curr.balance) - prev.amount) <= 0.1) descHits++;
+      }
+
+      const direction = ascHits >= descHits ? 'asc' : 'desc';
+      let verifiedCount = 0;
+      let totalWithBalance = 0;
+
+      for (let i = 0; i < txs.length; i++) {
+        const curr = txs[i];
+        if (!curr.balance || !curr.amount) continue;
+        totalWithBalance++;
+
+        if (direction === 'asc' && i > 0 && txs[i - 1].balance) {
+          const prevBal = txs[i - 1].balance;
+          if (Math.abs((prevBal - curr.amount) - curr.balance) <= 0.1) {
+            if (curr.type !== 'transfer') curr.type = 'out';
+            curr.balanceVerified = true;
+            verifiedCount++;
+          } else if (Math.abs((prevBal + curr.amount) - curr.balance) <= 0.1) {
+            if (curr.type !== 'transfer') curr.type = 'in';
+            curr.balanceVerified = true;
+            verifiedCount++;
+          }
+        } else if (direction === 'desc' && i + 1 < txs.length && txs[i + 1].balance) {
+          const olderBal = txs[i + 1].balance;
+          if (Math.abs((olderBal - curr.amount) - curr.balance) <= 0.1) {
+            if (curr.type !== 'transfer') curr.type = 'out';
+            curr.balanceVerified = true;
+            verifiedCount++;
+          } else if (Math.abs((olderBal + curr.amount) - curr.balance) <= 0.1) {
+            if (curr.type !== 'transfer') curr.type = 'in';
+            curr.balanceVerified = true;
+            verifiedCount++;
+          }
+        }
+      }
+
+      const firstWithBal = txs.find(t => t.balance > 0);
+      const lastWithBal = [...txs].reverse().find(t => t.balance > 0);
+      return {
+        verifiedCount,
+        totalWithBalance,
+        direction,
+        openingBalance: direction === 'asc'
+          ? (firstWithBal ? Number((firstWithBal.balance + (firstWithBal.type === 'in' ? -firstWithBal.amount : firstWithBal.amount)).toFixed(2)) : null)
+          : (lastWithBal ? Number((lastWithBal.balance + (lastWithBal.type === 'in' ? -lastWithBal.amount : lastWithBal.amount)).toFixed(2)) : null),
+        closingBalance: direction === 'asc' ? (lastWithBal ? lastWithBal.balance : null) : (firstWithBal ? firstWithBal.balance : null)
+      };
+    },
+
+    /* ── Parse Tabular Text Rows (supports multi-line bank narrations, spatial PDF X-columns & balance proof) ── */
+    parseTextLines(lines = [], bankProfile = 'GENERIC', rowMetadata = null) {
       const results = [];
       const dateRegex = /^(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{1,2}[\s\-][A-Za-z]{3}[\s\-]\d{2,4})\b/;
       const fallbackDateRegex = /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})|(\d{1,2}[\s\-][A-Za-z]{3}[\s\-]\d{2,4})/;
@@ -194,27 +275,29 @@
         const lower = line.toLowerCase();
         if (lower.includes('opening balance') || lower.includes('closing balance') ||
             lower.includes('statement of account') || lower.startsWith('page ') ||
-            lower.includes('particulars') && lower.includes('balance') ||
+            (lower.includes('particulars') && lower.includes('balance')) ||
+            (lower.includes('withdrawal') && lower.includes('deposit')) ||
             lower.includes('narration') || lower.includes('cheque no')) {
           continue;
         }
 
         const dateMatch = line.match(dateRegex) || line.match(fallbackDateRegex);
         if (!dateMatch) {
-          // Multi-line narration continuation (bank statements frequently wrap UPI/merchant refs onto next line)
           if (results.length > 0 && line.length >= 3 && !/^\d[\d,.\s]+$/.test(line) && !lower.includes('total')) {
             const prev = results[results.length - 1];
-            if (prev && prev.name && prev.name.length < 180) {
-              prev.name = (prev.name + ' ' + line).replace(/\s+/g, ' ').trim();
-              prev.rawDescription = (prev.rawDescription + ' ' + line).trim();
+            if (prev && prev.name && prev.name.length < 220) {
+              prev.rawDescription = (prev.rawDescription + ' ' + line).replace(/\s+/g, ' ').trim();
+              prev.name = this.cleanMerchantName(prev.rawDescription);
               if (!prev.refNo) {
-                const contRef = line.match(/(?:UPI|IMPS|NEFT|CHQ|REF|TXN)[-\/\s:]?([A-Za-z0-9]{6,})/i);
-                if (contRef) prev.refNo = contRef[0].replace(/\s+/g, '');
+                prev.refNo = this.extractReferenceNumber(prev.rawDescription);
+              }
+              if (prev.type !== 'transfer' && this.isInternalTransfer(prev.rawDescription)) {
+                prev.type = 'transfer';
               }
               const smartCat = (typeof window !== 'undefined' && window.LM_CategoryRules?.suggestCategory)
-                ? window.LM_CategoryRules.suggestCategory(prev.name, prev.type)
+                ? window.LM_CategoryRules.suggestCategory(prev.rawDescription, prev.type)
                 : 'Other';
-              prev.category = (smartCat && smartCat !== 'Other') ? smartCat : this.guessCategory(prev.name);
+              prev.category = (smartCat && smartCat !== 'Other') ? smartCat : this.guessCategory(prev.rawDescription);
             }
           }
           continue;
@@ -227,7 +310,6 @@
         let m;
         amtRegex.lastIndex = 0;
         while ((m = amtRegex.exec(line)) !== null) {
-          // Avoid picking up dates/year fragments with decimals? decimals already require '.'
           amountMatches.push({ raw: m[1], crdr: (m[2] || '').toUpperCase() });
         }
         if (!amountMatches.length) continue;
@@ -245,13 +327,15 @@
           if (String(amountMatches[0].raw).startsWith('-')) type = 'out';
         }
 
-        const isCredit = explicitCrDr === 'CR' || /\b(cr|credit|refund|reversal|salary|dividend|cashback)\b/i.test(lower) || lower.includes('/cr');
+        const isCredit = explicitCrDr === 'CR' || /\b(cr|credit|refund|reversal|salary|dividend|cashback|interest\s*cr)\b/i.test(lower) || lower.includes('/cr');
         const isDebit = explicitCrDr === 'DR' || /\b(dr|debit|withdrawal|paid|purchase|pos|atm)\b/i.test(lower) || lower.includes('/dr');
 
         if (isCredit && !isDebit) {
           type = 'in';
         } else if (isDebit) {
           type = 'out';
+        } else if (rowMetadata && rowMetadata[i] && rowMetadata[i].spatialType) {
+          type = rowMetadata[i].spatialType;
         } else if (amountMatches.length >= 3) {
           const first = this.cleanAmount(amountMatches[0].raw);
           const second = this.cleanAmount(amountMatches[1].raw);
@@ -273,32 +357,75 @@
 
         if (!narration) narration = 'Bank Transaction';
 
-        let refNo = '';
-        const refMatch = narration.match(/(?:UPI|IMPS|NEFT|CHQ|REF|TXN)[-\/\s:]?([A-Za-z0-9]{6,})/i);
-        if (refMatch) {
-          refNo = refMatch[0].replace(/\s+/g, '');
+        if (this.isInternalTransfer(narration)) {
+          type = 'transfer';
         }
+
+        const refNo = this.extractReferenceNumber(line);
+        const rawNarration = narration;
+        const cleanName = this.cleanMerchantName(rawNarration);
 
         if (amount > 0) {
           const smartCat = (typeof window !== 'undefined' && window.LM_CategoryRules?.suggestCategory)
-            ? window.LM_CategoryRules.suggestCategory(narration, type)
+            ? (window.LM_CategoryRules.suggestCategory(rawNarration, type) || 'Other')
             : 'Other';
           results.push({
             id: 'stmt_tx_' + Math.random().toString(36).slice(2, 9) + '_' + Date.now().toString(36),
             date: normDate,
-            name: narration,
-            rawDescription: line,
+            name: cleanName,
+            rawDescription: rawNarration,
             refNo: refNo,
             amount: amount,
             type: type,
-            category: (smartCat && smartCat !== 'Other') ? smartCat : this.guessCategory(narration),
+            category: (smartCat && smartCat !== 'Other') ? smartCat : (type === 'transfer' ? 'Transfer' : this.guessCategory(rawNarration)),
             balance: balance,
             source: bankProfile
           });
         }
       }
 
+      this.verifyAndRefineWithBalance(results);
       return results;
+    },
+
+    /* ── Human-Readable Merchant Name Formatter (preserves rawDescription separately) ── */
+    cleanMerchantName(raw = '') {
+      const original = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!original) return 'Bank Transaction';
+
+      let s = original
+        // Strip leading bank payment rails (UPI-, IMPS-, NEFT-, POS, ACH D-)
+        .replace(/^(?:UPI|IMPS|NEFT|RTGS|NACH|ACH(?:\s*[CD])?|POS|ATM(?:\s*WDL)?|BIL|MMT|VPS)[-\/\s:]*/i, '')
+        // Strip card masks & long NPCI/UTR reference digits & IFSC codes & VPA handles
+        .replace(/\b\d{4}[Xx*]{4,8}\d{4}\b/g, ' ')
+        .replace(/[A-Za-z0-9._-]+@[A-Za-z0-9._-]+/g, ' ')
+        .replace(/\b[A-Z]{4}0[A-Z0-9]{6}\b/g, ' ')
+        .replace(/(?:UTR|RRN|REF|TXN|ORD|ORDER)[-#:\s/]*[A-Za-z0-9]{6,}/gi, ' ')
+        .replace(/\b\d{9,}\b/g, ' ')
+        .replace(/\b(?:P2M|P2A|P2P|PAYTMQR\w*|BHARATPE\w*|YESB\w*)\b/gi, ' ')
+        .replace(/[-\/|]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (s.length < 3) return original;
+
+      // Convert shouty ALL CAPS to clean Title Case (leave normal mixed case untouched)
+      const isAllCaps = s === s.toUpperCase() && /[A-Z]/.test(s);
+      if (isAllCaps) {
+        s = s.toLowerCase().replace(/\b[a-z]/g, ch => ch.toUpperCase());
+      }
+      return s.slice(0, 90);
+    },
+
+    /* ── Extract Credit Card Statement Total Amount Due & Due Date when present ── */
+    extractCardStatementMeta(fullText = '') {
+      const text = String(fullText || '');
+      let totalDue = null;
+      const dueMatch = text.match(/(?:total\s*(?:amount\s*)?due|closing\s*balance)[\s:₹rs.]*([\d,]+\.\d{2})/i);
+      if (dueMatch && dueMatch[1]) {
+        totalDue = this.cleanAmount(dueMatch[1]);
+      }
+      return { totalDue };
     },
 
     /* ── Detect whether text looks like a Credit Card vs Bank Statement ── */
@@ -334,7 +461,9 @@
         const pdf = await loadingTask.promise;
         const numPages = pdf.numPages;
         const allLines = [];
+        const rowMetadata = [];
         let fullDocumentText = '';
+        const colAnchors = { debitX: null, creditX: null, balanceX: null };
 
         for (let pageNum = 1; pageNum <= numPages; pageNum++) {
           const page = await pdf.getPage(pageNum);
@@ -359,20 +488,99 @@
           buckets.forEach(b => {
             const rowItems = b.items.sort((a, bb) => a.x - bb.x);
             const lineStr = rowItems.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
-            if (lineStr) {
-              allLines.push(lineStr);
-              fullDocumentText += lineStr + ' ';
+            if (!lineStr) return;
+
+            const lowerRow = lineStr.toLowerCase();
+            if ((lowerRow.includes('withdrawal') || lowerRow.includes('debit')) &&
+                (lowerRow.includes('deposit') || lowerRow.includes('credit'))) {
+              rowItems.forEach(it => {
+                const tok = it.str.toLowerCase();
+                if (tok.includes('withdrawal') || tok.includes('debit')) colAnchors.debitX = it.x;
+                else if (tok.includes('deposit') || tok.includes('credit')) colAnchors.creditX = it.x;
+                else if (tok.includes('balance')) colAnchors.balanceX = it.x;
+              });
             }
+
+            let spatialType = null;
+            if (colAnchors.debitX != null && colAnchors.creditX != null) {
+              const txAmounts = rowItems.filter(it => /^-?\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})$/.test(it.str.trim()));
+              if (txAmounts.length >= 1) {
+                const primaryAmt = txAmounts[0];
+                const dDist = Math.abs(primaryAmt.x - colAnchors.debitX);
+                const cDist = Math.abs(primaryAmt.x - colAnchors.creditX);
+                if (cDist + 12 < dDist) spatialType = 'in';
+                else if (dDist + 12 < cDist) spatialType = 'out';
+              }
+            }
+
+            allLines.push(lineStr);
+            rowMetadata.push({ spatialType });
+            fullDocumentText += lineStr + ' ';
           });
         }
 
+        // Scanned / Image-Only PDF Fallback (when PDF pages have 0 selectable text objects)
+        if (allLines.length === 0 && numPages > 0 && typeof document !== 'undefined') {
+          let ocrText = '';
+          const maxOcrPages = Math.min(numPages, 6);
+          if (typeof window !== 'undefined' && (window.Tesseract?.recognize || window.TextDetector)) {
+            for (let pNum = 1; pNum <= maxOcrPages; pNum++) {
+              try {
+                const page = await pdf.getPage(pNum);
+                const viewport = page.getViewport({ scale: 2.0 });
+                const canvas = document.createElement('canvas');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                const ctx = canvas.getContext('2d');
+                await page.render({ canvasContext: ctx, viewport }).promise;
+                if (window.Tesseract && typeof window.Tesseract.recognize === 'function') {
+                  const ocrRes = await window.Tesseract.recognize(canvas, 'eng');
+                  if (ocrRes?.data?.text) ocrText += '\n' + ocrRes.data.text;
+                } else if (window.TextDetector) {
+                  const detector = new window.TextDetector();
+                  const detected = await detector.detect(canvas);
+                  if (Array.isArray(detected)) {
+                    detected.forEach(item => { if (item.rawValue) ocrText += '\n' + item.rawValue; });
+                  }
+                }
+              } catch (ocrErr) {}
+            }
+          }
+          if (ocrText.trim()) {
+            const ocrLines = ocrText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const ocrBank = this.detectBankProfile(ocrText);
+            const ocrTxs = this.parseTextLines(ocrLines, ocrBank);
+            if (ocrTxs.length > 0) {
+              return {
+                bank: ocrBank,
+                isCreditCard: this.isCreditCardStatement(ocrText),
+                isScannedOcr: true,
+                numPages: numPages,
+                balanceAudit: this.verifyAndRefineWithBalance(ocrTxs),
+                totalTransactions: ocrTxs.length,
+                transactions: ocrTxs
+              };
+            }
+          }
+          return {
+            isScannedPdf: true,
+            numPages: numPages,
+            error: 'Scanned image-only PDF detected (no selectable text). Download the digital e-Statement PDF/CSV/XLSX from netbanking, or use Receipt OCR for single bills.'
+          };
+        }
+
         const bankProfile = this.detectBankProfile(fullDocumentText);
-        const transactions = this.parseTextLines(allLines, bankProfile);
+        const transactions = this.parseTextLines(allLines, bankProfile, rowMetadata);
+        const balanceAudit = this.verifyAndRefineWithBalance(transactions);
+        const isCard = this.isCreditCardStatement(fullDocumentText);
+        const cardMeta = isCard ? this.extractCardStatementMeta(fullDocumentText) : {};
 
         return {
           bank: bankProfile,
-          isCreditCard: this.isCreditCardStatement(fullDocumentText),
+          isCreditCard: isCard,
+          statementTotalDue: cardMeta.totalDue || null,
           numPages: numPages,
+          balanceAudit: balanceAudit,
           totalTransactions: transactions.length,
           transactions: transactions
         };

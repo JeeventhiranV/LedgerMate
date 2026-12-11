@@ -83,7 +83,9 @@
     var mutualFundsAndDeposits = 0;
     (state.investments || []).forEach(function (inv) {
       if (typeof window !== 'undefined' && typeof window.LM_isClosedOrMatured === 'function' && window.LM_isClosedOrMatured(inv)) return;
-      var cur = parseFloat(inv.currentValue || inv.amount || 0);
+      var qty = parseFloat(inv.qty || inv.stockQty || 0);
+      var cp = parseFloat(inv.currentPrice || inv.ltp || inv.stockCurrentPrice || inv.buyPrice || 0);
+      var cur = (qty > 0 && cp > 0) ? (qty * cp) : parseFloat(inv.currentValue || inv.principal || inv.amount || 0);
       mutualFundsAndDeposits += cur;
     });
 

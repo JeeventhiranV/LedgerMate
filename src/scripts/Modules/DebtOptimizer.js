@@ -16,26 +16,37 @@
     var debts = [];
 
     rawLoans.forEach(function (l, idx) {
+      if (!l || l.collected === true || l.type === 'given') return;
       var bal = parseFloat(l.balance ?? l.amount) || 0;
-      if (bal > 0 && l.type !== 'given') {
+      if (typeof window !== 'undefined' && typeof window.getLoanFinancialDetails === 'function') {
+        var fin = window.getLoanFinancialDetails(l);
+        if (fin.isSettled || fin.totalBalance <= 0) return;
+        bal = fin.totalBalance;
+      } else if (Array.isArray(l.repayments) && l.repayments.length) {
+        var rep = l.repayments.reduce(function (s, r) { return s + (parseFloat(r.amount) || 0); }, 0);
+        bal = Math.max(0, bal - rep);
+      }
+      if (bal > 0) {
         debts.push({
           id: 'loan_' + (l.id || idx),
           name: l.person || l.name || 'Personal Loan',
           balance: bal,
-          rate: parseFloat(l.interestRate || l.rate) || 10,
-          minPayment: parseFloat(l.minPayment || l.monthlyPayment) || Math.max(500, bal * 0.03)
+          rate: parseFloat(l.interestRate ?? l.rate) || 10,
+          minPayment: parseFloat(l.minPayment || l.monthlyPayment || l.monthlyEmi) || Math.max(500, bal * 0.03)
         });
       }
     });
 
     emiLoans.forEach(function (e, idx) {
-      var bal = parseFloat(e.outstanding || e.principal) || 0;
+      if (!e) return;
+      var bal = parseFloat(e.outstanding ?? e.principal) || 0;
       if (bal > 0) {
+        var rate = parseFloat(e.interestRate ?? e.annualRate ?? e.rate);
         debts.push({
           id: 'emi_' + (e.id || idx),
           name: e.loanName || e.name || 'EMI Loan',
           balance: bal,
-          rate: parseFloat(e.annualRate || e.rate) || 12,
+          rate: Number.isFinite(rate) ? rate : 12,
           minPayment: parseFloat(e.monthlyEmi || e.emi) || (bal * 0.04)
         });
       }

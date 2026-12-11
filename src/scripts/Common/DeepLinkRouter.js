@@ -182,6 +182,12 @@
           window.LM_TripUI.openTrip(id);
         } else if (targetPage === 'loans' && tab === 'emi') {
           _flashElement('#emiLoansSection, #emiLoansList');
+        } else if (targetPage === 'loans' && id) {
+          var escLoan = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(id) : String(id).replace(/"/g, '\\"');
+          _flashElement('[data-loan-id="' + escLoan + '"], #loanCard_' + escLoan);
+        } else if (targetPage === 'subscriptions' && id) {
+          var escSub = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(id) : String(id).replace(/"/g, '\\"');
+          _flashElement('[data-sub-id="' + escSub + '"], #sub_' + escSub);
         } else if (targetPage === 'business' && tab && window.LM_BusinessUI && typeof window.LM_BusinessUI.switchTab === 'function') {
           window.LM_BusinessUI.switchTab(tab);
         } else if (act === 'quick-add' && typeof window.openAddTransactionModal === 'function') {

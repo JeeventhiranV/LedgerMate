@@ -186,5 +186,29 @@ require(path.resolve(ROOT, 'src/scripts/Common/Notifications.js'));
     assert(manifest.includes('SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED'), 'Exact alarm permission change filter required');
   });
 
+  await suite.it('Notifications & Java: checkAllNotifications survives due loan, syncs Khata/Trip milestones, and avoids tag reqCode collisions', async () => {
+    global.db = {};
+    global.LM_Auth = { isLoggedIn: () => true, getCurrentUserId: () => 'default' };
+    global.getAll = async () => global.state.reminders || [];
+    global.state.loans = [
+      { id: 'ln_due_1', type: 'given', person: 'Vikram', amount: 3000, dueDate: '2026-12-10', collected: false }
+    ];
+    global.state.business_transactions = [
+      { id: 'kh_1', type: 'credit', partyName: 'Ramesh Traders', amount: 8500, dueDate: '2099-01-15', status: 'pending' }
+    ];
+    global.state.trips[0].accommodations = [
+      { id: 'st_1', name: 'Evolve Back', checkInDate: '2099-02-10', checkInTime: '14:00' }
+    ];
+
+    // Must not throw ReferenceError: loan is not defined when loan is due/overdue
+    await window.LM_Notifications.checkAllNotifications();
+    assert(nativeSyncedPayload && Array.isArray(nativeSyncedPayload.reminders), 'Native sync must still complete when loans are due');
+    assert(nativeSyncedPayload.reminders.some(r => r.id === 'khata_due_kh_1'), 'Khata due milestone must sync to native alarms');
+    assert(nativeSyncedPayload.reminders.some(r => String(r.id).startsWith('trip_stay_trip_1')), 'Trip hotel check-in must sync to native alarms');
+
+    const schedJava = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/NotificationScheduler.java'), 'utf8');
+    assert(schedJava.includes('uniqueKey.hashCode()'), 'Android alarm reqCode must hash uniqueKey, not shared tag');
+  });
+
   suite.summary();
 })();

@@ -39,10 +39,10 @@
       if (amt <= 0) return;
       var cat = t.category || 'Other';
 
-      if (t.type === 'in') {
+      if (t.type === 'in' || t.type === 'income') {
         totalIncome += amt;
         incomeSources[cat] = (incomeSources[cat] || 0) + amt;
-      } else {
+      } else if (t.type === 'out' || t.type === 'expense' || !t.type) {
         totalExpense += amt;
         expenseCategories[cat] = (expenseCategories[cat] || 0) + amt;
       }

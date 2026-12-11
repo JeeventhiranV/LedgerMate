@@ -116,7 +116,7 @@
     for (var i = 0; i < mfList.length; i++) {
       var inv = mfList[i];
       var code = inv.schemeCode || inv.amfiCode;
-      var data = await fetchNav(code, true);
+      var data = await fetchNav(code, false);
 
       if (data && data.nav > 0) {
         inv.currentPrice = data.nav;
@@ -141,7 +141,10 @@
     }
 
     if (typeof renderAll === 'function') renderAll();
-    if (typeof renderWealthModule === 'function') renderWealthModule();
+    if (typeof window.showWealthPage === 'function' && window.LM_getActivePage?.() === 'wealth') window.showWealthPage();
+    if (window.LM_InvestmentsUI && typeof window.LM_InvestmentsUI.render === 'function' && window.LM_getActivePage?.() === 'investments') {
+      window.LM_InvestmentsUI.render();
+    }
 
     if (typeof showToast === 'function') {
       showToast('✅ Updated ' + updatedCount + ' mutual fund NAV(s) via AMFI India!', 'success');

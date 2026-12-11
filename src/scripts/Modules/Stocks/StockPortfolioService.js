@@ -743,6 +743,45 @@
     },
 
     /**
+     * Get flattened holdings list with quantity, avgBuyPrice, currentPrice, holdingPeriodDays, buyDate, realizedPnL
+     * Used by FinancialReportingEngine, TaxIntelligence, CommandPalette, and ModuleHubUI.
+     */
+    getHoldings: function () {
+      var list = this.getHoldingsWithMetrics() || [];
+      return list.map(function (h) {
+        var m = h.metrics || {};
+        var txs = Array.isArray(h.transactions) ? h.transactions : [];
+        var firstBuy = txs
+          .filter(function (t) { return (t.transaction_type || t.type || '').toUpperCase() === 'BUY' && t.transaction_date; })
+          .sort(function (a, b) { return String(a.transaction_date).localeCompare(String(b.transaction_date)); })[0];
+        var buyDate = firstBuy ? firstBuy.transaction_date : (h.created_at ? String(h.created_at).slice(0, 10) : '');
+        var holdingDays = buyDate ? Math.max(0, Math.floor((Date.now() - new Date(buyDate).getTime()) / 86400000)) : 0;
+        return {
+          id: h.id,
+          symbol: h.symbol,
+          name: h.company_name || h.symbol,
+          company_name: h.company_name || h.symbol,
+          exchange: h.exchange,
+          sector: h.sector,
+          quantity: m.quantity || 0,
+          qty: m.quantity || 0,
+          avgBuyPrice: m.averageBuyPrice || 0,
+          avg_price: m.averageBuyPrice || 0,
+          buyPrice: m.averageBuyPrice || 0,
+          currentPrice: m.currentPrice || m.averageBuyPrice || 0,
+          ltp: m.currentPrice || 0,
+          currentValue: m.currentValue || 0,
+          investedAmount: m.investedAmount || 0,
+          unrealizedPnL: m.unrealizedPL || 0,
+          realizedPnL: m.realizedPL || 0,
+          holdingPeriodDays: holdingDays,
+          buyDate: buyDate,
+          isOpen: !!m.isOpen
+        };
+      });
+    },
+
+    /**
      * Get portfolio summary metrics
      */
     getPortfolioSummary: function () {

@@ -59,21 +59,29 @@
   }
 
   /* ── VAPID subscribe + persist to Supabase ────────────────── */
-  function subscribe() {
+  function subscribe(forceResubscribe) {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return Promise.resolve();
     return navigator.serviceWorker.ready.then(function (reg) {
-      /* Unsubscribe any existing subscription first — avoids InvalidStateError
-         when the VAPID key has changed since the last subscription was created. */
       return reg.pushManager.getSubscription().then(function (existing) {
-        if (existing) return existing.unsubscribe();
-        return true;
-      }).then(function () {
-        return reg.pushManager.subscribe({
+        var st = _loadState();
+        if (existing && !forceResubscribe && st && st.subscription && st.subscription.endpoint === existing.endpoint) {
+          return existing;
+        }
+        if (existing && forceResubscribe) {
+          return existing.unsubscribe().then(function () {
+            return reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: _urlBase64ToUint8(VAPID_PUBLIC_KEY)
+            });
+          });
+        }
+        return existing || reg.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: _urlBase64ToUint8(VAPID_PUBLIC_KEY)
         });
       });
     }).then(function (sub) {
+      if (!sub) return;
       _saveState({ subscription: sub.toJSON(), subscribedAt: new Date().toISOString() });
       return _persistToSupabase(sub.toJSON());
     }).catch(function (e) {
@@ -218,6 +226,7 @@
           return { r: r, triggerMs: triggerMs };
         })
         .filter(function (x) { return Number.isFinite(x.triggerMs) && x.triggerMs > now && x.triggerMs <= now + (14 * 86400000); })
+        .sort(function (a, b) { return a.triggerMs - b.triggerMs; })
         .slice(0, 20);
 
       if (!upcoming.length) return Promise.resolve(true);

@@ -66,6 +66,16 @@ require(path.resolve(ROOT, 'src/scripts/Common/AMFINavService.js'));
     assert.strictEqual(metrics.totalPL, 6800); // 2000 realized + 4800 unrealized
   });
 
+  await suite.it('StockCalculations: handles same-day BUY + SELL transactions in chronological BUY-first order', () => {
+    const txs = [
+      { transaction_type: 'SELL', quantity: 20, price: 120, transaction_date: '2026-06-15' },
+      { transaction_type: 'BUY', quantity: 50, price: 100, transaction_date: '2026-06-15' }
+    ];
+    const metrics = window.LM_StockCalculations.calculateHoldingMetrics(txs, { price: 125 });
+    assert.strictEqual(metrics.quantity, 30, 'Same-day BUY 50 + SELL 20 must leave 30 shares');
+    assert.strictEqual(metrics.realizedPL, 400, 'Realized gain on 20 intraday shares should be ₹400');
+  });
+
   // ── AMFI NAV Service Tests ─────────────────────────────────────────────
   await suite.it('AMFINavService: respects 24-hour intelligent rate caching TTL', async () => {
     assert(window.LM_AMFINavService, 'LM_AMFINavService must be exported');

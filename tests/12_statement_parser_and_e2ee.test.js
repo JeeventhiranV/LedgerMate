@@ -124,7 +124,7 @@ require(path.resolve(ROOT, 'src/scripts/Common/Notifications.js'));
 
     const txs = window.LM_PDFStatementParser.parseTextLines(lines, bank);
     assert.strictEqual(txs.length, 2);
-    assert(txs[0].name.includes('UPI/7788990011/ZOMATO@HDFC'), 'Continuation line must attach to transaction narration');
+    assert((txs[0].rawDescription || txs[0].name).includes('UPI/7788990011/ZOMATO@HDFC'), 'Continuation line must attach to raw transaction narration');
     assert.strictEqual(txs[0].refNo, 'UPI/7788990011', 'Reference number extracted from continuation line');
     assert.strictEqual(txs[0].type, 'out');
     assert.strictEqual(txs[1].type, 'in');
@@ -174,6 +174,194 @@ require(path.resolve(ROOT, 'src/scripts/Common/Notifications.js'));
     const xlsRes = await window.LM_StatementParser.parseFileBuffer(Buffer.from(htmlXls, 'utf8'), 'icici.xls');
     assert(!xlsRes.error, 'HTML-backed .xls parse should succeed');
     assert.strictEqual(xlsRes.transactions[0].category, 'Transport & Fuel');
+  });
+
+  await suite.it('StatementParser Balance Math & Transfer Classifier: proves In/Out via Closing Balance without CR/DR labels', () => {
+    const csvNoLabels = [
+      'Date,Description,Amount,Closing Balance',
+      '01/12/2026,Opening Ref,1000.00,10000.00',
+      '02/12/2026,NEFT ACME CORP,50000.00,60000.00',
+      '03/12/2026,ELECTRICITY UTILITY,1500.00,58500.00',
+      '04/12/2026,CRED CLUB CC PAYMENT HDFC,8500.00,50000.00'
+    ].join('\n');
+
+    const res = window.LM_StatementParser.parseStatement(csvNoLabels, { fileName: 'hdfc_balance_math.csv' });
+    assert(!res.error, 'Statement parse should succeed');
+    assert(res.balanceAudit && res.balanceAudit.verifiedCount >= 3, 'Closing balance math must verify consecutive rows');
+    assert.strictEqual(res.transactions[1].type, 'in', 'Balance rose +50,000 -> proven IN without CR text');
+    assert.strictEqual(res.transactions[2].type, 'out', 'Balance fell -1,500 -> proven OUT');
+    assert.strictEqual(res.transactions[3].type, 'transfer', 'CC payment classified as internal transfer');
+  });
+
+  await suite.it('StatementParser 5-Tier Deduplicator: preserves 2nd identical purchase while blocking duplicates & re-uploads', async () => {
+    // 1. Existing ledger already has ONE ₹250 Blue Tokai purchase on 2026-12-10
+    global.state.transactions = [
+      { id: 'manual_coffee_1', date: '2026-12-10', amount: 250, type: 'out', category: 'Food & Dining', note: 'Blue Tokai Coffee' }
+    ];
+
+    // 2. Bank CSV has TWO legitimate ₹250 Blue Tokai purchases on 2026-12-10 PLUS an intra-file duplicate UTR!
+    const csvMulti = [
+      'Date,Narration,Debit,Credit,Closing Balance',
+      '10/12/2026,UPI-BLUE TOKAI COFFEE-434512345601,250.00,,19750.00',
+      '10/12/2026,UPI-BLUE TOKAI COFFEE-434512345602,250.00,,19500.00',
+      '10/12/2026,UPI-APOLLO PHARMACY-434512345699,499.00,,19001.00',
+      '10/12/2026,UPI-APOLLO PHARMACY-434512345699,499.00,,19001.00'
+    ].join('\n');
+
+    const parsed1 = window.LM_StatementParser.parseStatement(csvMulti, { fileName: 'multi.csv', account: 'HDFC Savings' });
+    assert.strictEqual(parsed1.transactions.length, 4);
+    assert.strictEqual(parsed1.transactions[0].dupStatus, 'manual_match', 'First coffee must match the 1 existing manual entry');
+    assert.strictEqual(parsed1.transactions[0].selected, false);
+    assert.strictEqual(parsed1.transactions[1].dupStatus, 'new', 'Second legitimate ₹250 coffee MUST NOT be dropped');
+    assert.strictEqual(parsed1.transactions[1].selected, true);
+    assert.strictEqual(parsed1.transactions[2].selected, true, 'First Apollo row is new');
+    assert.strictEqual(parsed1.transactions[3].dupStatus, 'intra_duplicate', 'Duplicate identical UTR in same file must be blocked');
+    assert.strictEqual(parsed1.transactions[3].selected, false);
+
+    // 3. Commit selected transactions (Coffee #2 + Apollo)
+    const commit1 = await window.LM_StatementParser.commitParsedTransactions(parsed1.transactions, {
+      targetAccount: 'HDFC Savings',
+      fileName: 'multi.csv'
+    });
+    assert.strictEqual(commit1.count, 2, 'Should import exactly the 2 genuinely new entries');
+
+    // 4. Re-upload the EXACT SAME CSV again -> 0 selected, hard idempotency blocks all 4!
+    const parsed2 = window.LM_StatementParser.parseStatement(csvMulti, { fileName: 'multi.csv', account: 'HDFC Savings' });
+    assert.strictEqual(parsed2.duplicates, 4, 'Re-importing same statement must catch 100% of rows as duplicates');
+    assert.strictEqual(parsed2.transactions.filter(t => t.selected).length, 0);
+
+    // 5. Force calling commitParsedTransactions again even if all marked selected -> hard ID guard skips duplicates!
+    parsed2.transactions.forEach(t => { t.selected = true; });
+    const commit2 = await window.LM_StatementParser.commitParsedTransactions(parsed2.transactions, {
+      targetAccount: 'HDFC Savings',
+      fileName: 'multi.csv'
+    });
+    assert.strictEqual(commit2.count, 0, 'Idempotent commit guard must reject duplicate canonical IDs');
+
+    // 6. Test 1-click Rollback cleanly removes the 2 batch entries while preserving manual_coffee_1!
+    const rolledBack = await window.LM_StatementParser.rollbackImportBatch(commit1.batchId);
+    assert.strictEqual(rolledBack, 2);
+    assert.strictEqual(global.state.transactions.length, 1);
+    assert.strictEqual(global.state.transactions[0].id, 'manual_coffee_1');
+  });
+
+  await suite.it('StatementParser Approval Preview & Extra Fields: resolves all fields before committing', async () => {
+    global.state.transactions = [];
+    const putsCaptured = [];
+    const origPut = global.put;
+    global.put = async (store, obj) => { putsCaptured.push({ store, obj }); return obj.id; };
+
+    const sampleCsv = 'Date,Narration,Debit,Credit\n12/12/2026,UPI-AIRTEL FIBER-434512349999,1179.00,\n12/12/2026,NEFT BONUS,10000.00 Cr,';
+    const parsed = window.LM_StatementParser.parseStatement(sampleCsv, { fileName: 'fields.csv', account: 'Axis Savings' });
+    parsed.transactions[0].accountOverride = 'HDFC Millennia';
+    parsed.transactions[0].paymentMode = 'Credit Card';
+    parsed.transactions[0].tags = 'Internet,WorkFromHome';
+    parsed.transactions[0].recurrence = 'monthly';
+    parsed.transactions[0].extraNote = 'Home WiFi Dec';
+    parsed.transactions[1].selected = false; // Unselect second row before approval
+
+    const preview = window.LM_StatementParser.buildPreparedTransactions(parsed.transactions, {
+      targetAccount: 'Axis Savings',
+      defaultMode: 'auto',
+      defaultTags: 'Monthly',
+      markReconciled: true
+    });
+    assert.strictEqual(preview[0].resolvedAccount, 'HDFC Millennia');
+    assert.strictEqual(preview[0].resolvedMode, 'Credit Card');
+    assert.strictEqual(preview[0].resolvedTags, 'Internet,WorkFromHome');
+    assert.strictEqual(preview[0].resolvedRecurrence, 'monthly');
+    assert(preview[0].resolvedNote.includes('Home WiFi Dec'), 'Extra note must appear in preview before commit');
+
+    const res = await window.LM_StatementParser.commitParsedTransactions(parsed.transactions, {
+      targetAccount: 'Axis Savings',
+      defaultMode: 'auto',
+      defaultTags: 'Monthly',
+      markReconciled: true,
+      fileName: 'fields.csv'
+    });
+    assert.strictEqual(res.count, 1, 'Only approved/selected row should populate');
+    const savedTx = putsCaptured.find(p => p.store === 'transactions').obj;
+    const savedRecur = putsCaptured.find(p => p.store === 'recurringTransactions');
+    assert.strictEqual(savedTx.account, 'HDFC Millennia');
+    assert.strictEqual(savedTx.paymentMode, 'Credit Card');
+    assert.strictEqual(savedTx.tags, 'Internet,WorkFromHome');
+    assert.strictEqual(savedTx.reconciled, true);
+    assert(savedRecur, 'Monthly recurring entry must also be queued cleanly');
+    global.put = origPut;
+  });
+
+  await suite.it('StatementParser Enterprise #2-#9: UTR column, Merchant formatting, Custom Map fallback, CC Transfer Pairing, Balance Sync & Split', async () => {
+    global.state.transactions = [];
+
+    // #3 + #4: Dedicated UTR/Ref column + Clean Merchant Name + preserved rawDescription
+    const bankCsv = [
+      'Txn Date,Narration,UTR / Ref No,Debit,Credit,Closing Balance',
+      '10/12/2026,UPI/DR/434511223344/ZOMATO MEDIA/HDFC/zomato@okaxis,UTR99887766,450.00,,49550.00',
+      '11/12/2026,NEFT CR ACME TECH SALARY,, ,85000.00,134550.00'
+    ].join('\n');
+    const parsedBank = window.LM_StatementParser.parseStatement(bankCsv, { fileName: 'hdfc.csv', account: 'HDFC Savings' });
+    assert.strictEqual(parsedBank.transactions.length, 2);
+    assert.strictEqual(parsedBank.transactions[0].refNo, 'UTR99887766', 'Dedicated UTR column must populate refNo');
+    assert(parsedBank.transactions[0].rawDescription.includes('zomato@okaxis'), 'Raw narration must stay intact');
+    assert(!parsedBank.transactions[0].name.includes('UPI/DR/'), 'Merchant name should be formatted cleanly');
+    assert.strictEqual(parsedBank.transactions[0].category, 'Food & Dining', 'CategoryRules must match from raw narration');
+
+    // #5: Unknown column layout triggers needsColumnMapping fallback, solved by parseStructuredRowsWithMap
+    const customRows = [
+      ['When', 'What', 'Spent'],
+      ['14/12/2026', 'Apollo Pharmacy', '620.00']
+    ];
+    const unknownRes = window.LM_StatementParser.parseStructuredRows(customRows, { fileName: 'wallet.csv' });
+    assert.strictEqual(unknownRes.needsColumnMapping, true, 'Unrecognized columns must flag needsColumnMapping');
+    const mappedRes = window.LM_StatementParser.parseStructuredRowsWithMap(customRows, 0, { date: 0, desc: 1, debit: 2, credit: -1, amount: -1, type: -1, ref: -1, balance: -1 }, { fileName: 'wallet.csv' });
+    assert.strictEqual(mappedRes.transactions.length, 1);
+    assert.strictEqual(mappedRes.transactions[0].amount, 620);
+
+    // #7: Cross-Account Credit Card Payment & Self-Transfer Pairing
+    const multiBatchTxs = [
+      { date: '2026-12-10', name: 'CRED CC Payment ICICI', rawDescription: 'UPI CRED CLUB CREDIT CARD PAYMENT', amount: 15000, type: 'out', sourceFile: 'hdfc_bank.csv', isDuplicate: false, selected: true },
+      { date: '2026-12-11', name: 'BBPS Payment Received', rawDescription: 'PAYMENT RECEIVED THANK YOU', amount: 15000, type: 'in', sourceFile: 'icici_card.pdf', isDuplicate: false, selected: true }
+    ];
+    const paired = window.LM_StatementParser.pairCrossAccountTransfers(multiBatchTxs, []);
+    assert.strictEqual(paired[0].type, 'transfer', 'Outgoing CC payment should normalize to transfer');
+    assert.strictEqual(paired[1].isDuplicate, true, 'Matching credit receipt in CC statement should be flagged duplicate');
+    assert.strictEqual(paired[1].dupStatus, 'paired_transfer');
+    assert.strictEqual(paired[1].selected, false, 'Paired credit leg must be auto-deselected to avoid double-counting');
+
+    // #9: Inline Split Row preserves exact total amount & unique hashes
+    const splitInput = [{ date: '2026-12-12', name: 'Amazon Supermarket', amount: 1000, type: 'out', category: 'Shopping', importHash: 'abc123', selected: true }];
+    const splitOut = window.LM_StatementParser.splitStatementRow(splitInput, 0, [
+      { amount: 650, category: 'Groceries' },
+      { amount: 350, category: 'Electronics' }
+    ]);
+    assert.strictEqual(splitOut.length, 2, 'Row should split into 2 distinct items');
+    assert.strictEqual(Number((splitOut[0].amount + splitOut[1].amount).toFixed(2)), 1000, 'Split amounts must sum cleanly');
+    assert.notStrictEqual(splitOut[0].importHash, splitOut[1].importHash, 'Each split part must receive unique deterministic hash');
+
+    // #2 + #8: Bank pref persistence & Card Due / Closing Balance Auto-Sync on Commit
+    let updatedCardPayload = null;
+    window.LM_CreditCardsService = {
+      updateCard: async (cardId, payload) => { updatedCardPayload = { cardId, payload }; }
+    };
+    const origPut2 = global.put;
+    global.put = async () => 'ok';
+    await window.LM_StatementParser.commitParsedTransactions(splitOut, {
+      bank: 'ICICI',
+      targetAccount: 'ICICI Sapphiro',
+      targetCardId: 'card_icici_1',
+      defaultMode: 'Credit Card',
+      fileName: 'icici.pdf',
+      syncBalance: true,
+      statementTotalDue: 24500.75,
+      closingBalance: 49550.00
+    });
+    global.put = origPut2;
+
+    const savedPref = window.LM_StatementParser.getBankAccountPref('ICICI');
+    assert(savedPref && savedPref.targetAccount === 'ICICI Sapphiro', 'Bank preference should persist per bank profile');
+    assert(updatedCardPayload && updatedCardPayload.cardId === 'card_icici_1' && updatedCardPayload.payload.current_due === 24500.75, 'Credit card current_due should auto-sync when enabled');
+    const snaps = window.LM_StatementParser.getAccountBalanceSnapshots();
+    assert(snaps['ICICI Sapphiro'] && snaps['ICICI Sapphiro'].closingBalance === 49550, 'Account closing balance snapshot should save cleanly');
   });
 
   await suite.it('CloudSync: MasterCrypto E2EE round-trip encrypts/decrypts payload when enabled', async () => {

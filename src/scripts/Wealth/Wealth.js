@@ -164,30 +164,41 @@ function calculateAssetMaturityValue(inv) {
   return Number(defVal.toFixed(2));
 }
 
-// ─── Current value (Excludes closed/matured FDs & properly evaluates returns) ─────
+// ─── Current value (Today's Market / Accrued value — never future maturity projections) ─────
 function getAssetCurrentValue(inv) {
   if (!inv || isAssetClosedOrMatured(inv)) return 0;
   const t = (inv.type || '').toUpperCase();
-  const qty = toNum(inv.qty || inv.stockQty || 0);
-  const curPrice = toNum(inv.currentPrice || inv.ltp || inv.stockCurrentPrice || 0);
+  const qty = toNum(inv.qty || inv.stockQty || inv.goldGrams || 0);
+  let curPrice = toNum(inv.currentPrice || inv.ltp || inv.stockCurrentPrice || inv.nav || 0);
   const buyPrice = toNum(inv.buyPrice || inv.avgCost || inv.stockBuyPrice || 0);
+
+  // Auto-apply live Gold rate if cached & Gold/SGB unit quantity exists
+  if ((t === 'GOLD' || t === 'SGB') && qty > 0 && curPrice <= 0 && typeof localStorage !== 'undefined') {
+    const liveGold = toNum(localStorage.getItem('lm_live_gold_24k') || localStorage.getItem('lm_live_gold_rate'));
+    if (liveGold > 0) curPrice = liveGold;
+  }
 
   // Qty-based price tracking (Stocks, Gold, Silver, Commodity, MF if units given)
   if (qty > 0 && (curPrice > 0 || buyPrice > 0)) {
     return Number((qty * (curPrice > 0 ? curPrice : buyPrice)).toFixed(2));
   }
 
-  if (['REAL_ESTATE','PROPERTY'].includes(t)) {
-    return toNum(inv.currentValue || inv.buyPrice || inv.principal || 0);
+  if (['REAL_ESTATE', 'PROPERTY', 'CASH'].includes(t)) {
+    return toNum(inv.currentValue || inv.currentPrice || inv.buyPrice || inv.principal || inv.amount || 0);
   }
 
   if (inv.currentValue && toNum(inv.currentValue) > 0) {
     return toNum(inv.currentValue);
   }
 
-  // Compound / Maturity / Future valuation for FD, RD, SIP, PPF, EPF, SGB, Bond
-  const mat = calculateAssetMaturityValue(inv);
-  if (mat > 0) return mat;
+  // Compute invested capital + accrued interest TO DATE (not future maturity)
+  if (window.LM_InvestmentsUI && typeof window.LM_InvestmentsUI.calculateInvestedSoFar === 'function') {
+    const invToDate = toNum(window.LM_InvestmentsUI.calculateInvestedSoFar(inv));
+    const intToDate = typeof window.LM_InvestmentsUI.calculateInterestSoFar === 'function'
+      ? toNum(window.LM_InvestmentsUI.calculateInterestSoFar(inv))
+      : 0;
+    if (invToDate + intToDate > 0) return Number((invToDate + intToDate).toFixed(2));
+  }
 
   return toNum(inv.principal || inv.amount || 0);
 }
@@ -347,21 +358,26 @@ function getLoanFinancialDetails(loan, asOfDate = new Date()) {
   };
 }
 
-// ─── Totals (Upgraded with personal loans, interest & stock portfolio) ──────────
+// ─── Totals (Upgraded with personal loans, interest & stock portfolio without double counting STOCK) ──────────
 function getTotalAssets() {
-  const investments = (state.investments || []).reduce((s, a) => s + getAssetCurrentValue(a), 0);
-  // Money OWED TO you (given loans not yet collected, including accrued interest)
-  const givenOutstanding = (state.loans || [])
-    .filter(l => l.type === 'given')
-    .reduce((s, l) => s + getLoanFinancialDetails(l).totalBalance, 0);
-
+  const hasStockSvc = !!(window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getPortfolioSummary === 'function');
   let stockVal = 0;
-  if (window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getPortfolioSummary === 'function') {
+  if (hasStockSvc) {
     try {
       const summary = window.LM_StockPortfolioService.getPortfolioSummary();
       stockVal = toNum(summary?.totalCurrentValue || 0);
     } catch(e) {}
   }
+
+  const investments = (state.investments || []).reduce((s, a) => {
+    if (hasStockSvc && String(a.type || '').toUpperCase() === 'STOCK' && stockVal > 0) return s;
+    return s + getAssetCurrentValue(a);
+  }, 0);
+
+  // Money OWED TO you (given loans not yet collected, including accrued interest)
+  const givenOutstanding = (state.loans || [])
+    .filter(l => l.type === 'given')
+    .reduce((s, l) => s + getLoanFinancialDetails(l).totalBalance, 0);
 
   return investments + givenOutstanding + stockVal;
 }
@@ -948,11 +964,12 @@ function renderWealthLiabilities(container) {
         </div>
         ${l.collateral ? `<div style="font-size:11px;color:var(--text-3);">Collateral: ${escapeHtml(l.collateral)}</div>` : ''}
         ${l.notes ? `<div style="font-size:11px;color:var(--text-3);">${escapeHtml(l.notes)}</div>` : ''}
-        <div style="display:flex;gap:8px;justify-content:flex-end;">
-          <button class="section-action" onclick="openLoanPrepaymentModal('${l.id}')" style="padding:5px 10px;color:var(--teal);" title="Simulate Part-Payment & Interest Savings">🧮 Prepay Sim</button>
-          <button class="section-action" onclick="openEditLiabilityModal('${l.id}')" style="padding:5px 10px;">✏️ Edit</button>
-          <button class="section-action" onclick="deleteLiability('${l.id}')" style="padding:5px 10px;color:var(--rose);">🗑️ Delete</button>
-        </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="section-action" onclick="openLoanScheduleModal('${l.id}')" style="padding:5px 10px;color:#38bdf8;" title="View Amortization Schedule">📅 Schedule</button>
+        <button class="section-action" onclick="openLoanPrepaymentModal('${l.id}')" style="padding:5px 10px;color:var(--teal);" title="Simulate Part-Payment & Interest Savings">🧮 Prepay Sim</button>
+        <button class="section-action" onclick="openEditLiabilityModal('${l.id}')" style="padding:5px 10px;">✏️ Edit</button>
+        <button class="section-action" onclick="deleteLiability('${l.id}')" style="padding:5px 10px;color:var(--rose);">🗑️ Delete</button>
+      </div>
       </div>`;
   }).join('');
 
@@ -1091,15 +1108,57 @@ function renderWealthLoans(container) {
     return new Date(b.createdAt || b.startDate || 0) - new Date(a.createdAt || a.startDate || 0);
   });
 
-  // Empty state if no loans at all
+  const emiLoans = state.emi_loans || [];
+  const totalEmiOutstanding = emiLoans.reduce((s, e) => s + toNum(e.outstanding || 0), 0);
+  const totalMonthlyEmiOutflow = emiLoans.reduce((s, e) => s + toNum(e.monthlyEmi || 0), 0);
+
+  const emiSectionHtml = `
+    <div id="emiLoansSection" style="margin-top:20px;">
+      <div class="section-heading" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <div class="section-title"><span class="dot" style="background:#38bdf8;"></span>🏦 Formal &amp; Bank EMI Loans (${emiLoans.length}) ${totalEmiOutstanding > 0 ? `· <span style="color:var(--rose);font-family:var(--font-m);">${fmtINR(totalEmiOutstanding)}</span>` : ''}${totalMonthlyEmiOutflow > 0 ? ` <span style="font-size:11px;color:var(--text-3);">(${fmtINR(totalMonthlyEmiOutflow)}/mo EMI)</span>` : ''}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${window.LM_DebtOptimizer ? `<button class="section-action" onclick="window.LM_DebtOptimizer.showModal()" style="padding:5px 12px;color:#00f0ff;border-color:rgba(0,240,255,0.35);">🎯 Debt Optimizer</button>` : ''}
+          <button class="section-action" onclick="openAddLiabilityModal()" style="padding:5px 12px;">+ Add EMI Loan</button>
+        </div>
+      </div>
+      ${emiLoans.length ? `
+        <div id="emiLoansList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px;">
+          ${emiLoans.map(el => `
+            <div class="tx-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                <div>
+                  <div style="font-weight:700;font-size:14px;color:var(--text);">${escapeHtml(el.name || 'EMI Loan')}</div>
+                  <div style="font-size:11px;color:var(--text-3);">${escapeHtml(el.type || 'Loan')}${el.lender ? ' · ' + escapeHtml(el.lender) : ''}${el.accountNo ? ' · #' + escapeHtml(el.accountNo) : ''}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div style="font-family:var(--font-m);font-weight:700;color:var(--rose);font-size:14px;">${fmtINR(el.outstanding || 0)}</div>
+                  <div style="font-size:10.5px;color:var(--text-3);">${toNum(el.interestRate)}% · EMI ${fmtINR(el.monthlyEmi || 0)}</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;">
+                <button class="section-action" onclick="openLoanScheduleModal('${el.id}')" style="padding:4px 9px;font-size:11px;color:#38bdf8;">📅 Schedule</button>
+                <button class="section-action" onclick="openLoanPrepaymentModal('${el.id}')" style="padding:4px 9px;font-size:11px;color:var(--teal);">🧮 Prepay</button>
+                <button class="section-action" onclick="openEditLiabilityModal('${el.id}')" style="padding:4px 9px;font-size:11px;">✏️ Edit</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : `<div class="tx-card" style="padding:14px;font-size:12px;color:var(--text-3);text-align:center;">No active Home, Auto, or Bank EMI loans tracked. Click <strong>+ Add EMI Loan</strong> above to track schedules &amp; prepayments.</div>`}
+    </div>`;
+
+  // Empty state if no loans at all (still show EMI / Bank Loans & Debt Optimizer!)
   if (loans.length === 0) {
     container.innerHTML = `
-      <div class="empty-state" style="padding:40px 0;text-align:center;">
-        <div class="empty-state-icon" style="font-size:48px;margin-bottom:12px;">🤝</div>
+      <div class="empty-state" style="padding:32px 0 20px;text-align:center;">
+        <div class="empty-state-icon" style="font-size:44px;margin-bottom:10px;">🤝</div>
         <div class="empty-state-text" style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:6px;">No Personal Loans Tracked</div>
-        <div class="empty-state-sub" style="font-size:13px;color:var(--text-3);max-width:400px;margin:0 auto 20px;">Record money given to or borrowed from friends, family, or contacts with optional interest rate and partial repayments.</div>
-        <button class="btn-submit" style="width:auto;padding:10px 28px;border-radius:12px;cursor:pointer;" onclick="openAddLoanModal()">+ Add Loan</button>
-      </div>`;
+        <div class="empty-state-sub" style="font-size:13px;color:var(--text-3);max-width:420px;margin:0 auto 18px;">Record money given to or borrowed from friends, family, or contacts with optional interest rate and partial repayments.</div>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button class="btn-submit" style="width:auto;padding:10px 24px;border-radius:12px;cursor:pointer;" onclick="openAddLoanModal()">+ Add Personal Loan</button>
+          <button class="section-action" style="padding:10px 18px;border-radius:12px;cursor:pointer;" onclick="openAddLiabilityModal()">🏦 + Add EMI / Bank Loan</button>
+        </div>
+      </div>
+      ${emiSectionHtml}`;
     ensureFAB();
     return;
   }
@@ -1354,6 +1413,7 @@ function renderWealthLoans(container) {
                       <button onclick="openRepayLoanModal('${l.id}')" style="background:${isGiven ? 'var(--emerald)' : '#3b82f6'};color:#000;border:none;border-radius:8px;padding:6px 14px;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
                         💳 ${isGiven ? 'Collect / Repay' : 'Make Payment'}
                       </button>
+                      ${isGiven ? `<button onclick="sendLoanWhatsAppReminder('${l.id}')" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.35);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;" title="Send friendly WhatsApp reminder">📲 Remind</button>` : ''}
                     ` : `
                       <button onclick="reopenLoanById('${l.id}')" style="background:var(--bg3);color:var(--text-2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">
                         🔄 Reopen
@@ -1496,6 +1556,7 @@ function renderWealthLoans(container) {
     ${kpiStripHtml}
     ${navBarHtml}
     ${mainContentHtml}
+    ${emiSectionHtml}
   `;
 
   ensureFAB();
@@ -1981,9 +2042,10 @@ function openRepayLoanModal(loanId) {
       loan.collected = false;
     }
 
-    // Record transaction
+    // Record transaction & store linkedTxId for clean reversal if repayment is deleted
     if (recordTx) {
-      await recordLoanRepaymentTransaction(loan, newRep);
+      const txId = await recordLoanRepaymentTransaction(loan, newRep);
+      if (txId) newRep.linkedTxId = txId;
     }
 
     await put('loans', loan);
@@ -2041,22 +2103,32 @@ async function recordLoanRepaymentTransaction(loan, repayment) {
   if (Array.isArray(state.transactions)) state.transactions.push(tx);
   if (typeof refreshRecentList === 'function') refreshRecentList();
   if (typeof renderAll === 'function') renderAll();
+  return tx.id;
 }
 
-// Delete repayment record
+// Delete repayment record (+ reverse linked transaction if present)
 async function deleteLoanRepayment(loanId, repId) {
   const loan = (state.loans || []).find(l => String(l.id) === String(loanId));
   if (!loan || !Array.isArray(loan.repayments)) return;
   if (!confirm('Delete this repayment record?')) return;
 
+  const targetRep = loan.repayments.find(r => String(r.id) === String(repId));
   loan.repayments = loan.repayments.filter(r => String(r.id) !== String(repId));
   const updatedFin = getLoanFinancialDetails(loan);
   loan.collected = updatedFin.totalBalance <= 0.5;
   if (!loan.collected) loan.collectedAt = null;
 
+  if (targetRep && targetRep.linkedTxId) {
+    if (typeof del === 'function') { try { await del('transactions', targetRep.linkedTxId); } catch (e) {} }
+    if (Array.isArray(state.transactions)) {
+      state.transactions = state.transactions.filter(t => String(t.id) !== String(targetRep.linkedTxId));
+    }
+  }
+
   await put('loans', loan);
   if (typeof autoBackup === 'function') autoBackup();
-  if (typeof showToast === 'function') showToast('Repayment record deleted', 'info');
+  if (typeof refreshRecentList === 'function') refreshRecentList();
+  if (typeof showToast === 'function') showToast('Repayment record & linked entry deleted', 'info');
 
   const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
   if (wealthContainer && typeof renderWealthLoans === 'function') renderWealthLoans(wealthContainer);
@@ -3446,9 +3518,79 @@ function openAddLiabilityModal(prefill = {}) {
       showToast('✅ Liability added!','success');
     }
     closeWealthModal('addLiabOverlay');
-    switchWealthTab('liabilities');
+    if (document.getElementById('wealth-tab-content')) switchWealthTab('liabilities');
+    const loEl = document.getElementById('loansOverview');
+    if (loEl && typeof renderWealthLoans === 'function') renderWealthLoans(loEl);
   };
 }
+
+// Friendly WhatsApp payment reminder for personal Given loans
+window.sendLoanWhatsAppReminder = function (loanId) {
+  const loan = (state.loans || []).find(l => String(l.id) === String(loanId));
+  if (!loan) return;
+  const fin = getLoanFinancialDetails(loan);
+  const dueStr = loan.dueDate ? ` (Due: ${loan.dueDate})` : '';
+  const msg = `Hi ${loan.person || ''}, gentle reminder regarding ${fmtINR(fin.totalBalance)} balance${dueStr}${loan.note ? ' — ' + loan.note : ''}. Please share whenever convenient. Thanks!`;
+  const url = 'https://wa.me/?text=' + encodeURIComponent(msg);
+  window.open(url, '_blank', 'noopener');
+};
+
+// Month-by-month Amortization Schedule Viewer Modal for EMI Loans
+window.openLoanScheduleModal = function (loanId) {
+  const loan = (state.emi_loans || []).find(l => String(l.id) === String(loanId));
+  if (!loan || !window.LM_Amortization) {
+    if (typeof showToast === 'function') showToast('Loan schedule unavailable', 'error');
+    return;
+  }
+  const p = parseFloat(loan.outstanding || loan.principal || 0);
+  const r = parseFloat(loan.interestRate || loan.rate || 0);
+  const tenure = parseInt(loan.tenureMonths || 60, 10);
+  const sched = window.LM_Amortization.generateSchedule(p, r, tenure, loan.startDate);
+  const existing = document.getElementById('lm-loan-sched-modal');
+  if (existing) existing.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'lm-loan-sched-modal';
+  modal.className = 'modal-overlay show';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.8);backdrop-filter:blur(6px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;';
+  modal.innerHTML = `
+    <div style="background:var(--surface-card,#0c1026);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:16px;max-width:660px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;">
+      <div style="padding:14px 20px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <h3 style="margin:0;font-size:16px;font-weight:700;color:#f1f5f9;">📅 Amortization Schedule — ${escapeHtml(loan.name || 'EMI Loan')}</h3>
+          <div style="font-size:11px;color:#94a3b8;margin-top:2px;">EMI: ${fmtINR(sched.emi)}/mo · Total Interest: ${fmtINR(sched.totalInterest)} · ${sched.schedule.length} months</div>
+        </div>
+        <button id="lm-sched-close" style="background:none;border:none;color:#64748b;font-size:22px;cursor:pointer;">×</button>
+      </div>
+      <div style="flex:1;overflow-y:auto;padding:10px 18px;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;color:#e2e8f0;">
+          <thead>
+            <tr style="border-bottom:1px solid rgba(255,255,255,0.12);text-align:right;color:#94a3b8;">
+              <th style="padding:6px;text-align:left;">Mo</th>
+              <th style="padding:6px;text-align:left;">Period</th>
+              <th style="padding:6px;">Principal</th>
+              <th style="padding:6px;">Interest</th>
+              <th style="padding:6px;">Closing Bal</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sched.schedule.slice(0, 240).map(row => `
+              <tr style="border-bottom:1px solid rgba(255,255,255,0.04);text-align:right;font-family:var(--font-m,monospace);">
+                <td style="padding:6px;text-align:left;">#${row.month}</td>
+                <td style="padding:6px;text-align:left;">${row.date}</td>
+                <td style="padding:6px;color:#10b981;">${fmtINR(row.principal)}</td>
+                <td style="padding:6px;color:#f59e0b;">${fmtINR(row.interest)}</td>
+                <td style="padding:6px;color:#f1f5f9;">${fmtINR(row.balance)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  document.getElementById('lm-sched-close').onclick = () => modal.remove();
+};
 
 function openEditLiabilityModal(id) {
   const l = (state.emi_loans||[]).find(l=>String(l.id)===String(id));
@@ -3461,7 +3603,9 @@ async function deleteLiability(id) {
     await del('emi_loans', Number(id));
     state.emi_loans = state.emi_loans.filter(l=>String(l.id)!==String(id));
     showToast('Liability deleted','info');
-    switchWealthTab('liabilities');
+    if (document.getElementById('wealth-tab-content')) switchWealthTab('liabilities');
+    const loEl = document.getElementById('loansOverview');
+    if (loEl && typeof renderWealthLoans === 'function') renderWealthLoans(loEl);
   } catch(e) { showToast('Failed to delete','error'); }
 }
 

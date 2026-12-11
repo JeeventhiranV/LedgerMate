@@ -53,15 +53,22 @@
       }
     }
 
-    // 2. Reminders
+    const _parseDueDate = (v) => {
+      if (!v) return null;
+      const s = String(v);
+      const d = s.includes('T') ? new Date(s) : new Date(s.slice(0, 10) + 'T00:00:00');
+      return isNaN(d.getTime()) ? null : d;
+    };
+
+    // 2. Reminders (unified completed || paid schema)
     const reminders = (window.state && Array.isArray(window.state.reminders)) ? window.state.reminders : [];
     for (const r of reminders) {
-      if (!r.paid && r.dueDate) {
-        const d = new Date(r.dueDate);
-        if (d <= cutoff) {
+      if (!(r.completed || r.paid) && r.dueDate) {
+        const d = _parseDueDate(r.dueDate);
+        if (d && d <= cutoff) {
           list.push({
             id: 'rem_' + r.id,
-            type: 'Bill / Utility',
+            type: r.tag || 'Bill / Utility',
             title: r.title || 'Bill Payment',
             amount: parseFloat(r.amount) || 0,
             dueDate: d.toISOString(),
@@ -72,20 +79,48 @@
       }
     }
 
-    // 3. Loans & EMIs
+    // 3. Personal & Formal EMI Loans
     const loans = (window.state && Array.isArray(window.state.loans)) ? window.state.loans : [];
     for (const l of loans) {
-      if (l.type === 'taken' && l.pendingAmount > 0 && l.nextDueDate) {
-        const d = new Date(l.nextDueDate);
-        if (d <= cutoff) {
+      if (l.type !== 'taken' || l.collected) continue;
+      const dueStr = l.nextDueDate || l.dueDate;
+      if (!dueStr) continue;
+      let amt = parseFloat(l.emiAmount) || parseFloat(l.pendingAmount) || parseFloat(l.amount) || 0;
+      if (typeof window.getLoanFinancialDetails === 'function') {
+        const fin = window.getLoanFinancialDetails(l);
+        if (fin.isSettled || fin.totalBalance <= 0) continue;
+        amt = fin.totalBalance;
+      }
+      if (amt <= 0) continue;
+      const d = _parseDueDate(dueStr);
+      if (d && d <= cutoff) {
+        list.push({
+          id: 'loan_' + l.id,
+          type: 'Loan / IOU',
+          title: (l.person || l.borrower || 'Personal Loan') + ' Due',
+          amount: amt,
+          dueDate: d.toISOString(),
+          icon: '🤝',
+          raw: l
+        });
+      }
+    }
+
+    const emiLoans = (window.state && Array.isArray(window.state.emi_loans)) ? window.state.emi_loans : [];
+    for (const el of emiLoans) {
+      const rem = parseFloat(el.outstanding ?? el.remainingAmount ?? el.pendingAmount ?? 0);
+      const dueStr = el.nextDueDate || el.dueDate;
+      if (rem > 0 && dueStr) {
+        const d = _parseDueDate(dueStr);
+        if (d && d <= cutoff) {
           list.push({
-            id: 'loan_' + l.id,
+            id: 'emi_' + el.id,
             type: 'Loan EMI',
-            title: (l.borrower || 'Loan') + ' EMI Due',
-            amount: parseFloat(l.emiAmount) || parseFloat(l.pendingAmount) || 0,
+            title: (el.name || 'EMI Loan') + ' EMI',
+            amount: parseFloat(el.monthlyEmi || el.emiAmount || el.emi || rem) || 0,
             dueDate: d.toISOString(),
             icon: '🏦',
-            raw: l
+            raw: el
           });
         }
       }
@@ -125,10 +160,13 @@
         window.state.transactions.unshift(newTx);
       }
 
-      // 2. Mark Reminder / Card paid
-      if (item.type === 'Bill / Utility' && item.raw) {
+      // 2. Mark Reminder / Card paid (sync both paid & completed flags)
+      if ((item.id && String(item.id).startsWith('rem_')) && item.raw) {
         item.raw.paid = true;
+        item.raw.completed = true;
+        item.raw.completedAt = new Date().toISOString();
         if (typeof window.put === 'function') await window.put('reminders', item.raw);
+        if (typeof window.syncRemindersToNative === 'function') window.syncRemindersToNative();
       } else if (item.type === 'Credit Card' && item.raw) {
         if (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.payCardBill === 'function') {
           await window.LM_CreditCardsService.payCardBill({

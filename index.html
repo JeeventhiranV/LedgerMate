@@ -557,7 +557,7 @@
         <button class="icon-btn srch-trigger-btn" title="Search (Ctrl+K)" aria-label="Search LedgerMate" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch()">🔍</button>
 
         <!-- 🔔 Notifications -->
-        <button id="notifBell" class="icon-btn notif-bell-btn" title="Notifications" aria-label="Notifications" onclick="toggleNotifPanel(event)">
+        <button id="notifBell" class="icon-btn notif-bell-btn" title="Notifications" aria-label="Notifications">
           🔔
           <span id="notifDot" class="notif-dot" style="display:none"></span>
           <span id="notifCount" class="notif-count-badge">0</span>
@@ -2499,8 +2499,8 @@ function setGreeting() {
       const wrap = document.createElement('div');
       wrap.id = 'lmSharedUpiPayOverlay';
       wrap.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(10,15,30,0.94);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:18px;font-family:system-ui,-apple-system,sans-serif;color:#f8fafc;';
-      const qrHtml = (window.LM_QRCode && typeof window.LM_QRCode.generateSVG === 'function')
-        ? `<div style="background:#fff;padding:12px;border-radius:14px;display:inline-block;margin:10px auto;">${window.LM_QRCode.generateSVG(upiUrl, 176)}</div>`
+      const qrHtml = (window.LM_QRCode && typeof (window.LM_QRCode.generateSvg || window.LM_QRCode.generateSVG) === 'function')
+        ? `<div style="background:#fff;padding:12px;border-radius:14px;display:inline-block;margin:10px auto;">${(window.LM_QRCode.generateSvg || window.LM_QRCode.generateSVG)(upiUrl, 176)}</div>`
         : '';
 
       wrap.innerHTML = `

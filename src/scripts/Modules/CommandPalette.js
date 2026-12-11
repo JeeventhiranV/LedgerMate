@@ -252,7 +252,7 @@
           desc: `Holdings: ${s.quantity || s.qty || 0} shares · Avg: ₹${s.avg_price || s.avgBuyPrice || s.buyPrice || 0}`,
           icon: '📈',
           group: 'STOCKS',
-          action: () => { if (typeof showPage === 'function') showPage('investments'); }
+          action: () => { if (typeof showPage === 'function') showPage('stocks'); }
         });
       });
     }

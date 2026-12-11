@@ -2514,13 +2514,29 @@ function openEditTransactionModal(id) {
               <div>
                 <label class="form-label">Account</label>
                 <select id="tx_account" class="form-input">
-                  ${state.dropdowns.accounts.map(a => `<option ${a === t.account ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
+                  ${(() => {
+                    const opts = Array.from(new Set([t.account].concat(state.dropdowns.accounts || []))).filter(Boolean);
+                    return opts.map(a => `<option value="${escapeHtml(a)}" ${a === t.account ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('');
+                  })()}
+                </select>
+              </div>
+              <div id="tx_toAccount_wrap" style="display:${t.type === 'transfer' ? 'block' : 'none'};">
+                <label class="form-label">To Account (Destination)</label>
+                <select id="tx_toAccount" class="form-input">
+                  ${(() => {
+                    const curTo = t.toAccount || t.transferTo || '';
+                    const opts = Array.from(new Set([curTo].concat(state.dropdowns.accounts || []))).filter(Boolean);
+                    return '<option value="">— Select destination —</option>' + opts.map(a => `<option value="${escapeHtml(a)}" ${a === curTo ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('');
+                  })()}
                 </select>
               </div>
               <div>
                 <label class="form-label">Category</label>
                 <select id="tx_category" class="form-input">
-                  ${state.dropdowns.categories.map(c => `<option ${c === t.category ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+                  ${(() => {
+                    const opts = Array.from(new Set([t.category].concat(state.dropdowns.categories || []))).filter(Boolean);
+                    return opts.map(c => `<option value="${escapeHtml(c)}" ${c === t.category ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+                  })()}
                 </select>
               </div>
               <div>
@@ -2574,6 +2590,10 @@ function openEditTransactionModal(id) {
   document.getElementById('editTxOverlay').onclick = (e) => {
     if (e.target.id === 'editTxOverlay') closeModal();
   };
+  document.getElementById('tx_type').onchange = function () {
+    const w = document.getElementById('tx_toAccount_wrap');
+    if (w) w.style.display = this.value === 'transfer' ? 'block' : 'none';
+  };
 
   // Submit handler
   document.getElementById('editTxForm').onsubmit = async (e) => {
@@ -2582,10 +2602,20 @@ function openEditTransactionModal(id) {
     t.type = document.getElementById('tx_type').value;
     t.amount = Number(document.getElementById('tx_amount').value || 0);
     t.account = document.getElementById('tx_account').value;
+    if (t.type === 'transfer') {
+      t.toAccount = document.getElementById('tx_toAccount')?.value || 'Bank';
+    } else {
+      delete t.toAccount;
+    }
     t.category = document.getElementById('tx_category').value;
     t.recurrence = document.getElementById('tx_recurrence').value;
     t.note = document.getElementById('tx_note').value || '';
-    t.Modified = nowISO1();
+    t.modifiedAt = nowISO1();
+    t.Modified = t.modifiedAt;
+
+    if (t.note && t.category && window.LM_CategoryRules?.learnFromTransaction) {
+      try { window.LM_CategoryRules.learnFromTransaction(t.note, t.category, t.type); } catch (_) {}
+    }
 
     try {
       await put('transactions', t);
@@ -2748,9 +2778,15 @@ function openAddTransactionModal(prefill = {}) {
                   ${defAcct ? `<span class="dd-default-badge" style="margin-left:4px;">DEFAULT</span>` : ''}
                 </label>
                 <select id="tx_account" class="form-input">
-                  ${accounts.map(a => `<option value="${a}" ${a === prefill.account ? 'selected' : ''}>${a}</option>`).join('')}
+                  ${accounts.map(a => `<option value="${escapeHtml(a)}" ${a === prefill.account ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
                 </select>
               </div>
+            </div>
+            <div id="atxToAccountWrap" class="atx-field" style="display:${prefill.type === 'transfer' ? 'block' : 'none'};margin-bottom:12px;">
+              <label class="form-label">To Account (Destination)</label>
+              <select id="tx_toAccount" class="form-input">
+                ${accounts.map((a, idx) => `<option value="${escapeHtml(a)}" ${a === (prefill.toAccount || accounts[idx > 0 ? 1 : 0]) ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
+              </select>
             </div>
 
             <!-- CATEGORY GRID -->
@@ -2782,7 +2818,7 @@ function openAddTransactionModal(prefill = {}) {
               <div class="atx-field">
                 <label class="form-label">Note / Description</label>
                 <input id="tx_note" class="form-input" placeholder="What was this for?"
-                       value="${prefill.note || ''}" />
+                       value="${escapeHtml(prefill.note || '')}" />
               </div>
             </div>
 
@@ -2831,8 +2867,30 @@ function openAddTransactionModal(prefill = {}) {
       document.querySelectorAll('.atx-type-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById('tx_type').value = btn.dataset.val;
+      const toWrap = document.getElementById('atxToAccountWrap');
+      if (toWrap) toWrap.style.display = btn.dataset.val === 'transfer' ? 'block' : 'none';
     };
   });
+
+  // Live CategoryRules suggestion as user types note
+  const noteInputEl = document.getElementById('tx_note');
+  let _catManuallyPicked = !!prefill.category;
+  if (noteInputEl) {
+    noteInputEl.addEventListener('blur', () => {
+      if (_catManuallyPicked || !window.LM_CategoryRules?.suggestCategory) return;
+      const suggested = window.LM_CategoryRules.suggestCategory(noteInputEl.value, document.getElementById('tx_type')?.value || 'out');
+      if (suggested && suggested !== 'Other') {
+        const matchChip = Array.from(document.querySelectorAll('.atx-cat-chip')).find(c =>
+          (c.dataset.cat || '').toLowerCase() === suggested.toLowerCase() || suggested.toLowerCase().includes((c.dataset.cat || '').toLowerCase())
+        );
+        if (matchChip) {
+          document.querySelectorAll('.atx-cat-chip').forEach(c => c.classList.remove('active'));
+          matchChip.classList.add('active');
+          document.getElementById('tx_category').value = matchChip.dataset.cat;
+        }
+      }
+    });
+  }
 
   // Quick-amount chips
   document.querySelectorAll('.atx-chip[data-amt]').forEach(chip => {
@@ -2847,6 +2905,7 @@ function openAddTransactionModal(prefill = {}) {
   // Category grid
   document.querySelectorAll('.atx-cat-chip').forEach(chip => {
     chip.onclick = () => {
+      _catManuallyPicked = true;
       document.querySelectorAll('.atx-cat-chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       document.getElementById('tx_category').value = chip.dataset.cat;
@@ -2861,17 +2920,23 @@ function openAddTransactionModal(prefill = {}) {
       showToast('Enter a valid amount', 'error');
       return;
     }
+    const txTypeVal = document.getElementById('tx_type').value;
     const txObj = {
       id,
       date: document.getElementById('tx_date').value,
-      type: document.getElementById('tx_type').value,
+      type: txTypeVal,
       amount,
       account:    document.getElementById('tx_account').value,
+      toAccount:  txTypeVal === 'transfer' ? (document.getElementById('tx_toAccount')?.value || '') : undefined,
       category:   document.getElementById('tx_category').value,
       recurrence: document.getElementById('tx_recurrence').value,
       note:       document.getElementById('tx_note').value.trim() || '',
       createdAt:  nowISO1()
     };
+
+    if (txObj.note && txObj.category && window.LM_CategoryRules?.learnFromTransaction) {
+      try { window.LM_CategoryRules.learnFromTransaction(txObj.note, txObj.category, txObj.type); } catch (_) {}
+    }
 
     // If recurring, also add to recurringTransactions store
     if (txObj.recurrence && txObj.recurrence !== 'none') {
@@ -3532,32 +3597,64 @@ async function clearAllStores(){
 // ----------------------------
 // CSV import/export
 // ----------------------------
+// Normalize parseCSV output whether it returns object rows (CsvHelper) or 2D array rows (StatementParser)
+function _normalizeCsvParsedTo2D(txt) {
+  const parsed = parseCSV(txt);
+  if (!Array.isArray(parsed) || !parsed.length) return [];
+  if (Array.isArray(parsed[0])) return parsed;
+  const headers = Object.keys(parsed[0]);
+  const out = [headers];
+  parsed.forEach(obj => out.push(headers.map(h => obj && obj[h] != null ? String(obj[h]) : '')));
+  return out;
+}
+
+function _csvSafeVal(v) {
+  const s = v == null ? '' : String(v);
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+}
+
 async function importCSVText(txt){
-  const rows = parseCSV(txt);
-  const header = rows.shift().map(h=>h.trim());
+  const rows = _normalizeCsvParsedTo2D(txt);
+  if (rows.length < 2) { showToast('No data rows in CSV', 'warning'); return; }
+  const header = rows.shift().map(h => String(h || '').trim());
   const map = header.reduce((m,h,i)=>(m[h]=i,m),{});
   const imported = [];
   for (const r of rows){
-    if (r.length===1 && r[0].trim==='') continue;
+    if (!Array.isArray(r) || (r.length===1 && String(r[0]||'').trim()==='')) continue;
+    const amt = Number(String(r[map['amount']] || '0').replace(/[^0-9.-]/g, ''));
+    if (!amt || amt <= 0) continue;
     const t = {
       id: uid('tx'),
       date: r[map['date']]||nowISO(),
       type: r[map['type']]||'out',
-      amount: Number(r[map['amount']]||0),
+      amount: Math.abs(amt),
       category: r[map['category']]||'Other',
       account: r[map['account']]||state.dropdowns.accounts[0]||'Cash',
-      note: r[map['note']]||''
+      toAccount: r[map['toAccount']] || undefined,
+      note: r[map['note']]||'',
+      createdAt: nowISO1()
     };
     await put('transactions', t); state.transactions.push(t); imported.push(t);
   }
-  renderAll(); autoBackup(); 
+  renderAll(); autoBackup();
   showToast('Imported '+imported.length+' rows', 'success');
 }
 
 async function exportTransactionsCSV(){
-  const rows = [['date','type','amount','category','account','note']];
-  state.transactions.forEach(t=> rows.push([t.date,t.type,t.amount,t.category,t.account,t.note]));
-  const txt = arrayToCSV(rows);
+  const rowObjects = state.transactions.map(t => ({
+    date: _csvSafeVal(t.date || ''),
+    type: _csvSafeVal(t.type || 'out'),
+    amount: Number(t.amount || 0),
+    category: _csvSafeVal(t.category || ''),
+    account: _csvSafeVal(t.account || ''),
+    toAccount: _csvSafeVal(t.toAccount || ''),
+    paymentMode: _csvSafeVal(t.paymentMode || ''),
+    refNo: _csvSafeVal(t.refNo || ''),
+    tags: _csvSafeVal(t.tags || ''),
+    reconciled: t.reconciled ? 'yes' : 'no',
+    note: _csvSafeVal(t.note || '')
+  }));
+  const txt = rowObjects.length ? arrayToCSV(rowObjects) : 'date,type,amount,category,account,toAccount,paymentMode,refNo,tags,reconciled,note\n';
   if (state.dataFolderHandle && window.showDirectoryPicker){
     try{ const fh = await state.dataFolderHandle.getFileHandle(`transactions-${nowISO()}.csv`, {create:true}); const w = await fh.createWritable(); await w.write(txt); await w.close(); showToast('CSV written to folder', 'success'); return; }catch(e){ console.warn(e); }
   }
@@ -4429,62 +4526,74 @@ function clearAllData() {
     }
   }
 }
-// --- Recurring Transactions Engine ---
+// --- Recurring Transactions Engine (Exact schedule advancement, zero daily duplication) ---
+function _advanceRecurDateISO(dateStr, freq) {
+  const parts = String(dateStr || '').slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return null;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  const f = String(freq || '').toLowerCase();
+  if (f === 'daily') d.setDate(d.getDate() + 1);
+  else if (f === 'weekly') d.setDate(d.getDate() + 7);
+  else if (f === 'monthly') {
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + 1);
+    const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(day, maxDay));
+  } else if (f === 'yearly') {
+    d.setFullYear(d.getFullYear() + 1);
+  } else {
+    return null;
+  }
+  const pad = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
 function processRecurringTransactions() {
   const today = nowISO();
-  const alreadyToday = new Set(state.transactions.filter(t => t.date === today && t.recurringOrigin).map(t => t.recurringOrigin));
-  state.transactions.forEach(t => {
-    if (!t.recurrence || !t.id) return;
-    // Only process if not already added today
-    if (alreadyToday.has(t.id)) return;
-    // Only add if the recurrence matches today and not duplicated
-    let shouldAdd = false;
-    const lastDate = t.date;
-    const todayDate = new Date(today);
-    const lastDateObj = new Date(lastDate);
- lastDateObj.setHours(0, 0, 0, 0);
-todayDate.setHours(0, 0, 0, 0);
+  const originDates = new Set(
+    (state.transactions || [])
+      .filter(x => x && x.recurringOrigin && x.date)
+      .map(x => `${x.recurringOrigin}__${x.date}`)
+  );
 
-if (t.recurrence.toLowerCase() === "daily") {
-  //  True if at least 1 day passed
-  shouldAdd = todayDate > lastDateObj;
-}
+  (state.transactions || []).slice().forEach(t => {
+    if (!t || !t.recurrence || !t.id || t.recurringOrigin) return;
+    const freq = String(t.recurrence).toLowerCase();
+    if (freq === 'none' || !['daily', 'weekly', 'monthly', 'yearly'].includes(freq)) return;
 
-else if (t.recurrence.toLowerCase() === "weekly") {
-  const diffDays = Math.floor((todayDate - lastDateObj) / (1000 * 60 * 60 * 24));
-  //  True if 7 or more days passed
-  shouldAdd = diffDays >= 7;
-}
+    let cursor = t.lastProcessedDate || t.date;
+    if (!cursor) return;
+    let nextDate = _advanceRecurDateISO(cursor, freq);
+    let added = 0;
 
-else if (t.recurrence.toLowerCase() === "monthly") {
-  const diffMonths =
-    (todayDate.getFullYear() - lastDateObj.getFullYear()) * 12 +
-    (todayDate.getMonth() - lastDateObj.getMonth());
-  //  True if 1 or more months passed
-  shouldAdd = diffMonths >= 1 && todayDate.getDate() >= lastDateObj.getDate();
-}
-
-else if (t.recurrence.toLowerCase() === "yearly") {
-  const diffYears = todayDate.getFullYear() - lastDateObj.getFullYear();
-  // True if 1 or more years passed and date reached
-  shouldAdd =
-    diffYears >= 1 &&
-    (todayDate.getMonth() > lastDateObj.getMonth() ||
-      (todayDate.getMonth() === lastDateObj.getMonth() && todayDate.getDate() >= lastDateObj.getDate()));
-}
-
-
-    if (shouldAdd) {
-      // Prevent duplicate for today
-      if (state.transactions.some(x => x.date === today && x.recurringOrigin === t.id)) return;
-      const newTx = { ...t, id: uid('tx'), date: today, recurringOrigin: t.id, createdAt: nowISO1(), modifiedAt: nowISO1() };
-      delete newTx.recurrence; // Only the original holds recurrence
-      put('transactions', newTx).then(() => {
+    while (nextDate && nextDate <= today && added < 24) {
+      const occKey = `${t.id}__${nextDate}`;
+      if (!originDates.has(occKey)) {
+        const newTx = {
+          ...t,
+          id: uid('tx'),
+          date: nextDate,
+          recurringOrigin: t.id,
+          createdAt: nowISO1(),
+          modifiedAt: nowISO1()
+        };
+        delete newTx.recurrence;
+        delete newTx.lastProcessedDate;
+        originDates.add(occKey);
         state.transactions.push(newTx);
-        renderAll();
-        autoBackup();
-        showToast('Recurring transaction added!', 'info');
-      });
+        put('transactions', newTx).catch(() => {});
+        added++;
+      }
+      t.lastProcessedDate = nextDate;
+      nextDate = _advanceRecurDateISO(nextDate, freq);
+    }
+
+    if (added > 0) {
+      put('transactions', t).catch(() => {});
+      renderAll();
+      autoBackup();
+      showToast(`Recurring transaction added (${added}x)!`, 'info');
     }
   });
 }
@@ -6001,7 +6110,11 @@ window.LM_filterTxByType = function (type) {
   setTimeout(() => {
     const searchEl = document.getElementById('searchTx');
     if (searchEl) {
-      searchEl.value = (type === 'in' || type === 'income') ? 'income' : 'expense';
+      if (!type || type === 'ALL' || type === 'all') {
+        searchEl.value = '';
+      } else {
+        searchEl.value = (type === 'in' || type === 'income') ? 'income' : 'expense';
+      }
       searchEl.dispatchEvent(new Event('input'));
     }
     const accEl = document.getElementById('accountFilter');
@@ -6964,10 +7077,10 @@ let _csvImportRows = [];
 let _csvImportHeaders = [];
 
 function openCsvImportModal(csvText) {
-  const rows = parseCSV(csvText);
-  if (!rows.length) { showToast('Empty or invalid CSV.', 'warning'); return; }
-  _csvImportHeaders = rows[0].map(h => h.trim());
-  _csvImportRows = rows.slice(1).filter(r => r.some(c => c.trim()));
+  const rows = _normalizeCsvParsedTo2D(csvText);
+  if (rows.length < 2) { showToast('Empty or invalid CSV.', 'warning'); return; }
+  _csvImportHeaders = rows[0].map(h => String(h || '').trim());
+  _csvImportRows = rows.slice(1).filter(r => Array.isArray(r) && r.some(c => String(c || '').trim()));
 
   const LM_FIELDS = ['date', 'type', 'amount', 'category', 'account', 'note'];
   const guesses = {};
@@ -7038,9 +7151,9 @@ async function confirmCsvImport() {
    SMART CSV IMPORT – route non-standard CSVs to column mapper
 ════════════════════════════════════════════════════════════ */
 async function smartImportCSV(txt) {
-  const rows = parseCSV(txt);
+  const rows = _normalizeCsvParsedTo2D(txt);
   if (!rows.length) return;
-  const headers = rows[0].map(h => h.trim().toLowerCase());
+  const headers = rows[0].map(h => String(h || '').trim().toLowerCase());
   const LM_STANDARD = ['date', 'type', 'amount', 'category', 'account', 'note'];
   const isStandard = LM_STANDARD.every(f => headers.some(h => h === f || h.includes(f)));
   if (isStandard) {
@@ -8301,14 +8414,13 @@ async function requestNotificationPermission() {
 }
 
 function schedulePushNotifications() {
-  if (!('Notification' in window) || Notification.permission !== 'granted') {
-    // Request permission silently in background
-    requestNotificationPermission();
+  if (typeof window.checkAllNotifications === 'function') {
+    window.checkAllNotifications();
     return;
   }
-  checkBillNotifications();
-  // Check every 4 hours
-  setInterval(checkBillNotifications, 4 * 60 * 60 * 1000);
+  if (!('Notification' in window) || Notification.permission !== 'granted') {
+    requestNotificationPermission();
+  }
 }
 
 function checkBillNotifications() {

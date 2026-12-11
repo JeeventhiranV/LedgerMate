@@ -2298,25 +2298,6 @@
               <input id="tp_wish_loc" placeholder="e.g. Anjuna Beach, North Goa" value="${_esc(existing?.location || '')}" class="form-input w-full" />
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-              <div>
-                <label class="text-xs font-semibold text-muted">Event Date (Optional)</label>
-                <input type="date" id="tp_doc_date" value="${_esc(existing?.eventDate || '')}" class="form-input w-full" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold text-muted">Event Time (Optional)</label>
-                <input type="time" id="tp_doc_time" value="${_esc(existing?.eventTime || '')}" class="form-input w-full" />
-              </div>
-            </div>
-
-            <div>
-              <label class="text-xs font-semibold text-muted">Link to Itinerary Plan (Optional)</label>
-              <select id="tp_doc_plan" class="form-input w-full">
-                <option value="">None</option>
-                ${(trip.plans || []).map(p => `<option value="${p.id}" ${String(existing?.linkedPlanId || '') === String(p.id) ? 'selected' : ''}>Day ${p.dayNumber || 1}: ${_esc(p.title)}</option>`).join('')}
-              </select>
-            </div>
-
             <div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <label class="text-xs font-semibold text-muted">Google Maps Link (Optional)</label>
@@ -2558,25 +2539,6 @@
             <div>
               <label class="text-xs font-semibold text-muted">Location / Meeting Point</label>
               <input id="tp_plan_loc" placeholder="e.g. Calangute Jetty" value="${_esc(existing?.location || '')}" class="form-input w-full" />
-            </div>
-
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-              <div>
-                <label class="text-xs font-semibold text-muted">Event Date (Optional)</label>
-                <input type="date" id="tp_doc_date" value="${_esc(existing?.eventDate || '')}" class="form-input w-full" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold text-muted">Event Time (Optional)</label>
-                <input type="time" id="tp_doc_time" value="${_esc(existing?.eventTime || '')}" class="form-input w-full" />
-              </div>
-            </div>
-
-            <div>
-              <label class="text-xs font-semibold text-muted">Link to Itinerary Plan (Optional)</label>
-              <select id="tp_doc_plan" class="form-input w-full">
-                <option value="">None</option>
-                ${(trip.plans || []).map(p => `<option value="${p.id}" ${String(existing?.linkedPlanId || '') === String(p.id) ? 'selected' : ''}>Day ${p.dayNumber || 1}: ${_esc(p.title)}</option>`).join('')}
-              </select>
             </div>
 
             <div>

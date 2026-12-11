@@ -39,34 +39,44 @@
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const future15 = new Date(todayStart.getTime() + 15 * 24 * 60 * 60 * 1000);
 
-    // From reminders
+    const _parseDue = (v) => {
+      if (!v) return null;
+      const s = String(v);
+      const d = s.includes('T') ? new Date(s) : new Date(s.slice(0, 10) + 'T00:00:00');
+      return isNaN(d.getTime()) ? null : d;
+    };
+
+    // From reminders (check both completed & paid flags)
     const reminders = (window.state && Array.isArray(window.state.reminders)) ? window.state.reminders : [];
     for (const r of reminders) {
-      if (!r.paid && r.dueDate) {
-        const d = new Date(r.dueDate);
-        if (!isNaN(d.getTime()) && d >= todayStart && d <= future15) {
+      if (!(r.completed || r.paid) && r.dueDate) {
+        const d = _parseDue(r.dueDate);
+        if (d && d >= todayStart && d <= future15) {
           upcomingDues += (parseFloat(r.amount) || 0);
         }
       }
     }
 
-    // From loans & EMIs (EMIs due)
+    // From loans & EMIs (EMIs + Wealth personal loans due)
     const loans = (window.state && Array.isArray(window.state.loans)) ? window.state.loans : [];
     for (const l of loans) {
-      if ((!l.type || l.type === 'taken') && (l.pendingAmount > 0 || l.remainingAmount > 0) && l.nextDueDate) {
-        const d = new Date(l.nextDueDate);
-        if (!isNaN(d.getTime()) && d >= todayStart && d <= future15) {
-          upcomingDues += (parseFloat(l.emiAmount) || parseFloat(l.pendingAmount) || parseFloat(l.remainingAmount) || 0);
+      const dueStr = l.nextDueDate || l.dueDate;
+      const rem = parseFloat(l.pendingAmount ?? l.remainingAmount ?? (!l.collected ? l.amount : 0)) || 0;
+      if ((!l.type || l.type === 'taken') && rem > 0 && dueStr) {
+        const d = _parseDue(dueStr);
+        if (d && d >= todayStart && d <= future15) {
+          upcomingDues += (parseFloat(l.emiAmount) || rem || 0);
         }
       }
     }
     const emiLoans = (window.state && Array.isArray(window.state.emi_loans)) ? window.state.emi_loans : [];
     for (const el of emiLoans) {
-      const rem = parseFloat(el.remainingAmount ?? el.pendingAmount ?? 0);
-      if (rem > 0 && el.nextDueDate) {
-        const d = new Date(el.nextDueDate);
-        if (!isNaN(d.getTime()) && d >= todayStart && d <= future15) {
-          upcomingDues += (parseFloat(el.emiAmount) || rem || 0);
+      const rem = parseFloat(el.outstanding ?? el.remainingAmount ?? el.pendingAmount ?? 0);
+      const dueStr = el.nextDueDate || el.dueDate;
+      if (rem > 0 && dueStr) {
+        const d = _parseDue(dueStr);
+        if (d && d >= todayStart && d <= future15) {
+          upcomingDues += (parseFloat(el.monthlyEmi || el.emiAmount || el.emi) || rem || 0);
         }
       }
     }

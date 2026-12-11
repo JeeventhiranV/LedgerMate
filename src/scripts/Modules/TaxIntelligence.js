@@ -274,12 +274,17 @@
       }
     });
 
-    // Analyze mutual funds and other investments
+    // Analyze mutual funds and other investments (elapsed holding period from startDate)
     (investments || []).forEach(function (inv) {
-      var invested = parseFloat(inv.amount || inv.invested || 0);
+      var invested = parseFloat(inv.principal || inv.amount || inv.invested || 0);
       var currentVal = parseFloat(inv.currentValue || invested);
       var pnl = currentVal - invested;
-      var isLongTerm = inv.holdingType === 'LTCG' || (inv.tenureMonths && inv.tenureMonths >= 12);
+      var elapsedDays = 0;
+      if (inv.startDate) {
+        var sd = new Date(inv.startDate);
+        if (!isNaN(sd.getTime())) elapsedDays = Math.max(0, Math.floor((Date.now() - sd.getTime()) / 86400000));
+      }
+      var isLongTerm = inv.holdingType === 'LTCG' || elapsedDays >= 365;
 
       if (pnl > 0) {
         if (isLongTerm) unrealizedLTCG += pnl;
@@ -582,9 +587,9 @@
       var content = document.getElementById('lm-tax-tab-content');
       if (!content) return;
 
-      var stocks = (typeof window !== 'undefined' && window.state && Array.isArray(window.state.stocks))
-        ? window.state.stocks
-        : [];
+      var stocks = (typeof window !== 'undefined' && window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getHoldings === 'function')
+        ? (window.LM_StockPortfolioService.getHoldings() || [])
+        : ((typeof window !== 'undefined' && window.state && Array.isArray(window.state.stocks)) ? window.state.stocks : []);
       var investments = (typeof window !== 'undefined' && window.state && Array.isArray(window.state.investments))
         ? window.state.investments
         : [];

@@ -274,10 +274,10 @@
     applyBtn.onclick = async () => {
       if (!currentParsedData) return;
 
-      // If user provided an image file, optionally upload to WebP Vault
+      // Upload image to WebP Vault cleanly (awaited)
       if (selectedFile && window.LM_ReceiptVault) {
         try {
-          window.LM_ReceiptVault.uploadReceipt(selectedFile, {
+          await window.LM_ReceiptVault.uploadReceipt(selectedFile, {
             merchant: currentParsedData.merchant,
             amount: currentParsedData.amount,
             date: currentParsedData.date,
@@ -291,16 +291,26 @@
       if (typeof onFillCallback === 'function') {
         onFillCallback(currentParsedData);
       } else {
-        // Auto fill active Add Transaction inputs in DOM if present
-        const descEl = document.getElementById('desc') || document.getElementById('txDescription');
-        const amtEl = document.getElementById('amount') || document.getElementById('txAmount');
-        const catEl = document.getElementById('category') || document.getElementById('txCategory');
-        const dateEl = document.getElementById('date') || document.getElementById('txDate');
+        // Match real Add/Edit Transaction modal DOM IDs (#tx_note, #tx_amount, #tx_category, #tx_date)
+        const descEl = document.getElementById('tx_note') || document.getElementById('desc') || document.getElementById('txDescription');
+        const amtEl = document.getElementById('tx_amount') || document.getElementById('amount') || document.getElementById('txAmount');
+        const catEl = document.getElementById('tx_category') || document.getElementById('category') || document.getElementById('txCategory');
+        const dateEl = document.getElementById('tx_date') || document.getElementById('date') || document.getElementById('txDate');
 
-        if (descEl) descEl.value = currentParsedData.merchant;
-        if (amtEl && currentParsedData.amount > 0) amtEl.value = currentParsedData.amount;
-        if (catEl && currentParsedData.category) catEl.value = currentParsedData.category;
-        if (dateEl && currentParsedData.date) dateEl.value = currentParsedData.date;
+        if (amtEl || descEl) {
+          if (descEl) descEl.value = currentParsedData.merchant;
+          if (amtEl && currentParsedData.amount > 0) amtEl.value = currentParsedData.amount;
+          if (catEl && currentParsedData.category) catEl.value = currentParsedData.category;
+          if (dateEl && currentParsedData.date) dateEl.value = currentParsedData.date;
+        } else if (typeof window.openAddTransactionModal === 'function') {
+          window.openAddTransactionModal({
+            type: 'out',
+            amount: currentParsedData.amount > 0 ? currentParsedData.amount : '',
+            category: currentParsedData.category || 'Other',
+            note: currentParsedData.merchant || '',
+            date: currentParsedData.date
+          });
+        }
 
         if (typeof showToast === 'function') {
           showToast(`✅ Auto-filled: ${currentParsedData.merchant} (₹${currentParsedData.amount})`, 'success');

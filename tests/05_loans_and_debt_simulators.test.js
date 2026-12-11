@@ -91,7 +91,27 @@ require(path.resolve(ROOT, 'src/scripts/Modules/MonteCarloFIRE.js'));
     assert.strictEqual(sim.targetFIRECorpus, 800000 * 25); // ₹2,00,00,000
     assert(sim.p50.length === 21, `Expected 21 percentile values for 20 years, got ${sim.p50.length}`);
     assert(typeof sim.fireProbability === 'number', 'fireProbability should be a percentage');
-    assert(sim.fireProbability >= 0 && sim.fireProbability <= 100);
+    assert.strictEqual(sim.fireProbability >= 0 && sim.fireProbability <= 100, true);
+  });
+
+  await suite.it('DebtOptimizer & FIRE: reads canonical interestRate on emi_loans & exposes LM_MonteCarloFIRE.open', () => {
+    window.state = {
+      loans: [
+        { id: 'l_settled', type: 'taken', person: 'Cleared Friend', amount: 5000, collected: true, interestRate: 12 },
+        { id: 'l_active', type: 'taken', person: 'Active Friend', amount: 10000, repayments: [{ amount: 4000 }], interestRate: 15, collected: false }
+      ],
+      emi_loans: [
+        { id: 'emi_home', name: 'Home Loan', outstanding: 1500000, interestRate: 8.4, monthlyEmi: 18500 }
+      ]
+    };
+    const debts = window.LM_DebtOptimizer.getActiveDebts();
+    const homeDebt = debts.find(d => d.name === 'Home Loan');
+    assert(homeDebt, 'EMI loan must be included in active debts');
+    assert.strictEqual(homeDebt.rate, 8.4, 'DebtOptimizer must use interestRate (8.4%), not fallback to 12%');
+    assert(!debts.some(d => d.id === 'loan_l_settled'), 'Settled personal loans must be excluded');
+    const activeDebt = debts.find(d => d.id === 'loan_l_active');
+    assert.strictEqual(activeDebt.balance, 6000, 'Partial repayments must reduce DebtOptimizer debt balance');
+    assert.strictEqual(typeof window.LM_MonteCarloFIRE.open, 'function', 'LM_MonteCarloFIRE.open alias must exist for ModuleHubUI');
   });
 
   suite.summary();

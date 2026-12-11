@@ -254,17 +254,16 @@ function calcHealthScore(forceRefresh = false) {
     };
     score += healthScore;
 
-    // ── 5. Debt Ratio (EMI + personal loans vs assets) ──
+    // ── 5. Debt Ratio (getTotalLiabilities already includes EMI + Personal Taken + Credit Cards) ──
     const totalAssets = getTotalAssets();
-    const emiLiab     = getTotalLiabilities();
+    const totalDebt   = getTotalLiabilities();
     const personalLoan= DataEngine.getPersonalLoanBalance();
-    const totalDebt   = emiLiab + personalLoan.taken; // money you OWE
     const debtRatio   = totalAssets > 0 ? (totalDebt / totalAssets * 100) : 0;
     let debtScore = debtRatio < 10 ? 2 : debtRatio < 30 ? 1 : 0;
     metrics.debtRatio = {
       value: debtRatio.toFixed(1), score: debtScore, max: 2,
       status: debtScore===2?'perfect':debtScore===1?'good':'risky',
-      totalAssets, emiLiab, personalDebt: personalLoan.taken, totalDebt
+      totalAssets, emiLiab: totalDebt, personalDebt: personalLoan.taken, totalDebt
     };
     score += debtScore;
 

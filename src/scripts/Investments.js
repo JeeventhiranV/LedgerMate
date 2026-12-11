@@ -143,8 +143,12 @@
     if (inv.isClosed === true || inv.closed === true || inv.isMatured === true || inv.matured === true) {
       return true;
     }
-    var matDate = inv.maturityDate || calculateMaturityDate(inv);
-    if (!matDate && inv.startDate && inv.tenureMonths) {
+    if (inv.openEnded === true) return false;
+
+    var tUpper = String(inv.type || '').toUpperCase();
+    var isOpenEndedType = ['SIP', 'MUTUAL_FUND', 'GOLD', 'SILVER', 'SGB', 'STOCK', 'PPF', 'EPF', 'NPS', 'REAL_ESTATE'].includes(tUpper);
+    var matDate = inv.maturityDate || (!isOpenEndedType ? calculateMaturityDate(inv) : '');
+    if (!matDate && !isOpenEndedType && inv.startDate && inv.tenureMonths) {
       var start = new Date(inv.startDate);
       if (!isNaN(start.getTime())) {
         start.setMonth(start.getMonth() + _toNum(inv.tenureMonths));
@@ -162,19 +166,35 @@
     return false;
   }
 
+  function _elapsedTenureMonths(inv) {
+    var months = _toNum(inv.tenureMonths || 0);
+    if (!inv || !inv.startDate) return months;
+    var start = new Date(inv.startDate);
+    if (isNaN(start.getTime())) return months;
+    var today = new Date();
+    var diffMs = today - start;
+    if (diffMs <= 0) return 1;
+    var elapsed = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24 * 30.4375)) + 1);
+    return months > 0 ? Math.min(months, elapsed) : elapsed;
+  }
+
   function calculateInvestedSoFar(inv, allowClosed) {
     if (!inv) return 0;
     if (!allowClosed && isClosedOrMatured(inv)) return 0;
     var P = _toNum(inv.principal || inv.amount);
     var add = _toNum(inv.additionalDeposit);
     var months = _toNum(inv.tenureMonths);
+    var activeMonths = _elapsedTenureMonths(inv);
 
     if (inv.type === 'FD') return P;
-    if (inv.type === 'RD') return (add > 0 ? add : P) * months;
-    if (inv.type === 'SIP') return _toNum(inv.sipMonthly || add || P) * months;
-    if (inv.type === 'STOCK') return _toNum(inv.stockQty) * _toNum(inv.stockBuyPrice);
-    if (inv.type === 'GOLD' || inv.type === 'SGB') return _toNum(inv.goldGrams || inv.qty || 1) * _toNum(inv.stockBuyPrice || P);
-    if (inv.type === 'PPF' || inv.type === 'EPF' || inv.type === 'NPS') return P + (add * (months / 12));
+    if (inv.type === 'RD') return (add > 0 ? add : P) * (inv.startDate ? activeMonths : months);
+    if (inv.type === 'SIP') {
+      var lumpsum = (inv.sipMonthly && _toNum(inv.principal) > 0) ? _toNum(inv.principal) : 0;
+      return lumpsum + (_toNum(inv.sipMonthly || add || P) * (inv.startDate ? activeMonths : months));
+    }
+    if (inv.type === 'STOCK') return _toNum(inv.stockQty || inv.qty) * _toNum(inv.stockBuyPrice || inv.buyPrice);
+    if (inv.type === 'GOLD' || inv.type === 'SGB') return _toNum(inv.goldGrams || inv.qty || 1) * _toNum(inv.stockBuyPrice || inv.buyPrice || P);
+    if (inv.type === 'PPF' || inv.type === 'EPF' || inv.type === 'NPS') return P + (add * ((inv.startDate ? activeMonths : months) / 12));
     return P;
   }
 
@@ -1262,6 +1282,12 @@
       var wasClosed = isClosedOrMatured(inv);
       inv.status = wasClosed ? 'active' : 'closed';
       inv.isClosed = !wasClosed;
+      if (wasClosed) {
+        inv.openEnded = true;
+        inv.isMatured = false;
+        inv.matured = false;
+        inv.maturityDate = '';
+      }
       inv.updatedAt = new Date().toISOString();
 
       try {

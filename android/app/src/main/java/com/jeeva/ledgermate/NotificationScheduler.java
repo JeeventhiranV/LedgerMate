@@ -162,13 +162,14 @@ public final class NotificationScheduler {
                     if (triggerMillis < now - 60_000L || triggerMillis > horizonEnd) continue;
                     if (triggerMillis < now + 1000L) triggerMillis = now + 2000L;
 
-                    String tag = rem.optString("tag", "");
-                    if (tag.isEmpty()) {
-                        tag = !remId.isEmpty() ? ("rem-" + remId) : ("rem-" + dueDate + "-" + rem.optString("title", "alert"));
-                    }
-
                     String title = rem.optString("title", "LedgerMate Reminder");
                     String note = rem.optString("note", "");
+                    String uniqueKey = !remId.isEmpty() ? remId : (title + "|" + dueDate + "|" + timeStr);
+                    String tag = rem.optString("tag", "");
+                    if (tag.isEmpty()) {
+                        tag = "rem-" + uniqueKey;
+                    }
+
                     String category = rem.optString("category", "reminder");
                     String priority = rem.optString("priority", "high");
                     String routeUrl = rem.optString("route", "");
@@ -176,7 +177,7 @@ public final class NotificationScheduler {
                         routeUrl = resolveReminderRoute(rem);
                     }
 
-                    int reqCode = EXACT_REQ_BASE + (Math.abs(tag.hashCode()) % 500000);
+                    int reqCode = EXACT_REQ_BASE + (Math.abs(uniqueKey.hashCode()) % 500000);
                     PendingIntent pi = buildExactAlarmPendingIntent(
                             context, reqCode, title,
                             buildReminderBody(title, note, dueDate, timeStr, leadMin),

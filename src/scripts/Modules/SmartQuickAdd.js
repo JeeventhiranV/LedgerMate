@@ -96,12 +96,14 @@
       ];
     }
 
-    // Count frequency of title + amount
+    // Count frequency of note/title + amount from real user history
     const freqMap = new Map();
-    const recent = txs.slice(-150); // check last 150 transactions
+    const recent = txs.slice(-150);
     for (const t of recent) {
-      if (!t.title || !t.amount) continue;
-      const key = `${t.title.trim()}:::${t.amount}:::${t.category || 'Other'}:::${t.mode || 'UPI'}`;
+      const titleStr = String(t.note || t.title || '').trim();
+      if (!titleStr || !t.amount) continue;
+      const modeStr = t.paymentMode || t.mode || t.account || 'UPI';
+      const key = `${titleStr}:::${t.amount}:::${t.category || 'Other'}:::${modeStr}`;
       freqMap.set(key, (freqMap.get(key) || 0) + 1);
     }
 

@@ -103,12 +103,18 @@
     const existing = document.getElementById('lm-fire-modal');
     if (existing) existing.remove();
 
-    // Auto-calculate initial net worth from window.state if available
+    // Auto-calculate initial net worth from canonical Net Worth / Wealth / Stocks state
     let autoNetWorth = 500000;
-    if (window.state) {
-      const invTotal = (window.state.investments || []).reduce((sum, i) => sum + (parseFloat(i.amount) || 0), 0);
-      const savTotal = (window.state.savings || []).reduce((sum, s) => sum + (parseFloat(s.amount) || 0), 0);
-      if (invTotal + savTotal > 0) autoNetWorth = invTotal + savTotal;
+    if (typeof window.getNetWorth === 'function') {
+      try {
+        const nw = window.getNetWorth();
+        if (Number.isFinite(nw) && nw > 0) autoNetWorth = Math.round(nw);
+      } catch (e) {}
+    } else if (window.state) {
+      const invTotal = (window.state.investments || []).reduce((sum, i) => sum + (parseFloat(i.currentValue || i.principal || i.amount) || 0), 0);
+      const savTotal = (window.state.savings || []).reduce((sum, s) => sum + (parseFloat(s.current ?? s.amount) || 0), 0);
+      const stockTotal = Number(window.LM_StockPortfolioService?.getPortfolioSummary?.()?.totalCurrentValue || 0);
+      if (invTotal + savTotal + stockTotal > 0) autoNetWorth = Math.round(invTotal + savTotal + stockTotal);
     }
 
     const modal = document.createElement('div');
@@ -311,7 +317,8 @@
 
   window.LM_MonteCarloFIRE = {
     runSimulation,
-    openFIREModal
+    openFIREModal,
+    open: openFIREModal
   };
 
   console.log('[LM] MonteCarloFIRE simulation module ready.');

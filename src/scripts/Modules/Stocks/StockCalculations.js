@@ -98,7 +98,13 @@
     var txList = (transactions || []).slice().sort(function (a, b) {
       var dateA = new Date(a.transaction_date || a.created_at || 0).getTime();
       var dateB = new Date(b.transaction_date || b.created_at || 0).getTime();
-      return dateA - dateB;
+      if (dateA !== dateB) return dateA - dateB;
+      var crA = a.created_at ? new Date(a.created_at).getTime() : 0;
+      var crB = b.created_at ? new Date(b.created_at).getTime() : 0;
+      if (crA !== crB) return crA - crB;
+      var tA = (a.transaction_type || a.type || 'BUY').toUpperCase() === 'BUY' ? 0 : 1;
+      var tB = (b.transaction_type || b.type || 'BUY').toUpperCase() === 'BUY' ? 0 : 1;
+      return tA - tB;
     });
 
     var qty = 0;

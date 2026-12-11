@@ -222,7 +222,10 @@
               t.category || '',
               t.account || '',
               String(t.amount || ''),
-              t.type === 'in' ? 'income' : 'expense',
+              t.type === 'in' ? 'income' : t.type === 'transfer' ? 'transfer' : 'expense',
+              t.toAccount || '',
+              t.refNo || '',
+              t.tags || '',
               t.date || '',
               t.createdAt ? new Date(t.createdAt).toLocaleString() : ''
             ].join(' ').toLowerCase();
@@ -234,12 +237,21 @@
         });
     },
 
-    /* ── Highlight Query Terms ── */
+    _esc(str) {
+      if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') {
+        return window.escapeHtml(str);
+      }
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    },
+
+    /* ── Highlight Query Terms (XSS-safe) ── */
     highlightText(text, term) {
-      if (!term || !text) return text || '';
-      const safeTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const safe = this._esc(text == null ? '' : String(text));
+      if (!term || !safe) return safe;
+      const safeTerm = this._esc(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const re = new RegExp(`(${safeTerm})`, 'gi');
-      return String(text).replace(re, '<mark>$1</mark>');
+      return safe.replace(re, '<mark>$1</mark>');
     },
 
     /* ── Row HTML Generator ── */
@@ -247,15 +259,22 @@
       const normCat = (t.category || '').trim();
       const icon = this.getCategoryIcon(normCat);
       const catDotColor = this.getCategoryColor(normCat);
-      const typeCls = t.type === 'in' ? 'income' : 'expense';
+      const isTransfer = t.type === 'transfer';
+      const typeCls = t.type === 'in' ? 'income' : isTransfer ? 'transfer' : 'expense';
       const simpleQ = (query && !query.includes(':') && !query.match(/^amount/)) ? query : '';
 
       // Badges
       const recurrenceBadge = t.recurrence && t.recurrence.toLowerCase() !== 'none'
-        ? `<span class="tx-badge-recur">🔁 ${t.recurrence.charAt(0).toUpperCase() + t.recurrence.slice(1)}</span>`
+        ? `<span class="tx-badge-recur">🔁 ${this._esc(t.recurrence.charAt(0).toUpperCase() + t.recurrence.slice(1))}</span>`
         : '';
       const autoBadge = t.recurringOrigin
         ? `<span class="tx-badge-auto" title="Auto-generated">⟳ Auto</span>`
+        : '';
+      const recBadge = t.reconciled
+        ? `<span class="tx-badge-auto" style="color:#10b981;background:rgba(16,185,129,0.12);" title="Reconciled with statement">✓ Reconciled</span>`
+        : '';
+      const refBadge = t.refNo
+        ? `<span class="tx-badge-auto" style="font-family:monospace;opacity:0.8;">#${this._esc(t.refNo)}</span>`
         : '';
 
       let interlinkBadge = '';
@@ -270,8 +289,8 @@
           business: { icon: '💼', name: 'Business Hub', target: 'business' }
         };
         const info = modLabels[srcMod] || { icon: '🔗', name: srcMod, target: srcMod };
-        const entityStr = t.interlink.entityName ? ` · ${t.interlink.entityName}` : '';
-        interlinkBadge = `<span class="tx-badge-interlink" data-mod="${info.target}" title="Interlinked from ${info.name}${entityStr}. Click to view source module.">${info.icon} ${info.name}${entityStr}</span>`;
+        const entityStr = t.interlink.entityName ? ` · ${this._esc(t.interlink.entityName)}` : '';
+        interlinkBadge = `<span class="tx-badge-interlink" data-mod="${this._esc(info.target)}" title="Interlinked from ${this._esc(info.name)}${entityStr}. Click to view source module.">${info.icon} ${this._esc(info.name)}${entityStr}</span>`;
       }
 
       // Format currency
@@ -279,8 +298,14 @@
         ? window.fmtINR(t.amount)
         : '₹' + Number(t.amount || 0).toLocaleString('en-IN');
 
+      const accDisplay = isTransfer && (t.toAccount || t.transferTo)
+        ? `${this.highlightText(t.account || '—', simpleQ)} → ${this.highlightText(t.toAccount || t.transferTo, simpleQ)}`
+        : this.highlightText(t.account || '—', simpleQ);
+      const amtPrefix = t.type === 'in' ? '+' : isTransfer ? '⇄ ' : '−';
+      const amtStyle = isTransfer ? ' style="color:#38bdf8;"' : '';
+
       return `
-        <div class="tx-item" data-id="${t.id}">
+        <div class="tx-item" data-id="${this._esc(t.id)}">
           <div class="tx-row">
             <div class="tx-left">
               <div class="tx-icon-dot" style="background:${catDotColor}22;border:1.5px solid ${catDotColor}66;">${icon}</div>
@@ -292,18 +317,18 @@
                     ${this.highlightText(t.category || 'Uncategorized', simpleQ)}
                   </span>
                   <span class="tx-meta-sep">·</span>
-                  <span class="tx-meta-acc">${this.highlightText(t.account || '—', simpleQ)}</span>
-                  <span class="tx-meta-sep">·</span><span class="tx-time">${t.date || ''}</span>
-                  ${recurrenceBadge}${autoBadge}${interlinkBadge}
+                  <span class="tx-meta-acc">${accDisplay}</span>
+                  <span class="tx-meta-sep">·</span><span class="tx-time">${this._esc(t.date || '')}</span>
+                  ${recurrenceBadge}${autoBadge}${recBadge}${refBadge}${interlinkBadge}
                 </div>
               </div>
             </div>
             <div class="tx-right">
-              <div class="tx-amount ${typeCls}">${t.type === 'in' ? '+' : '−'}${formattedAmount}</div>
+              <div class="tx-amount ${typeCls}"${amtStyle}>${amtPrefix}${formattedAmount}</div>
               <div class="tx-actions">
-                <button data-id="${t.id}" class="editTx"  title="Edit">✏️</button>
-                <button data-id="${t.id}" class="splitTx" title="Split">✂️</button>
-                <button data-id="${t.id}" class="delTx"   title="Delete">🗑️</button>
+                <button data-id="${this._esc(t.id)}" class="editTx"  title="Edit">✏️</button>
+                <button data-id="${this._esc(t.id)}" class="splitTx" title="Split">✂️</button>
+                <button data-id="${this._esc(t.id)}" class="delTx"   title="Delete">🗑️</button>
               </div>
             </div>
           </div>
