@@ -1,0 +1,187 @@
+/**
+ * Test Suite 13: Enterprise Gap Fixes, Tax Budget 2025, Opening Balances,
+ * Multi-Currency, Reconciliation, Security Hardening & Offline SW Asset Audit
+ */
+const path = require('path');
+const fs = require('fs');
+const { TestSuite, setupMockBrowser, assert } = require('./test_helper');
+
+const suite = new TestSuite('13: Enterprise Gap Fixes & Security Verification');
+const ROOT = path.resolve(__dirname, '..');
+
+setupMockBrowser();
+
+require(path.resolve(ROOT, 'src/scripts/Core/CurrencyFormatter.js'));
+require(path.resolve(ROOT, 'src/scripts/Core/DateUtils.js'));
+require(path.resolve(ROOT, 'src/scripts/Core/AppBus.js'));
+require(path.resolve(ROOT, 'src/scripts/Common/SharedToast.js'));
+require(path.resolve(ROOT, 'src/scripts/Core/TransactionService.js'));
+require(path.resolve(ROOT, 'src/scripts/Core/ReconciliationEngine.js'));
+require(path.resolve(ROOT, 'src/scripts/Modules/TaxIntelligence.js'));
+require(path.resolve(ROOT, 'src/scripts/Core/DashboardUpgrade.js'));
+require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
+
+(async () => {
+  // ── 1. Budget 2025 Tax Slabs & Sec 87A Rebate (₹12L Nil Tax) ────────────
+  await suite.it('TaxIntelligence: Budget 2025 (FY 2025-26) grants zero tax up to ₹12.75L salaried (Sec 87A ₹60k rebate)', () => {
+    assert(window.LM_TaxIntelligence && typeof window.LM_TaxIntelligence.calculateIncomeTax === 'function');
+    const res25 = window.LM_TaxIntelligence.calculateIncomeTax(1275000, {}, { isSalaried: true, fy: '2025-26' });
+    assert.strictEqual(res25.newRegime.standardDeduction, 75000);
+    assert.strictEqual(res25.newRegime.taxableIncome, 1200000);
+    assert.strictEqual(res25.newRegime.finalTax, 0, `Expected ₹0 finalTax under Budget 2025 for ₹12.75L salaried, got ${res25.newRegime.finalTax}`);
+
+    // Legacy FY 2024-25 still supported accurately when toggled
+    const res24 = window.LM_TaxIntelligence.calculateIncomeTax(1275000, {}, { isSalaried: true, fy: '2024-25' });
+    assert(res24.newRegime.finalTax > 70000, `Expected >₹70k tax under legacy FY 2024-25 slabs, got ${res24.newRegime.finalTax}`);
+  });
+
+  // ── 2. ReconciliationEngine: Account Statement Variance ──────────────────
+  await suite.it('ReconciliationEngine: computeAccountVariance detects matched vs credit/debit adjustment', () => {
+    const summaries = {
+      HDFC: { income: 50000, expense: 12000, openingBalance: 10000, balance: 48000 }
+    };
+    const matched = window.LM_ReconciliationEngine.computeAccountVariance('HDFC', 48000, summaries, []);
+    assert.strictEqual(matched.status, 'matched');
+    assert.strictEqual(matched.variance, 0);
+
+    const creditDiff = window.LM_ReconciliationEngine.computeAccountVariance('HDFC', 49500.5, summaries, []);
+    assert.strictEqual(creditDiff.status, 'variance');
+    assert.strictEqual(creditDiff.adjustmentType, 'in');
+    assert.strictEqual(creditDiff.adjustmentAmount, 1500.5);
+
+    const debitDiff = window.LM_ReconciliationEngine.computeAccountVariance('HDFC', 46000, summaries, []);
+    assert.strictEqual(debitDiff.status, 'variance');
+    assert.strictEqual(debitDiff.adjustmentType, 'out');
+    assert.strictEqual(debitDiff.adjustmentAmount, 2000);
+  });
+
+  // ── 3. TransactionService: Multi-Currency & Receipt Badges + XSS Escaping ─
+  await suite.it('TransactionService: buildRowHTML renders FX & receipt badges and escapes XSS payloads', () => {
+    const html = window.LM_TransactionService.buildRowHTML({
+      id: 'tx_fx_1',
+      type: 'out',
+      amount: 3780,
+      originalAmount: 45,
+      currency: 'USD',
+      fxRate: 84,
+      hasReceipt: true,
+      category: 'Shopping',
+      account: 'HDFC',
+      note: '<img src=x onerror=alert(1)> Cloud Hosting',
+      date: '2026-12-10',
+      interlink: { sourceModule: 'business', entityName: '<b>Acme</b>' }
+    });
+    assert(html.includes('💱 45 USD'), 'Missing multi-currency FX badge');
+    assert(html.includes('🧾'), 'Missing receipt attachment badge');
+    assert(!html.includes('<img src=x'), 'Raw unescaped HTML tag found in transaction row');
+    assert(html.includes('&lt;img src=x'), 'XSS payload should be HTML-escaped');
+  });
+
+  // ── 4. SharedToast: Branded Async LM_Dialog Export ───────────────────────
+  await suite.it('SharedToast: exports async LM_Dialog.confirm and LM_Dialog.alert helpers', () => {
+    assert(window.LM_Dialog && typeof window.LM_Dialog.confirm === 'function', 'LM_Dialog.confirm missing');
+    assert(typeof window.LM_Dialog.alert === 'function', 'LM_Dialog.alert missing');
+  });
+
+  // ── 5. DashboardUpgrade: XSS Escaping in Recent Activity ─────────────────
+  await suite.it('DashboardUpgrade: renderDailyRecentActivity escapes malicious HTML in note/category/account', () => {
+    const listEl = document.createElement('div');
+    listEl.id = 'dashRecentActivityList';
+    document.body.appendChild(listEl);
+
+    global.state = global.state || {};
+    window.state = global.state;
+    global.state.transactions = [{
+      id: 'tx_xss_1',
+      type: 'out',
+      amount: 500,
+      category: '<script>evil()</script>',
+      account: 'Cash<svg onload=alert(1)>',
+      note: 'Lunch <img src=x onerror=alert(2)>',
+      date: '2026-12-10'
+    }];
+
+    assert(window.LM_DashboardUpgrade && typeof window.LM_DashboardUpgrade.renderDailyRecentActivity === 'function', 'LM_DashboardUpgrade.renderDailyRecentActivity should be exported');
+    window.LM_DashboardUpgrade.renderDailyRecentActivity();
+    const outHtml = listEl.innerHTML;
+    assert(!outHtml.includes('<script>evil()</script>'), 'Script tag was not escaped');
+    assert(!outHtml.includes('<img src=x'), 'Img tag was not escaped');
+    assert(outHtml.includes('&lt;script&gt;'), 'Expected escaped script string');
+  });
+
+  // ── 6. Common.js Enterprise Integrity Checks (Opening Bal, Queue, Budget) ─
+  await suite.it('Common.js: Account Opening Balances + asOfDate filter, Recurring Queue & Budget flagChanged guard', () => {
+    const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
+    assert(commonCode.includes("lm:sync:e2ee-locked"), 'Missing E2EE unlock listener in Common.js');
+    assert(commonCode.includes('openAccountOpeningBalanceModal'), 'Missing Account Opening Balance modal');
+    assert(commonCode.includes('openBalanceReconcileModal'), 'Missing Account Reconciliation modal');
+    assert(commonCode.includes('_lmPendingRecurringQueue'), 'Missing Recurring confirmation queue');
+    assert(commonCode.includes('accountProfiles'), 'Missing accountProfiles support in getAccountSummaries');
+    assert(commonCode.includes('flagChanged'), 'Missing budget flagChanged mutation guard');
+
+    // Verify helper logic behavior in sandbox using pure extraction of _advanceRecurDateISO & getAccountSummaries
+    const fnMatch = commonCode.match(/function getAccountSummaries\(\)\s*\{[\s\S]*?\n\}/);
+    assert(fnMatch, 'Could not locate getAccountSummaries function');
+    const runner = new Function('state', `${fnMatch[0]}; return getAccountSummaries();`);
+    const result = runner({
+      dropdowns: { accounts: ['HDFC', 'Cash'] },
+      settings: {
+        accountProfiles: {
+          HDFC: { openingBalance: 100000, asOfDate: '2026-12-01', type: 'Bank' }
+        }
+      },
+      transactions: [
+        { account: 'HDFC', type: 'in', amount: 50000, date: '2026-11-25' }, // before asOfDate -> ignored
+        { account: 'HDFC', type: 'out', amount: 5000, date: '2026-12-05' }, // after asOfDate -> counted
+        { account: 'Cash', type: 'in', amount: 2000, date: '2026-12-06' }
+      ]
+    });
+    assert.strictEqual(result.HDFC.balance, 95000, `Expected HDFC balance 95000 (100k open - 5k post-asOfDate), got ${result.HDFC.balance}`);
+    assert.strictEqual(result.HDFC.openingBalance, 100000);
+    assert.strictEqual(result.Cash.balance, 2000);
+  });
+
+  // ── 7. CloudSync & ReceiptVault Security & Bandwidth Checks ──────────────
+  await suite.it('CloudSync & ReceiptVault: Signed URLs (no getPublicUrl) & duplicate receipt dataUrl slimming', () => {
+    const vaultCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'), 'utf8');
+    assert(!vaultCode.includes('getPublicUrl'), 'ReceiptVault should not rely on public unauthenticated getPublicUrl');
+    assert(vaultCode.includes('createSignedUrl'), 'ReceiptVault must use expiring createSignedUrl');
+    assert(typeof window.LM_ReceiptVault?.linkReceiptToTransaction === 'function', 'linkReceiptToTransaction must be exported');
+
+    const syncCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/CloudSync.js'), 'utf8');
+    assert(syncCode.includes('getLastPayloadStats'), 'CloudSync must expose getLastPayloadStats');
+    assert(syncCode.includes('cloudSynced') && syncCode.includes('delete copy.dataUrl'), 'CloudSync must strip duplicate base64 dataUrl on cloud-backed receipts');
+  });
+
+  // ── 8. Index.html CSP & 100% Service Worker Asset Sync Parity ───────────
+  await suite.it('Security & Offline Parity: CSP meta present and 100% of index.html scripts/styles cached in service-worker.js', () => {
+    const html = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
+    const sw = fs.readFileSync(path.resolve(ROOT, 'service-worker.js'), 'utf8');
+
+    assert(html.includes('http-equiv="Content-Security-Policy"'), 'Missing CSP meta tag in index.html');
+
+    const assetRegex = /(?:href|src)="(\.\/(?:assets|src)\/[^"?#]+)(?:\?[^"]*)?"/g;
+    const htmlAssets = new Set();
+    let m;
+    while ((m = assetRegex.exec(html)) !== null) {
+      htmlAssets.add(m[1]);
+    }
+
+    const missingFromSw = [];
+    const missingFromDisk = [];
+    htmlAssets.forEach((rel) => {
+      if (!sw.includes(`'${rel}'`) && !sw.includes(`"${rel}"`)) {
+        missingFromSw.push(rel);
+      }
+      const abs = path.resolve(ROOT, rel);
+      if (!fs.existsSync(abs)) {
+        missingFromDisk.push(rel);
+      }
+    });
+
+    assert.strictEqual(missingFromDisk.length, 0, `Broken HTML asset paths missing on disk: ${missingFromDisk.join(', ')}`);
+    assert.strictEqual(missingFromSw.length, 0, `Assets loaded by index.html missing from service-worker STATIC_ASSETS: ${missingFromSw.join(', ')}`);
+  });
+
+  suite.summary();
+})();

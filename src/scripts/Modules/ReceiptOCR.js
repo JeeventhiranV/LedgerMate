@@ -149,27 +149,28 @@
             <input type="file" id="ocrFileInput" accept="image/*" style="display:none;" />
           </div>
 
-          <!-- Preview & Extracted Fields -->
+          <!-- Preview & Editable Extracted Fields -->
           <div id="ocrResultsWrap" style="display:none;background:rgba(16,185,129,0.05);border:1px solid rgba(16,185,129,0.3);border-radius:12px;padding:14px;">
-            <div style="font-size:12px;font-weight:700;color:#10b981;margin-bottom:10px;display:flex;align-items:center;gap:6px;">
-              <span>✅ Extracted Data</span>
+            <div style="font-size:12px;font-weight:700;color:#10b981;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span>✅ Extracted Receipt Details (Editable)</span>
+              <span id="ocrEngineBadge" style="font-size:10px;color:var(--text-3,#94a3b8);font-weight:500;"></span>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;">
               <div>
-                <span style="color:var(--text-3, #8896b8);font-size:10px;display:block;">Merchant:</span>
-                <strong id="ocrResMerchant" style="font-size:13px;">-</strong>
+                <label style="color:var(--text-3, #8896b8);font-size:10px;display:block;margin-bottom:2px;">Merchant / Note</label>
+                <input id="ocrResMerchant" type="text" class="form-input" style="padding:6px 8px;font-size:12.5px;width:100%;" />
               </div>
               <div>
-                <span style="color:var(--text-3, #8896b8);font-size:10px;display:block;">Total Amount:</span>
-                <strong id="ocrResAmount" style="font-size:14px;color:#10b981;">₹0.00</strong>
+                <label style="color:var(--text-3, #8896b8);font-size:10px;display:block;margin-bottom:2px;">Total Amount (₹)</label>
+                <input id="ocrResAmount" type="number" step="0.01" min="0" class="form-input" style="padding:6px 8px;font-size:12.5px;width:100%;font-weight:700;color:#10b981;" />
               </div>
               <div>
-                <span style="color:var(--text-3, #8896b8);font-size:10px;display:block;">Category:</span>
-                <span id="ocrResCategory">-</span>
+                <label style="color:var(--text-3, #8896b8);font-size:10px;display:block;margin-bottom:2px;">Category</label>
+                <input id="ocrResCategory" type="text" class="form-input" style="padding:6px 8px;font-size:12.5px;width:100%;" />
               </div>
               <div>
-                <span style="color:var(--text-3, #8896b8);font-size:10px;display:block;">Date:</span>
-                <span id="ocrResDate">-</span>
+                <label style="color:var(--text-3, #8896b8);font-size:10px;display:block;margin-bottom:2px;">Date</label>
+                <input id="ocrResDate" type="date" class="form-input" style="padding:6px 8px;font-size:12.5px;width:100%;" />
               </div>
             </div>
           </div>
@@ -212,43 +213,58 @@
 
     dropZone.onclick = () => fileInput.click();
 
-    function handleFile(file) {
+    async function handleFile(file) {
       if (!file || !file.type.startsWith('image/')) {
         if (typeof showToast === 'function') showToast('Please select a valid image file', 'warning');
         return;
       }
       selectedFile = file;
+      const escName = String(file.name || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       dropZone.innerHTML = `
         <div style="font-size:24px;">🔄</div>
-        <div style="font-size:12px;font-weight:600;margin-top:6px;">Analyzing receipt image...</div>
+        <div style="font-size:12px;font-weight:600;margin-top:6px;">Running on-device text scan...</div>
       `;
 
-      // Read image and simulate pattern recognition / EXIF / filename parser
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        // Simple heuristics: Parse filename & fallback metadata
-        const fileNameHeuristics = file.name;
-        const parsed = parseReceiptText(fileNameHeuristics);
+      let detectedText = '';
+      let engineMode = 'Editable Manual + Filename';
 
-        setTimeout(() => {
-          currentParsedData = parsed;
-          dropZone.innerHTML = `
-            <div style="font-size:24px;">🖼️</div>
-            <div style="font-size:12px;font-weight:600;color:#10b981;">${file.name}</div>
-            <div style="font-size:10px;color:var(--text-3,#8896b8);">${(file.size / 1024).toFixed(1)} KB (Ready to upload to WebP Vault)</div>
-          `;
+      // Attempt native browser on-device OCR (TextDetector API on Chrome / Android WebView)
+      if (typeof window !== 'undefined' && typeof window.TextDetector === 'function' && typeof createImageBitmap === 'function') {
+        try {
+          const bmp = await createImageBitmap(file);
+          const detector = new window.TextDetector();
+          const blocks = await detector.detect(bmp);
+          if (bmp && typeof bmp.close === 'function') bmp.close();
+          if (Array.isArray(blocks) && blocks.length > 0) {
+            detectedText = blocks.map(b => b.rawValue || '').filter(Boolean).join('\n');
+            if (detectedText.trim()) engineMode = 'On-Device TextDetector OCR';
+          }
+        } catch (ocrErr) {}
+      }
 
-          document.getElementById('ocrResMerchant').textContent = parsed.merchant;
-          document.getElementById('ocrResAmount').textContent = '₹' + (parsed.amount > 0 ? parsed.amount.toFixed(2) : '0.00');
-          document.getElementById('ocrResCategory').textContent = parsed.category;
-          document.getElementById('ocrResDate').textContent = parsed.date;
+      const sourceText = detectedText.trim() ? detectedText : file.name;
+      const parsed = parseReceiptText(sourceText);
+      if (!detectedText.trim() && parsed.amount === 0) {
+        engineMode = 'Image Ready — Review / Enter Amount';
+      }
 
-          resultsWrap.style.display = 'block';
-          applyBtn.disabled = false;
-          applyBtn.style.opacity = '1';
-        }, 300);
-      };
-      reader.readAsDataURL(file);
+      currentParsedData = parsed;
+      dropZone.innerHTML = `
+        <div style="font-size:24px;">🖼️</div>
+        <div style="font-size:12px;font-weight:600;color:#10b981;">${escName}</div>
+        <div style="font-size:10px;color:var(--text-3,#8896b8);">${(file.size / 1024).toFixed(1)} KB (WebP Private Vault Ready)</div>
+      `;
+
+      document.getElementById('ocrResMerchant').value = parsed.merchant || '';
+      document.getElementById('ocrResAmount').value = parsed.amount > 0 ? parsed.amount.toFixed(2) : '';
+      document.getElementById('ocrResCategory').value = parsed.category || 'Shopping';
+      document.getElementById('ocrResDate').value = parsed.date || new Date().toISOString().slice(0, 10);
+      const badgeEl = document.getElementById('ocrEngineBadge');
+      if (badgeEl) badgeEl.textContent = engineMode;
+
+      resultsWrap.style.display = 'block';
+      applyBtn.disabled = false;
+      applyBtn.style.opacity = '1';
     }
 
     fileInput.onchange = (e) => {
@@ -261,10 +277,12 @@
       const parsed = parseReceiptText(text);
       currentParsedData = parsed;
 
-      document.getElementById('ocrResMerchant').textContent = parsed.merchant;
-      document.getElementById('ocrResAmount').textContent = '₹' + (parsed.amount > 0 ? parsed.amount.toFixed(2) : '0.00');
-      document.getElementById('ocrResCategory').textContent = parsed.category;
-      document.getElementById('ocrResDate').textContent = parsed.date;
+      document.getElementById('ocrResMerchant').value = parsed.merchant || '';
+      document.getElementById('ocrResAmount').value = parsed.amount > 0 ? parsed.amount.toFixed(2) : '';
+      document.getElementById('ocrResCategory').value = parsed.category || 'Shopping';
+      document.getElementById('ocrResDate').value = parsed.date || new Date().toISOString().slice(0, 10);
+      const badgeEl = document.getElementById('ocrEngineBadge');
+      if (badgeEl) badgeEl.textContent = 'SMS / Text Parser';
 
       resultsWrap.style.display = 'block';
       applyBtn.disabled = false;
@@ -272,48 +290,56 @@
     };
 
     applyBtn.onclick = async () => {
-      if (!currentParsedData) return;
+      const finalData = Object.assign({}, currentParsedData || {}, {
+        merchant: document.getElementById('ocrResMerchant')?.value?.trim() || 'Receipt Expense',
+        amount: parseFloat(document.getElementById('ocrResAmount')?.value || 0) || 0,
+        category: document.getElementById('ocrResCategory')?.value?.trim() || 'Other',
+        date: document.getElementById('ocrResDate')?.value || new Date().toISOString().slice(0, 10)
+      });
 
-      // Upload image to WebP Vault cleanly (awaited)
+      let uploadedRecord = null;
       if (selectedFile && window.LM_ReceiptVault) {
         try {
-          await window.LM_ReceiptVault.uploadReceipt(selectedFile, {
-            merchant: currentParsedData.merchant,
-            amount: currentParsedData.amount,
-            date: currentParsedData.date,
+          uploadedRecord = await window.LM_ReceiptVault.uploadReceipt(selectedFile, {
+            merchant: finalData.merchant,
+            amount: finalData.amount,
+            date: finalData.date,
             fileName: selectedFile.name
           });
         } catch (e) {
           console.warn('[ReceiptOCR] Receipt vault upload error:', e);
         }
       }
+      if (uploadedRecord && uploadedRecord.id) {
+        finalData.receiptId = uploadedRecord.id;
+      }
 
       if (typeof onFillCallback === 'function') {
-        onFillCallback(currentParsedData);
+        onFillCallback(finalData);
       } else {
-        // Match real Add/Edit Transaction modal DOM IDs (#tx_note, #tx_amount, #tx_category, #tx_date)
         const descEl = document.getElementById('tx_note') || document.getElementById('desc') || document.getElementById('txDescription');
         const amtEl = document.getElementById('tx_amount') || document.getElementById('amount') || document.getElementById('txAmount');
         const catEl = document.getElementById('tx_category') || document.getElementById('category') || document.getElementById('txCategory');
         const dateEl = document.getElementById('tx_date') || document.getElementById('date') || document.getElementById('txDate');
 
         if (amtEl || descEl) {
-          if (descEl) descEl.value = currentParsedData.merchant;
-          if (amtEl && currentParsedData.amount > 0) amtEl.value = currentParsedData.amount;
-          if (catEl && currentParsedData.category) catEl.value = currentParsedData.category;
-          if (dateEl && currentParsedData.date) dateEl.value = currentParsedData.date;
+          if (descEl) descEl.value = finalData.merchant;
+          if (amtEl && finalData.amount > 0) amtEl.value = finalData.amount;
+          if (catEl && finalData.category) catEl.value = finalData.category;
+          if (dateEl && finalData.date) dateEl.value = finalData.date;
         } else if (typeof window.openAddTransactionModal === 'function') {
           window.openAddTransactionModal({
             type: 'out',
-            amount: currentParsedData.amount > 0 ? currentParsedData.amount : '',
-            category: currentParsedData.category || 'Other',
-            note: currentParsedData.merchant || '',
-            date: currentParsedData.date
+            amount: finalData.amount > 0 ? finalData.amount : '',
+            category: finalData.category || 'Other',
+            note: finalData.merchant || '',
+            date: finalData.date,
+            receiptId: finalData.receiptId || ''
           });
         }
 
         if (typeof showToast === 'function') {
-          showToast(`✅ Auto-filled: ${currentParsedData.merchant} (₹${currentParsedData.amount})`, 'success');
+          showToast(`✅ Auto-filled: ${finalData.merchant} (₹${finalData.amount})`, 'success');
         }
       }
 

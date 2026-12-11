@@ -688,6 +688,12 @@
       const refBadge = t.refNo
         ? `<span class="tx-badge-auto" style="font-family:monospace;opacity:0.8;">#${this._esc(t.refNo)}</span>`
         : '';
+      const fxBadge = (t.currency && t.currency !== 'INR' && t.originalAmount)
+        ? `<span class="tx-badge-auto" style="color:#a78bfa;background:rgba(167,139,250,0.12);" title="FX Rate: 1 ${this._esc(t.currency)} ≈ ₹${this._esc(t.fxRate || '')}">💱 ${this._esc(t.originalAmount)} ${this._esc(t.currency)}</span>`
+        : '';
+      const rcptBadge = (t.hasReceipt || t.receiptId)
+        ? `<span class="tx-badge-auto" style="color:#38bdf8;" title="Receipt attached">🧾</span>`
+        : '';
 
       let interlinkBadge = '';
       if (t.interlink && t.interlink.sourceModule) {
@@ -734,7 +740,7 @@
                   <span class="tx-meta-sep">·</span>
                   <span class="tx-meta-acc">${accDisplay}</span>
                   <span class="tx-meta-sep">·</span><span class="tx-time">${this._esc(t.date || '')}</span>
-                  ${recurrenceBadge}${autoBadge}${recBadge}${modeBadge}${refBadge}${interlinkBadge}
+                  ${recurrenceBadge}${autoBadge}${recBadge}${modeBadge}${fxBadge}${rcptBadge}${refBadge}${interlinkBadge}
                 </div>
               </div>
             </div>

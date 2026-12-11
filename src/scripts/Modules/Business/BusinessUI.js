@@ -887,7 +887,10 @@
     },
 
     deleteBusiness: async function (bizId) {
-      if (!confirm('Are you sure you want to delete this business and all its entries? This cannot be undone.')) return;
+      var ok = window.LM_Dialog?.confirm
+        ? await window.LM_Dialog.confirm('Are you sure you want to delete this business and all its entries? This cannot be undone.', { title: 'Delete Business Profile', confirmText: 'Delete', danger: true })
+        : confirm('Are you sure you want to delete this business and all its entries? This cannot be undone.');
+      if (!ok) return;
       var service = _getService();
       if (!service) return;
       await service.deleteBusiness(bizId);
@@ -897,7 +900,10 @@
     },
 
     deleteTx: async function (txId) {
-      if (!confirm('Delete this transaction entry?')) return;
+      var ok = window.LM_Dialog?.confirm
+        ? await window.LM_Dialog.confirm('Delete this transaction entry?', { title: 'Delete Business Entry', confirmText: 'Delete', danger: true })
+        : confirm('Delete this transaction entry?');
+      if (!ok) return;
       var service = _getService();
       if (!service) return;
       await service.deleteTransaction(txId);

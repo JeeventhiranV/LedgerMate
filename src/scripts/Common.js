@@ -2367,7 +2367,10 @@ async function handleDeleteTx(id) {
     }
   }
 
-  if (!confirm('Are you sure you want to delete this transaction?')) return;
+  const okConfirm = window.LM_Dialog?.confirm
+    ? await window.LM_Dialog.confirm('Delete this transaction?', { title: 'Delete Transaction', confirmText: 'Delete', danger: true })
+    : confirm('Are you sure you want to delete this transaction?');
+  if (!okConfirm) return;
   try {
     const deletedTx = (state.transactions || []).find((x) => x.id === id);
     await del('transactions', id);
@@ -2445,12 +2448,20 @@ function openInspectTransactionModal(id) {
       <div>
         ${metaRow('Date', esc(t.date || '—'))}
         ${metaRow('Account', acctText)}
+        ${(t.currency && t.currency !== 'INR') ? metaRow('Original Currency', `${esc(t.originalAmount || '')} ${esc(t.currency)}${t.fxRate ? ` (1 ${esc(t.currency)} ≈ ₹${esc(t.fxRate)})` : ''}`) : ''}
         ${metaRow('Payment Mode', esc(t.paymentMode || ''))}
         ${metaRow('UTR / Ref #', t.refNo ? `<span style="font-family:var(--font-m);">${esc(t.refNo)}</span>` : '')}
         ${metaRow('Tags', esc(t.tags || ''))}
         ${metaRow('Recurrence', t.recurrence && t.recurrence !== 'none' && t.recurrence !== 'None' ? esc(t.recurrence) : '')}
         ${metaRow('Reconciled', t.reconciled ? '<span style="color:var(--emerald);">✓ Verified with Statement</span>' : '<span style="color:var(--text-3);">Unreconciled</span>')}
         ${t.interlink?.sourceModule ? metaRow('Source Module', esc(`${t.interlink.sourceModule}${t.interlink.entityName ? ' · ' + t.interlink.entityName : ''}`)) : ''}
+      </div>
+      <div id="inspectReceiptsBox" style="padding:10px;border-radius:10px;background:var(--bg3);border:1px solid var(--border);font-size:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span style="font-weight:600;color:var(--text-2);">🧾 Attached Receipts</span>
+          <button type="button" id="inspectAttachRcptBtn" class="lm-btn lm-btn-secondary" style="padding:4px 10px;font-size:11px;">📎 Attach Receipt</button>
+        </div>
+        <div id="inspectReceiptsList" style="margin-top:8px;color:var(--text-3);font-size:11px;">Checking vault…</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:4px;">
         <button type="button" id="inspectToggleRecBtn" class="lm-btn lm-btn-secondary" style="flex:1;min-width:120px;">${t.reconciled ? 'Mark Unreconciled' : '✓ Mark Reconciled'}</button>
@@ -2468,6 +2479,49 @@ function openInspectTransactionModal(id) {
   };
 
   setTimeout(() => {
+    // Load attached receipts asynchronously
+    (async () => {
+      const listBox = document.getElementById('inspectReceiptsList');
+      if (!listBox) return;
+      if (!window.LM_ReceiptVault?.getReceiptsForTransaction) {
+        listBox.textContent = 'Receipt Vault unavailable.';
+        return;
+      }
+      const matches = await window.LM_ReceiptVault.getReceiptsForTransaction(t.id);
+      if (!matches.length) {
+        listBox.textContent = 'No receipt photo linked yet.';
+        return;
+      }
+      const urls = await Promise.all(matches.map(r => window.LM_ReceiptVault.resolveReceiptUrl ? window.LM_ReceiptVault.resolveReceiptUrl(r) : (r.dataUrl || r.signedUrl || '')));
+      listBox.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;">${matches.map((r, i) => {
+        const src = urls[i] || '';
+        return src
+          ? `<a href="${esc(src)}" target="_blank" rel="noopener" style="display:block;border:1px solid var(--border);border-radius:8px;overflow:hidden;"><img src="${esc(src)}" alt="Receipt" style="width:68px;height:68px;object-fit:cover;display:block;" /></a>`
+          : `<span class="tx-badge-auto">🧾 ${esc(r.fileName || 'Receipt')}</span>`;
+      }).join('')}</div>`;
+    })();
+
+    const attachBtn = document.getElementById('inspectAttachRcptBtn');
+    if (attachBtn) {
+      attachBtn.onclick = () => {
+        if (!window.LM_ReceiptOCR?.openReceiptScannerModal) {
+          showToast('Receipt scanner module not loaded', 'warning');
+          return;
+        }
+        window.LM_ReceiptOCR.openReceiptScannerModal(async (data) => {
+          if (data?.receiptId && window.LM_ReceiptVault?.linkReceiptToTransaction) {
+            await window.LM_ReceiptVault.linkReceiptToTransaction(data.receiptId, t.id);
+            t.hasReceipt = true;
+            t.receiptId = data.receiptId;
+            await put('transactions', t);
+            renderAll();
+            openInspectTransactionModal(t.id);
+            showToast('🧾 Receipt attached to transaction', 'success');
+          }
+        });
+      };
+    }
+
     const recBtn = document.getElementById('inspectToggleRecBtn');
     if (recBtn) {
       recBtn.onclick = async () => {
@@ -2724,7 +2778,10 @@ function _initTxLedgerControls() {
   document.getElementById('txBulkDeleteBtn')?.addEventListener('click', async () => {
     const ids = Array.from(st.selectedIds);
     if (!ids.length) { showToast('Select at least one transaction', 'info'); return; }
-    if (!confirm(`Delete ${ids.length} selected transaction${ids.length === 1 ? '' : 's'}?`)) return;
+    const okDel = window.LM_Dialog?.confirm
+      ? await window.LM_Dialog.confirm(`Delete ${ids.length} selected transaction${ids.length === 1 ? '' : 's'}?`, { title: 'Delete Selected', confirmText: 'Delete All', danger: true })
+      : confirm(`Delete ${ids.length} selected transaction${ids.length === 1 ? '' : 's'}?`);
+    if (!okDel) return;
     const removed = await window.LM_TransactionService.bulkDelete(ids);
     state.transactions = (state.transactions || []).filter(t => !st.selectedIds.has(t.id));
     st.selectedIds.clear();
@@ -2902,6 +2959,7 @@ function refreshRecentList(force = false) {
   _renderTxSummaryStrip(queryRes.summary, queryRes.totalDatasetCount);
   _renderTxLedgerFooter(items.length, queryRes.allMatchedCount, queryRes.totalDatasetCount, queryRes.hasMore, listEl);
   _updateTxBulkBar();
+  if (typeof window._renderRecurringQueueBanner === 'function') window._renderRecurringQueueBanner();
 
   if (items.length === 0) {
     if (window._lmRecentListVirtual) {
@@ -3274,13 +3332,21 @@ function openAddTransactionModal(prefill = {}) {
             </div>
             <input type="hidden" id="tx_type" value="${prefill.type || 'out'}">
 
-            <!-- AMOUNT -->
-            <div class="atx-amount-wrap">
-              <span class="atx-currency-symbol">₹</span>
+            <!-- AMOUNT + MULTI-CURRENCY -->
+            <div class="atx-amount-wrap" style="display:flex;align-items:center;gap:6px;">
+              <select id="tx_currency" aria-label="Currency" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:6px 8px;color:var(--teal);font-weight:700;font-size:12px;cursor:pointer;">
+                <option value="INR" selected>₹ INR</option>
+                <option value="USD">$ USD</option>
+                <option value="EUR">€ EUR</option>
+                <option value="GBP">£ GBP</option>
+                <option value="AED">د.إ AED</option>
+                <option value="SGD">S$ SGD</option>
+              </select>
               <input id="tx_amount" type="number" step="0.01" min="0.01" inputmode="decimal"
                      class="atx-amount-input" placeholder="0.00"
-                     value="${prefill.amount || ''}" required autofocus />
+                     value="${prefill.amount || ''}" required autofocus style="flex:1;" />
             </div>
+            <div id="atxFxPreview" style="display:none;font-size:11px;color:var(--teal);margin:-6px 0 8px;font-family:var(--font-m);"></div>
             <!-- Quick chips -->
             <div class="atx-chips">
               ${amtChips.map(v => `<button type="button" class="atx-chip" data-amt="${v}">+${v >= 1000 ? (v/1000)+'k' : v}</button>`).join('')}
@@ -3432,20 +3498,58 @@ function openAddTransactionModal(prefill = {}) {
     };
   });
 
+  // Currency FX live preview
+  const _fxConvertToINR = (amt, cur) => {
+    if (!cur || cur === 'INR' || !amt) return { inr: amt, rate: 1 };
+    if (window.LM_FXRateService && typeof window.LM_FXRateService.convert === 'function') {
+      try {
+        const res = window.LM_FXRateService.convert(amt, cur, 'INR');
+        const val = typeof res === 'number' ? res : Number(res?.converted || res?.amount || 0);
+        if (val > 0) return { inr: Number(val.toFixed(2)), rate: Number((val / amt).toFixed(4)) };
+      } catch (e) {}
+    }
+    const fallbackRates = { USD: 85, EUR: 90, GBP: 108, AED: 23.1, SGD: 63.5 };
+    const rate = fallbackRates[cur] || 1;
+    return { inr: Number((amt * rate).toFixed(2)), rate };
+  };
+  const _updateFxPreview = () => {
+    const cur = document.getElementById('tx_currency')?.value || 'INR';
+    const rawAmt = parseFloat(document.getElementById('tx_amount')?.value || 0);
+    const prevEl = document.getElementById('atxFxPreview');
+    if (!prevEl) return;
+    if (cur === 'INR' || !rawAmt || rawAmt <= 0) {
+      prevEl.style.display = 'none';
+      return;
+    }
+    const conv = _fxConvertToINR(rawAmt, cur);
+    prevEl.style.display = 'block';
+    prevEl.textContent = `💱 Converted to Ledger Base: ${fmtINR(conv.inr)} (1 ${cur} ≈ ₹${conv.rate})`;
+  };
+  document.getElementById('tx_currency')?.addEventListener('change', _updateFxPreview);
+  document.getElementById('tx_amount')?.addEventListener('input', _updateFxPreview);
+
   document.getElementById('txForm').onsubmit = async (e) => {
     e.preventDefault();
-    const amount = Number(document.getElementById('tx_amount').value || 0);
-    if (!amount || amount <= 0) {
+    const rawAmount = Number(document.getElementById('tx_amount').value || 0);
+    if (!rawAmount || rawAmount <= 0) {
       document.getElementById('tx_amount').classList.add('input-error');
       showToast('Enter a valid amount', 'error');
       return;
     }
+    const selCurrency = document.getElementById('tx_currency')?.value || 'INR';
+    const fxConv = _fxConvertToINR(rawAmount, selCurrency);
+    const amount = selCurrency === 'INR' ? rawAmount : fxConv.inr;
     const txTypeVal = document.getElementById('tx_type').value;
     const txObj = {
       id,
       date: document.getElementById('tx_date').value,
       type: txTypeVal,
       amount,
+      currency:   selCurrency,
+      originalAmount: selCurrency !== 'INR' ? rawAmount : undefined,
+      fxRate:     selCurrency !== 'INR' ? fxConv.rate : undefined,
+      receiptId:  prefill.receiptId || undefined,
+      hasReceipt: Boolean(prefill.receiptId),
       account:    document.getElementById('tx_account').value,
       toAccount:  txTypeVal === 'transfer' ? (document.getElementById('tx_toAccount')?.value || '') : undefined,
       category:   document.getElementById('tx_category').value,
@@ -3501,6 +3605,9 @@ function openAddTransactionModal(prefill = {}) {
 
       await put('transactions', txObj);
       state.transactions.push(txObj);
+      if (txObj.receiptId && window.LM_ReceiptVault?.linkReceiptToTransaction) {
+        try { await window.LM_ReceiptVault.linkReceiptToTransaction(txObj.receiptId, txObj.id); } catch (_) {}
+      }
 
       // Close modal safely
       if (typeof closeModal === 'function') {
@@ -3601,6 +3708,7 @@ const spent = transactions
       const percentUsed = (spent / limit) * 100;
       const end = new Date(endDate);
       const daysLeft = Math.ceil((end - today) / (1000 * 60 * 60 * 24));
+      let flagChanged = false;
 
       // 🔔 Threshold alert
       if (percentUsed >= alertThresholdPercent && !budget.alertedThreshold) {
@@ -3613,6 +3721,7 @@ const spent = transactions
           category
         });
         budget.alertedThreshold = true;
+        flagChanged = true;
       }
 
       // ❌ Over 100% critical alert
@@ -3627,6 +3736,7 @@ const spent = transactions
         });
         budget.alertedExceeded = true;
         budget.exceeded = true;
+        flagChanged = true;
       }
 
       // ⏱️ Budget period ending soon
@@ -3640,10 +3750,13 @@ const spent = transactions
           category
         });
         budget.alertedPeriodEnd = true;
+        flagChanged = true;
       }
 
-      // ✅ Save updated budget flags
-      await put('budgets', budget);
+      // Persist ONLY if alert flags actually mutated (prevents sync churn on read renders)
+      if (flagChanged) {
+        await put('budgets', budget);
+      }
     }
 
     // 3️⃣ Push alerts to reminders
@@ -4789,7 +4902,11 @@ async function setDataFolder(){
       return;
     }
   }
-  if (!window.showDirectoryPicker){ alert('Directory access not supported in this browser.'); return; }
+  if (!window.showDirectoryPicker){
+    if (window.LM_Dialog?.alert) await window.LM_Dialog.alert('Directory access is not supported in this browser.', 'Local Folder Backup');
+    else showToast('Directory access not supported in this browser.', 'warning');
+    return;
+  }
   try{
     const dir = await window.showDirectoryPicker();
     state.dataFolderHandle = dir;
@@ -4828,23 +4945,328 @@ async function decryptJSON(payload, passphrase){
 }
 
 // ----------------------------
-// Placeholder hooks (AI/OCR/Voice/Cloud)
+// Live Intelligence Helpers (Category Rules / OCR / Voice / E2EE Unlock / Account Profiles / Reconcile)
 // ----------------------------
 async function aiCategorizeTransaction(tx){
-  // Lightweight heuristic: match keywords
-  const text = (tx.note+' '+tx.category).toLowerCase();
-  const rules = { 'food':['restaurant','dinner','lunch','cafe'],'transport':['uber','taxi','bus','train'],'salary':['salary','payroll'] };
-  for (const k in rules) for (const kw of rules[k]) if (text.includes(kw)) return k;
-  return tx.category||'Other';
+  const text = `${tx?.note || ''} ${tx?.category || ''}`.trim();
+  if (window.LM_CategoryRules && typeof window.LM_CategoryRules.apply === 'function') {
+    const matched = window.LM_CategoryRules.apply(text);
+    if (matched && matched.category) return matched.category;
+  }
+  const lower = text.toLowerCase();
+  const rules = {
+    'Food': ['restaurant','dinner','lunch','cafe','swiggy','zomato','coffee'],
+    'Transport': ['uber','taxi','bus','train','metro','ola','fuel','petrol'],
+    'Salary': ['salary','payroll','stipend','bonus'],
+    'Bills & Utilities': ['electricity','water','broadband','jio','airtel','recharge'],
+    'Shopping': ['amazon','flipkart','myntra','mall','store']
+  };
+  for (const k in rules) {
+    for (const kw of rules[k]) {
+      if (lower.includes(kw)) return k;
+    }
+  }
+  return tx?.category || 'Other';
 }
+
 async function ocrScanReceipt(fileOrImage){
-  // Placeholder: implement with Tesseract.js or external service if desired
-  alert('OCR placeholder — integrate Tesseract or external OCR to auto-read receipts');
+  if (window.LM_ReceiptOCR && typeof window.LM_ReceiptOCR.openModal === 'function') {
+    window.LM_ReceiptOCR.openModal();
+    if (fileOrImage && typeof window.LM_ReceiptOCR.handleFile === 'function') {
+      await window.LM_ReceiptOCR.handleFile(fileOrImage);
+    }
+    return;
+  }
+  showToast('AI Receipt Scanner is loading — please try again shortly.', 'warning');
 }
+
 async function voiceAddTransaction(){
-  if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) { alert('Speech recognition not supported'); return; }
-  // Implement as optional enhancement
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    if (window.LM_Dialog?.alert) await window.LM_Dialog.alert('Speech recognition is not supported in this browser.', 'Voice Input');
+    else showToast('Speech recognition not supported in this browser.', 'warning');
+    return;
+  }
+  if (typeof openAddTransactionModal === 'function') {
+    openAddTransactionModal();
+  }
+  try {
+    const rec = new SpeechRec();
+    rec.lang = 'en-IN';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = async (ev) => {
+      const transcript = ev?.results?.[0]?.[0]?.transcript || '';
+      if (!transcript) return;
+      const amtMatch = transcript.match(/(\d+(?:[.,]\d+)?)/);
+      const amount = amtMatch ? parseFloat(amtMatch[1].replace(/,/g, '')) : '';
+      const noteEl = document.getElementById('tx_note');
+      const amtEl = document.getElementById('tx_amount');
+      const catEl = document.getElementById('tx_category');
+      if (amtEl && amount) amtEl.value = amount;
+      if (noteEl) noteEl.value = transcript;
+      const suggestedCat = await aiCategorizeTransaction({ note: transcript, category: catEl?.value || '' });
+      if (catEl && suggestedCat) {
+        const opt = Array.from(catEl.options || []).find(o => o.value.toLowerCase() === suggestedCat.toLowerCase());
+        if (opt) catEl.value = opt.value;
+      }
+      showToast('🎙️ Captured voice entry: "' + transcript + '"', 'success');
+    };
+    rec.onerror = (err) => {
+      showToast('Voice input error: ' + (err?.error || 'stopped'), 'warning');
+    };
+    rec.start();
+    showToast('🎙️ Listening… speak e.g. "Spent 450 on Swiggy lunch"', 'info');
+  } catch (e) {
+    showToast('Unable to start microphone: ' + e.message, 'error');
+  }
 }
+
+/* ── #1 Zero-Knowledge E2EE Cloud Unlock Modal ───────────────────── */
+function openE2eeUnlockModal(detail) {
+  if (typeof document === 'undefined') return;
+  const existing = document.getElementById('lmE2eeUnlockOverlay');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'lmE2eeUnlockOverlay';
+  overlay.className = 'modal-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,0.86);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;';
+  overlay.innerHTML = `
+    <div style="width:100%;max-width:440px;background:var(--surface,#0f172a);border:1px solid var(--border,rgba(255,255,255,0.14));border-radius:16px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.6);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--text-1,#f8fafc);">🔐 Unlock Encrypted Cloud Sync</h3>
+        <button type="button" id="e2eeUnlockCloseBtn" style="background:transparent;border:none;color:var(--text-2);font-size:20px;cursor:pointer;">✕</button>
+      </div>
+      <p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--text-2,#94a3b8);">
+        Your cloud vault uses <strong>Zero-Knowledge End-to-End Encryption</strong>. Enter your Master Passphrase or Vault PIN to decrypt and restore your synced data on this device.
+      </p>
+      <div style="margin-bottom:12px;">
+        <label style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-2);margin-bottom:6px;">Master Passphrase / Vault PIN</label>
+        <input id="e2eePassphraseInput" type="password" autocomplete="current-password" placeholder="Enter your vault passphrase…"
+          style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.16));background:var(--surface-2,#1e293b);color:var(--text-1,#f8fafc);font-size:14px;" />
+      </div>
+      <div id="e2eeUnlockErr" style="display:none;color:#fb7185;font-size:12px;margin-bottom:10px;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" id="e2eeUnlockLaterBtn" class="btn ghost">Later</button>
+        <button type="button" id="e2eeUnlockSubmitBtn" class="btn primary">🔓 Unlock &amp; Sync</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  const inputEl = document.getElementById('e2eePassphraseInput');
+  const errEl = document.getElementById('e2eeUnlockErr');
+  const submitBtn = document.getElementById('e2eeUnlockSubmitBtn');
+  setTimeout(() => inputEl?.focus(), 40);
+
+  const close = () => overlay.remove();
+  document.getElementById('e2eeUnlockCloseBtn').onclick = close;
+  document.getElementById('e2eeUnlockLaterBtn').onclick = close;
+
+  const doUnlock = async () => {
+    const pass = (inputEl?.value || '').trim();
+    if (!pass) {
+      errEl.textContent = 'Please enter your passphrase.';
+      errEl.style.display = 'block';
+      return;
+    }
+    errEl.style.display = 'none';
+    submitBtn.disabled = true;
+    submitBtn.textContent = '⏳ Decrypting…';
+    try {
+      const ok = await window.LM_CloudSync?.unlockE2EE?.(pass, detail?.e2ee_salt);
+      if (!ok) throw new Error('Passphrase incorrect or vault key derivation failed.');
+      await window.LM_CloudSync?.load?.({ force: true });
+      if (typeof window.LM_refreshAllUIAfterSync === 'function') await window.LM_refreshAllUIAfterSync();
+      close();
+      showToast('🔓 Zero-Knowledge Vault unlocked & synced!', 'success');
+    } catch (err) {
+      errEl.textContent = err?.message || 'Decryption failed — verify your passphrase.';
+      errEl.style.display = 'block';
+      submitBtn.disabled = false;
+      submitBtn.textContent = '🔓 Unlock & Sync';
+    }
+  };
+  submitBtn.onclick = doUnlock;
+  inputEl?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); doUnlock(); }
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+  });
+}
+window.openE2eeUnlockModal = openE2eeUnlockModal;
+
+if (typeof window !== 'undefined' && window.LM_Bus && !window._lmE2eeBusWired) {
+  window._lmE2eeBusWired = true;
+  window.LM_Bus.on('lm:sync:e2ee-locked', (detail) => {
+    openE2eeUnlockModal(detail || {});
+  });
+}
+
+/* ── #10 Account Opening Balance & Profile Modal ───────────────────── */
+function openAccountOpeningBalanceModal(accountName) {
+  const esc = typeof escapeHTML === 'function' ? escapeHTML : (s => String(s || ''));
+  const acc = String(accountName || '').trim();
+  if (!acc) return;
+  const profiles = (state.settings && state.settings.accountProfiles) || {};
+  const existing = profiles[acc] || { openingBalance: 0, asOfDate: '', type: '' };
+
+  if (typeof openModal === 'function') {
+    openModal(`💰 Account Profile: ${esc(acc)}`, `
+      <div class="col" style="gap:12px;">
+        <div class="muted" style="font-size:12px;line-height:1.45;">
+          Set an <strong>Opening Balance</strong> and optional <strong>As-Of Date</strong> so LedgerMate mirrors your real bank/wallet passbook balance without manual offset entries.
+        </div>
+        <div>
+          <label class="label">Opening Balance (₹)</label>
+          <input id="accProfOpeningBal" class="input" type="number" step="0.01" value="${Number(existing.openingBalance || 0)}" placeholder="0.00" />
+        </div>
+        <div>
+          <label class="label">Opening Balance As-Of Date (optional)</label>
+          <input id="accProfAsOfDate" class="input" type="date" value="${esc(existing.asOfDate || '')}" />
+          <div class="muted" style="font-size:11px;margin-top:4px;">Transactions recorded strictly before this date are ignored in balance roll-ups to prevent double-counting.</div>
+        </div>
+        <div>
+          <label class="label">Account Type</label>
+          <select id="accProfType" class="select">
+            <option value="">Auto-detect</option>
+            ${['Bank', 'Savings', 'Cash', 'Credit Card', 'Wallet', 'Demat'].map(t => `<option value="${t}" ${existing.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+          </select>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
+          <button type="button" id="accProfCancel" class="btn ghost">Cancel</button>
+          <button type="button" id="accProfSave" class="btn primary">💾 Save Profile</button>
+        </div>
+      </div>
+    `, () => {
+      document.getElementById('accProfCancel')?.addEventListener('click', () => typeof closeModal === 'function' && closeModal());
+      document.getElementById('accProfSave')?.addEventListener('click', async () => {
+        const openingBalance = parseFloat(document.getElementById('accProfOpeningBal')?.value || '0') || 0;
+        const asOfDate = (document.getElementById('accProfAsOfDate')?.value || '').trim();
+        const type = (document.getElementById('accProfType')?.value || '').trim();
+        state.settings = state.settings || {};
+        state.settings.accountProfiles = { ...(state.settings.accountProfiles || {}) };
+        state.settings.accountProfiles[acc] = { openingBalance, asOfDate, type, updatedAt: new Date().toISOString() };
+        settings.accountProfiles = state.settings.accountProfiles;
+        await saveSettings();
+        window.LM_CloudSync?.schedulePush?.('account-profile');
+        if (typeof closeModal === 'function') closeModal();
+        renderAll();
+        if (typeof renderDropdownManager === 'function') renderDropdownManager();
+        showToast(`✅ Updated opening balance for ${acc}`, 'success');
+      });
+    });
+  }
+}
+window.openAccountOpeningBalanceModal = openAccountOpeningBalanceModal;
+
+/* ── #13 Account Balance Reconciliation Modal ──────────────────────── */
+function openBalanceReconcileModal(preselectAccount) {
+  const esc = typeof escapeHTML === 'function' ? escapeHTML : (s => String(s || ''));
+  const summaries = getAccountSummaries();
+  const accounts = Object.keys(summaries);
+  if (!accounts.length) {
+    showToast('No accounts found to reconcile.', 'warning');
+    return;
+  }
+  const initialAcc = (preselectAccount && summaries[preselectAccount]) ? preselectAccount : accounts[0];
+
+  openModal('⚖️ Account Balance Reconciliation', `
+    <div class="col" style="gap:12px;">
+      <div class="muted" style="font-size:12px;line-height:1.45;">
+        Compare LedgerMate's book balance against your actual bank/passbook statement closing balance and post a one-click reconciliation adjustment if needed.
+      </div>
+      <div>
+        <label class="label">Select Account</label>
+        <select id="recAccountSelect" class="select">
+          ${accounts.map(a => `<option value="${esc(a)}" ${a === initialAcc ? 'selected' : ''}>${esc(a)} (${fmtINR(summaries[a].balance || 0)})</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label class="label">Actual Statement Closing Balance (₹)</label>
+        <input id="recStmtBalance" class="input" type="number" step="0.01" placeholder="Enter balance shown on bank statement…" />
+      </div>
+      <div id="recResultBox" style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--border);font-size:12.5px;"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;">
+        <button type="button" id="recEditOpeningBtn" class="btn ghost" style="font-size:12px;">💰 Edit Opening Balance</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="recCancelBtn" class="btn ghost">Close</button>
+          <button type="button" id="recPostAdjBtn" class="btn primary" disabled>⚖️ Post Adjustment</button>
+        </div>
+      </div>
+    </div>
+  `, () => {
+    const accEl = document.getElementById('recAccountSelect');
+    const balEl = document.getElementById('recStmtBalance');
+    const resEl = document.getElementById('recResultBox');
+    const postBtn = document.getElementById('recPostAdjBtn');
+    let lastCalc = null;
+
+    const recalc = () => {
+      const acc = accEl?.value || initialAcc;
+      const raw = balEl?.value;
+      if (raw === '' || raw == null || isNaN(parseFloat(raw))) {
+        const bookBal = Number(summaries[acc]?.balance || 0);
+        resEl.innerHTML = `<div>Book Balance: <strong>${esc(fmtINR(bookBal))}</strong></div><div class="muted" style="margin-top:4px;">Enter your bank statement balance above to compute variance.</div>`;
+        postBtn.disabled = true;
+        lastCalc = null;
+        return;
+      }
+      const stmtBal = parseFloat(raw);
+      if (window.LM_ReconciliationEngine && typeof window.LM_ReconciliationEngine.computeAccountVariance === 'function') {
+        lastCalc = window.LM_ReconciliationEngine.computeAccountVariance(acc, stmtBal, summaries, state.transactions || []);
+      } else {
+        const bookBal = Number(summaries[acc]?.balance || 0);
+        const variance = Math.round((stmtBal - bookBal) * 100) / 100;
+        lastCalc = { account: acc, bookBalance: bookBal, statementBalance: stmtBal, variance, adjustmentType: variance >= 0 ? 'in' : 'out', adjustmentAmount: Math.abs(variance), status: Math.abs(variance) < 0.01 ? 'matched' : 'variance' };
+      }
+
+      const color = lastCalc.status === 'matched' ? '#10b981' : '#f59e0b';
+      const label = lastCalc.status === 'matched'
+        ? '✅ Perfectly Reconciled (₹0 variance)'
+        : `${lastCalc.variance > 0 ? '📈 Unrecorded Credit' : '📉 Unrecorded Debit'}: ${fmtINR(lastCalc.adjustmentAmount)}`;
+      resEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>LedgerMate Book Balance:</span><strong>${esc(fmtINR(lastCalc.bookBalance))}</strong></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span>Statement Closing Balance:</span><strong>${esc(fmtINR(lastCalc.statementBalance))}</strong></div>
+        <div style="padding-top:6px;border-top:1px solid var(--border);font-weight:700;color:${color};">${esc(label)}</div>
+      `;
+      postBtn.disabled = lastCalc.status === 'matched';
+    };
+
+    accEl?.addEventListener('change', recalc);
+    balEl?.addEventListener('input', recalc);
+    recalc();
+
+    document.getElementById('recCancelBtn')?.addEventListener('click', () => closeModal());
+    document.getElementById('recEditOpeningBtn')?.addEventListener('click', () => {
+      const targetAcc = accEl?.value || initialAcc;
+      closeModal();
+      openAccountOpeningBalanceModal(targetAcc);
+    });
+    postBtn?.addEventListener('click', async () => {
+      if (!lastCalc || lastCalc.status === 'matched') return;
+      const adjTx = {
+        id: uid('tx'),
+        date: nowISO(),
+        type: lastCalc.adjustmentType,
+        amount: lastCalc.adjustmentAmount,
+        category: 'Adjustment',
+        account: lastCalc.account,
+        note: `⚖️ Balance Reconciliation Adjustment (${lastCalc.bookBalance} -> ${lastCalc.statementBalance})`,
+        createdAt: nowISO1(),
+        modifiedAt: nowISO1()
+      };
+      await put('transactions', adjTx);
+      state.transactions.push(adjTx);
+      renderAll();
+      autoBackup();
+      closeModal();
+      showToast(`✅ Posted reconciliation ${lastCalc.adjustmentType === 'in' ? 'credit' : 'debit'} of ${fmtINR(lastCalc.adjustmentAmount)} for ${lastCalc.account}`, 'success');
+    });
+  });
+}
+window.openBalanceReconcileModal = openBalanceReconcileModal;
 
 // ----------------------------
 // Misc helpers
@@ -5106,6 +5528,10 @@ function processRecurringTransactions() {
       .filter(x => x && x.recurringOrigin && x.date)
       .map(x => `${x.recurringOrigin}__${x.date}`)
   );
+  const skippedKeys = new Set(Array.isArray(state.settings?.skippedRecurringOccurrences) ? state.settings.skippedRecurringOccurrences : []);
+  const autoPost = state.settings?.autoPostRecurring === true;
+  const pendingQueue = [];
+  let autoAddedTotal = 0;
 
   (state.transactions || []).slice().forEach(t => {
     if (!t || !t.recurrence || !t.id || t.recurringOrigin) return;
@@ -5116,37 +5542,203 @@ function processRecurringTransactions() {
     if (!cursor) return;
     let nextDate = _advanceRecurDateISO(cursor, freq);
     let added = 0;
+    let steps = 0;
 
-    while (nextDate && nextDate <= today && added < 24) {
+    while (nextDate && nextDate <= today && steps < 24) {
       const occKey = `${t.id}__${nextDate}`;
-      if (!originDates.has(occKey)) {
-        const newTx = {
-          ...t,
-          id: uid('tx'),
-          date: nextDate,
-          recurringOrigin: t.id,
-          createdAt: nowISO1(),
-          modifiedAt: nowISO1()
-        };
-        delete newTx.recurrence;
-        delete newTx.lastProcessedDate;
-        originDates.add(occKey);
-        state.transactions.push(newTx);
-        put('transactions', newTx).catch(() => {});
-        added++;
+      if (!originDates.has(occKey) && !skippedKeys.has(occKey)) {
+        if (autoPost) {
+          const newTx = {
+            ...t,
+            id: uid('tx'),
+            date: nextDate,
+            recurringOrigin: t.id,
+            createdAt: nowISO1(),
+            modifiedAt: nowISO1()
+          };
+          delete newTx.recurrence;
+          delete newTx.lastProcessedDate;
+          originDates.add(occKey);
+          state.transactions.push(newTx);
+          put('transactions', newTx).catch(() => {});
+          t.lastProcessedDate = nextDate;
+          added++;
+          autoAddedTotal++;
+        } else {
+          pendingQueue.push({
+            occKey,
+            originTxId: t.id,
+            date: nextDate,
+            type: t.type || 'out',
+            amount: Number(t.amount || 0),
+            category: t.category || 'Other',
+            account: t.account || 'Cash',
+            note: t.note || 'Recurring entry',
+            recurrence: freq
+          });
+        }
+      } else if (autoPost) {
+        t.lastProcessedDate = nextDate;
       }
-      t.lastProcessedDate = nextDate;
+      steps++;
       nextDate = _advanceRecurDateISO(nextDate, freq);
     }
 
     if (added > 0) {
       put('transactions', t).catch(() => {});
-      renderAll();
-      autoBackup();
-      showToast(`Recurring transaction added (${added}x)!`, 'info');
     }
   });
+
+  window._lmPendingRecurringQueue = pendingQueue;
+
+  if (autoAddedTotal > 0) {
+    renderAll();
+    autoBackup();
+    showToast(`Recurring transaction added (${autoAddedTotal}x)!`, 'info');
+  }
+  if (typeof window._renderRecurringQueueBanner === 'function') {
+    window._renderRecurringQueueBanner();
+  }
 }
+
+window._renderRecurringQueueBanner = function () {
+  if (typeof document === 'undefined') return;
+  const banner = document.getElementById('txRecurringQueueBanner');
+  if (!banner) return;
+  const queue = Array.isArray(window._lmPendingRecurringQueue) ? window._lmPendingRecurringQueue : [];
+  const autoPost = state.settings?.autoPostRecurring === true;
+  if (!queue.length) {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
+    return;
+  }
+  const esc = typeof escapeHTML === 'function' ? escapeHTML : (s => String(s || ''));
+  const totalDue = queue.reduce((s, q) => s + Number(q.amount || 0), 0);
+  banner.style.display = 'block';
+  banner.innerHTML = `
+    <div style="margin-bottom:14px;padding:14px 16px;border-radius:14px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.28);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+        <div>
+          <strong style="font-size:14px;color:var(--text-1);">🔁 ${queue.length} Due Recurring Transaction${queue.length > 1 ? 's' : ''} Pending Confirmation</strong>
+          <div style="font-size:12px;color:var(--text-2);margin-top:2px;">Total due: <strong>${esc(fmtINR(totalDue))}</strong> • Review before posting to ledger</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-2);cursor:pointer;">
+            <input type="checkbox" ${autoPost ? 'checked' : ''} onchange="window.toggleAutoPostRecurring?.()" /> Auto-Post Future Bills
+          </label>
+          <button type="button" class="btn primary" style="padding:6px 12px;font-size:12px;" onclick="window.confirmAllPendingRecurring?.()">✓ Post All (${queue.length})</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:190px;overflow-y:auto;">
+        ${queue.slice(0, 8).map((item, idx) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.07);font-size:12.5px;">
+            <div style="min-width:0;">
+              <strong style="color:var(--text-1);">${esc(item.note)}</strong>
+              <span style="color:var(--text-3);margin-left:6px;">${esc(item.category)} • ${esc(item.account)} • ${esc(item.date)} (${esc(item.recurrence)})</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <strong style="color:${item.type === 'in' ? 'var(--teal)' : 'var(--rose)'};">${item.type === 'in' ? '+' : '-'}${esc(fmtINR(item.amount))}</strong>
+              <button type="button" class="btn primary" style="padding:4px 9px;font-size:11px;" onclick="window.confirmPendingRecurring?.(${idx})">Post</button>
+              <button type="button" class="btn ghost" style="padding:4px 8px;font-size:11px;" onclick="window.skipPendingRecurring?.(${idx})">Skip</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+};
+
+window.confirmPendingRecurring = async function (idx) {
+  const queue = window._lmPendingRecurringQueue || [];
+  const item = queue[idx];
+  if (!item) return;
+  const origin = (state.transactions || []).find(x => x && x.id === item.originTxId);
+  const newTx = {
+    ...(origin || {}),
+    id: uid('tx'),
+    date: item.date,
+    type: item.type,
+    amount: item.amount,
+    category: item.category,
+    account: item.account,
+    note: item.note,
+    recurringOrigin: item.originTxId,
+    createdAt: nowISO1(),
+    modifiedAt: nowISO1()
+  };
+  delete newTx.recurrence;
+  delete newTx.lastProcessedDate;
+  await put('transactions', newTx);
+  state.transactions.push(newTx);
+  if (origin) {
+    origin.lastProcessedDate = item.date;
+    await put('transactions', origin).catch(() => {});
+  }
+  queue.splice(idx, 1);
+  renderAll();
+  autoBackup();
+  window._renderRecurringQueueBanner?.();
+  showToast(`✅ Posted recurring entry: ${item.note}`, 'success');
+};
+
+window.confirmAllPendingRecurring = async function () {
+  const queue = (window._lmPendingRecurringQueue || []).slice();
+  if (!queue.length) return;
+  for (let i = 0; i < queue.length; i++) {
+    const item = queue[i];
+    const origin = (state.transactions || []).find(x => x && x.id === item.originTxId);
+    const newTx = {
+      ...(origin || {}),
+      id: uid('tx'),
+      date: item.date,
+      type: item.type,
+      amount: item.amount,
+      category: item.category,
+      account: item.account,
+      note: item.note,
+      recurringOrigin: item.originTxId,
+      createdAt: nowISO1(),
+      modifiedAt: nowISO1()
+    };
+    delete newTx.recurrence;
+    delete newTx.lastProcessedDate;
+    await put('transactions', newTx);
+    state.transactions.push(newTx);
+    if (origin && (!origin.lastProcessedDate || origin.lastProcessedDate < item.date)) {
+      origin.lastProcessedDate = item.date;
+      await put('transactions', origin).catch(() => {});
+    }
+  }
+  window._lmPendingRecurringQueue = [];
+  renderAll();
+  autoBackup();
+  window._renderRecurringQueueBanner?.();
+  showToast(`✅ Posted ${queue.length} recurring transaction${queue.length > 1 ? 's' : ''}!`, 'success');
+};
+
+window.skipPendingRecurring = async function (idx) {
+  const queue = window._lmPendingRecurringQueue || [];
+  const item = queue[idx];
+  if (!item) return;
+  state.settings = state.settings || {};
+  const list = Array.isArray(state.settings.skippedRecurringOccurrences) ? state.settings.skippedRecurringOccurrences : [];
+  if (!list.includes(item.occKey)) list.push(item.occKey);
+  state.settings.skippedRecurringOccurrences = list.slice(-200);
+  settings.skippedRecurringOccurrences = state.settings.skippedRecurringOccurrences;
+  await saveSettings();
+  queue.splice(idx, 1);
+  window._renderRecurringQueueBanner?.();
+  showToast(`Skipped ${item.note} (${item.date})`, 'info');
+};
+
+window.toggleAutoPostRecurring = async function () {
+  state.settings = state.settings || {};
+  state.settings.autoPostRecurring = !state.settings.autoPostRecurring;
+  settings.autoPostRecurring = state.settings.autoPostRecurring;
+  await saveSettings();
+  showToast(state.settings.autoPostRecurring ? '🔁 Auto-Post enabled for recurring bills' : '👁️ Confirmation Queue enabled for recurring bills', 'info');
+  processRecurringTransactions();
+};
 function nowISO1() {
   return new Date().toISOString(); //  full ISO with time
 }
@@ -5279,54 +5871,80 @@ if (searchInput) {
 
 function getAccountSummaries() {
   const summaries = {};
-  
-  // Pre-fill configured accounts from dropdowns so all accounts are visible
-  const configuredAccounts = (state.dropdowns && Array.isArray(state.dropdowns.accounts)) 
-    ? state.dropdowns.accounts 
-    : ['Cash', 'Bank', 'Savings'];
-    
-  configuredAccounts.forEach(acc => {
-    if (acc && typeof acc === 'string' && acc.trim()) {
-      summaries[acc.trim()] = { income: 0, expense: 0, balance: 0 };
+  const profiles = (state.settings && state.settings.accountProfiles) || {};
+
+  const ensureAcc = (name) => {
+    const k = String(name || 'Cash').trim() || 'Cash';
+    if (!summaries[k]) {
+      const prof = profiles[k] || {};
+      const openBal = Number(prof.openingBalance || 0) || 0;
+      summaries[k] = {
+        income: 0,
+        expense: 0,
+        openingBalance: openBal,
+        asOfDate: prof.asOfDate || '',
+        typeOverride: prof.type || '',
+        balance: openBal
+      };
     }
+    return summaries[k];
+  };
+
+  // Pre-fill configured accounts from dropdowns + profile entries
+  const configuredAccounts = (state.dropdowns && Array.isArray(state.dropdowns.accounts))
+    ? state.dropdowns.accounts
+    : ['Cash', 'Bank', 'Savings'];
+
+  configuredAccounts.forEach(acc => {
+    if (acc && typeof acc === 'string' && acc.trim()) ensureAcc(acc.trim());
+  });
+  Object.keys(profiles).forEach(acc => {
+    if (acc && acc.trim()) ensureAcc(acc.trim());
   });
 
   const txs = Array.isArray(state.transactions) ? state.transactions : [];
   txs.forEach(t => {
     const rawAccount = (t.account || t.accountName || 'Cash').trim();
-    if (!summaries[rawAccount]) {
-      summaries[rawAccount] = { income: 0, expense: 0, balance: 0 };
-    }
-    
+    const srcSummary = ensureAcc(rawAccount);
+    const txDate = String(t.date || '').slice(0, 10);
+
     const amt = parseFloat(String(t.amount || 0).replace(/,/g, '')) || 0;
     const type = String(t.type || '').toLowerCase();
-    
+
+    const applyToSrc = !(srcSummary.asOfDate && txDate && txDate < srcSummary.asOfDate);
+
     // Credits / Incomes / Deposits
     if (type === 'in' || type === 'income' || type === 'credit' || type === 'cr' || type === 'deposit') {
-      summaries[rawAccount].income += amt;
-      summaries[rawAccount].balance += amt;
-    } 
+      if (applyToSrc) {
+        srcSummary.income += amt;
+        srcSummary.balance += amt;
+      }
+    }
     // Debits / Expenses / Withdrawals
     else if (type === 'out' || type === 'expense' || type === 'debit' || type === 'dr' || type === 'withdraw' || type === 'withdrawal') {
-      summaries[rawAccount].expense += amt;
-      summaries[rawAccount].balance -= amt;
-    } 
+      if (applyToSrc) {
+        srcSummary.expense += amt;
+        srcSummary.balance -= amt;
+      }
+    }
     // Transfers (debit source account, credit destination account)
     else if (type === 'transfer') {
-      summaries[rawAccount].expense += amt;
-      summaries[rawAccount].balance -= amt;
-      
+      if (applyToSrc) {
+        srcSummary.expense += amt;
+        srcSummary.balance -= amt;
+      }
       const destAccount = (t.toAccount || t.transferTo || '').trim();
       if (destAccount) {
-        if (!summaries[destAccount]) {
-          summaries[destAccount] = { income: 0, expense: 0, balance: 0 };
+        const destSummary = ensureAcc(destAccount);
+        const applyToDest = !(destSummary.asOfDate && txDate && txDate < destSummary.asOfDate);
+        if (applyToDest) {
+          destSummary.income += amt;
+          destSummary.balance += amt;
         }
-        summaries[destAccount].income += amt;
-        summaries[destAccount].balance += amt;
       }
     }
   });
-  
+
   return summaries;
 }
 
@@ -5348,23 +5966,30 @@ function renderAccountSummaries() {
 
   const totalPositive = Math.max(1, accounts.reduce((s, a) => s + Math.max(0, Number(summaries[a].balance || 0)), 0));
 
-  function getAccountMeta(accName) {
+  function getAccountMeta(accName, overrideType) {
     const n = (accName || '').toLowerCase();
-    if (n.includes('hdfc')) return { icon: '🏛️', type: 'Bank' };
-    if (n.includes('sbi')) return { icon: '🏦', type: 'Bank' };
-    if (n.includes('icici')) return { icon: '🏛️', type: 'Bank' };
-    if (n.includes('axis')) return { icon: '🏦', type: 'Bank' };
-    if (n.includes('kotak')) return { icon: '🏛️', type: 'Bank' };
-    if (n.includes('cash') || n.includes('wallet') || n.includes('paytm')) return { icon: '💵', type: 'Cash' };
-    if (n.includes('credit') || n.includes('card')) return { icon: '💳', type: 'Card' };
-    if (n.includes('zerodha') || n.includes('groww') || n.includes('demat') || n.includes('stock')) return { icon: '📈', type: 'Demat' };
-    return { icon: '💼', type: 'Account' };
+    let icon = '💼';
+    let type = overrideType || 'Account';
+    if (n.includes('hdfc') || n.includes('icici') || n.includes('kotak')) icon = '🏛️';
+    else if (n.includes('sbi') || n.includes('axis') || n.includes('bank')) icon = '🏦';
+    else if (n.includes('cash') || n.includes('wallet') || n.includes('paytm')) icon = '💵';
+    else if (n.includes('credit') || n.includes('card')) icon = '💳';
+    else if (n.includes('zerodha') || n.includes('groww') || n.includes('demat') || n.includes('stock')) icon = '📈';
+
+    if (!overrideType) {
+      if (n.includes('hdfc') || n.includes('sbi') || n.includes('icici') || n.includes('axis') || n.includes('kotak') || n.includes('bank')) type = 'Bank';
+      else if (n.includes('cash') || n.includes('wallet') || n.includes('paytm')) type = 'Cash';
+      else if (n.includes('credit') || n.includes('card')) type = 'Card';
+      else if (n.includes('zerodha') || n.includes('groww') || n.includes('demat') || n.includes('stock')) type = 'Demat';
+    }
+    return { icon, type };
   }
 
   for (const account of accounts) {
     const summary = summaries[account];
-    const { icon, type } = getAccountMeta(account);
+    const { icon, type } = getAccountMeta(account, summary.typeOverride);
     const balance = Number(summary.balance || 0);
+    const openingBal = Number(summary.openingBalance || 0);
     const sharePct = totalPositive > 0
       ? Math.min(100, Math.max(0, Math.round((Math.max(0, balance) / totalPositive) * 100)))
       : 0;
@@ -5381,22 +6006,26 @@ function renderAccountSummaries() {
           <div class="acc-tile-icon">${icon}</div>
           <div class="acc-tile-name">${typeof escapeHTML === 'function' ? escapeHTML(account) : account}</div>
         </div>
-        <span class="acc-tile-badge">${type}</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" class="acc-tile-edit-bal" onclick="event.stopPropagation(); window.openAccountOpeningBalanceModal?.('${safeAccount}')" title="Set Opening Balance for ${typeof escapeHTML === 'function' ? escapeHTML(account) : account}" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:2px 6px;font-size:11px;cursor:pointer;color:var(--text-2);">💰</button>
+          <span class="acc-tile-badge">${typeof escapeHTML === 'function' ? escapeHTML(type) : type}</span>
+        </div>
       </div>
 
       <div class="acc-tile-bal acc-bal" data-amount="${balance}" style="color:${balance >= 0 ? 'var(--teal)' : 'var(--rose)'};">
         ${typeof fmtINR === 'function' ? fmtINR(balance) : ('₹' + balance.toLocaleString('en-IN'))}
       </div>
+      ${openingBal !== 0 ? `<div style="font-size:10.5px;color:var(--text-3);margin:-2px 0 6px;">Open: ${typeof fmtINR === 'function' ? fmtINR(openingBal) : ('₹' + openingBal)}${summary.asOfDate ? ' · as of ' + (typeof escapeHTML === 'function' ? escapeHTML(summary.asOfDate) : summary.asOfDate) : ''}</div>` : ''}
 
       <div class="acc-tile-bar-wrap" title="${sharePct}% of liquid assets">
         <div class="acc-tile-bar-fill" style="width:${sharePct}%;"></div>
       </div>
 
       <div class="acc-tile-chips">
-        <span class="chip income" onclick="event.stopPropagation(); window.LM_filterTxByAccountAndType('${safeAccount}', 'in')" style="cursor:pointer; padding:3px 8px; font-size:11px;" title="View credits for ${account}">
+        <span class="chip income" onclick="event.stopPropagation(); window.LM_filterTxByAccountAndType('${safeAccount}', 'in')" style="cursor:pointer; padding:3px 8px; font-size:11px;" title="View credits for ${typeof escapeHTML === 'function' ? escapeHTML(account) : account}">
           + <span class="acc-bal" data-amount="${summary.income}">${typeof fmtINR === 'function' ? fmtINR(summary.income) : ('₹' + summary.income)}</span>
         </span>
-        <span class="chip expense" onclick="event.stopPropagation(); window.LM_filterTxByAccountAndType('${safeAccount}', 'out')" style="cursor:pointer; padding:3px 8px; font-size:11px;" title="View debits for ${account}">
+        <span class="chip expense" onclick="event.stopPropagation(); window.LM_filterTxByAccountAndType('${safeAccount}', 'out')" style="cursor:pointer; padding:3px 8px; font-size:11px;" title="View debits for ${typeof escapeHTML === 'function' ? escapeHTML(account) : account}">
           - <span class="acc-bal" data-amount="${summary.expense}">${typeof fmtINR === 'function' ? fmtINR(summary.expense) : ('₹' + summary.expense)}</span>
         </span>
       </div>

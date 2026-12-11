@@ -272,6 +272,29 @@
       }
 
       return imported;
+    },
+
+    /* ── Compare Ledger Account Balance vs Actual Bank Statement Closing Balance ── */
+    computeAccountVariance(accountName, statementClosingBalance, accountSummaries = {}, transactions = []) {
+      const book = Number((accountSummaries[accountName] && accountSummaries[accountName].balance) || 0);
+      const stmt = Number(statementClosingBalance) || 0;
+      const variance = Number((stmt - book).toFixed(2));
+      const unreconciledCount = (Array.isArray(transactions) ? transactions : []).filter(t =>
+        t && t.account === accountName && !t.reconciled
+      ).length;
+      const matched = Math.abs(variance) < 0.01;
+      return {
+        account: accountName,
+        accountName,
+        bookBalance: Number(book.toFixed(2)),
+        statementBalance: Number(stmt.toFixed(2)),
+        variance,
+        matched,
+        status: matched ? 'matched' : 'variance',
+        adjustmentType: variance >= 0 ? 'in' : 'out',
+        adjustmentAmount: Number(Math.abs(variance).toFixed(2)),
+        unreconciledCount
+      };
     }
   };
 

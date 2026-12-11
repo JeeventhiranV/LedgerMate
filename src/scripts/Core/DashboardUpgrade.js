@@ -528,15 +528,22 @@
         return;
       }
 
+      var esc = function (s) {
+        return typeof window !== 'undefined' && typeof window.escapeHtml === 'function'
+          ? window.escapeHtml(s)
+          : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      };
+
       var html = recent.map(function (t) {
         var isIncome = t.type === 'in';
         var typeCls = isIncome ? 'income' : 'expense';
         var sign = isIncome ? '+' : '−';
-        var note = t.note || t.category || 'Transaction';
+        var note = esc(t.note || t.category || 'Transaction');
 
         var interlinkTag = '';
         if (t.interlink && t.interlink.sourceModule) {
-          interlinkTag = `<span class="tx-badge-interlink" style="font-size:9px; padding:1px 5px;" title="Linked to ${t.interlink.sourceModule}">🔗 ${t.interlink.sourceModule}</span>`;
+          var modEsc = esc(t.interlink.sourceModule);
+          interlinkTag = `<span class="tx-badge-interlink" style="font-size:9px; padding:1px 5px;" title="Linked to ${modEsc}">🔗 ${modEsc}</span>`;
         }
 
         return `
@@ -545,11 +552,11 @@
               <div class="tx-text" style="min-width:0;">
                 <div class="tx-title font-bold" style="font-size:13px; color:var(--text);">${note}</div>
                 <div class="tx-meta" style="font-size:11px; color:var(--text-2); display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center;">
-                  <span>${t.category || 'General'}</span>
+                  <span>${esc(t.category || 'General')}</span>
                   <span>·</span>
-                  <span>${t.account || 'Bank'}</span>
+                  <span>${esc(t.account || 'Bank')}</span>
                   <span>·</span>
-                  <span>${t.date || ''}</span>
+                  <span>${esc(t.date || '')}</span>
                   ${interlinkTag}
                 </div>
               </div>

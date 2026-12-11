@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://content.googleapis.com;">
 <title>LedgerMate - Personal Finance</title>
 <!-- Last-page resume: redirect before any CSS/JS loads so there is no flash -->
 <script>
@@ -1190,6 +1191,7 @@
               <button type="button" class="lm-btn lm-btn-primary" onclick="openAddTransactionModal()">+ Add Transaction</button>
               <button type="button" class="lm-btn lm-btn-secondary" onclick="window.LM_StatementParser && window.LM_StatementParser.openFilePicker()" title="Upload monthly PDF, Word (.docx), Excel (.xlsx), or CSV statement">📄 Import Statement</button>
               <button type="button" class="lm-btn lm-btn-secondary" onclick="window.exportTransactionsCSV && window.exportTransactionsCSV()" title="Export filtered or full transactions to CSV">📥 Export CSV</button>
+              <button type="button" class="lm-btn lm-btn-secondary" onclick="window.openBalanceReconcileModal && window.openBalanceReconcileModal()" title="Compare Ledger Account Balance vs Bank Closing Balance">⚖️ Reconcile Balance</button>
               <button type="button" class="lm-btn lm-btn-secondary" onclick="window.LM_CategoryRules && window.LM_CategoryRules.showRulesModal()" title="Automate category assignment">🏷️ Category Rules</button>
             </div>
           </div>
@@ -1284,6 +1286,9 @@
       <button type="button" id="txBulkDeleteBtn" class="tx-bulk-btn tx-bulk-btn-danger">🗑️ Delete</button>
     </div>
   </div>
+
+  <!-- 🔔 SCHEDULED / RECURRING CONFIRMATION QUEUE -->
+  <div id="txRecurringQueueBanner" style="display:none;"></div>
 
   <!-- VIRTUALIZED LIST CONTAINER -->
   <div id="recentTxSection" class="transition-all duration-300">
@@ -2059,69 +2064,69 @@ function setGreeting() {
   <script src="./src/scripts/Common/Cred.js"></script>
   <script src="./src/scripts/Common/Notes.js"></script>
   <!-- Admin Panel -->
-  <script src="./src/scripts/Admin/AdminPanel.js"></script>
+  <script defer src="./src/scripts/Admin/AdminPanel.js"></script>
   <script src="./src/scripts/Common/Search.js"></script>
   <!-- Unified Toast & WebAuthn Biometrics -->
   <script src="./src/scripts/Common/SharedToast.js"></script>
-  <script src="./src/scripts/Auth/Biometrics.js"></script>
+  <script defer src="./src/scripts/Auth/Biometrics.js"></script>
   <!-- Upgrade Modules: Statement Parser, Rules, Live Market, Visuals & Calculators -->
-  <script src="./src/scripts/Modules/CategoryRules.js"></script>
+  <script defer src="./src/scripts/Modules/CategoryRules.js"></script>
   <!-- Statement Intelligence & Automated Reconciliation -->
-  <script src="./src/scripts/Core/ReconciliationEngine.js"></script>
-  <script src="./src/scripts/Modules/DocumentZipReader.js"></script>
-  <script src="./src/scripts/Modules/PDFStatementParser.js"></script>
-  <script src="./src/scripts/Modules/StatementParser.js"></script>
+  <script defer src="./src/scripts/Core/ReconciliationEngine.js"></script>
+  <script defer src="./src/scripts/Modules/DocumentZipReader.js"></script>
+  <script defer src="./src/scripts/Modules/PDFStatementParser.js"></script>
+  <script defer src="./src/scripts/Modules/StatementParser.js"></script>
   <!-- Indian Tax & Capital Gains Intelligence -->
-  <script src="./src/scripts/Modules/TaxIntelligence.js"></script>
-  <script src="./src/scripts/Modules/LiveMarket.js"></script>
-  <script src="./src/scripts/Modules/DebtOptimizer.js"></script>
-  <script src="./src/scripts/Modules/SankeyCashFlow.js"></script>
-  <script src="./src/scripts/Modules/SpendingHeatmap.js"></script>
-  <script src="./src/scripts/Modules/CommandPalette.js"></script>
+  <script defer src="./src/scripts/Modules/TaxIntelligence.js"></script>
+  <script defer src="./src/scripts/Modules/LiveMarket.js"></script>
+  <script defer src="./src/scripts/Modules/DebtOptimizer.js"></script>
+  <script defer src="./src/scripts/Modules/SankeyCashFlow.js"></script>
+  <script defer src="./src/scripts/Modules/SpendingHeatmap.js"></script>
+  <script defer src="./src/scripts/Modules/CommandPalette.js"></script>
   <!-- Indian Stock Market & Portfolio Tracking Module -->
   <script src="./src/scripts/Modules/Stocks/StockRegistry.js"></script>
   <script src="./src/scripts/Modules/Stocks/StockCalculations.js"></script>
   <script src="./src/scripts/Modules/Stocks/MarketDataService.js"></script>
   <script src="./src/scripts/Modules/Stocks/StockPortfolioService.js"></script>
-  <script src="./src/scripts/Modules/Stocks/StockPortfolioUI.js"></script>
+  <script defer src="./src/scripts/Modules/Stocks/StockPortfolioUI.js"></script>
   <!-- Credit Cards Management Module -->
   <script src="./src/scripts/Modules/CreditCards/CreditCardsService.js"></script>
-  <script src="./src/scripts/Modules/CreditCards/CreditCardsUI.js"></script>
-  <script src="./src/scripts/Modules/CreditCards/CardOptimizer.js"></script>
+  <script defer src="./src/scripts/Modules/CreditCards/CreditCardsUI.js"></script>
+  <script defer src="./src/scripts/Modules/CreditCards/CardOptimizer.js"></script>
   <!-- Bike & Vehicle Tracking Module -->
   <script src="./src/scripts/Modules/Vehicles/VehicleService.js"></script>
-  <script src="./src/scripts/Modules/Vehicles/VehicleUI.js"></script>
+  <script defer src="./src/scripts/Modules/Vehicles/VehicleUI.js"></script>
   <!-- Business Hub Module (Credits, Debits, Charges & Party Khata) -->
   <script src="./src/scripts/Modules/Business/BusinessService.js"></script>
-  <script src="./src/scripts/Modules/Business/BusinessUI.js"></script>
+  <script defer src="./src/scripts/Modules/Business/BusinessUI.js"></script>
   <!-- Enhanced Trip Planner & Expense Tracking Module -->
   <script src="./src/scripts/Modules/Trips/TripService.js"></script>
-  <script src="./src/scripts/Modules/Trips/TripUI.js"></script>
+  <script defer src="./src/scripts/Modules/Trips/TripUI.js"></script>
   <!-- Next-Gen Bank Grade Enhancements: E2EE Master Crypto, WebP Vault, AI OCR, Bill Split, FIRE Simulator -->
   <script src="./src/scripts/Auth/MasterCrypto.js"></script>
-  <script src="./src/scripts/Modules/ReceiptVault.js"></script>
-  <script src="./src/scripts/Modules/ReceiptOCR.js"></script>
-  <script src="./src/scripts/Modules/BillSplitter.js"></script>
-  <script src="./src/scripts/Modules/MonteCarloFIRE.js"></script>
+  <script defer src="./src/scripts/Modules/ReceiptVault.js"></script>
+  <script defer src="./src/scripts/Modules/ReceiptOCR.js"></script>
+  <script defer src="./src/scripts/Modules/BillSplitter.js"></script>
+  <script defer src="./src/scripts/Modules/MonteCarloFIRE.js"></script>
   <!-- Community Knowledge Base, FAQ & Feedback Reviews Module -->
-  <script src="./src/scripts/Modules/HelpFeedbackModal.js"></script>
+  <script defer src="./src/scripts/Modules/HelpFeedbackModal.js"></script>
   <!-- Media Compressor Module (Lossless EXIF Photos & Videos) -->
-  <script src="./src/scripts/Modules/MediaCompressor/MediaCompressorService.js"></script>
-  <script src="./src/scripts/Modules/MediaCompressor/MediaCompressorUI.js"></script>
+  <script defer src="./src/scripts/Modules/MediaCompressor/MediaCompressorService.js"></script>
+  <script defer src="./src/scripts/Modules/MediaCompressor/MediaCompressorUI.js"></script>
   <!-- Executive Modular Cockpit & Apps Hub -->
-  <script src="./src/scripts/Modules/ModuleHubUI.js"></script>
+  <script defer src="./src/scripts/Modules/ModuleHubUI.js"></script>
   <!-- Sidebar Collapsible Submenu Navigation OS -->
-  <script src="./src/scripts/Modules/SidebarNavUI.js"></script>
+  <script defer src="./src/scripts/Modules/SidebarNavUI.js"></script>
   <!-- Bulletproof Zero-Sync Architecture: Sync Health Cockpit Modal -->
-  <script src="./src/scripts/Common/SyncHealthModal.js"></script>
+  <script defer src="./src/scripts/Common/SyncHealthModal.js"></script>
   <!-- Executive User Features: Smart Quick Add & SMS Parser -->
-  <script src="./src/scripts/Modules/SmartQuickAdd.js"></script>
+  <script defer src="./src/scripts/Modules/SmartQuickAdd.js"></script>
   <!-- Safe to Spend Real-time Liquidity Cockpit -->
-  <script src="./src/scripts/Modules/SafeToSpendWidget.js"></script>
+  <script defer src="./src/scripts/Modules/SafeToSpendWidget.js"></script>
   <!-- Best Card to Use Today Billing Cycle Engine -->
-  <script src="./src/scripts/Modules/BestCardEngine.js"></script>
+  <script defer src="./src/scripts/Modules/BestCardEngine.js"></script>
   <!-- Unified Upcoming Dues & Commitments Timeline -->
-  <script src="./src/scripts/Modules/UnifiedDuesTimeline.js"></script>
+  <script defer src="./src/scripts/Modules/UnifiedDuesTimeline.js"></script>
   <!-- PWA install prompt — works on any page -->
   <script src="./src/scripts/pwa-install.js"></script>
   <!-- Unified Deep Link & Notification Screen Router -->

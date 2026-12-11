@@ -25,13 +25,19 @@ function renderDropdownManager() {
     const rows = items.length
       ? items.map((item, idx) => {
           const isDefault = item === def;
+          const prof = (arrKey === 'accounts' && state.settings?.accountProfiles) ? state.settings.accountProfiles[item] : null;
+          const balHint = prof && Number(prof.openingBalance || 0) !== 0
+            ? `<span style="font-size:10px;color:var(--teal);margin-left:6px;font-family:var(--font-m);">Open: ₹${Number(prof.openingBalance).toLocaleString('en-IN')}</span>`
+            : '';
           return `
             <div class="dd-row" data-key="${arrKey}" data-idx="${idx}">
               <div class="dd-row-left">
                 <span class="dd-row-text">${_escDd(item)}</span>
                 ${isDefault ? `<span class="dd-default-badge">DEFAULT</span>` : ''}
+                ${balHint}
               </div>
               <div class="dd-row-actions">
+                ${arrKey === 'accounts' ? `<button class="dd-btn dd-acc-bal" data-account="${_escDd(item)}" title="Set Opening Balance & Account Type" style="font-size:11px;padding:2px 6px;">💰</button>` : ''}
                 <button class="dd-btn dd-star ${isDefault ? 'active' : ''}"
                         data-key="${arrKey}" data-idx="${idx}"
                         title="${isDefault ? 'Remove default' : 'Set as default'}">
@@ -73,6 +79,15 @@ function renderDropdownManager() {
   showSimpleModal('🔽 Manage Dropdowns', html);
 
   setTimeout(() => {
+    /* ── Opening Balance button for accounts ── */
+    document.querySelectorAll('.dd-acc-bal').forEach(btn => {
+      btn.onclick = () => {
+        if (typeof window.openAccountOpeningBalanceModal === 'function') {
+          window.openAccountOpeningBalanceModal(btn.dataset.account);
+        }
+      };
+    });
+
     /* ── Add ── */
     document.querySelectorAll('.addDd').forEach(btn => {
       btn.onclick = async () => {

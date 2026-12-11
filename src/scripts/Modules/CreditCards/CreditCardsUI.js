@@ -1594,7 +1594,10 @@
       var card = window.LM_CreditCardsService?.getCardById(cardId);
       if (!card) return;
 
-      var confirmed = confirm('Are you sure you want to delete ' + card.card_name + ' (' + (card.bank_name || 'Card') + ')? This will remove it from your credit card tracker.');
+      var msg = 'Are you sure you want to delete ' + card.card_name + ' (' + (card.bank_name || 'Card') + ')? This will remove it from your credit card tracker.';
+      var confirmed = window.LM_Dialog?.confirm
+        ? await window.LM_Dialog.confirm(msg, { title: 'Delete Credit Card', confirmText: 'Delete Card', danger: true })
+        : confirm(msg);
       if (!confirmed) return;
 
       try {

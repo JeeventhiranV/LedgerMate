@@ -14,40 +14,45 @@
 (function () {
   'use strict';
 
-  // FY 2024-25 / AY 2025-26 Standard Deductions
+  // FY 2025-26 / FY 2026-27 (Budget 2025) & FY 2024-25 (Budget 2024) Standard Deductions
   var STD_DEDUCTION_NEW = 75000;
   var STD_DEDUCTION_OLD = 50000;
 
-  // Capital Gains Tax Parameters (Budget 2024 post-July 23, 2024)
+  // Capital Gains Tax Parameters (Post July 23, 2024)
   var LTCG_EQUITY_EXEMPTION = 125000; // ₹1.25 Lakhs per FY
   var LTCG_EQUITY_RATE = 0.125;       // 12.5%
   var STCG_EQUITY_RATE = 0.20;        // 20.0%
 
-  /**
-   * Helper to format money amounts in INR notation
-   */
-  function fmtMoney(amount) {
-    if (typeof window !== 'undefined' && window.LM_Currency && typeof window.LM_Currency.formatINR === 'function') {
-      return window.LM_Currency.formatINR(amount);
+  function computeNewRegimeTax(taxableIncome, fy) {
+    var useLegacy2024 = (fy === '2024-25');
+    if (useLegacy2024) {
+      if (taxableIncome <= 300000) return 0;
+      var legacyTax = 0;
+      var legacyBands = [
+        [300000, 700000, 0.05],
+        [700000, 1000000, 0.10],
+        [1000000, 1200000, 0.15],
+        [1200000, 1500000, 0.20],
+        [1500000, Infinity, 0.30]
+      ];
+      for (var j = 0; j < legacyBands.length; j++) {
+        if (taxableIncome > legacyBands[j][0]) {
+          legacyTax += (Math.min(taxableIncome, legacyBands[j][1]) - legacyBands[j][0]) * legacyBands[j][2];
+        }
+      }
+      return legacyTax;
     }
-    var num = parseFloat(amount || 0);
-    return '₹' + num.toLocaleString('en-IN', { maximumFractionDigits: 2 });
-  }
 
-  /**
-   * Computes New Tax Regime (Section 115BAC) under Budget 2024
-   * @param {number} taxableIncome - Income after standard deduction
-   * @returns {number} Tax before rebate & cess
-   */
-  function computeNewRegimeTax(taxableIncome) {
-    if (taxableIncome <= 300000) return 0;
+    // Budget 2025 / FY 2025-26 & FY 2026-27 New Tax Regime (Sec 115BAC)
+    if (taxableIncome <= 400000) return 0;
     var tax = 0;
     var bands = [
-      [300000, 700000, 0.05],
-      [700000, 1000000, 0.10],
-      [1000000, 1200000, 0.15],
-      [1200000, 1500000, 0.20],
-      [1500000, Infinity, 0.30]
+      [400000, 800000, 0.05],
+      [800000, 1200000, 0.10],
+      [1200000, 1600000, 0.15],
+      [1600000, 2000000, 0.20],
+      [2000000, 2400000, 0.25],
+      [2400000, Infinity, 0.30]
     ];
     for (var i = 0; i < bands.length; i++) {
       var lo = bands[i][0];
@@ -86,6 +91,14 @@
     return tax;
   }
 
+  function fmtMoney(amount) {
+    if (typeof window !== 'undefined' && window.LM_Currency && typeof window.LM_Currency.formatINR === 'function') {
+      return window.LM_Currency.formatINR(amount);
+    }
+    var num = parseFloat(amount || 0);
+    return '₹' + num.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  }
+
   /**
    * Computes high-income surcharge
    */
@@ -112,26 +125,25 @@
     options = options || {};
     var ageGroup = options.ageGroup || 'below60';
     var isSalaried = options.isSalaried !== false; // Default true
+    var taxFy = options.fy || '2025-26'; // Default Budget 2025 (FY 2025-26+)
 
     // --- 1. NEW REGIME CALCULATION ---
     var stdNew = isSalaried ? STD_DEDUCTION_NEW : 0;
     var taxableNew = Math.max(0, grossIncome - stdNew);
-    var rawNewTax = computeNewRegimeTax(taxableNew);
+    var rawNewTax = computeNewRegimeTax(taxableNew, taxFy);
 
-    // Section 87A Rebate for New Regime:
-    // If taxable income <= ₹7,00,000, rebate is full tax (up to ₹25,000)
+    // Section 87A Rebate & Marginal Relief
+    var rebateLimit = (taxFy === '2024-25') ? 700000 : 1200000;
+    var maxRebate87A = (taxFy === '2024-25') ? 25000 : 60000;
     var rebateNew = 0;
-    if (taxableNew <= 700000) {
-      rebateNew = Math.min(rawNewTax, 25000);
+    if (taxableNew <= rebateLimit) {
+      rebateNew = Math.min(rawNewTax, maxRebate87A);
     }
     var taxAfterRebateNew = Math.max(0, rawNewTax - rebateNew);
 
-    // Marginal Relief for New Regime (if income marginally exceeds ₹7 Lakhs)
-    if (taxableNew > 700000 && taxableNew <= 727777) {
-      var excessIncome = taxableNew - 700000;
-      if (taxAfterRebateNew > excessIncome) {
-        taxAfterRebateNew = excessIncome;
-      }
+    // Marginal Relief if taxable income marginally exceeds Sec 87A threshold
+    if (taxableNew > rebateLimit && taxAfterRebateNew > (taxableNew - rebateLimit)) {
+      taxAfterRebateNew = taxableNew - rebateLimit;
     }
 
     var surchargeNew = computeSurcharge(taxAfterRebateNew, grossIncome, true);
@@ -461,6 +473,13 @@
           </div>
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
             <div>
+              <label class="form-label" style="font-size:11px; color:var(--text-3,#64748b);">Assessment / Budget Year</label>
+              <select id="taxRegimeYear" class="form-input" style="width:100%;">
+                <option value="2025-26" selected>FY 2025-26 / 2026-27 (Budget 2025 — ₹12L Rebate)</option>
+                <option value="2024-25">FY 2024-25 (Budget 2024 — ₹7L Rebate)</option>
+              </select>
+            </div>
+            <div>
               <label class="form-label" style="font-size:11px; color:var(--text-3,#64748b);">Gross Annual Income (₹)</label>
               <input type="number" id="taxIncome" class="form-input" value="${Math.round(annualIncome || 1200000)}" style="width:100%;" placeholder="Gross annual income">
             </div>
@@ -512,6 +531,7 @@
         var homeLoan = parseFloat(document.getElementById('taxHomeLoan')?.value || 0);
         var other = parseFloat(document.getElementById('taxOther')?.value || 0);
 
+        var taxFySel = document.getElementById('taxRegimeYear')?.value || '2025-26';
         var res = calculateIncomeTax(inc, {
           c80C: c80C,
           c80D: c80D,
@@ -519,7 +539,7 @@
           hra: hra,
           homeLoanInterest: homeLoan,
           other: other
-        }, { ageGroup: age });
+        }, { ageGroup: age, fy: taxFySel });
 
         var resEl = document.getElementById('taxResult');
         if (!resEl) return;
@@ -531,7 +551,7 @@
           <div class="lm-grid-2" style="gap:16px; margin-bottom:16px;">
             <div class="tx-card" style="padding:16px; border-radius:12px; background:var(--bg2,#0d122b); border: ${rec === 'new' ? '2px solid var(--emerald,#10b981)' : '1px solid var(--border,rgba(255,255,255,0.08))'};">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
-                <h3 style="margin:0; font-size:15px; font-weight:700; color:var(--text,#fff);">📗 New Regime (Budget 2024)</h3>
+                <h3 style="margin:0; font-size:15px; font-weight:700; color:var(--text,#fff);">📗 New Regime (${taxFySel === '2024-25' ? 'Budget 2024' : 'Budget 2025'})</h3>
                 ${rec === 'new' ? `<span style="font-size:11px; font-weight:700; padding:2px 8px; border-radius:6px; background:rgba(16,185,129,0.15); color:var(--emerald,#10b981);">✓ Saves ${fmtMoney(diff)}</span>` : ''}
               </div>
               <div style="font-size:12px; color:var(--text-3); margin-bottom:12px;">
@@ -574,7 +594,7 @@
         `;
       }
 
-      ['taxIncome', 'taxAge', 'tax80C', 'tax80D', 'tax80CCD', 'taxHRA', 'taxHomeLoan', 'taxOther'].forEach(id => {
+      ['taxRegimeYear', 'taxIncome', 'taxAge', 'tax80C', 'tax80D', 'tax80CCD', 'taxHRA', 'taxHomeLoan', 'taxOther'].forEach(id => {
         var elem = document.getElementById(id);
         if (elem) elem.oninput = updateResults;
         if (elem && elem.tagName === 'SELECT') elem.onchange = updateResults;

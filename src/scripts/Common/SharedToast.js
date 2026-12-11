@@ -310,4 +310,80 @@
     warn: function (m, ms) { show(m, 'warning', ms); },
     info: function (m, ms) { show(m, 'info', ms); }
   };
+
+  /* ── Branded Non-Blocking Confirm & Alert Dialogs (LM_Dialog) ── */
+  function _escDialog(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function _openDialog(opts) {
+    return new Promise(function (resolve) {
+      if (typeof document === 'undefined') { resolve(opts.isConfirm ? true : undefined); return; }
+      var prevFocus = document.activeElement;
+      var old = document.getElementById('lmDialogOverlay');
+      if (old) old.remove();
+
+      var ov = document.createElement('div');
+      ov.id = 'lmDialogOverlay';
+      ov.setAttribute('role', 'dialog');
+      ov.setAttribute('aria-modal', 'true');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.78);backdrop-filter:blur(6px);z-index:1000000;display:flex;align-items:center;justify-content:center;padding:16px;';
+
+      var isDanger = Boolean(opts.danger);
+      var title = _escDialog(opts.title || (opts.isConfirm ? 'Confirm Action' : 'Notice'));
+      var msgHtml = _escDialog(opts.message || '').replace(/\n/g, '<br>');
+      var confirmText = _escDialog(opts.confirmText || (opts.isConfirm ? 'Confirm' : 'OK'));
+      var cancelText = _escDialog(opts.cancelText || 'Cancel');
+
+      ov.innerHTML = `
+        <div style="background:var(--surface-card,#11162b);color:var(--text,#f1f5f9);border:1px solid var(--border-h,rgba(255,255,255,0.14));border-radius:16px;max-width:420px;width:100%;padding:18px 20px;box-shadow:0 24px 64px rgba(0,0,0,0.55);font-family:var(--font-b,Inter,sans-serif);">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+            <span style="font-size:20px;">${isDanger ? '⚠️' : (opts.isConfirm ? '❓' : 'ℹ️')}</span>
+            <h3 style="margin:0;font-size:15.5px;font-weight:700;">${title}</h3>
+          </div>
+          <div style="font-size:13px;line-height:1.5;color:var(--text-2,#cbd5e1);margin-bottom:16px;word-break:break-word;">${msgHtml}</div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+            ${opts.isConfirm ? `<button type="button" id="lmDlgCancel" style="padding:8px 14px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.14));background:var(--bg3,rgba(255,255,255,0.05));color:var(--text,#e2e8f0);font-size:12.5px;font-weight:600;cursor:pointer;">${cancelText}</button>` : ''}
+            <button type="button" id="lmDlgOk" style="padding:8px 16px;border-radius:10px;border:none;background:${isDanger ? 'var(--rose,#ef4444)' : 'var(--teal,#00d4b4)'};color:${isDanger ? '#fff' : '#04120e'};font-size:12.5px;font-weight:700;cursor:pointer;">${confirmText}</button>
+          </div>
+        </div>
+      `;
+
+      var settled = false;
+      function done(val) {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKey);
+        ov.remove();
+        try { if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus(); } catch (e) {}
+        resolve(val);
+      }
+
+      function onKey(e) {
+        if (e.key === 'Escape') done(opts.isConfirm ? false : undefined);
+        else if (e.key === 'Enter') { e.preventDefault(); done(opts.isConfirm ? true : undefined); }
+      }
+      document.addEventListener('keydown', onKey);
+      ov.onclick = function (e) { if (e.target === ov) done(opts.isConfirm ? false : undefined); };
+
+      document.body.appendChild(ov);
+      var okBtn = document.getElementById('lmDlgOk');
+      var cancelBtn = document.getElementById('lmDlgCancel');
+      if (okBtn) {
+        okBtn.onclick = function () { done(opts.isConfirm ? true : undefined); };
+        okBtn.focus();
+      }
+      if (cancelBtn) cancelBtn.onclick = function () { done(false); };
+    });
+  }
+
+  window.LM_Dialog = {
+    confirm: function (message, options) {
+      return _openDialog(Object.assign({}, options || {}, { message: message, isConfirm: true }));
+    },
+    alert: function (message, options) {
+      return _openDialog(Object.assign({}, options || {}, { message: message, isConfirm: false }));
+    }
+  };
 })();

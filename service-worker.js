@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.42.0';
+const CACHE_VERSION = 'lm-v2.43.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -24,7 +24,7 @@ const STATIC_ASSETS = [
   './assets/icons/icon-study-192.png',
   './assets/icons/icon-512.png',
 
-  /* Stylesheets */
+  /* Stylesheets (complete set matching index.html) */
   './src/styles/design-tokens.css',
   './src/styles/style.css',
   './src/styles/common.css',
@@ -33,6 +33,10 @@ const STATIC_ASSETS = [
   './src/styles/responsive-upgrades.css',
   './src/styles/stocks.css',
   './src/styles/credit-cards.css',
+  './src/styles/investments.css',
+  './src/styles/trip-planner.css',
+  './src/styles/business.css',
+  './src/styles/module-hub.css',
 
   /* Third-party libs */
   './assets/vendor/chart.umd.min.js',
@@ -45,6 +49,9 @@ const STATIC_ASSETS = [
 
   /* Core JS */
   './src/scripts/Core/AppBus.js',
+  './src/scripts/Core/CurrencyFormatter.js',
+  './src/scripts/Core/DateUtils.js',
+  './src/scripts/Core/AmortizationCalc.js',
   './src/scripts/Core/VirtualList.js',
   './src/scripts/Core/TransactionService.js',
   './src/scripts/Core/BudgetService.js',
@@ -52,11 +59,16 @@ const STATIC_ASSETS = [
   './src/scripts/Core/FXRateService.js',
   './src/scripts/Core/GeneralLedger.js',
   './src/scripts/Core/FinancialReportingEngine.js',
+  './src/scripts/Core/InterlinkEngine.js',
+  './src/scripts/Core/DashboardUpgrade.js',
+  './src/scripts/Core/LedgerDB.js',
+  './src/scripts/Core/QRCode.js',
   './src/scripts/Common/ModalController.js',
   './src/scripts/Auth/AuthManager.js',
   './src/scripts/Auth/UserStore.js',
   './src/scripts/Auth/StorePatch.js',
   './src/scripts/Auth/Biometrics.js',
+  './src/scripts/Auth/MasterCrypto.js',
   './src/scripts/Admin/AdminPanel.js',
   './study/topic.html',
   './study/js/StudyCustomWorkspace.js',
@@ -76,7 +88,6 @@ const STATIC_ASSETS = [
   './src/scripts/Common/DeepLinkRouter.js',
   './src/scripts/Modules/DocumentZipReader.js',
   './src/scripts/pwa-push.js',
-  './src/scripts/Core/LedgerDB.js',
   './src/scripts/Common/CsvHelper.js',
   './src/scripts/Common/SidebarController.js',
   './src/scripts/Common.js',
@@ -84,6 +95,7 @@ const STATIC_ASSETS = [
   './src/scripts/Common/BankProfileModal.js',
   './src/scripts/Common/LocalBackupService.js',
   './src/scripts/Common/HapticFeedback.js',
+  './src/scripts/Common/SyncHealthModal.js',
   './src/scripts/Wealth/Wealth.js',
   './src/scripts/Wealth/Essentials.js',
   './src/scripts/Investments.js',
@@ -93,6 +105,7 @@ const STATIC_ASSETS = [
   './src/scripts/Common/AppUpdateService.js',
   './src/scripts/Common/Drive.js',
   './src/scripts/Common/GoldRateFetch.js',
+  './src/scripts/Common/AMFINavService.js',
   './src/scripts/Common/TripPlanner.js',
   './src/scripts/Common/Dropdown.js',
   './src/scripts/Common/MonthlySummary.js',
@@ -100,7 +113,7 @@ const STATIC_ASSETS = [
   './src/scripts/Common/Notes.js',
   './src/scripts/Common/Search.js',
 
-  /* Upgraded Modules */
+  /* Upgraded & Domain Modules */
   './src/scripts/Modules/PDFStatementParser.js',
   './src/scripts/Modules/StatementParser.js',
   './src/scripts/Modules/TaxIntelligence.js',
@@ -118,7 +131,20 @@ const STATIC_ASSETS = [
   './src/scripts/Modules/CreditCards/CreditCardsService.js',
   './src/scripts/Modules/CreditCards/CreditCardsUI.js',
   './src/scripts/Modules/CreditCards/CardOptimizer.js',
-  './src/scripts/Auth/MasterCrypto.js',
+  './src/scripts/Modules/Vehicles/VehicleService.js',
+  './src/scripts/Modules/Vehicles/VehicleUI.js',
+  './src/scripts/Modules/Business/BusinessService.js',
+  './src/scripts/Modules/Business/BusinessUI.js',
+  './src/scripts/Modules/Trips/TripService.js',
+  './src/scripts/Modules/Trips/TripUI.js',
+  './src/scripts/Modules/MediaCompressor/MediaCompressorService.js',
+  './src/scripts/Modules/MediaCompressor/MediaCompressorUI.js',
+  './src/scripts/Modules/ModuleHubUI.js',
+  './src/scripts/Modules/SidebarNavUI.js',
+  './src/scripts/Modules/SmartQuickAdd.js',
+  './src/scripts/Modules/SafeToSpendWidget.js',
+  './src/scripts/Modules/BestCardEngine.js',
+  './src/scripts/Modules/UnifiedDuesTimeline.js',
   './src/scripts/Modules/ReceiptVault.js',
   './src/scripts/Modules/ReceiptOCR.js',
   './src/scripts/Modules/BillSplitter.js',

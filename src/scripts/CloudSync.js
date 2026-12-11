@@ -240,12 +240,37 @@
     }).catch(function () { return null; });
   }
 
-  // ── Capture state snapshot (sync-safe async) ────────────────
+  var _lastPayloadStats = { rawBytes: 0, strippedAttachmentBytes: 0, updatedAt: 0 };
+
+  // ── Capture state snapshot (sync-safe async, strips cloud-backed receipt blobs) ──
   function _snapshot() {
     if (!window.FinalJson) return Promise.resolve(null);
     return Promise.resolve().then(function () {
-      // FinalJson reads window.state synchronously before any await
       return window.FinalJson();
+    }).then(function (jsonStr) {
+      if (!jsonStr || typeof jsonStr !== 'string') return jsonStr;
+      try {
+        var strippedBytes = 0;
+        var parsed = JSON.parse(jsonStr);
+        if (parsed && Array.isArray(parsed.receipt_attachments) && parsed.receipt_attachments.length > 0) {
+          parsed.receipt_attachments = parsed.receipt_attachments.map(function (r) {
+            if (r && r.dataUrl && (r.cloudSynced || r.fileUrl || r.storagePath)) {
+              strippedBytes += String(r.dataUrl).length;
+              var copy = Object.assign({}, r);
+              delete copy.dataUrl;
+              return copy;
+            }
+            return r;
+          });
+          jsonStr = JSON.stringify(parsed);
+        }
+        _lastPayloadStats = {
+          rawBytes: jsonStr.length,
+          strippedAttachmentBytes: strippedBytes,
+          updatedAt: Date.now()
+        };
+      } catch (e) {}
+      return jsonStr;
     });
   }
 
@@ -1059,6 +1084,7 @@
     resolveConflict        : resolveConflict,
     compressPayload        : compressPayload,
     decompressPayload      : decompressPayload,
+    getLastPayloadStats    : function () { return Object.assign({}, _lastPayloadStats); },
     getClientSessionId     : function () { return _clientSessionId; },
     getSyncStats           : function () {
       var meta = _readSyncMeta();
