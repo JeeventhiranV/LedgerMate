@@ -1752,11 +1752,11 @@ function renderWealthLoans(container) {
     </div>
     <div class="loan-nav-bar" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
       <div class="loan-subtabs-scroll" style="display:flex;align-items:center;gap:6px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px;max-width:100%;-webkit-overflow-scrolling:touch;">
-        <button class="loan-tab-btn ${activeSubtab === 'all' ? 'active' : ''}" onclick="setLoanSubtab('all')">All <span class="loan-badge">${allCount}</span></button>
-        <button class="loan-tab-btn ${activeSubtab === 'given' ? 'active' : ''}" onclick="setLoanSubtab('given')">💸 Given <span class="loan-badge">${givenCount}</span></button>
-        <button class="loan-tab-btn ${activeSubtab === 'taken' ? 'active' : ''}" onclick="setLoanSubtab('taken')">📥 Taken <span class="loan-badge">${takenCount}</span></button>
-        <button class="loan-tab-btn ${activeSubtab === 'overdue' ? 'active' : ''}" onclick="setLoanSubtab('overdue')">⚠️ Overdue <span class="loan-badge ${overdueCount > 0 ? 'badge-warn' : ''}">${overdueCount}</span></button>
-        <button class="loan-tab-btn ${activeSubtab === 'settled' ? 'active' : ''}" onclick="setLoanSubtab('settled')">✅ Settled <span class="loan-badge">${settledCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'all' ? 'active' : ''}" onclick="setLoanSubtab('all')">${window.LM_Icons?.svg ? window.LM_Icons.svg('layout-grid', { size: 13 }) : ''} All <span class="loan-badge">${allCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'given' ? 'active' : ''}" onclick="setLoanSubtab('given')">${window.LM_Icons?.svg ? window.LM_Icons.svg('arrow-up-right', { size: 13 }) : '💸'} Given <span class="loan-badge">${givenCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'taken' ? 'active' : ''}" onclick="setLoanSubtab('taken')">${window.LM_Icons?.svg ? window.LM_Icons.svg('arrow-down-left', { size: 13 }) : '📥'} Taken <span class="loan-badge">${takenCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'overdue' ? 'active' : ''}" onclick="setLoanSubtab('overdue')">${window.LM_Icons?.svg ? window.LM_Icons.svg('alert-triangle', { size: 13 }) : '⚠️'} Overdue <span class="loan-badge ${overdueCount > 0 ? 'badge-warn' : ''}">${overdueCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'settled' ? 'active' : ''}" onclick="setLoanSubtab('settled')">${window.LM_Icons?.svg ? window.LM_Icons.svg('check-circle', { size: 13 }) : '✅'} Settled <span class="loan-badge">${settledCount}</span></button>
       </div>
       <div class="loan-controls-wrap" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-grow:1;justify-content:flex-end;">
         <div class="loan-search-wrap" style="position:relative;min-width:180px;flex:1;max-width:280px;">

@@ -393,26 +393,26 @@
           <!-- SUB-TABS NAVIGATION -->
           <div class="tp-tabs-nav">
             <button class="tp-tab-btn ${this.activeTab === 'itinerary' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('itinerary')">
-              <span>🗺️</span> Plans &amp; Itinerary
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('map', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>🗺️</span>'} Plans &amp; Itinerary
               <span class="tp-tab-badge">${(trip.plans || []).length}</span>
             </button>
             <button class="tp-tab-btn ${this.activeTab === 'stays' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('stays')">
-              <span>🏨</span> Stays &amp; Hotels
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('hotel', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>🏨</span>'} Stays &amp; Hotels
               <span class="tp-tab-badge">${(trip.accommodations || []).length}</span>
             </button>
             <button class="tp-tab-btn ${this.activeTab === 'wishlist' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('wishlist')">
-              <span>💡</span> Seen &amp; Wishlist Places
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('lightbulb', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>💡</span>'} Seen &amp; Wishlist Places
               <span class="tp-tab-badge">${(trip.wishlist || []).length}</span>
             </button>
             <button class="tp-tab-btn ${this.activeTab === 'packing' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('packing')">
-              <span>🎒</span> Packing &amp; Docs
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('luggage', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>🎒</span>'} Packing &amp; Docs
               <span class="tp-tab-badge">${fin.packingStats?.packed || 0}/${fin.packingStats?.total || 0}</span>
             </button>
             <button class="tp-tab-btn ${this.activeTab === 'analytics' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('analytics')">
-              <span>📊</span> Analytics &amp; Charts
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('analytics', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>📊</span>'} Analytics &amp; Charts
             </button>
             <button class="tp-tab-btn ${this.activeTab === 'split' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('split')">
-              <span>👥</span> Split &amp; Settlements
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('users', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>👥</span>'} Split &amp; Settlements
             </button>
           </div>
 

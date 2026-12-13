@@ -184,12 +184,27 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
   });
 
   // ── 9. Unified App Icons, Shortcuts & Offline SVG IconSystem ─────────────
-  await suite.it('IconSystem & Brand Assets: offline SVGs, manifest icons & Android mipmaps valid', () => {
+  await suite.it('IconSystem & Brand Assets: offline SVGs, animated badges, menu icons, manifest & Android mipmaps valid', () => {
+    delete require.cache[require.resolve(path.resolve(ROOT, 'src/scripts/Core/IconSystem.js'))];
     require(path.resolve(ROOT, 'src/scripts/Core/IconSystem.js'));
     assert(window.LM_Icons && typeof window.LM_Icons.svg === 'function', 'LM_Icons.svg must be exported');
+    assert(typeof window.LM_Icons.badge === 'function', 'LM_Icons.badge must be exported');
+    assert(typeof window.LM_Icons.meta === 'function', 'LM_Icons.meta must be exported');
     assert(typeof window.LM_Icons.hydrate === 'function', 'LM_Icons.hydrate must be exported');
     const brandSvg = window.LM_Icons.svg('brand', { size: 24 });
     assert(brandSvg.includes('<svg') && brandSvg.includes('lmBrandGrad'), 'Brand SVG must render valid gradient SVG');
+    const badgeHtml = window.LM_Icons.badge('credit-card', { size: 16 });
+    assert(badgeHtml.includes('lm-ico-badge') && badgeHtml.includes('lm-tone-') && badgeHtml.includes('lm-anim-'), 'LM_Icons.badge must apply tone and animation classes');
+
+    const availableIcons = new Set(window.LM_Icons.list());
+    ['index.html', 'study/index.html'].forEach(relHtml => {
+      const content = fs.readFileSync(path.resolve(ROOT, relHtml), 'utf8');
+      const matches = [...content.matchAll(/data-lm-icon="([^"]+)"/g)].map(m => m[1]);
+      assert(matches.length >= 15, `${relHtml} must hydrate menu icons cleanly (found ${matches.length})`);
+      const missingIcons = matches.filter(name => !availableIcons.has(name));
+      assert.strictEqual(missingIcons.length, 0, `${relHtml} references unknown LM_Icons names: ${missingIcons.join(', ')}`);
+    });
+    assert(fs.existsSync(path.resolve(ROOT, 'src/styles/icon-animations.css')), 'icon-animations.css must exist');
 
     const manifest = JSON.parse(fs.readFileSync(path.resolve(ROOT, 'manifest.json'), 'utf8'));
     assert(manifest.icons.some(i => i.purpose === 'maskable' && i.src.includes('icon-512.png')), 'Maskable icon must reference icon-512.png');

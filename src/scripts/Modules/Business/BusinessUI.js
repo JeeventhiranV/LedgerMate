@@ -388,14 +388,17 @@
           <!-- ── SUB-TABS NAVIGATION ── -->
           <div class="biz-tabs-bar" role="tablist">
             ` + [
-              { k: 'ledger', icon: '📋', label: 'Ledger Timeline', mobileLabel: 'Ledger' },
-              { k: 'parties', icon: '👥', label: 'Party Book (Khata)', mobileLabel: 'Khata Book' },
-              { k: 'analytics', icon: '📊', label: 'P&L Analytics', mobileLabel: 'Analytics' },
-              { k: 'settings', icon: '⚙️', label: 'Business Profile', mobileLabel: 'Profile' }
+              { k: 'ledger', icon: '📋', ico: 'receipt', label: 'Ledger Timeline', mobileLabel: 'Ledger' },
+              { k: 'parties', icon: '👥', ico: 'handshake', label: 'Party Book (Khata)', mobileLabel: 'Khata Book' },
+              { k: 'analytics', icon: '📊', ico: 'analytics', label: 'P&L Analytics', mobileLabel: 'Analytics' },
+              { k: 'settings', icon: '⚙️', ico: 'settings', label: 'Business Profile', mobileLabel: 'Profile' }
             ].map(function (tab) {
               var isAct = _activeTab === tab.k;
+              var tabIcoHtml = (window.LM_Icons && typeof window.LM_Icons.badge === 'function')
+                ? window.LM_Icons.badge(tab.ico, { size: 13, badgeClass: 'lm-ico-sm biz-tab-ico' })
+                : '<span class="biz-tab-ico">' + tab.icon + '</span>';
               return '<button class="biz-tab-btn' + (isAct ? ' active' : '') + '" role="tab" aria-selected="' + (isAct ? 'true' : 'false') + '" onclick="window.LM_BusinessUI.setTab(\'' + tab.k + '\')">' +
-                '<span>' + tab.icon + '</span> ' +
+                tabIcoHtml + ' ' +
                 '<span class="biz-tab-label-full">' + tab.label + '</span>' +
                 '<span class="biz-tab-label-short">' + (tab.mobileLabel || tab.label) + '</span>' +
               '</button>';

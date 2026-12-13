@@ -21,33 +21,33 @@
 
   var STATIC_COMMANDS = [
     // Executive Hub & Financial Statements
-    { title: '⊞ Executive Apps & Modules Hub', desc: 'Browse all 44+ financial engines, telemetry & tools', icon: '⊞', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('modules'); } },
-    { title: '📑 Generate Audit Financial Reports', desc: 'Auditor-ready Balance Sheet, P&L, Capital Gains & Cash Flow statements', icon: '📑', group: 'REPORTS', action: () => window.LM_FinancialReporting?.showReportingModal() },
-    { title: '⚖️ Double-Entry General Ledger & Trial Balance', desc: 'Audit Trial Balance, Balance Sheet integrity & journal entries', icon: '⚖️', group: 'REPORTS', action: () => window.LM_GeneralLedger?.showGeneralLedgerModal() },
-    { title: '🌾 Indian Tax & Capital Gains Harvester', desc: 'Compare Old vs New Regime (Budget 2024), advance tax & LTCG harvesting', icon: '🌾', group: 'TAX', action: () => { if (typeof showPage === 'function') showPage('tax-planner'); } },
+    { title: 'Executive Apps & Modules Hub', desc: 'Browse all 44+ financial engines, telemetry & tools', icon: '⊞', ico: 'modules', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('modules'); } },
+    { title: 'Generate Audit Financial Reports', desc: 'Auditor-ready Balance Sheet, P&L, Capital Gains & Cash Flow statements', icon: '📑', ico: 'file-spreadsheet', group: 'REPORTS', action: () => window.LM_FinancialReporting?.showReportingModal() },
+    { title: 'Double-Entry General Ledger & Trial Balance', desc: 'Audit Trial Balance, Balance Sheet integrity & journal entries', icon: '⚖️', ico: 'scale', group: 'REPORTS', action: () => window.LM_GeneralLedger?.showGeneralLedgerModal() },
+    { title: 'Indian Tax & Capital Gains Harvester', desc: 'Compare Old vs New Regime (Budget 2024), advance tax & LTCG harvesting', icon: '🌾', ico: 'percent', group: 'TAX', action: () => { if (typeof showPage === 'function') showPage('tax-planner'); } },
 
     // Core Transactions & Money Management
-    { title: '💳 Credit Cards & Grace Day Arbitrage', desc: 'Manage statement cut-offs, dues & card recommendations', icon: '💳', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('credit-cards'); } },
-    { title: '🏦 Loans & Amortization Schedules', desc: 'Track EMIs, remaining principal & payoff timelines', icon: '🏦', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('loans'); } },
-    { title: '💎 Net Worth & Balance Sheet', desc: 'Total assets, investments, cash vs debt obligations', icon: '💎', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('wealth'); } },
-    { title: '📈 Indian Stock Portfolio', desc: 'Track NSE/BSE stocks, profit/loss & portfolio analytics', icon: '📈', group: 'STOCKS', action: () => { if (typeof showPage === 'function') showPage('stocks'); } },
-    { title: '🔄 Refresh Stock Quotes & NAVs', desc: 'Fetch latest live market prices for holdings', icon: '🔄', group: 'STOCKS', action: () => window.LM_StockPortfolioUI?.handleRefreshPrices() },
-    { title: '🛡️ Emergency Fund & Runway', desc: 'Calculate liquid runway in months based on living burn', icon: '🛡️', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('emergency-fund'); } },
-    { title: '🏍️ Bike & Vehicle Mileage', desc: 'Fuel logs, efficiency (km/L) & maintenance service alarms', icon: '🏍️', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('vehicles'); } },
-    { title: '👥 Split Bill with Friends (UPI)', desc: 'Group expense division with simplified settlement graph', icon: '👥', group: 'TOOLS', action: () => { if (window.LM_BillSplitter && typeof window.LM_BillSplitter.openBillSplitterModal === 'function') window.LM_BillSplitter.openBillSplitterModal(); } },
-    { title: '🧮 Loan EMI & Prepayment Calculator', desc: 'Simulate interest savings through tenure or EMI reduction', icon: '🧮', group: 'TOOLS', action: () => { if (typeof openEMIModal === 'function') openEMIModal(); } },
-    { title: '🌊 Open Cash Flow Sankey', desc: 'Visualize income & expense streams', icon: '🌊', group: 'TOOLS', action: () => window.LM_Sankey?.showModal() },
-    { title: '🎯 Debt Payoff Optimizer', desc: 'Simulate Snowball vs Avalanche payoff', icon: '🎯', group: 'TOOLS', action: () => window.LM_DebtOptimizer?.showModal() },
-    { title: '📊 FY Annual Summary', desc: 'Fiscal year executive reporting and quarterly analysis', icon: '📊', group: 'REPORTS', action: () => { if (typeof showPage === 'function') showPage('fy-summary'); } },
-    { title: '🗓️ Daily Spending Heatmap', desc: 'Calendar matrix view of daily spending intensity', icon: '🗓️', group: 'TOOLS', action: () => { if (typeof showPage === 'function') showPage('spending-heatmap'); } },
-    { title: '📄 Bank Statement Reconciliation', desc: 'Upload bank PDF/CSV statement for automated 2-pass reconciliation', icon: '📄', group: 'TOOLS', action: () => window.LM_StatementParser?.openFilePicker() },
-    { title: '🏷️ Auto-Categorization Rules', desc: 'Configure keyword & regex smart rules', icon: '🏷️', group: 'SETTINGS', action: () => window.LM_CategoryRules?.showRulesModal() },
-    { title: '🔐 Open Credentials Vault', desc: 'Encrypted passwords and keys', icon: '🔐', group: 'SETTINGS', action: () => window.showCredModal?.() },
-    { title: '☁️ Sync with Supabase Cloud', desc: 'Immediate cloud backup push', icon: '☁️', group: 'SYNC', action: () => window.LM_manualSync?.() },
-    { title: '🏢 Business Hub & Digital Khata', desc: 'Track business income, operating expenses & customer invoices', icon: '🏢', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('business'); } },
-    { title: '✈️ Trip Planner & Expenses', desc: 'Plan trips, day itineraries & track travel expenses', icon: '✈️', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('trips'); } },
-    { title: '📚 Open Study Resources Hub', desc: 'Interview prep, DSA, Java, React', icon: '📚', group: 'STUDY', action: () => window.location.href = './study/index.html' },
-    { title: '🌓 Toggle Dark / Light Theme', desc: 'Switch app visual palette mode', icon: '🌓', group: 'SETTINGS', action: () => toggleTheme() }
+    { title: 'Credit Cards & Grace Day Arbitrage', desc: 'Manage statement cut-offs, dues & card recommendations', icon: '💳', ico: 'credit-card', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('credit-cards'); } },
+    { title: 'Loans & Amortization Schedules', desc: 'Track EMIs, remaining principal & payoff timelines', icon: '🏦', ico: 'loans', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('loans'); } },
+    { title: 'Net Worth & Balance Sheet', desc: 'Total assets, investments, cash vs debt obligations', icon: '💎', ico: 'gem', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('wealth'); } },
+    { title: 'Indian Stock Portfolio', desc: 'Track NSE/BSE stocks, profit/loss & portfolio analytics', icon: '📈', ico: 'trending-up', group: 'STOCKS', action: () => { if (typeof showPage === 'function') showPage('stocks'); } },
+    { title: 'Refresh Stock Quotes & NAVs', desc: 'Fetch latest live market prices for holdings', icon: '🔄', ico: 'refresh-cw', group: 'STOCKS', action: () => window.LM_StockPortfolioUI?.handleRefreshPrices() },
+    { title: 'Emergency Fund & Runway', desc: 'Calculate liquid runway in months based on living burn', icon: '🛡️', ico: 'shield-check', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('emergency-fund'); } },
+    { title: 'Bike & Vehicle Mileage', desc: 'Fuel logs, efficiency (km/L) & maintenance service alarms', icon: '🏍️', ico: 'bike', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('vehicles'); } },
+    { title: 'Split Bill with Friends (UPI)', desc: 'Group expense division with simplified settlement graph', icon: '👥', ico: 'users', group: 'TOOLS', action: () => { if (window.LM_BillSplitter && typeof window.LM_BillSplitter.openBillSplitterModal === 'function') window.LM_BillSplitter.openBillSplitterModal(); } },
+    { title: 'Loan EMI & Prepayment Calculator', desc: 'Simulate interest savings through tenure or EMI reduction', icon: '🧮', ico: 'calculator', group: 'TOOLS', action: () => { if (typeof openEMIModal === 'function') openEMIModal(); } },
+    { title: 'Open Cash Flow Sankey', desc: 'Visualize income & expense streams', icon: '🌊', ico: 'git-branch', group: 'TOOLS', action: () => window.LM_Sankey?.showModal() },
+    { title: 'Debt Payoff Optimizer', desc: 'Simulate Snowball vs Avalanche payoff', icon: '🎯', ico: 'compass', group: 'TOOLS', action: () => window.LM_DebtOptimizer?.showModal() },
+    { title: 'FY Annual Summary', desc: 'Fiscal year executive reporting and quarterly analysis', icon: '📊', ico: 'analytics', group: 'REPORTS', action: () => { if (typeof showPage === 'function') showPage('fy-summary'); } },
+    { title: 'Daily Spending Heatmap', desc: 'Calendar matrix view of daily spending intensity', icon: '🗓️', ico: 'flame', group: 'TOOLS', action: () => { if (typeof showPage === 'function') showPage('spending-heatmap'); } },
+    { title: 'Bank Statement Reconciliation', desc: 'Upload bank PDF/CSV statement for automated 2-pass reconciliation', icon: '📄', ico: 'upload', group: 'TOOLS', action: () => window.LM_StatementParser?.openFilePicker() },
+    { title: 'Auto-Categorization Rules', desc: 'Configure keyword & regex smart rules', icon: '🏷️', ico: 'tag', group: 'SETTINGS', action: () => window.LM_CategoryRules?.showRulesModal() },
+    { title: 'Open Credentials Vault', desc: 'Encrypted passwords and keys', icon: '🔐', ico: 'lock', group: 'SETTINGS', action: () => window.showCredModal?.() },
+    { title: 'Sync with Supabase Cloud', desc: 'Immediate cloud backup push', icon: '☁️', ico: 'cloud', group: 'SYNC', action: () => window.LM_manualSync?.() },
+    { title: 'Business Hub & Digital Khata', desc: 'Track business income, operating expenses & customer invoices', icon: '🏢', ico: 'building', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('business'); } },
+    { title: 'Trip Planner & Expenses', desc: 'Plan trips, day itineraries & track travel expenses', icon: '✈️', ico: 'plane', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('trips'); } },
+    { title: 'Open Study Resources Hub', desc: 'Interview prep, DSA, Java, React', icon: '📚', ico: 'book', group: 'STUDY', action: () => window.location.href = './study/index.html' },
+    { title: 'Toggle Dark / Light Theme', desc: 'Switch app visual palette mode', icon: '🌓', ico: 'sun-moon', group: 'SETTINGS', action: () => toggleTheme() }
   ];
 
   function toggleTheme() {
@@ -178,6 +178,7 @@
         title: `Calculator Result: ₹${mathRes.toLocaleString('en-IN')}`,
         desc: `Formula: ${query} = ${mathRes}`,
         icon: '🧮',
+        ico: 'calculator',
         group: 'MATH',
         action: () => {
           if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -195,6 +196,7 @@
         title: `Add ${quickTx.type === 'in' ? 'Income' : 'Expense'}: ₹${quickTx.amount.toLocaleString('en-IN')} ("${quickTx.name}")`,
         desc: `Category: ${quickTx.category} · Press Enter to create immediately`,
         icon: quickTx.type === 'in' ? '🟢' : '🔴',
+        ico: quickTx.type === 'in' ? 'arrow-down-left' : 'arrow-up-right',
         group: 'QUICK ENTRY',
         action: () => executeCreateTransaction(quickTx)
       });
@@ -226,6 +228,7 @@
           title: `${t.name} (₹${Number(t.amount || 0).toLocaleString('en-IN')})`,
           desc: `${t.date} · ${t.category} · ${t.account || 'Bank'}`,
           icon: t.type === 'in' ? '💵' : '💸',
+          ico: t.type === 'in' ? 'arrow-down-left' : 'arrow-up-right',
           group: 'TRANSACTIONS',
           action: () => {
             if (typeof window.openEditTransactionModal === 'function') {
@@ -251,6 +254,7 @@
           title: `${s.symbol} – ${s.company_name || s.name || 'Stock'}`,
           desc: `Holdings: ${s.quantity || s.qty || 0} shares · Avg: ₹${s.avg_price || s.avgBuyPrice || s.buyPrice || 0}`,
           icon: '📈',
+          ico: 'trending-up',
           group: 'STOCKS',
           action: () => { if (typeof showPage === 'function') showPage('stocks'); }
         });
@@ -273,6 +277,7 @@
           title: `${cLabel} (${c.bank_name || c.bank || 'Card'})`,
           desc: `Outstanding: ₹${Number(c.current_due || c.outstandingBalance || c.totalDue || 0).toLocaleString('en-IN')} · Due Day: ${c.due_day || c.dueDate || '—'}`,
           icon: '💳',
+          ico: 'credit-card',
           group: 'CARDS',
           action: () => { if (typeof showPage === 'function') showPage('cards'); }
         });
@@ -292,6 +297,7 @@
           title: `Note: ${n.title || 'Untitled'}`,
           desc: `Folder: ${n.folder || 'General'} · Updated: ${n.updatedAt ? n.updatedAt.slice(0, 10) : '—'}`,
           icon: '📝',
+          ico: 'note',
           group: 'NOTES',
           action: () => { if (typeof window.openNotesModal === 'function') window.openNotesModal(n.id); }
         });
@@ -365,6 +371,12 @@
       }
 
       const _escCmd = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const _renderCmdIcon = (item) => {
+        if (item.ico && window.LM_Icons && typeof window.LM_Icons.badge === 'function') {
+          return window.LM_Icons.badge(item.ico, { size: 15 });
+        }
+        return '<span style="font-size: 18px; flex-shrink: 0;">' + item.icon + '</span>';
+      };
       listEl.innerHTML = items.map((item, idx) => `
         <div class="lm-cmd-item ${idx === _selectedIdx ? 'selected' : ''}" data-idx="${idx}" style="
           padding: 10px 14px; border-radius: 10px; display: flex; align-items: center; gap: 12px; cursor: pointer;
@@ -372,7 +384,7 @@
           border: ${idx === _selectedIdx ? '1px solid rgba(0,240,255,0.25)' : '1px solid transparent'};
           margin-bottom: 2px;
         ">
-          <span style="font-size: 18px; flex-shrink: 0;">${item.icon}</span>
+          ${_renderCmdIcon(item)}
           <div style="flex: 1; overflow: hidden;">
             <div style="display:flex; align-items:center; gap:8px;">
               <span style="font-size: 13px; font-weight: 600; color: var(--text, #fff); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">

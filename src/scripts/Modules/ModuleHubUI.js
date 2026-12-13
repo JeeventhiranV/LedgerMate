@@ -115,16 +115,29 @@
     } catch (e) {}
   }
 
+  function _hubIcon(icoName, fallback, opts) {
+    if (icoName && typeof window !== 'undefined' && window.LM_Icons) {
+      opts = opts || {};
+      if (opts.badge && typeof window.LM_Icons.badge === 'function') {
+        return window.LM_Icons.badge(icoName, opts);
+      }
+      if (typeof window.LM_Icons.svg === 'function') {
+        return window.LM_Icons.svg(icoName, opts);
+      }
+    }
+    return fallback || '';
+  }
+
   var CATEGORIES = [
-    { id: 'all', label: 'All Modules', icon: '⊞' },
-    { id: 'pinned', label: 'Pinned & Starred', icon: '⭐' },
-    { id: 'banking', label: 'Banking & Credit', icon: '💳' },
-    { id: 'wealth', label: 'Wealth & Markets', icon: '📈' },
-    { id: 'debt', label: 'Debt & Borrowing', icon: '🏦' },
-    { id: 'business', label: 'Enterprise & Business', icon: '🏢' },
-    { id: 'lifestyle', label: 'Lifestyle & Travel', icon: '✈️' },
-    { id: 'reports', label: 'Reports & Analytics', icon: '📊' },
-    { id: 'vault', label: 'Vault & System', icon: '⚙️' }
+    { id: 'all', label: 'All Modules', icon: '⊞', ico: 'modules' },
+    { id: 'pinned', label: 'Pinned & Starred', icon: '⭐', ico: 'star' },
+    { id: 'banking', label: 'Banking & Credit', icon: '💳', ico: 'credit-card' },
+    { id: 'wealth', label: 'Wealth & Markets', icon: '📈', ico: 'trending-up' },
+    { id: 'debt', label: 'Debt & Borrowing', icon: '🏦', ico: 'landmark' },
+    { id: 'business', label: 'Enterprise & Business', icon: '🏢', ico: 'building' },
+    { id: 'lifestyle', label: 'Lifestyle & Travel', icon: '✈️', ico: 'plane' },
+    { id: 'reports', label: 'Reports & Analytics', icon: '📊', ico: 'analytics' },
+    { id: 'vault', label: 'Vault & System', icon: '⚙️', ico: 'settings' }
   ];
 
   var MODULES = [
@@ -134,6 +147,7 @@
       title: 'Transactions Ledger',
       category: 'banking',
       icon: '↕️',
+      ico: 'transactions',
       desc: 'Master cashflow ledger of inflows, outflows, splits, accounts and category tagging.',
       tags: ['transactions', 'income', 'expense', 'ledger', 'cashflow', 'history'],
       badge: 'Core Ledger',
@@ -152,6 +166,7 @@
       title: 'Credit Cards Hub',
       category: 'banking',
       icon: '💳',
+      ico: 'credit-card',
       desc: 'Card billing cycles, due date alerts, cash-back optimizer and 1-tap bill reminders.',
       tags: ['credit', 'cards', 'statement', 'rewards', 'due date', 'limit'],
       badge: 'Bill Alerts',
@@ -174,6 +189,7 @@
       title: 'Budget Envelopes',
       category: 'banking',
       icon: '🎯',
+      ico: 'target',
       desc: 'Monthly category budget limits, burn rate pacing and automated overspend warnings.',
       tags: ['budget', 'envelopes', 'limits', 'pacing', 'spending'],
       badge: 'Pacing Guard',
@@ -196,6 +212,7 @@
       title: 'Subscription Manager',
       category: 'banking',
       icon: '🔄',
+      ico: 'repeat',
       desc: 'Recurring OTT, SaaS, membership cycles, price-hike alerts and renewal tracker.',
       tags: ['subscriptions', 'recurring', 'bills', 'netflix', 'spotify', 'saas'],
       badge: 'Renewals',
@@ -207,6 +224,7 @@
       title: 'Tx Quick Templates',
       category: 'banking',
       icon: '📋',
+      ico: 'template',
       desc: 'One-click pre-configured transaction stamps for frequent daily transactions.',
       tags: ['templates', 'quick', 'shortcuts', 'presets'],
       badge: 'Fast Record',
@@ -218,6 +236,7 @@
       title: 'Dropdown Manager',
       category: 'banking',
       icon: '🔽',
+      ico: 'list',
       desc: 'Custom account lists, payment modes, custom labels, tags and category trees.',
       tags: ['dropdowns', 'accounts', 'modes', 'tags', 'settings'],
       badge: 'Config',
@@ -234,6 +253,7 @@
       title: 'Stocks & Portfolio',
       category: 'wealth',
       icon: '📈',
+      ico: 'trending-up',
       desc: 'Live stock prices, portfolio gain/loss, equity holdings, dividends and indices.',
       tags: ['stocks', 'portfolio', 'shares', 'nifty', 'sensex', 'equity'],
       badge: 'Live Market',
@@ -256,6 +276,7 @@
       title: 'Mutual Funds & Assets',
       category: 'wealth',
       icon: '💼',
+      ico: 'briefcase',
       desc: 'SIPs, Fixed Deposits, Sovereign Gold Bonds, Real Estate, and PPF allocations.',
       tags: ['investments', 'mutual funds', 'fd', 'sip', 'sgb', 'ppf'],
       badge: 'Asset Growth',
@@ -267,6 +288,7 @@
       title: 'Net Worth Intelligence',
       category: 'wealth',
       icon: '💎',
+      ico: 'gem',
       desc: 'Consolidated balance sheet: total assets minus liabilities and liquidity telemetry.',
       tags: ['wealth', 'net worth', 'assets', 'liabilities', 'liquidity'],
       badge: 'Balance Sheet',
@@ -278,6 +300,7 @@
       title: 'Gold & Silver Rates',
       category: 'wealth',
       icon: '🪙',
+      ico: 'coins',
       desc: 'Real-time 24K/22K bullion rates, purity calculations, and precious metal holdings.',
       tags: ['gold', 'silver', 'bullion', 'jewellery', 'purity', 'metal'],
       badge: 'Live Bullion',
@@ -289,6 +312,7 @@
       title: 'Financial Milestones',
       category: 'wealth',
       icon: '🎖️',
+      ico: 'award',
       desc: 'Multi-year milestones (First 10L, 50L, 1 Crore) with projected compound growth.',
       tags: ['milestones', 'wealth', 'long term', 'growth', 'target'],
       badge: 'Milestones',
@@ -300,6 +324,7 @@
       title: 'Target Savings Goals',
       category: 'wealth',
       icon: '🏆',
+      ico: 'trophy',
       desc: 'Bucket savings for specific goals (gadgets, car down payment, dream vacation).',
       tags: ['savings', 'goals', 'target', 'vacation', 'bucket'],
       badge: 'Goal Progress',
@@ -311,6 +336,7 @@
       title: 'Emergency Runway',
       category: 'wealth',
       icon: '🛡️',
+      ico: 'shield-check',
       desc: 'Calculate 3 to 12 months liquid survival buffer based on exact monthly burn.',
       tags: ['emergency', 'safety net', 'runway', 'survival', 'liquidity'],
       badge: 'Runway Guard',
@@ -322,6 +348,7 @@
       title: 'Needs vs Wants Basket',
       category: 'wealth',
       icon: '📦',
+      ico: 'pie-chart',
       desc: '50-30-20 rule analyzer measuring essential living vs discretionary consumption.',
       tags: ['essentials', 'needs', 'wants', 'lifestyle', '50-30-20'],
       badge: '50/30/20 Rule',
@@ -335,6 +362,7 @@
       title: 'Loans & EMIs',
       category: 'debt',
       icon: '🏦',
+      ico: 'loans',
       desc: 'Home loans, auto loans, personal loans, principal amortization and payment logs.',
       tags: ['loans', 'emi', 'borrowing', 'interest', 'amortization', 'mortgage'],
       badge: 'Active Debt',
@@ -346,6 +374,7 @@
       title: 'Debt Payoff Engine',
       category: 'debt',
       icon: '⚡',
+      ico: 'zap',
       desc: 'Snowball vs Avalanche acceleration visualizer to become 100% debt-free faster.',
       tags: ['debt payoff', 'snowball', 'avalanche', 'freedom', 'repayment'],
       badge: 'Accelerate',
@@ -357,6 +386,7 @@
       title: 'Debt Optimizer',
       category: 'debt',
       icon: '🎯',
+      ico: 'compass',
       desc: 'Interest rate minimization, balance transfers and debt restructuring analysis.',
       tags: ['debt optimizer', 'consolidation', 'refinance', 'interest rate'],
       badge: 'Save Interest',
@@ -385,6 +415,7 @@
       title: 'EMI Calculator',
       category: 'debt',
       icon: '🧮',
+      ico: 'calculator',
       desc: 'Instant interactive EMI, interest breakdown, and prepayments impact simulator.',
       tags: ['emi calculator', 'interest', 'tenure', 'prepayment', 'math'],
       badge: 'Calculator',
@@ -407,6 +438,7 @@
       title: 'Business Hub',
       category: 'business',
       icon: '🏢',
+      ico: 'building',
       desc: 'Revenue credits, debits, gateway fees, P&L analytics, and zero-data-loss vault.',
       tags: ['business', 'pnl', 'revenue', 'expenses', 'enterprise', 'charges'],
       badge: 'P&L Hub',
@@ -430,6 +462,7 @@
       title: 'Party Book (Khata)',
       category: 'business',
       icon: '👥',
+      ico: 'handshake',
       desc: 'Customer & vendor ledgers with automated 1-click WhatsApp payment reminders with UPI.',
       tags: ['khata', 'party book', 'vendors', 'customers', 'receivables', 'whatsapp'],
       badge: 'WhatsApp UPI',
@@ -448,6 +481,7 @@
       title: 'Tax Invoices & Billing',
       category: 'business',
       icon: '📄',
+      ico: 'receipt',
       desc: 'Official GST tax receipts and customer billing invoices with clean 1-tap print/PDF.',
       tags: ['invoice', 'receipt', 'gst', 'billing', 'print', 'tax'],
       badge: 'Print Ready',
@@ -466,6 +500,7 @@
       title: 'Tax Planner (FY 26)',
       category: 'business',
       icon: '📑',
+      ico: 'percent',
       desc: 'Old vs New Tax Regime comparator, 80C/80D deductions, and tax liability calculator.',
       tags: ['tax', 'regime', '80c', 'tds', 'deductions', 'income tax'],
       badge: 'Tax Saver',
@@ -477,6 +512,7 @@
       title: 'Auto-Category Rules',
       category: 'business',
       icon: '🏷️',
+      ico: 'tag',
       desc: 'Merchant keyword rules that automatically categorize imported transactions.',
       tags: ['rules', 'automation', 'keywords', 'merchant', 'categorization'],
       badge: 'Automation',
@@ -503,6 +539,7 @@
       title: 'Trip Planner & Itinerary',
       category: 'lifestyle',
       icon: '✈️',
+      ico: 'plane',
       desc: 'Multi-city route optimizer, 2-opt untangling, expense split & WhatsApp trip audit.',
       tags: ['trip', 'travel', 'itinerary', 'vacation', 'route optimizer', 'split'],
       badge: 'Smart Routes',
@@ -525,6 +562,7 @@
       title: 'Bike & Vehicle Tracker',
       category: 'lifestyle',
       icon: '🏍️',
+      ico: 'bike',
       desc: 'Fuel economy (km/L), service history, odometer telemetry & insurance reminders.',
       tags: ['vehicle', 'bike', 'car', 'fuel', 'mileage', 'service', 'odometer'],
       badge: 'Fleet Log',
@@ -536,6 +574,7 @@
       title: 'Media Compressor',
       category: 'lifestyle',
       icon: '🗜️',
+      ico: 'minimize',
       desc: 'Zero-loss photo & video compressor with complete EXIF and timestamp retention.',
       tags: ['media', 'compressor', 'photos', 'videos', 'exif', 'storage'],
       badge: 'EXIF Retain',
@@ -547,6 +586,7 @@
       title: 'Encrypted Quick Notes',
       category: 'lifestyle',
       icon: '📝',
+      ico: 'note',
       desc: 'Private scratchpad, travel checklists, account notes and instant pasteboard.',
       tags: ['notes', 'scratchpad', 'todo', 'checklist', 'memo'],
       badge: 'Scratchpad',
@@ -567,6 +607,7 @@
       title: 'Group Bill Splitter',
       category: 'lifestyle',
       icon: '👥',
+      ico: 'users',
       desc: 'Equal or custom share calculator for dinners, outings, and shared house bills.',
       tags: ['split', 'bills', 'friends', 'calculator', 'share'],
       badge: 'Split Math',
@@ -595,6 +636,7 @@
       title: 'Study Hub & Resources',
       category: 'lifestyle',
       icon: '📚',
+      ico: 'book',
       desc: 'Software architecture, algorithms, interview preparation and engineering notes.',
       tags: ['study', 'dsa', 'engineering', 'resources', 'learning'],
       badge: 'Engineering',
@@ -606,6 +648,7 @@
       title: 'PWA Home Widget',
       category: 'lifestyle',
       icon: '📱',
+      ico: 'smartphone',
       desc: 'Standalone minimal widget for glanceable cash balance and quick transaction entry.',
       tags: ['widget', 'home screen', 'minimal', 'quick log'],
       badge: 'Glanceable',
@@ -621,6 +664,7 @@
       title: 'Financial Analytics',
       category: 'reports',
       icon: '📊',
+      ico: 'analytics',
       desc: 'Cashflow trends, category spending donuts, monthly growth curves and financial health.',
       tags: ['analytics', 'charts', 'trends', 'burn rate', 'breakdown'],
       badge: 'Trends',
@@ -632,6 +676,7 @@
       title: 'Cashflow Flow (Sankey)',
       category: 'reports',
       icon: '🌊',
+      ico: 'git-branch',
       desc: 'Dynamic alluvial flow visualization mapping total income through expenses to savings.',
       tags: ['sankey', 'cashflow', 'alluvial', 'diagram', 'flow'],
       badge: 'Interactive Flow',
@@ -660,6 +705,7 @@
       title: 'Daily Spend Heatmap',
       category: 'reports',
       icon: '🗓️',
+      ico: 'flame',
       desc: 'GitHub-style yearly calendar matrix showing spending intensity by day of the year.',
       tags: ['heatmap', 'calendar', 'daily spend', 'matrix', 'intensity'],
       badge: 'Matrix View',
@@ -671,6 +717,7 @@
       title: 'Cash Flow Calendar',
       category: 'reports',
       icon: '📆',
+      ico: 'calendar-clock',
       desc: 'Month-at-a-glance view of recurring paydays, bill dues, EMIs, and cash forecasts.',
       tags: ['calendar', 'cash flow', 'forecast', 'bills due', 'schedule'],
       badge: 'Forecast',
@@ -682,6 +729,7 @@
       title: 'FY Annual Summary',
       category: 'reports',
       icon: '📋',
+      ico: 'file-spreadsheet',
       desc: 'Fiscal year executive reporting, Q1-Q4 quarterly performance, and tax records.',
       tags: ['fy summary', 'annual report', 'fiscal year', 'quarters'],
       badge: 'Annual Report',
@@ -693,6 +741,7 @@
       title: 'Month vs Month Delta',
       category: 'reports',
       icon: '⚖️',
+      ico: 'scale',
       desc: 'Comparative variance analysis highlighting budget inflation and savings drops.',
       tags: ['comparison', 'variance', 'delta', 'monthly change'],
       badge: 'Variance',
@@ -704,6 +753,7 @@
       title: 'What-If Simulator',
       category: 'reports',
       icon: '🔮',
+      ico: 'sparkles',
       desc: 'Simulate the financial impact of salary increments, buying a house, or new loans.',
       tags: ['simulator', 'what if', 'scenarios', 'forecast', 'future'],
       badge: 'Scenario Model',
@@ -724,6 +774,7 @@
       title: 'FIRE Retirement Engine',
       category: 'reports',
       icon: '🔥',
+      ico: 'flame',
       desc: 'Monte Carlo simulation of retirement readiness, safe withdrawal rates & inflation.',
       tags: ['fire', 'retirement', 'monte carlo', 'financial freedom', 'swr'],
       badge: 'Monte Carlo',
@@ -750,6 +801,7 @@
       title: 'App Security & Lock',
       category: 'vault',
       icon: '🛡️',
+      ico: 'shield-check',
       desc: 'Master passcode, WebAuthn biometrics, timeout auto-lock, and balance privacy.',
       tags: ['security', 'pin', 'biometrics', 'privacy', 'lock', 'vault'],
       badge: 'Biometric / PIN',
@@ -763,6 +815,7 @@
       title: 'Universal CSV Parser',
       category: 'vault',
       icon: '📄',
+      ico: 'upload',
       desc: 'Import and normalize bank account statements from HDFC, SBI, ICICI, Axis and more.',
       tags: ['csv', 'statement', 'import', 'bank import', 'parser'],
       badge: 'Universal CSV',
@@ -787,6 +840,7 @@
       title: 'Receipts & OCR Vault',
       category: 'vault',
       icon: '🔒',
+      ico: 'lock',
       desc: 'Encrypted receipt bills vault with automated AI optical text and amount extraction.',
       tags: ['receipts', 'ocr', 'bills', 'camera', 'vault', 'attachments'],
       badge: 'AI OCR',
@@ -811,6 +865,7 @@
       title: 'Customize Dashboard',
       category: 'vault',
       icon: '🎛️',
+      ico: 'sliders',
       desc: 'Re-order, show or hide KPI widgets, charts and telemetry on your executive home screen.',
       tags: ['customize', 'dashboard', 'widgets', 'layout', 'settings'],
       badge: 'Widgets Config',
@@ -824,6 +879,7 @@
       title: 'Admin Command Center',
       category: 'vault',
       icon: '⚙️',
+      ico: 'settings',
       desc: 'User management, account approvals, database telemetry, and diagnostic logs.',
       tags: ['admin', 'users', 'approvals', 'diagnostics', 'telemetry'],
       badge: 'Admin Only',
@@ -839,6 +895,7 @@
       title: 'Command Palette (⌘K)',
       category: 'vault',
       icon: '⚡',
+      ico: 'command',
       desc: 'Superfast universal launcher: jump between any page, search transactions, or run actions.',
       tags: ['command palette', 'shortcuts', 'search', 'hotkey', 'quick'],
       badge: '⌘K / Ctrl+K',
@@ -1075,8 +1132,10 @@
       var html = pinned.map(function (id) {
         var m = MODULES.find(function (item) { return item.id === id; });
         if (!m) return '';
+        var mMeta = (m.ico && window.LM_Icons && typeof window.LM_Icons.meta === 'function') ? window.LM_Icons.meta(m.ico) : { tone: 'teal', anim: 'float' };
+        var icoHtml = _hubIcon(m.ico, m.icon, { size: 15 });
         return '<button class="sidebar-nav-item" onclick="window.LM_ModuleHubUI.launch(\'' + m.id + '\')">' +
-          '<span class="nav-icon">' + m.icon + '</span> ' +
+          '<span class="nav-icon lm-anim-host lm-tone-' + mMeta.tone + ' lm-anim-' + mMeta.anim + '">' + icoHtml + '</span> ' +
           '<span class="nav-label">' + _esc(m.title) + '</span>' +
         '</button>';
       }).join('');
@@ -1227,12 +1286,14 @@
         var sorted = self._sortItems(filtered, _sortMode, pinned, recents, self);
         var label = 'Modules';
         var icon = '⊞';
+        var icoName = 'modules';
         if (_searchQuery) {
           label = 'Search Results for "' + _searchQuery + '"';
           icon = '🔍';
+          icoName = 'search';
         } else if (_activeCategory !== 'all') {
           var curCat = CATEGORIES.find(function (c) { return c.id === _activeCategory; });
-          if (curCat) { label = curCat.label; icon = curCat.icon; }
+          if (curCat) { label = curCat.label; icon = curCat.icon; icoName = curCat.ico; }
         } else {
           var sortLabels = {
             pinned: 'Starred & Favorite Modules First',
@@ -1242,7 +1303,7 @@
           };
           label = sortLabels[_sortMode] || 'All Modules';
         }
-        categoriesToRender.push({ def: { label: label, icon: icon }, items: sorted });
+        categoriesToRender.push({ def: { label: label, icon: icon, ico: icoName }, items: sorted });
       }
 
       // Recent chips & pinned spotlight items
@@ -1267,7 +1328,7 @@
             <div class="mod-hero-glow" aria-hidden="true"></div>
             <div class="mod-hub-header">
               <div class="mod-hub-header-left">
-                <div class="mod-hub-avatar">⊞</div>
+                <div class="mod-hub-avatar">` + _hubIcon('modules', '⊞', { size: 24 }) + `</div>
                 <div>
                   <div class="mod-hero-eyebrow">
                     <span class="mod-hub-stat-pill">✨ LEDGERMATE OS</span>
@@ -1292,28 +1353,28 @@
             <!-- Live Ecosystem Pulse Metrics -->
             <div class="mod-hero-pulse-grid">
               <button type="button" class="mod-pulse-tile" onclick="window.LM_ModuleHubUI.setCategory('all')">
-                <span class="mod-pulse-icon">🧩</span>
+                <span class="mod-pulse-icon">` + _hubIcon('modules', '🧩', { size: 17, badge: true }) + `</span>
                 <span class="mod-pulse-meta">
                   <span class="mod-pulse-val">` + MODULES.length + `</span>
                   <span class="mod-pulse-lbl">Total Modules</span>
                 </span>
               </button>
               <button type="button" class="mod-pulse-tile" onclick="window.LM_ModuleHubUI.setCategory('pinned')">
-                <span class="mod-pulse-icon">⭐</span>
+                <span class="mod-pulse-icon">` + _hubIcon('star', '⭐', { size: 17, badge: true }) + `</span>
                 <span class="mod-pulse-meta">
                   <span class="mod-pulse-val">` + pinnedItems.length + `</span>
                   <span class="mod-pulse-lbl">Pinned Favorites</span>
                 </span>
               </button>
               <button type="button" class="mod-pulse-tile ` + (alertCount > 0 ? 'has-alerts' : '') + `" onclick="window.LM_ModuleHubUI.setCategory('all'); window.LM_ModuleHubUI.setSortMode('telemetry');">
-                <span class="mod-pulse-icon">` + (alertCount > 0 ? '🔔' : '✅') + `</span>
+                <span class="mod-pulse-icon">` + _hubIcon(alertCount > 0 ? 'bell' : 'check-circle', alertCount > 0 ? '🔔' : '✅', { size: 17, badge: true }) + `</span>
                 <span class="mod-pulse-meta">
                   <span class="mod-pulse-val">` + alertCount + `</span>
                   <span class="mod-pulse-lbl">Active Signals</span>
                 </span>
               </button>
               <button type="button" class="mod-pulse-tile" onclick="window.LM_ModuleHubUI.setSortMode('recent')">
-                <span class="mod-pulse-icon">⚡</span>
+                <span class="mod-pulse-icon">` + _hubIcon('zap', '⚡', { size: 17, badge: true }) + `</span>
                 <span class="mod-pulse-meta">
                   <span class="mod-pulse-val">` + recentItems.length + `</span>
                   <span class="mod-pulse-lbl">Recent Apps</span>
@@ -1335,7 +1396,7 @@
                   return `
                     <div class="mod-spotlight-tile cat-` + pm.category + `" onclick="window.LM_ModuleHubUI.launch('` + pm.id + `')" role="button" tabindex="0">
                       <div class="mod-spotlight-top">
-                        <span class="mod-spotlight-icon">` + pm.icon + `</span>
+                        <span class="mod-spotlight-icon">` + _hubIcon(pm.ico, pm.icon, { size: 17, badge: true }) + `</span>
                         <span class="mod-card-badge ` + pt.type + `">` + _esc(pt.text) + `</span>
                       </div>
                       <div class="mod-spotlight-name">` + _esc(pm.title) + `</div>
@@ -1373,7 +1434,7 @@
                         : MODULES.filter(function (m) { return m.category === cat.id; }).length);
                   return `
                     <button class="mod-category-pill` + (isAct ? ' active' : '') + `" onclick="window.LM_ModuleHubUI.setCategory('` + cat.id + `')">
-                      <span>` + cat.icon + `</span>
+                      <span style="display:inline-flex;align-items:center;">` + _hubIcon(cat.ico, cat.icon, { size: 13 }) + `</span>
                       <span>` + cat.label + `</span>
                       <span class="mod-category-count">` + count + `</span>
                     </button>
@@ -1396,11 +1457,11 @@
                 <div class="mod-view-switcher" role="group" aria-label="View Mode">
                   <button class="mod-view-btn` + (_viewMode === 'grid' ? ' active' : '') + `"
                     onclick="window.LM_ModuleHubUI.setViewMode('grid')" title="Executive Grid View">
-                    ▦ Grid
+                    ` + _hubIcon('layout-grid', '▦', { size: 13 }) + ` <span>Grid</span>
                   </button>
                   <button class="mod-view-btn` + (_viewMode === 'list' ? ' active' : '') + `"
                     onclick="window.LM_ModuleHubUI.setViewMode('list')" title="Compact Power-User List View">
-                    ☰ List
+                    ` + _hubIcon('list', '☰', { size: 13 }) + ` <span>List</span>
                   </button>
                 </div>
               </div>
@@ -1422,7 +1483,7 @@
               ` + recentItems.map(function (rm) {
                 return `
                   <button class="mod-recent-chip" onclick="window.LM_ModuleHubUI.launch('` + rm.id + `')">
-                    <span>` + rm.icon + `</span>
+                    <span style="display:inline-flex;align-items:center;">` + _hubIcon(rm.ico, rm.icon, { size: 13 }) + `</span>
                     <span>` + _esc(rm.title) + `</span>
                   </button>
                 `;
@@ -1445,7 +1506,7 @@
               <div class="mod-section">
                 <div class="mod-section-header">
                   <div class="mod-section-title">
-                    <span>` + sec.def.icon + `</span>
+                    <span style="display:inline-flex;align-items:center;">` + _hubIcon(sec.def.ico, sec.def.icon, { size: 16, badge: true, badgeClass: 'lm-ico-sm' }) + `</span>
                     <span>` + sec.def.label + `</span>
                   </div>
                   <span class="mod-section-badge">` + sec.items.length + ` apps</span>
@@ -1463,7 +1524,7 @@
                           data-mod-id="` + m.id + `"
                           onclick="window.LM_ModuleHubUI.launch('` + m.id + `')">
                           <div class="mod-list-left">
-                            <div class="mod-list-icon">` + m.icon + `</div>
+                            ` + _hubIcon(m.ico, '<div class="mod-list-icon">' + m.icon + '</div>', { size: 17, badge: true, badgeClass: 'mod-list-icon' }) + `
                             <div class="mod-list-meta">
                               <div class="mod-list-title">
                                 <span>` + titleHl + `</span>
@@ -1506,7 +1567,7 @@
                           onclick="window.LM_ModuleHubUI.launch('` + m.id + `')">
                           <div>
                             <div class="mod-card-top">
-                              <div class="mod-card-icon-wrap">` + m.icon + `</div>
+                              ` + _hubIcon(m.ico, '<div class="mod-card-icon-wrap">' + m.icon + '</div>', { size: 20, badge: true, badgeClass: 'mod-card-icon-wrap' }) + `
                               <div class="mod-card-top-actions">
                                 ` + (m.quickAction ? `
                                   <button class="mod-card-action-btn"

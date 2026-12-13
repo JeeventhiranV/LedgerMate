@@ -164,7 +164,10 @@
     updateToggleAllLabel: function (isExpanded) {
       var btn = document.getElementById('sidebarToggleAllBtn');
       if (btn) {
-        btn.textContent = isExpanded ? '↕ Collapse All' : '↕ Expand All';
+        var ico = (window.LM_Icons && typeof window.LM_Icons.svg === 'function')
+          ? window.LM_Icons.svg('chevrons-up-down', { size: 11 })
+          : '↕';
+        btn.innerHTML = ico + '<span>' + (isExpanded ? 'Collapse All' : 'Expand All') + '</span>';
       }
     },
 

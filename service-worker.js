@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.50.0';
+const CACHE_VERSION = 'lm-v2.51.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 /* Critical shell & auth assets pre-cached synchronously during install (< 400ms) */
@@ -24,6 +24,7 @@ const CRITICAL_ASSETS = [
   './src/styles/common.css',
   './src/styles/auth.css',
   './src/styles/style.css',
+  './src/styles/icon-animations.css',
   './assets/vendor/supabase.min.js',
   './assets/vendor/chart.umd.min.js',
   './src/scripts/Core/AssetLoader.js',
@@ -60,6 +61,7 @@ const STATIC_ASSETS = [
   './src/styles/trip-planner.css',
   './src/styles/business.css',
   './src/styles/module-hub.css',
+  './src/styles/icon-animations.css',
 
   /* Third-party libs */
   './assets/vendor/supabase.min.js',

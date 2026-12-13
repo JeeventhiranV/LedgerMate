@@ -1,0 +1,339 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   LedgerMate — Enterprise Vector Icon Badges & Decorated Micro-Animations
+   Hardware-accelerated (transform + opacity + specular sheen), CSP-safe,
+   adaptive across dark/light themes and accessible with reduced-motion support.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Semantic Color Tones ── */
+.lm-tone-teal    { --ico-c: #00d4b4; --ico-bg: rgba(0, 212, 180, 0.14);  --ico-bd: rgba(0, 212, 180, 0.28);  --ico-glow: rgba(0, 212, 180, 0.35); }
+.lm-tone-cyan    { --ico-c: #38bdf8; --ico-bg: rgba(56, 189, 248, 0.14); --ico-bd: rgba(56, 189, 248, 0.28); --ico-glow: rgba(56, 189, 248, 0.35); }
+.lm-tone-sky     { --ico-c: #0ea5e9; --ico-bg: rgba(14, 165, 233, 0.14); --ico-bd: rgba(14, 165, 233, 0.28); --ico-glow: rgba(14, 165, 233, 0.35); }
+.lm-tone-blue    { --ico-c: #60a5fa; --ico-bg: rgba(96, 165, 250, 0.14); --ico-bd: rgba(96, 165, 250, 0.28); --ico-glow: rgba(96, 165, 250, 0.35); }
+.lm-tone-indigo  { --ico-c: #818cf8; --ico-bg: rgba(129, 140, 248, 0.14);--ico-bd: rgba(129, 140, 248, 0.28);--ico-glow: rgba(129, 140, 248, 0.35); }
+.lm-tone-violet  { --ico-c: #a78bfa; --ico-bg: rgba(167, 139, 250, 0.15);--ico-bd: rgba(167, 139, 250, 0.30);--ico-glow: rgba(167, 139, 250, 0.36); }
+.lm-tone-emerald { --ico-c: #10b981; --ico-bg: rgba(16, 185, 129, 0.14); --ico-bd: rgba(16, 185, 129, 0.28); --ico-glow: rgba(16, 185, 129, 0.35); }
+.lm-tone-amber   { --ico-c: #f59e0b; --ico-bg: rgba(245, 158, 11, 0.15); --ico-bd: rgba(245, 158, 11, 0.30); --ico-glow: rgba(245, 158, 11, 0.35); }
+.lm-tone-rose    { --ico-c: #f43f5e; --ico-bg: rgba(244, 63, 94, 0.14);  --ico-bd: rgba(244, 63, 94, 0.30);  --ico-glow: rgba(244, 63, 94, 0.35); }
+.lm-tone-pink    { --ico-c: #ec4899; --ico-bg: rgba(236, 72, 153, 0.14); --ico-bd: rgba(236, 72, 153, 0.30); --ico-glow: rgba(236, 72, 153, 0.35); }
+
+[data-theme="light"] .lm-tone-teal    { --ico-c: #0d9488; --ico-bg: rgba(13, 148, 136, 0.11); --ico-bd: rgba(13, 148, 136, 0.24); }
+[data-theme="light"] .lm-tone-cyan    { --ico-c: #0284c7; --ico-bg: rgba(2, 132, 199, 0.11);  --ico-bd: rgba(2, 132, 199, 0.24); }
+[data-theme="light"] .lm-tone-amber   { --ico-c: #d97706; --ico-bg: rgba(217, 119, 6, 0.11);  --ico-bd: rgba(217, 119, 6, 0.24); }
+[data-theme="light"] .lm-tone-emerald { --ico-c: #059669; --ico-bg: rgba(5, 150, 105, 0.11);  --ico-bd: rgba(5, 150, 105, 0.24); }
+
+/* ── Universal Menu Icon Badge Surface + Sheen Sweep ── */
+.lm-ico-badge,
+#sidebar .sidebar-nav-item .nav-icon.lm-anim-host,
+#sidebar .sidebar-nav-group-icon.lm-anim-host,
+#sidebar .sidebar-nav-subitem-icon.lm-anim-host,
+.lm-menu-ico {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ico-c, var(--teal, #00d4b4));
+  background: linear-gradient(145deg, var(--ico-bg, rgba(0, 212, 180, 0.12)), rgba(255, 255, 255, 0.02));
+  border: 1px solid var(--ico-bd, rgba(255, 255, 255, 0.09));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+              box-shadow 0.24s ease,
+              border-color 0.24s ease,
+              background 0.24s ease,
+              color 0.2s ease;
+}
+
+.lm-ico-badge {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.lm-ico-badge.lm-ico-sm {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  border-radius: 6px;
+}
+
+.lm-ico-badge.lm-ico-lg {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 12px;
+}
+
+.hdc-ico.lm-ico-badge {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 10px;
+}
+
+#sidebar .sidebar-nav-subitem-icon.lm-anim-host {
+  width: 23px;
+  height: 23px;
+  min-width: 23px;
+  border-radius: 7px;
+}
+
+/* Specular diagonal sheen sweep overlay */
+.lm-ico-badge::before,
+#sidebar .sidebar-nav-item .nav-icon::before,
+#sidebar .sidebar-nav-group-icon::before,
+#sidebar .sidebar-nav-subitem-icon::before {
+  content: '';
+  position: absolute;
+  inset: -40% -80%;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%);
+  transform: translateX(-110%) rotate(8deg);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+/* Trigger sheen + spring lift on parent interaction */
+.sidebar-nav-item:hover .nav-icon::before,
+.sidebar-nav-item.active .nav-icon::before,
+.sidebar-nav-group-header:hover .sidebar-nav-group-icon::before,
+.sidebar-nav-group.is-open .sidebar-nav-group-icon::before,
+.sidebar-nav-subitem:hover .sidebar-nav-subitem-icon::before,
+.sidebar-nav-subitem.active .sidebar-nav-subitem-icon::before,
+.topbar-user-menu-item:hover .lm-ico-badge::before,
+.mod-card:hover .lm-ico-badge::before,
+.mod-list-row:hover .lm-ico-badge::before,
+.mod-spotlight-tile:hover .lm-ico-badge::before,
+.lm-cmd-item:hover .lm-ico-badge::before,
+.lm-cmd-item.selected .lm-ico-badge::before {
+  transform: translateX(110%) rotate(8deg);
+}
+
+#sidebar .sidebar-nav-item:hover .nav-icon.lm-anim-host,
+#sidebar .sidebar-nav-group-header:hover .sidebar-nav-group-icon.lm-anim-host,
+#sidebar .sidebar-nav-subitem:hover .sidebar-nav-subitem-icon.lm-anim-host,
+.topbar-user-menu-item:hover .lm-ico-badge,
+.mod-card:hover .lm-ico-badge,
+.mod-list-row:hover .lm-ico-badge,
+.mod-spotlight-tile:hover .lm-ico-badge,
+.lm-cmd-item:hover .lm-ico-badge,
+.lm-cmd-item.selected .lm-ico-badge,
+.dash-focus-pill:hover .lm-ico-badge,
+.tx-quick-chip:hover .lm-ico-badge,
+.loan-tab-btn:hover .lm-ico-badge,
+.biz-tab-btn:hover .lm-ico-badge,
+.tp-tab-btn:hover .lm-ico-badge,
+.stock-tab-btn:hover .lm-ico-badge {
+  transform: scale(1.1) translateY(-1px);
+  border-color: var(--ico-c, var(--teal));
+  box-shadow: 0 4px 14px var(--ico-glow, rgba(0, 212, 180, 0.28)), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+#sidebar .sidebar-nav-subitem.active .sidebar-nav-subitem-icon.lm-anim-host,
+#sidebar .sidebar-nav-group.is-open .sidebar-nav-group-icon.lm-anim-host,
+.dash-focus-pill.active .lm-ico-badge,
+.biz-tab-btn.active .lm-ico-badge,
+.tp-tab-btn.active .lm-ico-badge,
+.loan-tab-btn.active .lm-ico-badge,
+.stock-tab-btn.active .lm-ico-badge {
+  border-color: var(--ico-c, var(--teal));
+  box-shadow: 0 0 12px var(--ico-glow, rgba(0, 212, 180, 0.3));
+}
+
+/* ── Topbar User Menu Items with Vector Badges ── */
+.topbar-user-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.topbar-user-menu-item span:last-child {
+  flex: 1;
+  text-align: left;
+}
+
+/* ── Inline Tabs & Filter Chips Layout Sync ── */
+.dash-focus-pill .df-icon,
+.tx-quick-chip .lm-ico,
+.loan-tab-btn .lm-ico,
+.biz-tab-btn .biz-tab-ico,
+.tp-tab-btn .tp-tab-ico,
+.stock-tab-btn .lm-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dash-focus-pill,
+.tx-quick-chip,
+.loan-tab-btn,
+.stock-tab-btn,
+.lm-tax-tab-btn,
+.studio-tab-btn,
+.study-tab-btn,
+.notif-tab,
+.notif-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── Staggered Collapsible Submenu Cascade Animation ── */
+#sidebar .sidebar-nav-group .sidebar-nav-subitem {
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), background 0.16s ease, border-color 0.16s ease;
+}
+#sidebar .sidebar-nav-group.is-open .sidebar-nav-subitem {
+  opacity: 1;
+  transform: translateX(0);
+}
+#sidebar .sidebar-nav-group.is-open .sidebar-nav-subitem:nth-child(1) { transition-delay: 0.02s; }
+#sidebar .sidebar-nav-group.is-open .sidebar-nav-subitem:nth-child(2) { transition-delay: 0.045s; }
+#sidebar .sidebar-nav-group.is-open .sidebar-nav-subitem:nth-child(3) { transition-delay: 0.07s; }
+#sidebar .sidebar-nav-group.is-open .sidebar-nav-subitem:nth-child(4) { transition-delay: 0.095s; }
+#sidebar .sidebar-nav-group.is-open .sidebar-nav-subitem:nth-child(5) { transition-delay: 0.12s; }
+#sidebar .sidebar-nav-group.is-open .sidebar-nav-subitem:nth-child(6) { transition-delay: 0.145s; }
+#sidebar .sidebar-nav-group.is-open .sidebar-nav-subitem:nth-child(7) { transition-delay: 0.17s; }
+#sidebar .sidebar-nav-group.is-open .sidebar-nav-subitem:nth-child(8) { transition-delay: 0.195s; }
+
+/* ── Kinetic Vector Micro-Animations (Triggered on Parent Hover / Active) ── */
+.lm-ico {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform-origin: center;
+}
+
+@keyframes lmAnimRing {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(15deg); }
+  40% { transform: rotate(-13deg); }
+  60% { transform: rotate(9deg); }
+  80% { transform: rotate(-5deg); }
+}
+@keyframes lmAnimSpark {
+  0% { transform: scale(1) rotate(0deg); }
+  45% { transform: scale(1.22) rotate(6deg); }
+  100% { transform: scale(1.06) rotate(0deg); }
+}
+@keyframes lmAnimChartRise {
+  0% { transform: translateY(2px) scale(0.95); }
+  60% { transform: translateY(-2px) scale(1.1); }
+  100% { transform: translateY(0) scale(1.04); }
+}
+@keyframes lmAnimBreatheGlow {
+  0%, 100% { box-shadow: 0 0 8px rgba(0, 212, 180, 0.22); }
+  50% { box-shadow: 0 0 18px rgba(0, 212, 180, 0.48); }
+}
+@keyframes lmBottomBounce {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-4px) scale(1.14); }
+  100% { transform: translateY(-1px) scale(1.06); }
+}
+
+/* Specific Icon Archetype Hover Choreography */
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .sidebar-nav-group-header, .topbar-user-menu-item, .mod-card, .mod-list-row, .mod-spotlight-tile, .mod-category-pill, .lm-cmd-item, .dash-focus-pill, .tx-quick-chip, .loan-tab-btn, .biz-tab-btn, .tp-tab-btn, .stock-tab-btn, .study-tab-btn, .studio-tab-btn, .hub-drawer-card, .icon-btn, #menuBtn, #bnav-more, .bnav-item, .sm-bnav-item):hover .lm-anim-gear {
+  transform: rotate(75deg) scale(1.05);
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .sidebar-nav-group-header, .topbar-user-menu-item, .mod-card, .mod-list-row, .mod-spotlight-tile, .lm-cmd-item, .tx-quick-chip, .icon-btn):hover .lm-anim-cycle {
+  transform: rotate(180deg);
+  transition-duration: 0.45s;
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .topbar-user-menu-item, .mod-card, .mod-list-row, .lm-cmd-item, .tp-tab-btn):hover .lm-anim-fly {
+  transform: translate(2.5px, -2.5px) rotate(-5deg) scale(1.08);
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .mod-card, .mod-list-row, .lm-cmd-item):hover .lm-anim-ride {
+  transform: translateX(3px) rotate(-4deg) scale(1.05);
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .topbar-user-menu-item, .mod-card, .mod-list-row, .lm-cmd-item, .dash-focus-pill, .tx-quick-chip, .biz-tab-btn, .tp-tab-btn, .stock-tab-btn, .loan-tab-btn):hover .lm-anim-chart,
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .dash-focus-pill, .biz-tab-btn, .tp-tab-btn, .stock-tab-btn).active .lm-anim-chart {
+  animation: lmAnimChartRise 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .topbar-user-menu-item, .mod-card, .mod-list-row, .mod-spotlight-tile, .lm-cmd-item, .dash-focus-pill, .tx-quick-chip, .study-tab-btn, #fabAddTx, #voiceTxBtn):hover .lm-anim-spark,
+:is(.sidebar-nav-item, .dash-focus-pill).active .lm-anim-spark {
+  animation: lmAnimSpark 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .topbar-user-menu-item, .icon-btn, #notifBell):hover .lm-anim-ring {
+  animation: lmAnimRing 0.55s ease-in-out;
+  transform-origin: top center;
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .sidebar-nav-group-header, .topbar-user-menu-item, .mod-card, .mod-list-row, .lm-cmd-item, .study-tab-btn):hover .lm-anim-grid {
+  transform: scale(1.12) rotate(4deg);
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .sidebar-nav-group-header, .topbar-user-menu-item, .mod-card, .mod-list-row, .lm-cmd-item, .dash-focus-pill, .tp-tab-btn, .biz-tab-btn):hover .lm-anim-float {
+  transform: translateY(-1.5px) rotate(-4deg) scale(1.06);
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .topbar-user-menu-item, .mod-card, .mod-list-row, .lm-cmd-item):hover .lm-anim-shield {
+  transform: scale(1.12);
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .topbar-user-menu-item, .mod-card, .mod-list-row, .lm-cmd-item):hover .lm-anim-zoom {
+  transform: scale(1.15) rotate(-8deg);
+}
+
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .topbar-user-menu-item, .loan-tab-btn):hover .lm-anim-warn {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+/* Flow / Transactions opposing dual arrows */
+.lm-anim-flow .ico-arr-r,
+.lm-anim-flow .ico-arr-l {
+  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .mod-card, .mod-list-row, .lm-cmd-item, .bnav-item):hover .lm-anim-flow .ico-arr-r {
+  transform: translateX(2px);
+}
+:is(.sidebar-nav-item, .sidebar-nav-subitem, .mod-card, .mod-list-row, .lm-cmd-item, .bnav-item):hover .lm-anim-flow .ico-arr-l {
+  transform: translateX(-2px);
+}
+
+/* ── Bottom Navigation (Mobile Finance & Study) Active Bounce + Center Hub Glow ── */
+#bottomNav .bnav-item.active .bnav-icon,
+.sm-bnav-item.active .sm-bnav-icon {
+  animation: lmBottomBounce 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  color: var(--ico-c, var(--teal, #00d4b4));
+}
+
+#bottomNav .bnav-item .bnav-icon {
+  color: inherit;
+  transition: color 0.2s ease, transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.24s ease;
+}
+#bottomNav .bnav-item.active .bnav-icon {
+  color: var(--ico-c, var(--teal, #00d4b4));
+  filter: drop-shadow(0 0 8px var(--ico-glow, rgba(0, 212, 180, 0.45)));
+}
+#bottomNav .bnav-item.hub-center-btn .bnav-icon {
+  animation: lmAnimBreatheGlow 3s ease-in-out infinite;
+}
+
+/* Active sync spin on syncing cloud status */
+#cloudSyncDot.syncing ~ #cloudSyncIcon .lm-ico {
+  animation: lmAnimSpark 1s ease-in-out infinite;
+}
+
+/* Brand icon gentle ambient luster */
+.topbar-brand-icon .lm-ico {
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.topbar-brand-wrap:hover .topbar-brand-icon .lm-ico,
+.topbar-brand:hover .topbar-brand-icon .lm-ico {
+  transform: rotate(-6deg) scale(1.1);
+}
+
+/* Reduced-Motion Accessibility Guard */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

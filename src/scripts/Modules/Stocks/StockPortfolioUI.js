@@ -291,13 +291,13 @@
         <!-- ── Navigation Tabs ── -->
         <div class="stocks-tabs">
           <button class="stock-tab-btn ${_activeTab === 'holdings' ? 'active' : ''}" onclick="window.LM_StockPortfolioUI.switchTab('holdings')">
-            💼 Open Holdings (${summary.totalHoldingsCount})
+            ${window.LM_Icons?.svg ? window.LM_Icons.svg('briefcase', { size: 14 }) : '💼'} Open Holdings (${summary.totalHoldingsCount})
           </button>
           <button class="stock-tab-btn ${_activeTab === 'transactions' ? 'active' : ''}" onclick="window.LM_StockPortfolioUI.switchTab('transactions')">
-            📜 Transaction History (${service.getAllTransactions().length})
+            ${window.LM_Icons?.svg ? window.LM_Icons.svg('transactions', { size: 14 }) : '📜'} Transaction History (${service.getAllTransactions().length})
           </button>
           <button class="stock-tab-btn ${_activeTab === 'analytics' ? 'active' : ''}" onclick="window.LM_StockPortfolioUI.switchTab('analytics')">
-            📊 Allocation & Analytics
+            ${window.LM_Icons?.svg ? window.LM_Icons.svg('pie-chart', { size: 14 }) : '📊'} Allocation &amp; Analytics
           </button>
         </div>
 

@@ -447,13 +447,13 @@
     el.innerHTML = `
       <div class="lm-tab-bar" style="gap:8px; margin-bottom:16px; border-bottom:1px solid var(--border,rgba(255,255,255,0.08)); padding-bottom:10px;">
         <button class="lm-tax-tab-btn active" data-tax-tab="comparator" style="padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; border:1px solid rgba(0,240,255,0.3); background:rgba(0,240,255,0.15); color:var(--teal,#00f0ff); cursor:pointer;">
-          📊 Income Tax Comparator (Budget 2024)
+          ${window.LM_Icons?.svg ? window.LM_Icons.svg('percent', { size: 14 }) : '📊'} Income Tax Comparator (Budget 2024)
         </button>
         <button class="lm-tax-tab-btn" data-tax-tab="capital-gains" style="padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">
-          🌾 Capital Gains &amp; Harvesting
+          ${window.LM_Icons?.svg ? window.LM_Icons.svg('trending-up', { size: 14 }) : '🌾'} Capital Gains &amp; Harvesting
         </button>
         <button class="lm-tax-tab-btn" data-tax-tab="advance-tax" style="padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">
-          📅 Advance Tax Calendar
+          ${window.LM_Icons?.svg ? window.LM_Icons.svg('calendar-check', { size: 14 }) : '📅'} Advance Tax Calendar
         </button>
       </div>
 

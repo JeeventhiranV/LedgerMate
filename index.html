@@ -73,6 +73,7 @@
 <link rel="stylesheet" href="./src/styles/trip-planner.css">
 <link rel="stylesheet" href="./src/styles/business.css">
 <link rel="stylesheet" href="./src/styles/module-hub.css">
+<link rel="stylesheet" href="./src/styles/icon-animations.css">
   <script defer src="./assets/vendor/chart.umd.min.js"></script>
   <script defer src="./src/scripts/Core/AssetLoader.js"></script>
   <!-- Cloud auth + sync – Vendored locally for 0ms offline/reliable load before AuthManager -->
@@ -241,7 +242,7 @@
     <!-- ── PINNED FAVORITES ───────────────────────────────── -->
     <div class="sidebar-section sidebar-pinned-section" id="sidebarPinnedSection" style="display:none;">
       <div class="sidebar-section-label" style="display:flex;align-items:center;justify-content:space-between;">
-        <span>⭐ Pinned Favorites</span>
+        <span style="display:inline-flex;align-items:center;gap:5px;"><span data-lm-icon="star" data-size="12"></span> Pinned Favorites</span>
         <span style="font-size:10px;cursor:pointer;color:var(--teal,#00f0ff);font-weight:600;text-transform:none;" onclick="showPage('modules')">Edit</span>
       </div>
       <div id="sidebarPinnedList"></div>
@@ -252,35 +253,35 @@
       <div class="sidebar-section-label" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
         <span>Modules &amp; Tools</span>
         <div style="display:flex;align-items:center;gap:8px;">
-          <button type="button" id="sidebarToggleAllBtn" onclick="window.LM_SidebarNav?.toggleAllGroups(event)" style="background:none;border:none;padding:0;font-size:10px;cursor:pointer;color:var(--text-3,#64748b);font-weight:600;transition:color 0.15s ease;" title="Expand or Collapse All Submenus">↕ Expand All</button>
-          <span style="font-size:10px;cursor:pointer;color:var(--teal,#00f0ff);font-weight:600;text-transform:none;" onclick="showPage('modules')" title="Open Full Visual Hub">App Hub ↗</span>
+          <button type="button" id="sidebarToggleAllBtn" onclick="window.LM_SidebarNav?.toggleAllGroups(event)" style="display:inline-flex;align-items:center;gap:4px;background:none;border:none;padding:0;font-size:10px;cursor:pointer;color:var(--text-3,#64748b);font-weight:600;transition:color 0.15s ease;" title="Expand or Collapse All Submenus"><span data-lm-icon="chevrons-up-down" data-size="11"></span><span>Expand All</span></button>
+          <span style="display:inline-flex;align-items:center;gap:3px;font-size:10px;cursor:pointer;color:var(--teal,#00f0ff);font-weight:600;text-transform:none;" onclick="showPage('modules')" title="Open Full Visual Hub">App Hub <span data-lm-icon="arrow-up-right" data-size="10"></span></span>
         </div>
       </div>
 
       <!-- 1. BANKING & CREDIT -->
       <div class="sidebar-nav-group" id="sidebarGroup-banking" data-group="banking">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('banking', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon" data-lm-icon="credit-card" data-size="16"></span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="credit-card" data-size="15"></span>
           <span class="sidebar-nav-group-label">Banking &amp; Credit</span>
           <span class="sidebar-nav-group-badge">4</span>
-          <span class="sidebar-nav-chevron">›</span>
+          <span class="sidebar-nav-chevron" data-lm-icon="chevron-right" data-size="13"></span>
         </button>
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('credit-cards')" id="openCreditCards" data-module="credit-cards">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="credit-card" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="credit-card" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Credit Cards</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" id="openBudgets" data-module="budgets">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="target" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="target" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Budgets</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('subscriptions')" data-module="subscriptions">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="repeat" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="repeat" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Subscriptions</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('templates')" data-module="templates">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="file-text" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="template" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Tx Templates</span>
             </button>
           </div>
@@ -290,23 +291,23 @@
       <!-- 2. ENTERPRISE & BUSINESS -->
       <div class="sidebar-nav-group" id="sidebarGroup-business" data-group="business">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('business', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon" data-lm-icon="building" data-size="16"></span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="building" data-size="15"></span>
           <span class="sidebar-nav-group-label">Enterprise &amp; Business</span>
           <span class="sidebar-nav-group-badge">3</span>
-          <span class="sidebar-nav-chevron">›</span>
+          <span class="sidebar-nav-chevron" data-lm-icon="chevron-right" data-size="13"></span>
         </button>
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('business')" id="openBusinessHub" data-module="business">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="building" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="building" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Business Hub</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('business'); setTimeout(()=>window.LM_BusinessUI?.switchTab('khata'), 150);" data-module="business">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="loans" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="handshake" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Khata &amp; Reminders</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('tax-planner')" data-module="tax-planner">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="file-text" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="percent" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Tax Planner</span>
             </button>
           </div>
@@ -316,27 +317,27 @@
       <!-- 3. DEBT & LIABILITIES -->
       <div class="sidebar-nav-group" id="sidebarGroup-debt" data-group="debt">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('debt', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon" data-lm-icon="landmark" data-size="16"></span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="landmark" data-size="15"></span>
           <span class="sidebar-nav-group-label">Debt &amp; Liabilities</span>
           <span class="sidebar-nav-group-badge">4</span>
-          <span class="sidebar-nav-chevron">›</span>
+          <span class="sidebar-nav-chevron" data-lm-icon="chevron-right" data-size="13"></span>
         </button>
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('loans')" data-module="loans">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="landmark" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="loans" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Loans &amp; EMIs</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('debt-payoff')" data-module="debt-payoff">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="zap" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="zap" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Debt Payoff</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_DebtOptimizer?.showModal()" data-module="loans">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="target" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="compass" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Debt Optimizer</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="openEMIModal()" data-module="loans">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="calculator" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="calculator" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">EMI Calculator</span>
             </button>
           </div>
@@ -346,43 +347,43 @@
       <!-- 4. WEALTH & INVESTMENTS -->
       <div class="sidebar-nav-group" id="sidebarGroup-wealth" data-group="wealth">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('wealth', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon" data-lm-icon="analytics" data-size="16"></span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="trending-up" data-size="15"></span>
           <span class="sidebar-nav-group-label">Wealth &amp; Markets</span>
           <span class="sidebar-nav-group-badge">8</span>
-          <span class="sidebar-nav-chevron">›</span>
+          <span class="sidebar-nav-chevron" data-lm-icon="chevron-right" data-size="13"></span>
         </button>
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('stocks')" id="openStockPortfolio" data-module="stocks">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="analytics" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="trending-up" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Stocks &amp; Portfolio</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('investments')" id="openInvestments" data-module="investments">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="briefcase" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="briefcase" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Investments</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('wealth')" data-module="wealth">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="gem" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="gem" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Net Worth</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('wealth-goals')" data-module="wealth-goals">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="target" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="award" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Goals &amp; Milestones</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('savings-goals')" data-module="savings-goals">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="award" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="trophy" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Savings Goals</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('emergency-fund')" data-module="emergency-fund">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="shield" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="shield" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Emergency Fund</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('essentials')" data-module="essentials">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="package" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="pie-chart" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Essentials</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('gold')" data-module="gold">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="coins" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="coins" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Gold &amp; Silver</span>
             </button>
           </div>
@@ -392,35 +393,35 @@
       <!-- 5. LIFESTYLE & TRAVEL -->
       <div class="sidebar-nav-group" id="sidebarGroup-lifestyle" data-group="lifestyle">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('lifestyle', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon" data-lm-icon="plane" data-size="16"></span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="plane" data-size="15"></span>
           <span class="sidebar-nav-group-label">Lifestyle &amp; Travel</span>
           <span class="sidebar-nav-group-badge">6</span>
-          <span class="sidebar-nav-chevron">›</span>
+          <span class="sidebar-nav-chevron" data-lm-icon="chevron-right" data-size="13"></span>
         </button>
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" id="openTripPlannerBtn" onclick="showPage('trips')" data-module="trips">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="plane" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="plane" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Trip Planner</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('vehicles')" data-module="vehicles">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="bike" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="bike" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Bike &amp; Vehicles</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showNotesModal();" id="openNotes1" data-module="notes">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="note" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="note" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Quick Notes</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('media-compressor')" data-module="media-compressor">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="package" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="minimize" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Media Compressor</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="openWidgetPage()" data-module="widget">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="dashboard" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="smartphone" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Home Widget</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.open('./study/index.html','_self')" data-module="views-browser">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="book" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="book" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Study Resources</span>
             </button>
           </div>
@@ -430,39 +431,39 @@
       <!-- 6. REPORTS & INTELLIGENCE -->
       <div class="sidebar-nav-group" id="sidebarGroup-reports" data-group="reports">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('reports', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon" data-lm-icon="analytics" data-size="16"></span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="analytics" data-size="15"></span>
           <span class="sidebar-nav-group-label">Reports &amp; Intelligence</span>
           <span class="sidebar-nav-group-badge">7</span>
-          <span class="sidebar-nav-chevron">›</span>
+          <span class="sidebar-nav-chevron" data-lm-icon="chevron-right" data-size="13"></span>
         </button>
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_Sankey ? window.LM_Sankey.showModal() : (typeof openSankeyModal==='function'&&openSankeyModal())" data-module="analytics">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="transactions" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="git-branch" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Cashflow Flow (Sankey)</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" id="openMonthlySummary" data-module="analytics">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="calendar" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="calendar-check" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Monthly Summary</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('fy-summary')" data-module="fy-summary">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="file-text" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="file-spreadsheet" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">FY Annual Summary</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('month-comparison')" data-module="month-comparison">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="scale" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="scale" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Month vs Month</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('spending-heatmap')" data-module="spending-heatmap">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="calendar" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="flame" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Spend Heatmap</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('cash-flow-calendar')" data-module="cash-flow-calendar">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="calendar" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="calendar-clock" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Cash Flow Calendar</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="openWhatIfModal()" data-module="analytics">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="zap" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="sparkles" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">What-If Simulator</span>
             </button>
           </div>
@@ -472,39 +473,39 @@
       <!-- 7. SETTINGS & SYSTEM -->
       <div class="sidebar-nav-group" id="sidebarGroup-settings" data-group="settings">
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('settings', event)" aria-expanded="false">
-          <span class="sidebar-nav-group-icon" data-lm-icon="settings" data-size="16"></span>
+          <span class="sidebar-nav-group-icon" data-lm-icon="settings" data-size="15"></span>
           <span class="sidebar-nav-group-label">Settings &amp; Tools</span>
           <span class="sidebar-nav-group-badge">5</span>
-          <span class="sidebar-nav-chevron">›</span>
+          <span class="sidebar-nav-chevron" data-lm-icon="chevron-right" data-size="13"></span>
         </button>
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
             <button type="button" class="sidebar-nav-subitem" onclick="openDashboardCustomizer()" data-module="dashboard-config">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="sliders" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="sliders" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Customize Dashboard</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_CategoryRules?.showRulesModal()" data-module="transactions">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="tag" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="tag" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Category Rules</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" id="openDropdownManagerBtn" data-module="transactions">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="sliders" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="list" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Dropdown Manager</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_CommandPalette?.open()">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="zap" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="command" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Command Palette</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_StatementParser?.openFilePicker()">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="file-text" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="upload" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Import Statement</span>
             </button>
             <button type="button" class="sidebar-nav-subitem pwa-install-trigger" id="pwaInstallBtn" style="display:none;color:var(--teal,#00d4b4);" onclick="window.LM_PWA?.install()">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="plus" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="download" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Install App</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" id="clearData" style="color:var(--rose);">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="trash" data-size="14"></span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="trash" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Clear All Data</span>
             </button>
           </div>
@@ -574,7 +575,7 @@
         <!-- ☁️ / 💾 Dynamic Sync / Backup Pill with Health Cockpit -->
         <div id="cloudSyncPill" class="topbar-sync-pill" title="Cloud Sync Cockpit · Click for sync status" onclick="window.LM_SyncHealthModal ? window.LM_SyncHealthModal.open() : (window.LM_handleTopbarSyncClick && window.LM_handleTopbarSyncClick())" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" role="button" tabindex="0" aria-label="Cloud Sync Status">
           <span class="sync-pill-dot synced" id="cloudSyncDot"></span>
-          <span class="sync-pill-icon" id="cloudSyncIcon">☁️</span>
+          <span class="sync-pill-icon" id="cloudSyncIcon" data-lm-icon="cloud" data-size="15"></span>
           <span class="sync-pill-text" id="cloudSyncText">Synced</span>
         </div>
         <!-- Hidden button fallback for legacy selectors -->
@@ -595,36 +596,36 @@
             </div>
             <div class="topbar-user-menu-divider"></div>
             <button class="topbar-user-menu-item" onclick="window.LM_Admin?.show('approvals'); document.getElementById('userDropdownMenu').classList.remove('open')">
-              ⚙️ Admin Command Center
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="settings" data-size="13"></span><span>Admin Command Center</span>
             </button>
             <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); openAppLockSettingsModal()">
-              🛡️ App Security (Optional PIN & Biometrics)
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="shield-check" data-size="13"></span><span>App Security (Optional PIN &amp; Biometrics)</span>
             </button>
             <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); window.LM_togglePrivacyMode()">
-              👁️ Balance Privacy Mode
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="eye" data-size="13"></span><span>Balance Privacy Mode</span>
             </button>
             <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); toggleTheme()">
-              🌓 Toggle Theme
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="sun-moon" data-size="13"></span><span>Toggle Theme</span>
             </button>
             <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); openPreferencesModal()">
-              🔔 Preferences
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="bell" data-size="13"></span><span>Preferences</span>
             </button>
             <button class="topbar-user-menu-item" id="menuEnablePushBtn" style="display:none;" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); window.LMPush&&window.LMPush.request()">
-              📲 Enable Push Notifications
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="smartphone" data-size="13"></span><span>Enable Push Notifications</span>
             </button>
             <button class="topbar-user-menu-item pwa-install-trigger" style="display:none;color:var(--teal,#00d4b4);" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); window.LM_PWA?.install()">
-              ⬇️ Install App
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="download" data-size="13"></span><span>Install App</span>
             </button>
             <div class="topbar-user-menu-divider"></div>
             <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); window.LM_HelpModal?.openFAQ()">
-              ❓ Knowledge Base &amp; FAQ
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="help-circle" data-size="13"></span><span>Knowledge Base &amp; FAQ</span>
             </button>
             <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); window.LM_HelpModal?.openFeedback()">
-              💬 Reviews &amp; Suggestions
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="message-square" data-size="13"></span><span>Reviews &amp; Suggestions</span>
             </button>
             <div class="topbar-user-menu-divider"></div>
             <button class="topbar-user-menu-item" onclick="(async()=>{ document.getElementById('userDropdownMenu').classList.remove('open'); const ok = window.LM_Dialog?.confirm ? await window.LM_Dialog.confirm('Sign out of LedgerMate on this device?', { title: 'Sign Out', confirmText: 'Sign Out' }) : confirm('Sign out?'); if(ok) window.LM_Auth.logout(); })()" style="color:var(--rose)">
-              🚪 Sign Out
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="log-out" data-size="13"></span><span>Sign Out</span>
             </button>
           </div>
         </div>
@@ -675,23 +676,23 @@
         <div class="dash-focus-dock-wrap fade-up fade-up-1" id="dashFocusDockWrap">
           <div class="dash-focus-dock" id="dashViewModeDock" role="tablist" aria-label="Dashboard Focus Views">
             <button class="dash-focus-pill active" data-view="executive" onclick="window.LM_DashboardUpgrade?.setViewMode('executive')" role="tab" aria-selected="true">
-              <span class="df-icon">🎯</span>
+              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="target" data-size="13"></span>
               <span class="df-label">Executive</span>
             </button>
             <button class="dash-focus-pill" data-view="daily" onclick="window.LM_DashboardUpgrade?.setViewMode('daily')" role="tab" aria-selected="false">
-              <span class="df-icon">⚡</span>
+              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="zap" data-size="13"></span>
               <span class="df-label">Daily Pulse</span>
             </button>
             <button class="dash-focus-pill" data-view="wealth" onclick="window.LM_DashboardUpgrade?.setViewMode('wealth')" role="tab" aria-selected="false">
-              <span class="df-icon">💎</span>
+              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="gem" data-size="13"></span>
               <span class="df-label">Wealth &amp; Balance</span>
             </button>
             <button class="dash-focus-pill" data-view="analytics" onclick="window.LM_DashboardUpgrade?.setViewMode('analytics')" role="tab" aria-selected="false">
-              <span class="df-icon">📊</span>
+              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="analytics" data-size="13"></span>
               <span class="df-label">Analytics</span>
             </button>
             <button class="dash-focus-pill" data-view="all" onclick="window.LM_DashboardUpgrade?.setViewMode('all')" role="tab" aria-selected="false">
-              <span class="df-icon">🌐</span>
+              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="globe" data-size="13"></span>
               <span class="df-label">All</span>
             </button>
           </div>
@@ -1273,13 +1274,13 @@
   <!-- 🏷️ 1-TAP QUICK FILTER CHIPS -->
   <div class="tx-quick-chips-bar">
     <div class="tx-quick-chips-wrap" id="txQuickFilterChips">
-      <button type="button" class="tx-quick-chip active" data-filter="all" onclick="applyTxQuickFilter('all')">All</button>
-      <button type="button" class="tx-quick-chip" data-filter="out" onclick="applyTxQuickFilter('out')">💸 Expenses</button>
-      <button type="button" class="tx-quick-chip" data-filter="in" onclick="applyTxQuickFilter('in')">💰 Income</button>
-      <button type="button" class="tx-quick-chip" data-filter="transfer" onclick="applyTxQuickFilter('transfer')">🔄 Transfers</button>
-      <button type="button" class="tx-quick-chip" data-filter="high" onclick="applyTxQuickFilter('high')">⚡ &gt; ₹5,000</button>
-      <button type="button" class="tx-quick-chip" data-filter="recent7" onclick="applyTxQuickFilter('recent7')">📅 Last 7 Days</button>
-      <button type="button" class="tx-quick-chip" data-filter="unreconciled" onclick="applyTxQuickFilter('unreconciled')">🔍 Unreconciled</button>
+      <button type="button" class="tx-quick-chip active" data-filter="all" onclick="applyTxQuickFilter('all')"><span data-lm-icon="layout-grid" data-size="12"></span><span>All</span></button>
+      <button type="button" class="tx-quick-chip" data-filter="out" onclick="applyTxQuickFilter('out')"><span data-lm-icon="arrow-up-right" data-size="12"></span><span>Expenses</span></button>
+      <button type="button" class="tx-quick-chip" data-filter="in" onclick="applyTxQuickFilter('in')"><span data-lm-icon="arrow-down-left" data-size="12"></span><span>Income</span></button>
+      <button type="button" class="tx-quick-chip" data-filter="transfer" onclick="applyTxQuickFilter('transfer')"><span data-lm-icon="repeat" data-size="12"></span><span>Transfers</span></button>
+      <button type="button" class="tx-quick-chip" data-filter="high" onclick="applyTxQuickFilter('high')"><span data-lm-icon="zap" data-size="12"></span><span>&gt; ₹5,000</span></button>
+      <button type="button" class="tx-quick-chip" data-filter="recent7" onclick="applyTxQuickFilter('recent7')"><span data-lm-icon="calendar" data-size="12"></span><span>Last 7 Days</span></button>
+      <button type="button" class="tx-quick-chip" data-filter="unreconciled" onclick="applyTxQuickFilter('unreconciled')"><span data-lm-icon="search" data-size="12"></span><span>Unreconciled</span></button>
     </div>
     <button type="button" id="txResetFiltersBtn" class="tx-reset-btn" style="display:none;">↺ Reset Filters</button>
   </div>
@@ -1469,7 +1470,7 @@
   <div class="notif-card">
     <div class="notif-header">
       <div class="notif-header-left">
-        <span class="notif-header-icon">🔔</span>
+        <span class="notif-header-icon lm-ico-badge" data-lm-icon="bell" data-size="16"></span>
         <div>
           <div class="notif-header-title">Notification &amp; Due Center</div>
           <div id="notifFilterSummary" class="notif-header-sub">—</div>
@@ -1481,12 +1482,12 @@
       <button type="button" class="notif-tab active" data-tab="inbox" role="tab" aria-selected="true">Actionable</button>
       <button type="button" class="notif-tab" data-tab="upcoming" role="tab" aria-selected="false">Upcoming</button>
       <button type="button" class="notif-tab" data-tab="done" role="tab" aria-selected="false">Completed</button>
-      <button type="button" class="notif-tab" data-tab="prefs" role="tab" aria-selected="false">⚙️ Prefs</button>
+      <button type="button" class="notif-tab" data-tab="prefs" role="tab" aria-selected="false"><span data-lm-icon="settings" data-size="12"></span> Prefs</button>
     </div>
     <div class="notif-actions">
-      <button id="markAllRead" class="notif-action-btn">✅ Mark Seen</button>
-      <button id="openRemindersBtn" class="notif-action-btn primary">⏰ + Reminder</button>
-      <button id="testNotifBtn" class="notif-action-btn" title="Send a test alert">🔔 Test</button>
+      <button id="markAllRead" class="notif-action-btn"><span data-lm-icon="check-circle" data-size="13"></span> Mark Seen</button>
+      <button id="openRemindersBtn" class="notif-action-btn primary"><span data-lm-icon="clock" data-size="13"></span> + Reminder</button>
+      <button id="testNotifBtn" class="notif-action-btn" title="Send a test alert"><span data-lm-icon="bell" data-size="13"></span> Test</button>
     </div>
     <div id="notifNativeHealthBanner" style="display:none;padding:8px 14px;border-bottom:1px solid var(--border);font-size:11.5px;background:var(--surface-2,#131626);"></div>
     <div id="notifBatchBar" class="notif-batch-bar" style="display:none;"></div>
@@ -2234,6 +2235,14 @@ function setGreeting() {
     const icon = document.getElementById('cloudSyncIcon');
     const text = document.getElementById('cloudSyncText');
     const legacyBtn = document.getElementById('cloudSyncBtn');
+    const setSyncIcon = (icoName, fallbackEmoji, extraClass) => {
+      if (!icon) return;
+      if (window.LM_Icons && typeof window.LM_Icons.svg === 'function') {
+        icon.innerHTML = window.LM_Icons.svg(icoName, { size: 15, className: extraClass || '' });
+      } else {
+        icon.textContent = fallbackEmoji;
+      }
+    };
 
     const isOffline = (window.LM_CloudSync && typeof window.LM_CloudSync.isOfflineMode === 'function')
       ? window.LM_CloudSync.isOfflineMode()
@@ -2241,7 +2250,7 @@ function setGreeting() {
 
     if (isOffline) {
       if (dot) dot.className = 'sync-pill-dot offline';
-      if (icon) icon.textContent = '💾';
+      setSyncIcon('lock', '💾');
       if (text) text.textContent = 'Offline';
       if (pill) pill.title = 'Offline Mode · Click to manage vault & save backup';
       if (legacyBtn) legacyBtn.textContent = '💾';
@@ -2251,7 +2260,7 @@ function setGreeting() {
     const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
     if (!isOnline) {
       if (dot) dot.className = 'sync-pill-dot offline';
-      if (icon) icon.textContent = '📡';
+      setSyncIcon('cloud', '📡');
       if (text) text.textContent = 'Offline';
       if (pill) pill.title = 'No internet connection · Local changes are safe in IndexedDB';
       if (legacyBtn) legacyBtn.textContent = '📡';
@@ -2261,7 +2270,7 @@ function setGreeting() {
     const cloudAuthValid = !(window.LM_Auth && typeof window.LM_Auth.isCloudSessionValid === 'function' && !window.LM_Auth.isCloudSessionValid());
     if (!cloudAuthValid) {
       if (dot) dot.className = 'sync-pill-dot offline';
-      if (icon) icon.textContent = '🔐';
+      setSyncIcon('lock', '🔐');
       if (text) text.textContent = 'Re-auth';
       if (pill) pill.title = 'Cloud session missing/expired — sign out & sign in again to sync across devices';
       if (legacyBtn) legacyBtn.textContent = '🔐';
@@ -2270,7 +2279,7 @@ function setGreeting() {
 
     if (statusState === 'error') {
       if (dot) dot.className = 'sync-pill-dot offline';
-      if (icon) icon.textContent = '⚠️';
+      setSyncIcon('alert-triangle', '⚠️');
       if (text) text.textContent = 'Sync Err';
       if (pill) pill.title = 'Last cloud sync attempt failed — click to retry';
       if (legacyBtn) legacyBtn.textContent = '⚠️';
@@ -2279,7 +2288,7 @@ function setGreeting() {
 
     if (statusState === 'in-progress' || _syncBusy) {
       if (dot) dot.className = 'sync-pill-dot syncing';
-      if (icon) icon.textContent = '🔄';
+      setSyncIcon('refresh-cw', '🔄');
       if (text) text.textContent = 'Syncing...';
       if (pill) pill.title = 'Syncing with Supabase Cloud...';
       if (legacyBtn) legacyBtn.textContent = '⏳';
@@ -2295,7 +2304,7 @@ function setGreeting() {
 
     if (pendingQueue.length > 0 || isDirty) {
       if (dot) dot.className = 'sync-pill-dot pending';
-      if (icon) icon.textContent = '☁️';
+      setSyncIcon('upload', '☁️');
       if (text) text.textContent = pendingQueue.length > 0 ? (pendingQueue.length + ' Pending') : 'Unsaved';
       if (pill) pill.title = (pendingQueue.length || 1) + ' unsaved change(s) queued for sync · Click for health cockpit';
       if (legacyBtn) legacyBtn.textContent = '☁️';
@@ -2304,7 +2313,7 @@ function setGreeting() {
 
     // Synced
     if (dot) dot.className = 'sync-pill-dot synced';
-    if (icon) icon.textContent = '☁️';
+    setSyncIcon('cloud', '☁️');
     const timeStr = _syncLastSaved ? (' · ' + _syncLastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '';
     if (text) text.textContent = 'Synced';
     if (pill) pill.title = 'All data synchronized with Supabase' + timeStr + ' · Click for health cockpit';

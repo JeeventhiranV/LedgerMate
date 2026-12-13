@@ -17,7 +17,9 @@
 <link rel="stylesheet" href="styles/study-responsive.css"/>
 <link rel="stylesheet" href="styles/study-workspace.css"/>
 <link rel="stylesheet" href="../src/styles/responsive-upgrades.css"/>
+<link rel="stylesheet" href="../src/styles/icon-animations.css"/>
 <!-- Auth: Supabase SDK → config → guard → toast → StudySync (order matters) -->
+<script defer src="../src/scripts/Core/IconSystem.js"></script>
 <script src="../assets/vendor/supabase.min.js"></script>
 <script src="../auth/supabase-config.js"></script>
 <script src="../auth/auth-guard.js"></script>
@@ -61,10 +63,10 @@ if ('serviceWorker' in navigator) {
 <header class="topbar">
   <div class="topbar-left">
     <button class="topbar-menu-toggle" id="hubMenuBtn" onclick="toggleHubDrawer(undefined, event)" title="Open Tools &amp; Navigation Menu" aria-label="Toggle Navigation Drawer">
-      <span>☰</span>
+      <span data-lm-icon="menu" data-size="18"></span>
     </button>
     <a href="index.html" class="topbar-brand" title="Study Resources Hub">
-      <span class="topbar-brand-icon">📚</span>
+      <span class="topbar-brand-icon lm-ico-badge lm-ico-sm" data-lm-icon="book" data-size="16"></span>
       <span class="topbar-brand-text">Study Hub</span>
     </a>
   </div>
@@ -72,27 +74,27 @@ if ('serviceWorker' in navigator) {
     <div class="topbar-utils">
       <!-- ⏱️ Focus Timer Status Chip -->
       <button class="st-chip" id="stTimerChip" onclick="document.getElementById('stFab')?.click()" title="Toggle Study Focus Timer" aria-label="Study Focus Timer">
-        <span class="st-chip-icon">⏱️</span>
+        <span class="st-chip-icon" data-lm-icon="timer" data-size="14"></span>
         <span class="st-chip-dot"></span>
         <span class="st-chip-time" id="stTimerChipTime">00:00:00</span>
       </button>
 
       <!-- 💰 Module Switcher: LedgerMate Finance -->
       <a href="../index.html" class="topbar-switch-btn finance-switch" title="Switch to LedgerMate Finance" aria-label="Switch to LedgerMate Finance" onclick="try{localStorage.setItem('lm_last_page','main');}catch(e){}">
-        <span class="switch-icon">💰</span>
+        <span class="switch-icon" data-lm-icon="wallet" data-size="15"></span>
         <span class="switch-text">LedgerMate</span>
       </a>
 
       <!-- 🔄 Cloud Sync Button -->
       <button class="topbar-switch-btn" onclick="window.StudyWorkspace?.syncNow()" title="Sync Custom Tracks with Cloud (Web &amp; APK)" aria-label="Sync with Cloud" style="background:rgba(56,189,248,0.1);border-color:rgba(56,189,248,0.3);color:var(--cyan,#38bdf8);">
-        <span class="switch-icon">🔄</span>
+        <span class="switch-icon" data-lm-icon="refresh-cw" data-size="15"></span>
         <span class="switch-text">Sync</span>
       </button>
 
       <!-- Push notification bell -->
       <div style="position:relative;display:flex;align-items:center;">
         <button class="btn-push-bell" id="pushBellBtn" title="Study reminders" aria-label="Notification settings">
-          🔔<span class="push-dot"></span>
+          <span data-lm-icon="bell" data-size="16"></span><span class="push-dot"></span>
         </button>
         <div class="push-panel" id="pushPanel">
           <div class="push-panel-title">📬 Study Reminders &amp; Alerts</div>
@@ -118,7 +120,7 @@ if ('serviceWorker' in navigator) {
 <aside class="hub-drawer" id="hubDrawer" aria-label="Tools and Navigation Drawer">
   <div class="hub-drawer-header">
     <div class="topbar-brand">
-      <span class="topbar-brand-icon">📚</span>
+      <span class="topbar-brand-icon lm-ico-badge lm-ico-sm" data-lm-icon="book" data-size="16"></span>
       <span class="topbar-brand-text">Hub Navigation</span>
     </div>
     <button class="hub-drawer-close" onclick="toggleHubDrawer(false)" aria-label="Close menu">✕</button>
@@ -128,70 +130,70 @@ if ('serviceWorker' in navigator) {
     <div class="hub-drawer-section-lbl">Study Modules</div>
     <div class="hub-drawer-grid">
       <a href="prep/Java-Prep-kit.html" class="hub-drawer-card" style="text-decoration:none;">
-        <div class="hdc-ico" style="background:rgba(245,158,11,0.15);color:#f59e0b;">☕</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="coffee" data-size="18" style="background:rgba(245,158,11,0.15);color:#f59e0b;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Java Prep Kit</div>
           <div class="hdc-desc">Core, Spring, Microservices, 120+ Qs</div>
         </div>
       </a>
       <a href="prep/DSA-Prep-Hub.html" class="hub-drawer-card" style="text-decoration:none;">
-        <div class="hdc-ico" style="background:rgba(139,92,246,0.15);color:#8b5cf6;">⚡</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="zap" data-size="18" style="background:rgba(139,92,246,0.15);color:#8b5cf6;"></div>
         <div class="hdc-info">
           <div class="hdc-title">DSA Master Hub</div>
           <div class="hdc-desc">Algorithmic mastery &amp; patterns</div>
         </div>
       </a>
       <a href="prep/DSA_CodeBase.html" class="hub-drawer-card" style="text-decoration:none;">
-        <div class="hdc-ico" style="background:rgba(79,142,247,0.15);color:#4f8ef7;">💻</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="code" data-size="18" style="background:rgba(79,142,247,0.15);color:#4f8ef7;"></div>
         <div class="hdc-info">
           <div class="hdc-title">DSA Codebase</div>
           <div class="hdc-desc">Ready code implementations &amp; tests</div>
         </div>
       </a>
       <a href="prep/DSA_SystemDesign.html" class="hub-drawer-card" style="text-decoration:none;">
-        <div class="hdc-ico" style="background:rgba(6,214,160,0.15);color:#06d6a0;">🏗️</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="cpu" data-size="18" style="background:rgba(6,214,160,0.15);color:#06d6a0;"></div>
         <div class="hdc-info">
           <div class="hdc-title">LLD &amp; System Design</div>
           <div class="hdc-desc">Architecture, design patterns &amp; scale</div>
         </div>
       </a>
       <a href="prep/React-Prep.html" class="hub-drawer-card" style="text-decoration:none;">
-        <div class="hdc-ico" style="background:rgba(56,189,248,0.15);color:#38bdf8;">⚛️</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="atom" data-size="18" style="background:rgba(56,189,248,0.15);color:#38bdf8;"></div>
         <div class="hdc-info">
           <div class="hdc-title">React Prep Hub</div>
           <div class="hdc-desc">Hooks, state, architecture &amp; JS engine</div>
         </div>
       </a>
       <a href="prep/HR-Questions.html" class="hub-drawer-card" style="text-decoration:none;">
-        <div class="hdc-ico" style="background:rgba(236,72,153,0.15);color:#ec4899;">🤝</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="handshake" data-size="18" style="background:rgba(236,72,153,0.15);color:#ec4899;"></div>
         <div class="hdc-info">
           <div class="hdc-title">HR Questions</div>
           <div class="hdc-desc">STAR framework, behavioral &amp; leadership</div>
         </div>
       </a>
       <a href="prep/Interview-Prep-Kit.html" class="hub-drawer-card" style="text-decoration:none;">
-        <div class="hdc-ico" style="background:rgba(244,63,94,0.15);color:#f43f5e;">🎯</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="target" data-size="18" style="background:rgba(244,63,94,0.15);color:#f43f5e;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Interview Kit</div>
           <div class="hdc-desc">Role specific comprehensive roadmaps</div>
         </div>
       </a>
       <a href="prep/Interview-Tracker.html" class="hub-drawer-card" style="text-decoration:none;">
-        <div class="hdc-ico" style="background:rgba(245,158,11,0.15);color:#f59e0b;">📊</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="analytics" data-size="18" style="background:rgba(245,158,11,0.15);color:#f59e0b;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Interview Tracker</div>
           <div class="hdc-desc">Pipeline, status &amp; offer tracker</div>
         </div>
       </a>
       <a href="prep/Daily-Learning-Tracker.html" class="hub-drawer-card" style="text-decoration:none;">
-        <div class="hdc-ico" style="background:rgba(16,185,129,0.15);color:#10b981;">📅</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="calendar-check" data-size="18" style="background:rgba(16,185,129,0.15);color:#10b981;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Daily Learning Tracker</div>
           <div class="hdc-desc">Streaks, logs &amp; progress journal</div>
         </div>
       </a>
       <a href="prep/Quick-Links-Manager.html" class="hub-drawer-card" style="text-decoration:none;">
-        <div class="hdc-ico" style="background:rgba(139,92,246,0.15);color:#8b5cf6;">🔗</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="globe" data-size="18" style="background:rgba(139,92,246,0.15);color:#8b5cf6;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Quick Links Manager</div>
           <div class="hdc-desc">Resource bookmarks &amp; documentation</div>
@@ -203,42 +205,42 @@ if ('serviceWorker' in navigator) {
     <div class="hub-drawer-section-lbl" style="margin-top:20px;">Interactive Tools</div>
     <div class="hub-drawer-grid">
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.StudyQuiz?.showModal()">
-        <div class="hdc-ico" style="background:rgba(6,214,160,0.15);color:#06d6a0;">🎯</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="target" data-size="18" style="background:rgba(6,214,160,0.15);color:#06d6a0;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Practice Quiz</div>
           <div class="hdc-desc">Timed Topic Quiz &amp; Assessment</div>
         </div>
       </button>
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.StudySRS?.showModal()">
-        <div class="hdc-ico" style="background:rgba(139,92,246,0.15);color:#8b5cf6;">🧠</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="brain" data-size="18" style="background:rgba(139,92,246,0.15);color:#8b5cf6;"></div>
         <div class="hdc-info">
           <div class="hdc-title">SRS Flashcards</div>
           <div class="hdc-desc">Spaced repetition memory cards</div>
         </div>
       </button>
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.LiveStudyRoom?.openLiveStudyRoomModal()">
-        <div class="hdc-ico" style="background:rgba(79,142,247,0.15);color:#4f8ef7;">🏛️</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="landmark" data-size="18" style="background:rgba(79,142,247,0.15);color:#4f8ef7;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Live Study Room</div>
           <div class="hdc-desc">Join peer focus sprint &amp; live room</div>
         </div>
       </button>
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.StudyCodeRunner?.showModal()">
-        <div class="hdc-ico" style="background:rgba(245,158,11,0.15);color:#f59e0b;">💻</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="code" data-size="18" style="background:rgba(245,158,11,0.15);color:#f59e0b;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Code Runner</div>
           <div class="hdc-desc">DSA code execution playground</div>
         </div>
       </button>
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.AIInterviewHelper?.showModal()">
-        <div class="hdc-ico" style="background:rgba(236,72,153,0.15);color:#ec4899;">🤖</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="bot" data-size="18" style="background:rgba(236,72,153,0.15);color:#ec4899;"></div>
         <div class="hdc-info">
           <div class="hdc-title">AI Coach</div>
           <div class="hdc-desc">AI Mock interview assistant</div>
         </div>
       </button>
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);openNotesSearch()">
-        <div class="hdc-ico" style="background:rgba(16,185,129,0.15);color:#10b981;">🗒</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="search" data-size="18" style="background:rgba(16,185,129,0.15);color:#10b981;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Search Notes</div>
           <div class="hdc-desc">Full-text search your study notes (Ctrl+/)</div>
@@ -249,28 +251,28 @@ if ('serviceWorker' in navigator) {
     <div class="hub-drawer-section-lbl" style="margin-top:20px;">Workspace &amp; Customization</div>
     <div class="hub-drawer-grid">
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.StudyWorkspace?.openStudio('sections')">
-        <div class="hdc-ico" style="background:rgba(79,142,247,0.15);color:#4f8ef7;">⚙️</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="settings" data-size="18" style="background:rgba(79,142,247,0.15);color:#4f8ef7;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Studio Hub</div>
           <div class="hdc-desc">Create custom tracks &amp; modules</div>
         </div>
       </button>
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.StudyWorkspace?.openStudio('blueprints')">
-        <div class="hdc-ico" style="background:rgba(139,92,246,0.15);color:#8b5cf6;">📦</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="layers" data-size="18" style="background:rgba(139,92,246,0.15);color:#8b5cf6;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Roadmaps &amp; Blueprints</div>
           <div class="hdc-desc">Import ready-made learning paths</div>
         </div>
       </button>
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.StudyWorkspace?.openQuickUploadModal()">
-        <div class="hdc-ico" style="background:rgba(6,214,160,0.15);color:#06d6a0;">📤</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="upload" data-size="18" style="background:rgba(6,214,160,0.15);color:#06d6a0;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Upload Material</div>
           <div class="hdc-desc">Upload PDF, Notes, Docs or Code</div>
         </div>
       </button>
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.StudyWorkspace?.syncNow()">
-        <div class="hdc-ico" style="background:rgba(56,189,248,0.15);color:#38bdf8;">🔄</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="refresh-cw" data-size="18" style="background:rgba(56,189,248,0.15);color:#38bdf8;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Cloud Sync</div>
           <div class="hdc-desc">Sync tracks across Web &amp; APK</div>
@@ -281,7 +283,7 @@ if ('serviceWorker' in navigator) {
     <div class="hub-drawer-section-lbl" id="hubDrawerAdminSection" style="margin-top:20px;display:none;">System Administration</div>
     <div class="hub-drawer-grid" id="hubDrawerAdminGrid" style="display:none;">
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.LM_Admin?window.LM_Admin.show('approvals'):(window.StudyAdmin?window.StudyAdmin.open():window.LM_ProfileModal?.openAdmin())">
-        <div class="hdc-ico" style="background:rgba(239,68,68,0.15);color:#f87171;">👑</div>
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="shield-check" data-size="18" style="background:rgba(239,68,68,0.15);color:#f87171;"></div>
         <div class="hdc-info">
           <div class="hdc-title">Admin Command Center</div>
           <div class="hdc-desc">User approvals, permissions &amp; governance</div>
@@ -301,19 +303,19 @@ if ('serviceWorker' in navigator) {
 <div class="study-segmented-wrap">
   <div class="study-segmented-tabs" role="tablist" aria-label="Study Hub Navigation">
     <button class="study-tab-btn active" data-tab="overview" onclick="switchStudyHubTab('overview')" role="tab">
-      <span class="st-tab-icon">📚</span>
+      <span class="st-tab-icon" data-lm-icon="book" data-size="14"></span>
       <span>Overview &amp; Tracks</span>
     </button>
     <button class="study-tab-btn" data-tab="practice" onclick="switchStudyHubTab('practice')" role="tab">
-      <span class="st-tab-icon">⚡</span>
+      <span class="st-tab-icon" data-lm-icon="zap" data-size="14"></span>
       <span>Interactive Practice</span>
     </button>
     <button class="study-tab-btn" data-tab="notes" onclick="switchStudyHubTab('notes')" role="tab">
-      <span class="st-tab-icon">🗒️</span>
+      <span class="st-tab-icon" data-lm-icon="note" data-size="14"></span>
       <span>Notes &amp; Studio</span>
     </button>
     <button class="study-tab-btn" data-tab="analytics" onclick="switchStudyHubTab('analytics')" role="tab">
-      <span class="st-tab-icon">📊</span>
+      <span class="st-tab-icon" data-lm-icon="analytics" data-size="14"></span>
       <span>Analytics &amp; Goals</span>
     </button>
   </div>
@@ -595,22 +597,22 @@ if ('serviceWorker' in navigator) {
       <!-- Studio Tab Navigation Bar -->
       <div class="ws-studio-tabs-bar" id="studioTabsBar">
         <button class="studio-tab-btn active" data-tab="sections" onclick="window.StudyWorkspace?.switchStudioTab('sections')">
-          <span>🌐</span> Custom Sections &amp; Tracks
+          <span data-lm-icon="globe" data-size="14"></span> Custom Sections &amp; Tracks
         </button>
         <button class="studio-tab-btn" data-tab="vault" onclick="window.StudyWorkspace?.switchStudioTab('vault')">
-          <span>📁</span> Cloud Materials &amp; File Vault
+          <span data-lm-icon="lock" data-size="14"></span> Cloud Materials &amp; File Vault
         </button>
         <button class="studio-tab-btn" data-tab="hierarchy" onclick="window.StudyWorkspace?.switchStudioTab('hierarchy')">
-          <span>🧩</span> Modules &amp; Topics Manager
+          <span data-lm-icon="modules" data-size="14"></span> Modules &amp; Topics Manager
         </button>
         <button class="studio-tab-btn" data-tab="widgets" onclick="window.StudyWorkspace?.switchStudioTab('widgets')">
-          <span>📊</span> Dashboard Widgets
+          <span data-lm-icon="dashboard" data-size="14"></span> Dashboard Widgets
         </button>
         <button class="studio-tab-btn" data-tab="blueprints" onclick="window.StudyWorkspace?.switchStudioTab('blueprints')">
-          <span>📦</span> Blueprints &amp; Roadmaps
+          <span data-lm-icon="layers" data-size="14"></span> Blueprints &amp; Roadmaps
         </button>
         <button class="studio-tab-btn" data-tab="goals" onclick="window.StudyWorkspace?.switchStudioTab('goals')">
-          <span>🎯</span> Goals &amp; Milestones
+          <span data-lm-icon="target" data-size="14"></span> Goals &amp; Milestones
         </button>
       </div>
 
@@ -2857,19 +2859,19 @@ document.addEventListener('keydown', function(e) {
 <!-- ═══ MOBILE BOTTOM NAVIGATION DOCK ═══ -->
 <nav class="study-mobile-bnav" id="studyMobileBnav" aria-label="Study Hub Navigation">
   <button class="sm-bnav-item active" data-tab="overview" onclick="switchStudyHubTab('overview')" aria-label="Overview &amp; Tracks">
-    <span class="sm-bnav-icon">📚</span>
+    <span class="sm-bnav-icon" data-lm-icon="book" data-size="19"></span>
     <span class="sm-bnav-label">Overview</span>
   </button>
   <button class="sm-bnav-item" data-tab="practice" onclick="switchStudyHubTab('practice')" aria-label="Interactive Practice">
-    <span class="sm-bnav-icon">⚡</span>
+    <span class="sm-bnav-icon" data-lm-icon="zap" data-size="19"></span>
     <span class="sm-bnav-label">Practice</span>
   </button>
   <button class="sm-bnav-item" data-tab="notes" onclick="switchStudyHubTab('notes')" aria-label="Notes &amp; Studio">
-    <span class="sm-bnav-icon">🗒️</span>
+    <span class="sm-bnav-icon" data-lm-icon="note" data-size="19"></span>
     <span class="sm-bnav-label">Studio</span>
   </button>
   <button class="sm-bnav-item" data-tab="analytics" onclick="switchStudyHubTab('analytics')" aria-label="Analytics &amp; Goals">
-    <span class="sm-bnav-icon">📊</span>
+    <span class="sm-bnav-icon" data-lm-icon="analytics" data-size="19"></span>
     <span class="sm-bnav-label">Analytics</span>
   </button>
 </nav>
