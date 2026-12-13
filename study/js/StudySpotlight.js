@@ -395,7 +395,11 @@
     if (typeof item.action === 'function') {
       try { item.action(); } catch (e) { console.warn('Action error:', e); }
     } else if (item.url) {
-      window.location.href = item.url;
+      var targetUrl = item.url;
+      if (!/^(https?:|\/|#)/i.test(targetUrl) && !item._baseResolved && typeof location !== 'undefined' && location.pathname.indexOf('/study/prep/') !== -1) {
+        targetUrl = '../' + targetUrl;
+      }
+      window.location.href = targetUrl;
     }
   }
 

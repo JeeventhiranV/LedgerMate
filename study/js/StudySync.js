@@ -109,13 +109,55 @@ var StudySync = (function () {
     }).catch(function () {});
   }
 
+  function _localDateISO(d) {
+    var dt = d ? new Date(d) : new Date();
+    var y = dt.getFullYear();
+    var m = String(dt.getMonth() + 1).padStart(2, '0');
+    var day = String(dt.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+
+  function touchStreakToday() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('study_last_completed_date', _localDateISO());
+      }
+    } catch (e) {}
+  }
+
   // ── Public write API ───────────────────────────────────────────────────
 
   function saveStatus(module, itemId, val) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        var tsMap = {};
+        try { tsMap = JSON.parse(localStorage.getItem('study_local_ts_v1') || '{}') || {}; } catch (e) { tsMap = {}; }
+        var tsKey = module + ':' + itemId;
+        if (val) {
+          tsMap[tsKey] = new Date().toISOString();
+        } else {
+          delete tsMap[tsKey];
+        }
+        localStorage.setItem('study_local_ts_v1', JSON.stringify(tsMap));
+      }
+    } catch (e) {}
+
+    if (val === 'done' || val === 'completed') {
+      touchStreakToday();
+    }
+
     _upsert(module, itemId, {
       status: val || null,
       status_changed_at: val ? new Date().toISOString() : null
     });
+
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('lm_study_progress_updated', {
+          detail: { module: module, itemId: itemId, status: val || null }
+        }));
+      }
+    } catch (e) {}
   }
 
   function saveFav(module, itemId, isFav) {
@@ -211,7 +253,7 @@ var StudySync = (function () {
     ];
 
     modules.forEach(function (m) {
-      var d = (byModule && byModule[m.id]) || { done: 0, inprog: 0, last: null };
+      var d = (byModule && (byModule[m.id] || (m.id === 'dsa' ? byModule.dsacode : null))) || { done: 0, inprog: 0, last: null };
       var pct = m.total > 0 ? Math.round((d.done / m.total) * 100) : 0;
       var daysSinceReview = 999;
       if (d.last) {
@@ -236,11 +278,312 @@ var StudySync = (function () {
     });
   }
 
+  // ── Phase 2: Unified Cloud State Bag Sync (Zero Schema Migration) ─────
+  var CLOUD_KEYS = [
+    'study_srs_cards_v1',
+    'study_mistake_vault_v1',
+    'study_custom_playlists_v1',
+    'study_interviews_v1',
+    'study_pdf_reading_state_v1',
+    'sr_favorites_v1',
+    'lm_module_status_v1',
+    'lm_study_push_prefs',
+    'sr_daily_target',
+    'sr_wk_goal'
+  ];
+  var CLOUD_META_KEY = 'study_cloud_meta_v1';
+  var _cloudPushTimer = null;
+  var _cloudSyncInFlight = false;
+
+  function _lsGetJson(k, fallback) {
+    try {
+      if (typeof localStorage === 'undefined') return fallback;
+      var raw = localStorage.getItem(k);
+      if (raw === null || raw === undefined) return fallback;
+      if (k === 'sr_daily_target' || k === 'sr_wk_goal') {
+        var n = parseInt(raw, 10);
+        return isNaN(n) ? fallback : n;
+      }
+      return JSON.parse(raw);
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function _lsSetJson(k, val) {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      if (k === 'sr_daily_target' || k === 'sr_wk_goal') {
+        localStorage.setItem(k, String(val));
+      } else {
+        localStorage.setItem(k, JSON.stringify(val));
+      }
+    } catch (e) {}
+  }
+
+  function _getCloudMeta() {
+    var m = _lsGetJson(CLOUD_META_KEY, {});
+    return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {};
+  }
+
+  function _setCloudMeta(m) {
+    _lsSetJson(CLOUD_META_KEY, m || {});
+  }
+
+  function _mergeArrayByKey(localArr, remoteArr, idFn) {
+    var outMap = {};
+    var order = [];
+    function putItem(item) {
+      if (!item || typeof item !== 'object') return;
+      var key = idFn(item);
+      if (!key) return;
+      if (!outMap[key]) {
+        outMap[key] = item;
+        order.push(key);
+      } else {
+        var prevTs = Date.parse(outMap[key].updatedAt || outMap[key].createdAt || outMap[key].date || 0) || 0;
+        var nextTs = Date.parse(item.updatedAt || item.createdAt || item.date || 0) || 0;
+        if (nextTs >= prevTs) {
+          outMap[key] = Object.assign({}, outMap[key], item);
+        }
+      }
+    }
+    (Array.isArray(remoteArr) ? remoteArr : []).forEach(putItem);
+    (Array.isArray(localArr) ? localArr : []).forEach(putItem);
+    return order.map(function (k) { return outMap[k]; });
+  }
+
+  function getCloudBagSnapshot() {
+    var meta = _getCloudMeta();
+    var bag = { _version: 1, _updatedAt: meta._updatedAt || new Date().toISOString(), keys: {} };
+    CLOUD_KEYS.forEach(function (k) {
+      var val = _lsGetJson(k, undefined);
+      if (val !== undefined && val !== null) {
+        bag.keys[k] = {
+          value: val,
+          updatedAt: meta[k] || bag._updatedAt
+        };
+      }
+    });
+    return bag;
+  }
+
+  function mergeRemoteCloudState(remoteBag) {
+    if (!remoteBag || typeof remoteBag !== 'object') return { merged: false };
+    var remoteKeys = remoteBag.keys && typeof remoteBag.keys === 'object' ? remoteBag.keys : remoteBag;
+    var localMeta = _getCloudMeta();
+    var changedKeys = [];
+
+    CLOUD_KEYS.forEach(function (k) {
+      var entry = remoteKeys[k];
+      if (entry === undefined || entry === null) return;
+      var remoteVal = (entry && typeof entry === 'object' && Object.prototype.hasOwnProperty.call(entry, 'value'))
+        ? entry.value
+        : entry;
+      var remoteTs = (entry && entry.updatedAt) || remoteBag._updatedAt || '1970-01-01T00:00:00.000Z';
+      var localVal = _lsGetJson(k, undefined);
+
+      if (localVal === undefined || localVal === null) {
+        _lsSetJson(k, remoteVal);
+        localMeta[k] = remoteTs;
+        changedKeys.push(k);
+        return;
+      }
+
+      if (k === 'study_srs_cards_v1' || k === 'study_mistake_vault_v1' || k === 'study_custom_playlists_v1' || k === 'study_interviews_v1') {
+        var mergedArr = _mergeArrayByKey(localVal, remoteVal, function (it) {
+          return it.id || it.q || it.name || it.title;
+        });
+        _lsSetJson(k, mergedArr);
+        localMeta[k] = new Date().toISOString();
+        changedKeys.push(k);
+      } else if (k === 'sr_favorites_v1') {
+        var setMap = {};
+        var unionArr = [];
+        (Array.isArray(remoteVal) ? remoteVal : []).concat(Array.isArray(localVal) ? localVal : []).forEach(function (id) {
+          if (id && !setMap[id]) { setMap[id] = true; unionArr.push(id); }
+        });
+        _lsSetJson(k, unionArr);
+        changedKeys.push(k);
+      } else if (k === 'study_pdf_reading_state_v1') {
+        var mergedPdf = Object.assign({}, remoteVal || {});
+        if (localVal && typeof localVal === 'object') {
+          Object.keys(localVal).forEach(function (u) {
+            var rRec = mergedPdf[u];
+            var lRec = localVal[u];
+            if (!rRec || (Date.parse(lRec.updatedAt || 0) >= Date.parse(rRec.updatedAt || 0))) {
+              mergedPdf[u] = lRec;
+            }
+          });
+        }
+        _lsSetJson(k, mergedPdf);
+        changedKeys.push(k);
+      } else if (k === 'lm_module_status_v1' || k === 'lm_study_push_prefs') {
+        var lTs = Date.parse(localMeta[k] || 0) || 0;
+        var rTs = Date.parse(remoteTs || 0) || 0;
+        var mergedObj = rTs > lTs
+          ? Object.assign({}, localVal || {}, remoteVal || {})
+          : Object.assign({}, remoteVal || {}, localVal || {});
+        _lsSetJson(k, mergedObj);
+        localMeta[k] = new Date(Math.max(lTs, rTs) || Date.now()).toISOString();
+        changedKeys.push(k);
+      } else if (k === 'sr_daily_target' || k === 'sr_wk_goal') {
+        var lt = Date.parse(localMeta[k] || 0) || 0;
+        var rt = Date.parse(remoteTs || 0) || 0;
+        if (rt > lt && remoteVal) {
+          _lsSetJson(k, remoteVal);
+          localMeta[k] = remoteTs;
+          changedKeys.push(k);
+        }
+      }
+    });
+
+    _setCloudMeta(localMeta);
+
+    if (changedKeys.length) {
+      try {
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+          window.dispatchEvent(new CustomEvent('lm_study_cloud_synced', { detail: { keys: changedKeys } }));
+        }
+      } catch (e) {}
+    }
+    return { merged: true, changedKeys: changedKeys };
+  }
+
+  function _pushCloudBagNow() {
+    if (typeof _supabase === 'undefined' || !_supabase) return Promise.resolve(false);
+    return _uid().then(function (uid) {
+      if (!uid) return false;
+      var snapshot = getCloudBagSnapshot();
+      return _supabase.from('study_user_preferences')
+        .select('widget_order')
+        .eq('user_id', uid)
+        .maybeSingle()
+        .then(function (res) {
+          var existingOrder = (res && res.data && res.data.widget_order && typeof res.data.widget_order === 'object')
+            ? Object.assign({}, res.data.widget_order)
+            : {};
+          existingOrder.study_cloud_state = snapshot;
+          return _supabase.from('study_user_preferences').upsert({
+            user_id: uid,
+            widget_order: existingOrder,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'user_id' });
+        })
+        .then(function (upRes) {
+          return !(upRes && upRes.error);
+        })
+        .catch(function () { return false; });
+    }).catch(function () { return false; });
+  }
+
+  function saveCloudKey(lsKey, parsedVal) {
+    if (CLOUD_KEYS.indexOf(lsKey) !== -1 && parsedVal !== undefined) {
+      _lsSetJson(lsKey, parsedVal);
+    }
+    var meta = _getCloudMeta();
+    var now = new Date().toISOString();
+    meta[lsKey] = now;
+    meta._updatedAt = now;
+    _setCloudMeta(meta);
+
+    clearTimeout(_cloudPushTimer);
+    _cloudPushTimer = setTimeout(function () {
+      _pushCloudBagNow();
+    }, 700);
+  }
+
+  function flushOfflineQuizAttempts() {
+    if (typeof _supabase === 'undefined' || !_supabase || typeof localStorage === 'undefined') {
+      return Promise.resolve(0);
+    }
+    var hist = _lsGetJson('lm_quiz_history_v1', []);
+    if (!Array.isArray(hist) || !hist.length) return Promise.resolve(0);
+    var pendingIdx = [];
+    hist.forEach(function (item, idx) {
+      if (item && !item._synced) pendingIdx.push(idx);
+    });
+    if (!pendingIdx.length) return Promise.resolve(0);
+
+    return _uid().then(function (uid) {
+      if (!uid) return 0;
+      var rows = pendingIdx.map(function (idx) {
+        var it = hist[idx];
+        return {
+          user_id: uid,
+          module: it.module || it.topic || 'mixed',
+          topic: it.topic || it.module || 'General',
+          score: it.score || 0,
+          total_questions: it.total_questions || it.total || 10,
+          time_taken_seconds: it.time_taken_seconds || 0,
+          details: Object.assign({ percentage: it.pct }, it.details || {})
+        };
+      });
+      return _supabase.from('study_quiz_attempts').insert(rows).then(function (res) {
+        if (!res || !res.error) {
+          pendingIdx.forEach(function (idx) {
+            hist[idx]._synced = true;
+          });
+          _lsSetJson('lm_quiz_history_v1', hist);
+          return rows.length;
+        }
+        return 0;
+      }).catch(function () { return 0; });
+    }).catch(function () { return 0; });
+  }
+
+  function syncCloudState() {
+    if (_cloudSyncInFlight) return Promise.resolve({ skipped: true });
+    if (typeof _supabase === 'undefined' || !_supabase) return Promise.resolve({ offline: true });
+    _cloudSyncInFlight = true;
+    return _uid().then(function (uid) {
+      if (!uid) {
+        _cloudSyncInFlight = false;
+        return { unauthenticated: true };
+      }
+      return _supabase.from('study_user_preferences')
+        .select('widget_order')
+        .eq('user_id', uid)
+        .maybeSingle()
+        .then(function (res) {
+          var remoteBag = res && res.data && res.data.widget_order ? res.data.widget_order.study_cloud_state : null;
+          var mergeRes = remoteBag ? mergeRemoteCloudState(remoteBag) : { merged: false };
+          return _pushCloudBagNow().then(function (pushed) {
+            return flushOfflineQuizAttempts().then(function (flushedCount) {
+              _cloudSyncInFlight = false;
+              return { merged: mergeRes.merged, pushed: pushed, flushedQuizzes: flushedCount };
+            });
+          });
+        })
+        .catch(function () {
+          _cloudSyncInFlight = false;
+          return { error: true };
+        });
+    }).catch(function () {
+      _cloudSyncInFlight = false;
+      return { error: true };
+    });
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('online', function () {
+      syncCloudState();
+    });
+    if (typeof document !== 'undefined' && document.readyState !== 'loading') {
+      setTimeout(syncCloudState, 800);
+    } else if (typeof document !== 'undefined') {
+      document.addEventListener('DOMContentLoaded', function () {
+        setTimeout(syncCloudState, 800);
+      });
+    }
+  }
+
   // ── TAT label injection ────────────────────────────────────────────────
   // Call after DB sync + DOM restore to stamp relative timestamps on status buttons.
   // selector: CSS selector for each question's action container element
   // getTs: fn(el) → ISO timestamp string or undefined
   (function _injectTatStyles() {
+    if (typeof document === 'undefined' || !document.head) return;
     var s = document.createElement('style');
     s.textContent = '.tat-lbl{display:inline-block;font-size:10px;font-family:"JetBrains Mono",monospace;color:var(--text3,#8891b8);background:rgba(100,116,139,.1);border-radius:4px;padding:1px 6px;white-space:nowrap;margin-left:6px;vertical-align:middle;letter-spacing:.02em}';
     document.head.appendChild(s);
@@ -257,6 +600,14 @@ var StudySync = (function () {
     saveQuizAttempt: saveQuizAttempt,
     loadQuizHistory: loadQuizHistory,
     getWeakTopics: getWeakTopics,
+    touchStreakToday: touchStreakToday,
+    saveCloudKey: saveCloudKey,
+    syncCloudState: syncCloudState,
+    mergeRemoteCloudState: mergeRemoteCloudState,
+    getCloudBagSnapshot: getCloudBagSnapshot,
+    flushOfflineQuizAttempts: flushOfflineQuizAttempts,
     ago: ago
   };
 }());
+if (typeof window !== 'undefined' && !window.StudySync) window.StudySync = StudySync;
+if (typeof module === 'object' && module.exports) module.exports = StudySync;

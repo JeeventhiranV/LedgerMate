@@ -45,6 +45,7 @@
 <script src="js/StudySpotlight.js"></script>
 <script src="js/StudyZenMode.js"></script>
 <script src="js/pwa-push.js"></script>
+<script src="js/StudyChrome.js"></script>
 <script src="../src/scripts/pwa-install.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
@@ -417,7 +418,7 @@ if ('serviceWorker' in navigator) {
   <div class="practice-tools-grid">
     <div class="practice-tool-card" onclick="window.StudyMistakeVault?.showSprintModal()" style="border-color:rgba(244,63,94,0.3);background:linear-gradient(135deg,rgba(244,63,94,0.06),rgba(245,158,11,0.04));">
       <div class="ptc-header">
-        <div class="ptc-icon-badge" style="background:rgba(244,63,94,0.15);color:#f43f5e;">🔥</div>
+        <div class="ptc-icon-badge lm-ico-badge" data-lm-icon="flame" data-size="19" style="background:rgba(244,63,94,0.15);color:#f43f5e;"></div>
         <div class="ptc-info">
           <div class="ptc-title" style="display:flex;align-items:center;gap:6px;">
             <span>Mistake Revision Sprint</span>
@@ -430,7 +431,7 @@ if ('serviceWorker' in navigator) {
     </div>
     <div class="practice-tool-card" onclick="window.StudyQuiz?.showModal()">
       <div class="ptc-header">
-        <div class="ptc-icon-badge" style="background:rgba(6,214,160,0.15);color:#06d6a0;">🎯</div>
+        <div class="ptc-icon-badge lm-ico-badge" data-lm-icon="target" data-size="19" style="background:rgba(6,214,160,0.15);color:#06d6a0;"></div>
         <div class="ptc-info">
           <div class="ptc-title">Practice Quiz</div>
           <div class="ptc-desc">Timed domain sprints with immediate score assessment</div>
@@ -440,7 +441,7 @@ if ('serviceWorker' in navigator) {
     </div>
     <div class="practice-tool-card" onclick="window.StudySRS?.showModal()">
       <div class="ptc-header">
-        <div class="ptc-icon-badge" style="background:rgba(139,92,246,0.15);color:#8b5cf6;">🧠</div>
+        <div class="ptc-icon-badge lm-ico-badge" data-lm-icon="brain" data-size="19" style="background:rgba(139,92,246,0.15);color:#8b5cf6;"></div>
         <div class="ptc-info">
           <div class="ptc-title">SRS Flashcards</div>
           <div class="ptc-desc">Spaced repetition memory cards with interval recall</div>
@@ -450,7 +451,7 @@ if ('serviceWorker' in navigator) {
     </div>
     <div class="practice-tool-card" onclick="window.StudyCodeRunner?.showModal()">
       <div class="ptc-header">
-        <div class="ptc-icon-badge" style="background:rgba(245,158,11,0.15);color:#f59e0b;">💻</div>
+        <div class="ptc-icon-badge lm-ico-badge" data-lm-icon="code" data-size="19" style="background:rgba(245,158,11,0.15);color:#f59e0b;"></div>
         <div class="ptc-info">
           <div class="ptc-title">Code Runner Playground</div>
           <div class="ptc-desc">Live in-browser JavaScript &amp; DSA execution sandbox</div>
@@ -460,7 +461,7 @@ if ('serviceWorker' in navigator) {
     </div>
     <div class="practice-tool-card" onclick="window.AIInterviewHelper?.showModal()">
       <div class="ptc-header">
-        <div class="ptc-icon-badge" style="background:rgba(236,72,153,0.15);color:#ec4899;">🤖</div>
+        <div class="ptc-icon-badge lm-ico-badge" data-lm-icon="bot" data-size="19" style="background:rgba(236,72,153,0.15);color:#ec4899;"></div>
         <div class="ptc-info">
           <div class="ptc-title">AI Mock Coach</div>
           <div class="ptc-desc">Interactive AI mock interview simulation with feedback</div>
@@ -470,7 +471,7 @@ if ('serviceWorker' in navigator) {
     </div>
     <div class="practice-tool-card" onclick="window.LiveStudyRoom?.openLiveStudyRoomModal()">
       <div class="ptc-header">
-        <div class="ptc-icon-badge" style="background:rgba(79,142,247,0.15);color:#4f8ef7;">🏛️</div>
+        <div class="ptc-icon-badge lm-ico-badge" data-lm-icon="landmark" data-size="19" style="background:rgba(79,142,247,0.15);color:#4f8ef7;"></div>
         <div class="ptc-info">
           <div class="ptc-title">Live Study Room</div>
           <div class="ptc-desc">Join peer focus room with shared timer and accountability</div>
@@ -480,7 +481,7 @@ if ('serviceWorker' in navigator) {
     </div>
     <div class="practice-tool-card" onclick="window.StudyZenMode?.open()">
       <div class="ptc-header">
-        <div class="ptc-icon-badge" style="background:rgba(16,185,129,0.15);color:#10b981;">🧘</div>
+        <div class="ptc-icon-badge lm-ico-badge" data-lm-icon="shield-check" data-size="19" style="background:rgba(16,185,129,0.15);color:#10b981;"></div>
         <div class="ptc-info">
           <div class="ptc-title">Zen Study Mode</div>
           <div class="ptc-desc">Card-by-card distraction-free focus deck with active recall</div>
@@ -490,7 +491,7 @@ if ('serviceWorker' in navigator) {
     </div>
     <div class="practice-tool-card" onclick="window.StudyPlaylists?.showPlaylistManagerModal()">
       <div class="ptc-header">
-        <div class="ptc-icon-badge" style="background:rgba(244,63,94,0.15);color:#f43f5e;">📑</div>
+        <div class="ptc-icon-badge lm-ico-badge" data-lm-icon="layers" data-size="19" style="background:rgba(244,63,94,0.15);color:#f43f5e;"></div>
         <div class="ptc-info">
           <div class="ptc-title">Company Playlists &amp; Cheat Sheets</div>
           <div class="ptc-desc">Curate target-company decks &amp; generate printable PDF cheat sheets</div>
@@ -504,56 +505,56 @@ if ('serviceWorker' in navigator) {
   <div class="study-command-dock-wrap">
     <div class="study-command-dock" id="studyCommandDock">
       <button class="cmd-dock-btn" onclick="window.StudyQuiz?.showModal()" title="Start Practice Quiz Sprint">
-        <div class="cmd-dock-ico" style="--cd-glow:rgba(6,214,160,0.25);background:rgba(6,214,160,0.12);color:#06d6a0;">🎯</div>
+        <div class="cmd-dock-ico lm-ico-badge" data-lm-icon="target" data-size="18" style="--cd-glow:rgba(6,214,160,0.25);background:rgba(6,214,160,0.12);color:#06d6a0;"></div>
         <div class="cmd-dock-info">
           <span class="cmd-dock-title">Practice Quiz</span>
           <span class="cmd-dock-sub">Topic Sprint</span>
         </div>
       </button>
       <button class="cmd-dock-btn" onclick="window.StudySRS?.showModal()" title="Spaced Repetition Flashcards">
-        <div class="cmd-dock-ico" style="--cd-glow:rgba(139,92,246,0.25);background:rgba(139,92,246,0.12);color:#8b5cf6;">🧠</div>
+        <div class="cmd-dock-ico lm-ico-badge" data-lm-icon="brain" data-size="18" style="--cd-glow:rgba(139,92,246,0.25);background:rgba(139,92,246,0.12);color:#8b5cf6;"></div>
         <div class="cmd-dock-info">
           <span class="cmd-dock-title">SRS Flashcards</span>
           <span class="cmd-dock-sub">Recall Memory</span>
         </div>
       </button>
       <button class="cmd-dock-btn" onclick="window.StudyCodeRunner?.showModal()" title="Java &amp; JS Algorithm Playground">
-        <div class="cmd-dock-ico" style="--cd-glow:rgba(245,158,11,0.25);background:rgba(245,158,11,0.12);color:#f59e0b;">💻</div>
+        <div class="cmd-dock-ico lm-ico-badge" data-lm-icon="code" data-size="18" style="--cd-glow:rgba(245,158,11,0.25);background:rgba(245,158,11,0.12);color:#f59e0b;"></div>
         <div class="cmd-dock-info">
           <span class="cmd-dock-title">Code Runner</span>
           <span class="cmd-dock-sub">DSA Playground</span>
         </div>
       </button>
       <button class="cmd-dock-btn" onclick="window.AIInterviewHelper?.showModal()" title="AI Mock Interview Assistant">
-        <div class="cmd-dock-ico" style="--cd-glow:rgba(236,72,153,0.25);background:rgba(236,72,153,0.12);color:#ec4899;">🤖</div>
+        <div class="cmd-dock-ico lm-ico-badge" data-lm-icon="bot" data-size="18" style="--cd-glow:rgba(236,72,153,0.25);background:rgba(236,72,153,0.12);color:#ec4899;"></div>
         <div class="cmd-dock-info">
           <span class="cmd-dock-title">AI Mock Coach</span>
           <span class="cmd-dock-sub">Interview Assistant</span>
         </div>
       </button>
       <button class="cmd-dock-btn" onclick="window.LiveStudyRoom?.openLiveStudyRoomModal()" title="Live Peer Study Room">
-        <div class="cmd-dock-ico" style="--cd-glow:rgba(79,142,247,0.25);background:rgba(79,142,247,0.12);color:#4f8ef7;">🏛️</div>
+        <div class="cmd-dock-ico lm-ico-badge" data-lm-icon="landmark" data-size="18" style="--cd-glow:rgba(79,142,247,0.25);background:rgba(79,142,247,0.12);color:#4f8ef7;"></div>
         <div class="cmd-dock-info">
           <span class="cmd-dock-title">Live Study Room</span>
           <span class="cmd-dock-sub">Peer Sprint</span>
         </div>
       </button>
       <button class="cmd-dock-btn" onclick="document.getElementById('stFab')?.click()" title="Toggle Study Focus Timer">
-        <div class="cmd-dock-ico" style="--cd-glow:rgba(34,211,238,0.25);background:rgba(34,211,238,0.12);color:#22d3ee;">⏱️</div>
+        <div class="cmd-dock-ico lm-ico-badge" data-lm-icon="timer" data-size="18" style="--cd-glow:rgba(34,211,238,0.25);background:rgba(34,211,238,0.12);color:#22d3ee;"></div>
         <div class="cmd-dock-info">
           <span class="cmd-dock-title">Focus Timer</span>
           <span class="cmd-dock-sub" id="cmdDockTimerSub">Pomodoro &amp; Track</span>
         </div>
       </button>
       <button class="cmd-dock-btn" onclick="window.StudyWorkspace?.openStudio('sections')" title="Create Custom Learning Tracks">
-        <div class="cmd-dock-ico" style="--cd-glow:rgba(168,85,247,0.25);background:rgba(168,85,247,0.12);color:#a855f7;">⚙️</div>
+        <div class="cmd-dock-ico lm-ico-badge" data-lm-icon="settings" data-size="18" style="--cd-glow:rgba(168,85,247,0.25);background:rgba(168,85,247,0.12);color:#a855f7;"></div>
         <div class="cmd-dock-info">
           <span class="cmd-dock-title">Studio Hub</span>
           <span class="cmd-dock-sub">Custom Tracks</span>
         </div>
       </button>
       <button class="cmd-dock-btn" onclick="window.StudyWorkspace?.openQuickUploadModal()" title="Upload Notes, Docs &amp; Code">
-        <div class="cmd-dock-ico" style="--cd-glow:rgba(16,185,129,0.25);background:rgba(16,185,129,0.12);color:#10b981;">📤</div>
+        <div class="cmd-dock-ico lm-ico-badge" data-lm-icon="upload" data-size="18" style="--cd-glow:rgba(16,185,129,0.25);background:rgba(16,185,129,0.12);color:#10b981;"></div>
         <div class="cmd-dock-info">
           <span class="cmd-dock-title">Upload Vault</span>
           <span class="cmd-dock-sub">Notes &amp; Materials</span>
@@ -1073,13 +1074,13 @@ const ACHIEVEMENTS = [
   { icon:'🔥', name:'Week Warrior',   desc:'7-day streak',           color:'#f97316', bg:'rgba(249,115,22,.08)', check:function(s){return s.streak>=7;} },
   { icon:'⚡', name:'Month Champion', desc:'30-day streak',          color:'#f43f5e', bg:'rgba(244,63,94,.08)',  check:function(s){return s.streak>=30;} },
   { icon:'☕', name:'Java Expert',    desc:'30+ Java done',          color:'#f59e0b', bg:'rgba(245,158,11,.08)', check:function(s){return (s.java||0)>=30;},  link:'prep/Java-Prep-kit.html' },
-  { icon:'🧠', name:'DSA Master',     desc:'50+ DSA done',           color:'#06d6a0', bg:'rgba(6,214,160,.08)',  check:function(s){return (s.dsa||0)>=50;},   link:'prep/DSA-Prep-Hub.html' },
+  { icon:'🧠', name:'DSA Master',     desc:'50+ DSA done',           color:'#06d6a0', bg:'rgba(6,214,160,.08)',  check:function(s){return ((s.dsacode||0)+(s.lld||0)+(s.dsa||0))>=50;},   link:'prep/DSA-Prep-Hub.html' },
 ];
 
 /* Module label map for activity feed */
-const MOD_LABELS = { java:'Java', dsa:'DSA', react:'React', hr:'HR', ipk:'PDF Kit' };
-const MOD_ICONS  = { java:'☕', dsa:'🧠', react:'⚛️', hr:'🤝', ipk:'📚' };
-const MOD_COLORS = { java:'#f59e0b', dsa:'#06d6a0', react:'#4f8ef7', hr:'#8b5cf6', ipk:'#22d3ee' };
+const MOD_LABELS = { java:'Java', lld:'LLD/SD', dsacode:'DSA Code', dsa_hub:'DSA Hub', dsa:'DSA', react:'React', hr:'HR', ipk:'PDF Kit' };
+const MOD_ICONS  = { java:'☕', lld:'🏗️', dsacode:'📖', dsa_hub:'🧠', dsa:'🧠', react:'⚛️', hr:'🤝', ipk:'📚' };
+const MOD_COLORS = { java:'#f59e0b', lld:'#f97316', dsacode:'#06d6a0', dsa_hub:'#10b981', dsa:'#06d6a0', react:'#4f8ef7', hr:'#8b5cf6', ipk:'#22d3ee' };
 
 /* ══════════════════════════════════════════════════════
    FAVORITES
@@ -1092,7 +1093,11 @@ function getFavs() {
 function toggleFav(id) {
   const favs = getFavs();
   favs.has(id) ? favs.delete(id) : favs.add(id);
-  localStorage.setItem(FAV_KEY, JSON.stringify([...favs]));
+  var arr = [...favs];
+  localStorage.setItem(FAV_KEY, JSON.stringify(arr));
+  if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+    window.StudySync.saveCloudKey(FAV_KEY, arr);
+  }
 }
 
 /* ══════════════════════════════════════════════════════
@@ -1112,6 +1117,9 @@ function setModuleStatus(id, status) {
   var map = getStatusMap();
   if (status === 'pending') delete map[id]; else map[id] = status;   // pending = default, don't store
   localStorage.setItem(MOD_STATUS_KEY, JSON.stringify(map));
+  if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+    window.StudySync.saveCloudKey(MOD_STATUS_KEY, map);
+  }
 }
 
 /* ══════════════════════════════════════════════════════
@@ -1499,11 +1507,17 @@ function renderDueForReview(rawProgress) {
    RECENT ACTIVITY FEED
 ══════════════════════════════════════════════════════ */
 var MOD_FILES = {
-  java: 'prep/Java-Prep-kit.html',
-  dsa:  'prep/DSA-Prep-Hub.html',
-  react:'prep/React-Prep.html',
-  hr:   'prep/HR-Questions.html',
-  ipk:  'prep/Interview-Prep-Kit.html'
+  java:    'prep/Java-Prep-kit.html',
+  lld:     'prep/DSA_SystemDesign.html',
+  dsacode: 'prep/DSA_CodeBase.html',
+  dsa_hub: 'prep/DSA-Prep-Hub.html',
+  dsa:     'prep/DSA-Prep-Hub.html',
+  react:   'prep/React-Prep.html',
+  hr:      'prep/HR-Questions.html',
+  ipk:     'prep/Interview-Prep-Kit.html',
+  tracker: 'prep/Interview-Tracker.html',
+  daily:   'prep/Daily-Learning-Tracker.html',
+  links:   'prep/Quick-Links-Manager.html'
 };
 
 function renderActivityFeed(recent) {
@@ -1615,6 +1629,9 @@ var DAILY_TARGET = parseInt(localStorage.getItem('sr_daily_target') || '3', 10) 
 function setDailyTarget(val) {
   DAILY_TARGET = parseInt(val, 10) || 3;
   localStorage.setItem('sr_daily_target', DAILY_TARGET);
+  if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+    window.StudySync.saveCloudKey('sr_daily_target', DAILY_TARGET);
+  }
   document.querySelectorAll('.dtc-btn').forEach(function(b) {
     b.classList.toggle('active', parseInt(b.dataset.target, 10) === DAILY_TARGET);
   });
@@ -1724,36 +1741,72 @@ function getLocalProgressData() {
   var totalIP = 0;
 
   var modMapping = [
-    { mod: 'java', key: 'prep_progress_v1', total: 120, name: 'Java Prep' },
-    { mod: 'dsa', key: 'dsa_progress_v1', total: 171, name: 'DSA Hub' },
-    { mod: 'react', key: 'react_progress_v1', total: 31, name: 'React Prep' },
-    { mod: 'hr', key: 'hr_progress_v1', total: 48, name: 'HR Questions' },
-    { mod: 'ipk', key: 'ipk_progress_v1', total: 83, name: 'Interview Kit' }
+    { mod: 'java',    key: 'java_prep_done_v1',      altKeys: ['prep_progress_v1'],  total: 120, name: 'Java Prep' },
+    { mod: 'lld',     key: 'sd_done',                altKeys: [],                    total: 85,  name: 'LLD/SD' },
+    { mod: 'dsacode', key: 'dsa_codebase_status_v1', altKeys: ['dsa_progress_v1'],   total: 171, name: 'DSA Code' },
+    { mod: 'dsa_hub', key: 'dsa_prep_done_v1',       altKeys: [],                    total: 40,  name: 'DSA Hub' },
+    { mod: 'react',   key: 'react_prep_done_v1',     altKeys: ['react_progress_v1'], total: 31,  name: 'React Prep' },
+    { mod: 'hr',      key: 'hr_questions_done_v1',   altKeys: ['hr_progress_v1'],    total: 48,  name: 'HR Questions' },
+    { mod: 'ipk',     key: 'ipk_completed_v1',       altKeys: ['ipk_progress_v1'],   total: 83,  name: 'Interview Kit' }
   ];
 
-  modMapping.forEach(function(m) {
-    var p = getProgress(m.key, m.total);
-    byModule[m.mod] = { done: p.done, inprog: p.inProgress, last: null };
-    totalDone += p.done;
-    totalIP += p.inProgress;
+  var localTs = {};
+  try { localTs = JSON.parse(localStorage.getItem('study_local_ts_v1') || '{}') || {}; } catch (e) { localTs = {}; }
 
-    try {
-      var raw = JSON.parse(localStorage.getItem(m.key) || '{}');
-      if (raw && typeof raw === 'object') {
-        Object.keys(raw).forEach(function(k) {
-          var st = raw[k];
-          if (st === 'done' || st === 'inprogress') {
+  modMapping.forEach(function(m) {
+    var keysToTry = [m.key].concat(m.altKeys || []);
+    var doneCount = 0;
+    var ipCount = 0;
+    var latestModTs = null;
+    var seenItems = {};
+
+    keysToTry.forEach(function(lsKey) {
+      try {
+        var raw = JSON.parse(localStorage.getItem(lsKey) || 'null');
+        if (!raw) return;
+        if (Array.isArray(raw)) {
+          raw.forEach(function(itemKey) {
+            var id = String(itemKey || '').trim();
+            if (!id || seenItems[id]) return;
+            seenItems[id] = true;
+            doneCount++;
+            var ts = localTs[m.mod + ':' + id] || null;
+            if (ts && (!latestModTs || ts > latestModTs)) latestModTs = ts;
             rawProgress.push({
               module: m.mod,
               module_key: m.mod,
-              item_id: k,
-              status: st,
-              status_changed_at: new Date().toISOString()
+              item_id: id,
+              status: 'done',
+              status_changed_at: ts
             });
-          }
-        });
-      }
-    } catch(e){}
+          });
+        } else if (typeof raw === 'object') {
+          Object.keys(raw).forEach(function(k) {
+            if (seenItems[k]) return;
+            var val = raw[k];
+            var st = (val === true) ? 'done' : (val === 'completed' ? 'done' : val);
+            if (st === 'done' || st === 'inprogress') {
+              seenItems[k] = true;
+              if (st === 'done') doneCount++;
+              else ipCount++;
+              var ts = localTs[m.mod + ':' + k] || null;
+              if (ts && (!latestModTs || ts > latestModTs)) latestModTs = ts;
+              rawProgress.push({
+                module: m.mod,
+                module_key: m.mod,
+                item_id: k,
+                status: st,
+                status_changed_at: ts
+              });
+            }
+          });
+        }
+      } catch(e){}
+    });
+
+    byModule[m.mod] = { done: doneCount, inprog: ipCount, last: latestModTs };
+    totalDone += doneCount;
+    totalIP += ipCount;
   });
 
   try {
@@ -1767,7 +1820,7 @@ function getLocalProgressData() {
             module_key: val.module || 'study',
             item_id: val.item_id || k,
             status: val.status,
-            status_changed_at: val.status_changed_at || val.updated_at || new Date().toISOString()
+            status_changed_at: val.status_changed_at || val.updated_at || null
           });
         }
       });
@@ -1935,34 +1988,50 @@ function renderWeakTopics(byModule) {
 function renderQuizHistoryDashboard() {
   var el = document.getElementById('quizHistoryList');
   if (!el) return;
-  if (StudySync.loadQuizHistory) {
-    StudySync.loadQuizHistory().then(function(hist) {
-      if (!hist || !hist.length) {
-        try { hist = JSON.parse(localStorage.getItem('lm_quiz_history_v1') || '[]'); } catch(e) { hist = []; }
-      }
-      if (!hist.length) {
-        el.innerHTML = '<div class="activity-empty">No assessments logged yet. Take a sprint quiz to test your recall!</div>';
-        return;
-      }
-      el.innerHTML = hist.slice(0, 3).map(function(item) {
-        var d = item.created_at ? StudySync.ago(item.created_at) : (item.date ? StudySync.ago(item.date) : 'recently');
-        var pct = item.details && item.details.percentage !== undefined ? item.details.percentage : (item.pct || Math.round(((item.score||0)/(item.total_questions||item.total||10))*100));
-        return `
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;margin-bottom:6px;background:rgba(255,255,255,0.02);border:1px solid var(--border,#262f45);border-radius:8px;">
-            <div>
-              <div style="font-size:12px;font-weight:700;color:var(--text);text-transform:capitalize;">${item.module || item.topic} Quiz</div>
-              <div style="font-size:10px;color:var(--text3,#8891b8);margin-top:2px;">${d} · ${item.score}/${item.total_questions || item.total || 10} correct</div>
-            </div>
-            <div style="font-size:14px;font-weight:800;color:${pct>=70?'#06d6a0':pct>=50?'#f59e0b':'#f43f5e'};font-family:'JetBrains Mono',monospace;">
-              ${pct}%
-            </div>
-          </div>
-        `;
-      }).join('');
-    }).catch(function() {
-      el.innerHTML = '<div class="activity-empty">Take a practice quiz to view scorecards!</div>';
+  var loadPromise = (window.StudySync && StudySync.loadQuizHistory) ? StudySync.loadQuizHistory() : Promise.resolve([]);
+  loadPromise.then(function(remoteHist) {
+    var localHist = [];
+    try { localHist = JSON.parse(localStorage.getItem('lm_quiz_history_v1') || '[]'); } catch(e) { localHist = []; }
+    if (!Array.isArray(localHist)) localHist = [];
+    var combined = Array.isArray(remoteHist) ? remoteHist.slice() : [];
+    var seen = {};
+    combined.forEach(function(item) {
+      seen[(item.module || item.topic || '') + '|' + (item.score || 0) + '|' + String(item.created_at || item.date || '').slice(0, 16)] = true;
     });
-  }
+    localHist.forEach(function(item) {
+      var sig = (item.module || item.topic || '') + '|' + (item.score || 0) + '|' + String(item.created_at || item.date || '').slice(0, 16);
+      if (!seen[sig]) {
+        seen[sig] = true;
+        combined.push(item);
+      }
+    });
+    combined.sort(function(a, b) {
+      return new Date(b.created_at || b.date || 0) - new Date(a.created_at || a.date || 0);
+    });
+    if (!combined.length) {
+      el.innerHTML = '<div class="activity-empty">No assessments logged yet. Take a sprint quiz to test your recall!</div>';
+      return;
+    }
+    el.innerHTML = combined.slice(0, 3).map(function(item) {
+      var d = (item.created_at || item.date) && window.StudySync && StudySync.ago ? StudySync.ago(item.created_at || item.date) : 'recently';
+      var pct = item.details && item.details.percentage !== undefined ? item.details.percentage : (item.pct !== undefined ? item.pct : Math.round(((item.score||0)/(item.total_questions||item.total||10))*100));
+      var modKey = item.module || item.topic || 'mixed';
+      var modName = (typeof MOD_LABELS !== 'undefined' && MOD_LABELS[modKey]) || modKey;
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;margin-bottom:6px;background:rgba(255,255,255,0.02);border:1px solid var(--border,#262f45);border-radius:8px;">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--text);text-transform:capitalize;">${modName} Quiz</div>
+            <div style="font-size:10px;color:var(--text3,#8891b8);margin-top:2px;">${d} · ${item.score}/${item.total_questions || item.total || 10} correct</div>
+          </div>
+          <div style="font-size:14px;font-weight:800;color:${pct>=70?'#06d6a0':pct>=50?'#f59e0b':'#f43f5e'};font-family:'JetBrains Mono',monospace;">
+            ${pct}%
+          </div>
+        </div>
+      `;
+    }).join('');
+  }).catch(function() {
+    el.innerHTML = '<div class="activity-empty">Take a practice quiz to view scorecards!</div>';
+  });
 }
 
   // Greet with user name
@@ -2271,22 +2340,37 @@ document.addEventListener('DOMContentLoaded', function() {
   for (var i = 0; i < 70; i++) skel70 += '<div class="heat-cell heat-0"></div>';
   document.getElementById('heatmapGrid').innerHTML = skel70;
 
-  // Interview Tracker banner stats (if present)
+  // Interview Tracker banner stats (local instant + Supabase refresh)
   (function() {
-    try {
-      var tbT = document.getElementById('tbTotal');
-      var tbA = document.getElementById('tbActive');
-      var tbO = document.getElementById('tbOffers');
-      if (tbT && tbA && tbO) {
-        var apps = JSON.parse(localStorage.getItem('it_apps_v1') || '[]');
-        var INACTIVE = ['offer','accepted','rejected','withdrawn'];
+    var INACTIVE = ['offer','accepted','rejected','withdrawn'];
+    function paintBanner(apps) {
+      try {
+        var tbT = document.getElementById('tbTotal');
+        var tbA = document.getElementById('tbActive');
+        var tbO = document.getElementById('tbOffers');
+        if (!tbT || !tbA || !tbO || !Array.isArray(apps)) return;
         var active = apps.filter(function(a){ return !INACTIVE.includes(a.status); }).length;
         var offers = apps.filter(function(a){ return a.status === 'offer' || a.status === 'accepted'; }).length;
         tbT.textContent = apps.length;
         tbA.textContent = active;
         tbO.textContent = offers;
-      }
+      } catch(e) {}
+    }
+    try {
+      paintBanner(JSON.parse(localStorage.getItem('it_apps_v1') || '[]'));
     } catch(e) {}
+    if (typeof _supabase !== 'undefined' && _supabase && _supabase.auth) {
+      _supabase.auth.getSession().then(function(r) {
+        var uid = r && r.data && r.data.session && r.data.session.user && r.data.session.user.id;
+        if (!uid) return;
+        _supabase.from('interview_applications').select('id,status,company,role,updated_at').eq('user_id', uid).then(function(res) {
+          if (res && !res.error && Array.isArray(res.data)) {
+            paintBanner(res.data);
+            try { localStorage.setItem('it_apps_v1', JSON.stringify(res.data)); } catch(e) {}
+          }
+        });
+      }).catch(function(){});
+    }
   })();
 
   // Restore Analytics Panel collapse state
@@ -2322,11 +2406,13 @@ document.addEventListener('DOMContentLoaded', function() {
     searchTimer = setTimeout(function(){ activeSearch = v; applyFilters(); }, 180);
   });
 
-  // Keyboard shortcut
+  // Keyboard shortcut (yield Ctrl/Cmd+K to StudySpotlight when active)
   document.addEventListener('keydown', function(e) {
     if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+      if (window.StudySpotlight && typeof window.StudySpotlight.open === 'function') return;
       e.preventDefault();
-      document.getElementById('searchInput').focus();
+      var si = document.getElementById('searchInput');
+      if (si) si.focus();
     }
     if (e.key === 'Escape') {
       var nsm = document.getElementById('notesSearchModal');
@@ -2406,6 +2492,9 @@ document.addEventListener('DOMContentLoaded', function() {
       v = Math.max(1, Math.min(999, v));
       WK_GOAL = v;
       localStorage.setItem('sr_wk_goal', String(v));
+      if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+        window.StudySync.saveCloudKey('sr_wk_goal', v);
+      }
       goalEl.textContent = v;
       inp.parentNode.replaceChild(goalEl, inp);
       if (window._lastRawProgress) renderWeeklyGoal(window._lastRawProgress);
@@ -2428,7 +2517,15 @@ document.addEventListener('DOMContentLoaded', function() {
   function _load() {
     try { return JSON.parse(localStorage.getItem(CD_KEY) || '[]'); } catch (e) { return []; }
   }
-  function _save(list) { localStorage.setItem(CD_KEY, JSON.stringify(list)); }
+  function _save(list) {
+    localStorage.setItem(CD_KEY, JSON.stringify(list));
+    if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+      window.StudySync.saveCloudKey(CD_KEY, list);
+    }
+    if (window.LMPush && typeof window.LMPush.publishSnapshot === 'function') {
+      window.LMPush.publishSnapshot();
+    }
+  }
 
   function _daysLeft(dateStr) {
     var today = new Date(); today.setHours(0, 0, 0, 0);
@@ -2556,6 +2653,23 @@ document.addEventListener('DOMContentLoaded', function() {
   document.addEventListener('DOMContentLoaded', function () {
     renderWidget();
     setInterval(renderWidget, 60000);
+    window.addEventListener('lm_study_cloud_synced', function () {
+      try {
+        DAILY_TARGET = parseInt(localStorage.getItem('sr_daily_target') || '3', 10) || 3;
+        WK_GOAL = parseInt(localStorage.getItem('sr_wk_goal') || '20', 10) || 20;
+        var goalEl = document.getElementById('wkGoal');
+        if (goalEl) goalEl.textContent = WK_GOAL;
+        document.querySelectorAll('.dtc-btn').forEach(function(b) {
+          b.classList.toggle('active', parseInt(b.dataset.target, 10) === DAILY_TARGET);
+        });
+        if (window._lastRawProgress) {
+          renderDailyTargetAndDifficulty(window._lastRawProgress);
+          renderWeeklyGoal(window._lastRawProgress);
+        }
+        if (typeof render === 'function') render();
+      } catch (e) {}
+      renderWidget();
+    });
     var overlay = document.getElementById('cdModalOverlay');
     if (overlay) overlay.addEventListener('click', function (e) { if (e.target === overlay) closeModal(); });
   });

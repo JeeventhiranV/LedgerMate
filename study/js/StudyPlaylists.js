@@ -42,6 +42,9 @@
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        if (typeof window !== 'undefined' && window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+          window.StudySync.saveCloudKey(STORAGE_KEY, list);
+        }
       }
       _notify();
     } catch (e) {}

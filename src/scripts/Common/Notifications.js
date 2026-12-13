@@ -1539,10 +1539,53 @@
         markAlertTag(canonicalTag);
       });
 
-      // 3. Sync active dues to Native AndroidBridge
+      // 3. Bridge urgent Study Hub alerts (upcoming interviews <= 1d, SRS/Mistake due queue)
+      try {
+        var studySnapRaw = typeof localStorage !== 'undefined' ? localStorage.getItem('lm_study_push_snapshot') : null;
+        if (studySnapRaw) {
+          var studySnap = JSON.parse(studySnapRaw);
+          if (studySnap && Array.isArray(studySnap.upcomingInterviews)) {
+            studySnap.upcomingInterviews.forEach(function (iv) {
+              if (!iv || iv.daysLeft > 1) return;
+              var ivTag = 'lm_study_iv_' + (iv.id || iv.name) + '_' + (iv.date || _todayISO());
+              if (!canAlertTag(ivTag, 12 * 60 * 60 * 1000)) return;
+              var when = iv.daysLeft === 0 ? 'TODAY' : 'Tomorrow';
+              notifications.push({
+                title: '📅 Interview ' + when + ': ' + (iv.name || 'Technical'),
+                message: (iv.round ? iv.round + ' · ' : '') + 'Tap to open Study Hub',
+                type: iv.daysLeft === 0 ? 'error' : 'warning',
+                tag: ivTag,
+                url: './study/index.html',
+                isOverdue: iv.daysLeft === 0,
+                isUrgent: true,
+                timestamp: Date.now()
+              });
+              markAlertTag(ivTag);
+            });
+          }
+          if (studySnap && Number(studySnap.totalDue) >= 5) {
+            var srsTag = 'lm_study_srs_' + _todayISO();
+            if (canAlertTag(srsTag, 24 * 60 * 60 * 1000)) {
+              notifications.push({
+                title: '🧠 ' + studySnap.totalDue + ' Study Cards Due',
+                message: (studySnap.srsDue || 0) + ' flashcards + ' + (studySnap.mistakeDue || 0) + ' weak-spot reviews queued.',
+                type: 'info',
+                tag: srsTag,
+                url: './study/index.html',
+                isOverdue: false,
+                isUrgent: false,
+                timestamp: Date.now()
+              });
+              markAlertTag(srsTag);
+            }
+          }
+        }
+      } catch (e) {}
+
+      // 4. Sync active dues to Native AndroidBridge
       syncRemindersToNative();
 
-      // 4. Process & Dispatch Alerts (respecting Quiet Hours)
+      // 5. Process & Dispatch Alerts (respecting Quiet Hours)
       function processNotifications() {
         enableNotifications();
         const batch = notifications.splice(0, 2);

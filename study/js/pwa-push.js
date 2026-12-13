@@ -28,6 +28,9 @@
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(st));
       localStorage.setItem('lm_push_prefs', JSON.stringify(st));
+      if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+        window.StudySync.saveCloudKey(LS_KEY, st);
+      }
     } catch (e) {}
     return st;
   }
@@ -110,16 +113,67 @@
     });
   }
 
+  function publishSnapshot() {
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      var srsDue = 0;
+      var mistakeDue = 0;
+      if (window.StudySRS && typeof window.StudySRS.getCombinedDueCount === 'function') {
+        var counts = window.StudySRS.getCombinedDueCount();
+        srsDue = counts.srsDue || 0;
+        mistakeDue = counts.mistakeDue || 0;
+      } else {
+        var todayIso = new Date().toISOString().split('T')[0];
+        var cards = JSON.parse(localStorage.getItem('study_srs_cards_v1') || '[]') || [];
+        srsDue = cards.filter(function (c) { return !c.dueDate || c.dueDate <= todayIso; }).length;
+        var mv = JSON.parse(localStorage.getItem('study_mistake_vault_v1') || '[]') || [];
+        mistakeDue = mv.filter(function (m) { return !m.isMastered && (!m.dueDate || m.dueDate <= todayIso); }).length;
+      }
+      var upcomingInterviews = [];
+      try {
+        var ints = JSON.parse(localStorage.getItem('study_interviews_v1') || '[]') || [];
+        var todayMid = new Date(); todayMid.setHours(0, 0, 0, 0);
+        ints.forEach(function (item) {
+          if (!item || !item.date) return;
+          var dt = new Date(item.date); dt.setHours(0, 0, 0, 0);
+          var diff = Math.round((dt - todayMid) / 86400000);
+          if (diff >= 0 && diff <= 3) {
+            upcomingInterviews.push({
+              id: item.id || item.name,
+              name: item.name || item.company || 'Interview',
+              round: item.round || '',
+              date: item.date,
+              daysLeft: diff
+            });
+          }
+        });
+      } catch (e) {}
+      var snap = {
+        srsDue: srsDue,
+        mistakeDue: mistakeDue,
+        totalDue: srsDue + mistakeDue,
+        upcomingInterviews: upcomingInterviews,
+        streakLastDate: localStorage.getItem('study_last_completed_date') || null,
+        updatedAt: new Date().toISOString()
+      };
+      localStorage.setItem('lm_study_push_snapshot', JSON.stringify(snap));
+      return snap;
+    } catch (e) {
+      return null;
+    }
+  }
+
   /* ── Evaluate and trigger smart alerts ─────────────────── */
   function syncDailyAlerts() {
     var p = _load();
+    var snap = publishSnapshot();
     if (!p.enabled) return;
 
     var todayStr = new Date().toISOString().slice(0, 10);
 
-    // Due flashcards check
-    var dueCardsCount = 0;
-    if (window.StudySRS && typeof window.StudySRS.getDueCards === 'function') {
+    // Due flashcards + mistake vault check
+    var dueCardsCount = (snap && snap.totalDue) || 0;
+    if (!dueCardsCount && window.StudySRS && typeof window.StudySRS.getDueCards === 'function') {
       try {
         var due = window.StudySRS.getDueCards();
         dueCardsCount = due ? due.length : 0;
@@ -141,7 +195,12 @@
     var title = '📚 Study Time';
     var body = 'Daily practice keeps your engineering skills sharp.';
 
-    if (p.srsAlert && dueCardsCount > 0) {
+    if (snap && snap.upcomingInterviews && snap.upcomingInterviews.length) {
+      var nextInt = snap.upcomingInterviews[0];
+      var whenTxt = nextInt.daysLeft === 0 ? 'TODAY' : nextInt.daysLeft === 1 ? 'tomorrow' : ('in ' + nextInt.daysLeft + ' days');
+      title = '📅 Interview Reminder: ' + nextInt.name;
+      body = 'Round ' + (nextInt.round || 'scheduled') + ' is ' + whenTxt + '. Review your notes & playlists!';
+    } else if (p.srsAlert && dueCardsCount > 0) {
       title = '🧠 ' + dueCardsCount + ' Flashcard' + (dueCardsCount > 1 ? 's' : '') + ' Ready for Review';
       body = 'Spaced repetition works best when reviewed on schedule.';
     } else if (p.streakAlert && streak > 0 && !studiedToday) {
@@ -214,6 +273,7 @@
 
   /* ── Boot on DOM Ready ───────────────────────────────────── */
   document.addEventListener('DOMContentLoaded', function () {
+    publishSnapshot();
     _startScheduler();
   });
 
@@ -223,6 +283,7 @@
     notify: show,
     testNotification: testNotification,
     syncDailyAlerts: syncDailyAlerts,
+    publishSnapshot: publishSnapshot,
     schedule: schedule,
     cancel: cancel,
     getState: getState

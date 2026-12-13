@@ -719,6 +719,10 @@
      5. CUSTOM PLAYLISTS (Supabase CRUD)
   ════════════════════════════════════════════════════════════════════════ */
   function _playlists() {
+    if (window.StudyPlaylists && typeof window.StudyPlaylists.showPlaylistManagerModal === 'function') {
+      window.StudyPlaylists.showPlaylistManagerModal();
+      return;
+    }
     _modal('pl', '📚 Custom Playlists', function (body) {
       body.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text3,#6b7494);font-size:13px">Loading…</div>';
       _loadPlaylists().then(function (rows) { _renderPlaylists(body, rows); }).catch(function () { _renderPlaylists(body, []); });
@@ -815,6 +819,32 @@
 
   // Add question to a playlist — called from card context menu
   function _addToPlaylist(qId) {
+    if (window.StudyPlaylists && typeof window.StudyPlaylists.showPlaylistSelectorModal === 'function') {
+      var qObj = (_cfg && _cfg.questions && _cfg.questions.find(function (x) { return String(x.id) === String(qId); })) || null;
+      if (qObj) {
+        window.StudyPlaylists.showPlaylistSelectorModal({
+          id: qObj.id || qId,
+          module: (_cfg && _cfg.module) || 'general',
+          title: qObj.title || qObj.q || ('Question #' + qId),
+          category: (_cfg && _cfg.module ? _cfg.module.toUpperCase() : 'Study'),
+          tags: qObj.tags || [],
+          answerSummary: qObj.answer || qObj.a || ''
+        });
+        return;
+      }
+      var cardEl = document.querySelector('[data-qid="' + qId + '"], #q-' + qId + ', #q_' + qId);
+      if (cardEl && typeof window.StudyPlaylists.showSelectorForCard === 'function') {
+        window.StudyPlaylists.showSelectorForCard(cardEl);
+        return;
+      }
+      window.StudyPlaylists.showPlaylistSelectorModal({
+        id: qId,
+        module: (_cfg && _cfg.module) || 'general',
+        title: 'Question #' + qId,
+        category: (_cfg && _cfg.module ? _cfg.module.toUpperCase() : 'Study')
+      });
+      return;
+    }
     _loadPlaylists().then(function (rows) {
       if (!rows.length) { _toast('Create a playlist first', ''); return; }
       _modal('pl-add', 'Add to Playlist', function (body) {

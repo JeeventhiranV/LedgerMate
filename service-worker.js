@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.52.0';
+const CACHE_VERSION = 'lm-v2.53.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 /* Critical shell & auth assets pre-cached synchronously during install (< 400ms) */
@@ -212,6 +212,7 @@ const STATIC_ASSETS = [
   './study/js/community-hub.js',
   './study/js/lm-toast.js',
   './study/js/pwa-push.js',
+  './study/js/StudyChrome.js',
 
   /* Study styles */
   './study/styles/Preparation.css',

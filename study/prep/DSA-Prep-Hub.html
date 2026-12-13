@@ -16,6 +16,7 @@
 <script src="../../auth/auth-guard.js"></script>
 <script src="../js/StudySync.js"></script>
 <script src="../js/StudyTimer.js"></script>
+<script src="../js/StudyChrome.js"></script>
 <style>
 /* ════════════════════════════════════════════════════════════
    DSA ANIMATOR — DESIGN SYSTEM
@@ -1701,10 +1702,37 @@ function wirePlayer(){
 /* ════════════════════════════════════════════════════════════
    ROUTER
 ════════════════════════════════════════════════════════════ */
+const DSA_HUB_KEY = 'dsa_prep_done_v1';
+function _getDsaDoneMap(){
+  try{ return JSON.parse(localStorage.getItem(DSA_HUB_KEY) || '{}') || {}; }catch(e){ return {}; }
+}
+function _setDsaAlgoStatus(algoId, status){
+  var m = _getDsaDoneMap();
+  if(status) m[algoId] = status; else delete m[algoId];
+  try{ localStorage.setItem(DSA_HUB_KEY, JSON.stringify(m)); }catch(e){}
+  if(window.StudySync && typeof window.StudySync.saveStatus === 'function'){
+    window.StudySync.saveStatus('dsa_hub', algoId, status || null);
+  }
+}
 function setCrumb(algo){
   const c=$('crumb');
   if(!algo){ c.innerHTML='<a id="crumbHome">Home</a>'; }
-  else c.innerHTML=`<a id="crumbHome">Home</a><span class="sep">/</span><a class="crumb-cat">${escapeHtml(algo.category.name)}</a><span class="sep">/</span><strong>${escapeHtml(algo.name)}</strong>`;
+  else {
+    const doneMap = _getDsaDoneMap();
+    const isDone = doneMap[algo.id] === 'done';
+    c.innerHTML=`<a id="crumbHome">Home</a><span class="sep">/</span><a class="crumb-cat">${escapeHtml(algo.category.name)}</a><span class="sep">/</span><strong>${escapeHtml(algo.name)}</strong><button id="dsaHubDoneBtn" type="button" style="margin-left:12px;padding:3px 10px;border-radius:999px;border:1px solid ${isDone?'rgba(6,214,160,0.45)':'rgba(148,163,184,0.35)'};background:${isDone?'rgba(6,214,160,0.14)':'rgba(255,255,255,0.04)'};color:${isDone?'#06d6a0':'inherit'};font-size:11px;font-weight:700;cursor:pointer;">${isDone?'✓ Practiced':'○ Mark Practiced'}</button>`;
+    const dBtn = $('dsaHubDoneBtn');
+    if(dBtn){
+      dBtn.addEventListener('click', ()=>{
+        const nowDone = _getDsaDoneMap()[algo.id] !== 'done';
+        _setDsaAlgoStatus(algo.id, nowDone ? 'done' : 'inprogress');
+        dBtn.textContent = nowDone ? '✓ Practiced' : '○ Mark Practiced';
+        dBtn.style.borderColor = nowDone ? 'rgba(6,214,160,0.45)' : 'rgba(148,163,184,0.35)';
+        dBtn.style.background = nowDone ? 'rgba(6,214,160,0.14)' : 'rgba(255,255,255,0.04)';
+        dBtn.style.color = nowDone ? '#06d6a0' : 'inherit';
+      });
+    }
+  }
   const ch=$('crumbHome'); if(ch)ch.addEventListener('click',()=>location.hash='#home');
   const cc=document.querySelector('.crumb-cat'); if(cc)cc.addEventListener('click',()=>{ location.hash='#home'; });
 }
@@ -1717,7 +1745,10 @@ function route(){
     const id=qi<0?raw:raw.slice(0,qi);
     VIZ.shareParams = qi<0?null:parseQuery(raw.slice(qi+1));
     const algo=ALGOS[id];
-    if(algo){ setActiveNav(id); setCrumb(algo); buildViz(algo); window.scrollTo({top:0,behavior:'smooth'}); return; }
+    if(algo){
+      if(!_getDsaDoneMap()[algo.id]) _setDsaAlgoStatus(algo.id, 'inprogress');
+      setActiveNav(id); setCrumb(algo); buildViz(algo); window.scrollTo({top:0,behavior:'smooth'}); return;
+    }
   }
   setActiveNav(null); setCrumb(null); buildHome();
   window.scrollTo({top:0,behavior:'smooth'});
@@ -1772,7 +1803,10 @@ function initChrome(){
   /* keyboard shortcuts */
   document.addEventListener('keydown',e=>{
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName||''));
-    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); const hs=$('homeSearch'); if(hs)hs.focus(); else $('sideSearch').focus(); return; }
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
+      if(window.StudyChrome && typeof window.StudyChrome.openSpotlight === 'function') return;
+      e.preventDefault(); const hs=$('homeSearch'); if(hs)hs.focus(); else $('sideSearch').focus(); return;
+    }
     if(typing)return;
     if(!VIZ.algo||location.hash.indexOf('#v/')!==0)return;
     if(e.key===' '){ e.preventDefault(); VIZ.player.toggle(); }
@@ -1800,6 +1834,15 @@ function boot(){
   VIZ.barCount=14;
   $('view').innerHTML='<div class="skel-grid">'+Array(8).fill('<div class="skel-card"></div>').join('')+'</div>';
   initChrome();
+  if(window.StudySync && typeof window.StudySync.load === 'function'){
+    window.StudySync.load('dsa_hub').then(function(rows){
+      if(!rows) return;
+      var m = _getDsaDoneMap();
+      Object.keys(rows).forEach(function(k){ if(rows[k] && rows[k].status) m[k] = rows[k].status; });
+      try{ localStorage.setItem(DSA_HUB_KEY, JSON.stringify(m)); }catch(e){}
+      if(VIZ && VIZ.algo) setCrumb(VIZ.algo);
+    });
+  }
   setTimeout(route,260); // micro-interaction: skeleton flash then route
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot); else boot();

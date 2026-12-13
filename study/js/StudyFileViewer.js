@@ -60,6 +60,9 @@
       };
       states[clean] = record;
       localStorage.setItem(STORAGE_KEY_READING, JSON.stringify(states));
+      if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+        window.StudySync.saveCloudKey(STORAGE_KEY_READING, states);
+      }
 
       if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
         window.dispatchEvent(new CustomEvent('lm_pdf_reading_updated', {
@@ -92,7 +95,42 @@
     };
   }
 
-  // ── 1. DYNAMIC PDF.JS LOADER ───────────────────────────────────────────────
+  var _pdfJsUsingCdn = false;
+
+  // ── 1. DYNAMIC PDF.JS LOADER (OFFLINE-FIRST VENDOR + CDN FALLBACK) ─────────
+  function _resolveVendorBase() {
+    try {
+      var p = (typeof location !== 'undefined' && location.pathname) ? location.pathname : '';
+      return p.indexOf('/study/prep/') !== -1 ? '../../assets/vendor/' : '../assets/vendor/';
+    } catch (e) {
+      return '../assets/vendor/';
+    }
+  }
+
+  function _loadScriptChain(sources, idx, onReady, onFail) {
+    if (idx >= sources.length) {
+      onFail(new Error('All PDF.js script sources failed'));
+      return;
+    }
+    var srcObj = sources[idx];
+    var script = document.createElement('script');
+    script.src = srcObj.lib;
+    script.async = true;
+    script.onload = function () {
+      if (window.pdfjsLib) {
+        _pdfJsUsingCdn = !!srcObj.isCdn;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = srcObj.worker;
+        onReady(window.pdfjsLib);
+      } else {
+        _loadScriptChain(sources, idx + 1, onReady, onFail);
+      }
+    };
+    script.onerror = function () {
+      _loadScriptChain(sources, idx + 1, onReady, onFail);
+    };
+    document.head.appendChild(script);
+  }
+
   function ensurePdfJsLoaded() {
     if (window.pdfjsLib) {
       return Promise.resolve(window.pdfjsLib);
@@ -101,39 +139,27 @@
       return _pdfJsLoadingPromise;
     }
 
+    var vendorBase = _resolveVendorBase();
+    var sources = [
+      {
+        lib: vendorBase + 'pdf.min.js',
+        worker: vendorBase + 'pdf.worker.min.js',
+        isCdn: false
+      },
+      {
+        lib: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+        worker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+        isCdn: true
+      },
+      {
+        lib: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
+        worker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
+        isCdn: true
+      }
+    ];
+
     _pdfJsLoadingPromise = new Promise(function (resolve, reject) {
-      var script = document.createElement('script');
-      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-      script.async = true;
-      script.onload = function () {
-        if (window.pdfjsLib) {
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-          resolve(window.pdfjsLib);
-        } else {
-          reject(new Error('PDF.js failed to initialize'));
-        }
-      };
-      script.onerror = function () {
-        // Fallback CDN if cdnjs fails
-        var fallbackScript = document.createElement('script');
-        fallbackScript.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
-        fallbackScript.async = true;
-        fallbackScript.onload = function () {
-          if (window.pdfjsLib) {
-            window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-              'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
-            resolve(window.pdfjsLib);
-          } else {
-            reject(new Error('PDF.js fallback failed to initialize'));
-          }
-        };
-        fallbackScript.onerror = function (e) {
-          reject(e);
-        };
-        document.head.appendChild(fallbackScript);
-      };
-      document.head.appendChild(script);
+      _loadScriptChain(sources, 0, resolve, reject);
     });
 
     return _pdfJsLoadingPromise;
@@ -393,6 +419,7 @@
           <span class="sfv-zoom-label" id="sfvZoomLabel" onclick="window.StudyFileViewer.resetZoom()">100%</span>
           <button class="sfv-tool-btn" title="Zoom In (+)" onclick="window.StudyFileViewer.zoomIn()">＋</button>
           <button class="sfv-tool-btn" title="Fit to Width (↔)" onclick="window.StudyFileViewer.fitWidth()">↔</button>
+          <button class="sfv-tool-btn" id="sfvAddSrsBtn" title="Create Spaced Repetition Card for this Page" onclick="window.StudyFileViewer.addSrsCardFromCurrent()" style="width:auto;padding:0 8px;font-size:11px;font-weight:700;color:#a78bfa;">🧠 + SRS</button>
         </div>
       `;
       headerActions.insertBefore(pdfControls, headerActions.firstChild);
@@ -410,12 +437,12 @@
     // Load PDF via PDF.js
     ensurePdfJsLoaded()
       .then(function (pdfjsLib) {
-        var loadingTask = pdfjsLib.getDocument({
-          url: url,
-          cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
-          cMapPacked: true,
-          withCredentials: false
-        });
+        var docOpts = { url: url, withCredentials: false };
+        if (_pdfJsUsingCdn) {
+          docOpts.cMapUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/';
+          docOpts.cMapPacked = true;
+        }
+        var loadingTask = pdfjsLib.getDocument(docOpts);
 
         return loadingTask.promise;
       })
@@ -931,6 +958,48 @@
     });
   }
 
+  function addSrsCardFromCurrent() {
+    var title = (_currentOptions && _currentOptions.title) || 'Study PDF Note';
+    var pageInfo = _pdfDoc ? ('Page ' + _pageNum + ' of ' + _pdfDoc.numPages) : 'Key Section';
+    var defaultQ = title + ' — Key takeaway from ' + pageInfo + '?';
+    var note = '';
+    try {
+      if (typeof window.prompt === 'function') {
+        var entered = window.prompt('Create SRS Flashcard for ' + title + ' (' + pageInfo + '):\nEnter recall note / answer:', pageInfo + ' concepts & takeaways');
+        if (entered === null) return;
+        note = entered.trim() || (pageInfo + ' review');
+      } else {
+        note = pageInfo + ' review';
+      }
+    } catch (e) {
+      note = pageInfo + ' review';
+    }
+
+    if (window.StudySRS && typeof window.StudySRS.addCard === 'function') {
+      window.StudySRS.addCard('ipk', defaultQ, note);
+    } else {
+      try {
+        var cards = JSON.parse(localStorage.getItem('study_srs_cards_v1') || '[]') || [];
+        cards.unshift({
+          id: 'srs_pdf_' + Date.now(),
+          module: 'ipk',
+          question: defaultQ,
+          answer: note,
+          interval: 0,
+          repetitions: 0,
+          easeFactor: 2.5,
+          nextReview: new Date().toISOString().split('T')[0],
+          updatedAt: new Date().toISOString()
+        });
+        localStorage.setItem('study_srs_cards_v1', JSON.stringify(cards));
+        if (window.StudySync && StudySync.saveCloudKey) {
+          StudySync.saveCloudKey('study_srs_cards_v1', cards);
+        }
+      } catch (e) {}
+    }
+    if (window.LMToast) window.LMToast.show('🧠 Added "' + pageInfo + '" flashcard to SRS Deck!');
+  }
+
   // ── 16. EXPOSE PUBLIC API ──────────────────────────────────────────────────
   window.StudyFileViewer = {
     open: open,
@@ -954,6 +1023,7 @@
     updateStatus: updateStatus,
     onSliderInput: onSliderInput,
     onSliderChange: onSliderChange,
+    addSrsCardFromCurrent: addSrsCardFromCurrent,
     getReadingStates: getReadingStates,
     getPdfReadingState: getPdfReadingState,
     savePdfReadingProgress: savePdfReadingProgress,

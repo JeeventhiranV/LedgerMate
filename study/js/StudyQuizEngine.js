@@ -191,8 +191,54 @@
         answer: 1,
         exp: "STAR (Situation, Task, Action, Result) is the gold standard for structuring behavioral answers concisely with measurable outcomes."
       }
+    ],
+    ipk: [
+      {
+        q: "In PostgreSQL / relational databases, what does MVCC (Multi-Version Concurrency Control) achieve?",
+        options: [
+          "Locks the entire table on every SELECT query",
+          "Allows readers to see a consistent snapshot without blocking writers, and writers without blocking readers",
+          "Stores backups across multiple regions automatically",
+          "Forces serial execution of all transactions"
+        ],
+        answer: 1,
+        exp: "MVCC keeps multiple row versions with transaction IDs so concurrent reads never acquire read locks that block writes."
+      },
+      {
+        q: "Which caching strategy writes data to both cache and database synchronously in the same operation?",
+        options: [
+          "Cache-Aside (Lazy Loading)",
+          "Write-Through",
+          "Write-Behind (Write-Back)",
+          "Read-Through Only"
+        ],
+        answer: 1,
+        exp: "Write-Through updates cache and backing store synchronously together, ensuring strong consistency at the cost of higher write latency."
+      },
+      {
+        q: "In HTTP/REST API design, which status code best indicates optimistic concurrency conflict (stale ETag / version mismatch)?",
+        options: [
+          "400 Bad Request",
+          "409 Conflict (or 412 Precondition Failed)",
+          "404 Not Found",
+          "502 Bad Gateway"
+        ],
+        answer: 1,
+        exp: "409 Conflict signals state conflicts with the current resource version, while 412 indicates a failed conditional header such as If-Match."
+      }
     ]
   };
+
+  var TOPIC_ALIASES = {
+    dsacode: 'dsa',
+    dsa_hub: 'dsa',
+    pdfs: 'ipk'
+  };
+
+  function _normalizeTopic(topic) {
+    var t = String(topic || 'all').toLowerCase().trim();
+    return TOPIC_ALIASES[t] || t;
+  }
 
   // ── Helpers ──────────────────────────────────────────────────────────────
   function _esc(s) {
@@ -200,13 +246,14 @@
   }
 
   function _getQuestions(topic, count) {
+    var normTopic = _normalizeTopic(topic);
     var pool = [];
-    if (topic === 'all' || topic === 'mixed') {
+    if (normTopic === 'all' || normTopic === 'mixed') {
       Object.keys(QUESTION_BANK).forEach(function (k) {
         pool = pool.concat(QUESTION_BANK[k]);
       });
-    } else if (QUESTION_BANK[topic]) {
-      pool = QUESTION_BANK[topic].slice();
+    } else if (QUESTION_BANK[normTopic]) {
+      pool = QUESTION_BANK[normTopic].slice();
     } else {
       pool = QUESTION_BANK.java.concat(QUESTION_BANK.dsa);
     }
@@ -303,6 +350,11 @@
               <div style="font-size:18px;margin-bottom:4px;">🤝</div>
               <div style="font-size:13px;font-weight:700;">Behavioral & HR</div>
               <div style="font-size:11px;color:var(--text2,#8896b8);">STAR Method, Leadership</div>
+            </div>
+            <div class="qz-topic-card" data-topic="ipk" style="background:rgba(255,255,255,0.03);border:1px solid var(--border,#262f45);border-radius:12px;padding:12px;cursor:pointer;transition:all .2s;">
+              <div style="font-size:18px;margin-bottom:4px;">📚</div>
+              <div style="font-size:13px;font-weight:700;">Interview Kit &amp; DB/API</div>
+              <div style="font-size:11px;color:var(--text2,#8896b8);">MVCC, Caching, HTTP &amp; PDFs</div>
             </div>
           </div>
 
@@ -561,30 +613,58 @@
 
     var pct = Math.round((correct / total) * 100);
 
+    // Update streak date and local history first so offline attempts persist & can flush later
+    if (window.StudySync && typeof window.StudySync.touchStreakToday === 'function') {
+      window.StudySync.touchStreakToday();
+    } else {
+      try {
+        var nowDt = new Date();
+        var todayIso = nowDt.getFullYear() + '-' + String(nowDt.getMonth() + 1).padStart(2, '0') + '-' + String(nowDt.getDate()).padStart(2, '0');
+        localStorage.setItem('study_last_completed_date', todayIso);
+      } catch (e) {}
+    }
+
+    var localEntryId = 'qz_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    try {
+      var hist = JSON.parse(localStorage.getItem('lm_quiz_history_v1') || '[]');
+      hist.unshift({
+        id: localEntryId,
+        module: _normalizeTopic(s.topic),
+        topic: s.topic,
+        score: correct,
+        total: total,
+        total_questions: total,
+        pct: pct,
+        timeSpent: timeSpent,
+        time_taken_seconds: timeSpent,
+        date: new Date().toISOString(),
+        _synced: false
+      });
+      localStorage.setItem('lm_quiz_history_v1', JSON.stringify(hist.slice(0, 30)));
+    } catch (e) {}
+
     // Save attempt to Supabase
     if (window.StudySync && typeof window.StudySync.saveQuizAttempt === 'function') {
       window.StudySync.saveQuizAttempt({
-        module: s.topic,
-        topic: s.topic.toUpperCase(),
+        module: _normalizeTopic(s.topic),
+        topic: _normalizeTopic(s.topic).toUpperCase(),
         score: correct,
         total_questions: total,
         time_taken_seconds: timeSpent,
         details: { percentage: pct, answers: s.userAnswers }
+      }).then(function (res) {
+        if (res && !res.error) {
+          try {
+            var h = JSON.parse(localStorage.getItem('lm_quiz_history_v1') || '[]');
+            h.forEach(function (it) { if (it.id === localEntryId) it._synced = true; });
+            localStorage.setItem('lm_quiz_history_v1', JSON.stringify(h));
+          } catch (e) {}
+        }
       });
     }
 
-    // Save to local storage cache for offline
     try {
-      var hist = JSON.parse(localStorage.getItem('lm_quiz_history_v1') || '[]');
-      hist.unshift({
-        topic: s.topic,
-        score: correct,
-        total: total,
-        pct: pct,
-        timeSpent: timeSpent,
-        date: new Date().toISOString()
-      });
-      localStorage.setItem('lm_quiz_history_v1', JSON.stringify(hist.slice(0, 30)));
+      window.dispatchEvent(new CustomEvent('lm_quiz_completed', { detail: { topic: s.topic, score: correct, total: total, pct: pct } }));
     } catch (e) {}
 
     var modal = _createModal();
@@ -709,9 +789,11 @@
   window.StudyQuiz = {
     showModal: _renderQuizHome,
     startTopic: function (topic) {
-      _startSession(topic || 'all', 10, 480);
+      _startSession(_normalizeTopic(topic || 'all'), 10, 480);
     },
-    openHistory: _renderHistory
+    openHistory: _renderHistory,
+    normalizeTopic: _normalizeTopic,
+    QUESTION_BANK: QUESTION_BANK
   };
 
   console.log('[LM] StudyQuizEngine initialized.');

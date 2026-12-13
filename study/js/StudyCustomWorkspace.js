@@ -66,14 +66,21 @@
     return _tombstones[type].indexOf(String(id)) !== -1;
   }
 
+  var _cachedCloudState = null;
+
   function _syncTombstonesToSupabase(uid) {
     if (!uid || typeof _supabase === 'undefined' || !_supabase) return Promise.resolve();
+    var cloudState = (window.StudySync && typeof window.StudySync.getCloudBagSnapshot === 'function')
+      ? window.StudySync.getCloudBagSnapshot()
+      : _cachedCloudState;
+    var nextOrder = {
+      tombstones: _tombstones,
+      active_widgets: _state.prefs.active_widgets || []
+    };
+    if (cloudState) nextOrder.study_cloud_state = cloudState;
     return _supabase.from('study_user_preferences').upsert({
       user_id: uid,
-      widget_order: {
-        tombstones: _tombstones,
-        active_widgets: _state.prefs.active_widgets || []
-      },
+      widget_order: nextOrder,
       updated_at: new Date().toISOString()
     }, { onConflict: 'user_id' }).catch(function (e) {
       console.warn('[StudyWorkspace] sync tombstones error:', e);
@@ -619,7 +626,7 @@
         var remoteLogs    = results[5] || [];
         var remotePrefs   = results[6] || null;
 
-        // Ingest any shared remote tombstones from study_user_preferences
+        // Ingest any shared remote tombstones & cloud state bag from study_user_preferences
         if (remotePrefs && remotePrefs.widget_order && typeof remotePrefs.widget_order === 'object') {
           var rTomb = remotePrefs.widget_order.tombstones;
           if (rTomb && typeof rTomb === 'object') {
@@ -627,6 +634,12 @@
             if (Array.isArray(rTomb.categories)) _addTombstone('categories', rTomb.categories);
             if (Array.isArray(rTomb.topics)) _addTombstone('topics', rTomb.topics);
             if (Array.isArray(rTomb.materials)) _addTombstone('materials', rTomb.materials);
+          }
+          if (remotePrefs.widget_order.study_cloud_state && typeof remotePrefs.widget_order.study_cloud_state === 'object') {
+            _cachedCloudState = remotePrefs.widget_order.study_cloud_state;
+            if (window.StudySync && typeof window.StudySync.mergeRemoteCloudState === 'function') {
+              window.StudySync.mergeRemoteCloudState(_cachedCloudState);
+            }
           }
         }
 
@@ -800,6 +813,7 @@
 
   function _dispatchSyncDone() {
     try {
+      window.dispatchEvent(new CustomEvent('lm_study_workspace_updated', { detail: { action: 'cloud_sync' } }));
       document.dispatchEvent(new CustomEvent('studyWorkspaceSyncDone', {
         detail: {
           domainsCount: _state.domains.length,
@@ -3234,6 +3248,13 @@
   function _logPomoSession(seconds) {
     if (!seconds || seconds <= 0) return;
     var domId = _getDomainIdForTopic(_pomoTimer.activeTopicId);
+    var endedIso = new Date().toISOString();
+    var startedIso = new Date(Date.now() - seconds * 1000).toISOString();
+    var activeTopic = _pomoTimer.activeTopicId
+      ? _state.topics.find(function (t) { return t.id === _pomoTimer.activeTopicId; })
+      : null;
+    var topicLabel = activeTopic ? activeTopic.title : ('Pomodoro (' + (_pomoTimer.mode || 'focus') + ')');
+
     var log = {
       id: _generateUUID(),
       topic_id: _pomoTimer.activeTopicId || null,
@@ -3241,11 +3262,21 @@
       duration_seconds: seconds,
       session_type: _pomoTimer.mode,
       notes: '',
-      logged_at: new Date().toISOString(),
-      created_at: new Date().toISOString()
+      logged_at: endedIso,
+      created_at: endedIso
     };
     _state.timeLogs.push(log);
     _saveLocal();
+
+    if (window.StudyTimer && typeof window.StudyTimer.recordExternalSession === 'function') {
+      window.StudyTimer.recordExternalSession({
+        topic: topicLabel,
+        durationSeconds: seconds,
+        startedAt: startedIso,
+        endedAt: endedIso,
+        source: 'pomodoro'
+      });
+    }
 
     _getUid().then(function (uid) {
       if (uid && typeof _supabase !== 'undefined' && _supabase) {

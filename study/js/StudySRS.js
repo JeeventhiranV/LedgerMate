@@ -73,6 +73,12 @@
   function saveCards(cards) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+      if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+        window.StudySync.saveCloudKey(STORAGE_KEY, cards);
+      }
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('lm_srs_updated', { detail: { total: cards.length } }));
+      }
     } catch (e) {}
   }
 
@@ -80,6 +86,17 @@
     var today = new Date().toISOString().slice(0, 10);
     var cards = getCards();
     return cards.filter(c => !c.dueDate || c.dueDate <= today);
+  }
+
+  function getCombinedDueCount() {
+    var srsDue = getDueCards().length;
+    var mvDue = 0;
+    try {
+      if (window.StudyMistakeVault && typeof window.StudyMistakeVault.getStats === 'function') {
+        mvDue = Number(window.StudyMistakeVault.getStats().dueCount) || 0;
+      }
+    } catch (e) {}
+    return { srsDue: srsDue, mistakeDue: mvDue, totalDue: srsDue + mvDue };
   }
 
   // Seed standard flashcards from prep modules if empty
@@ -99,19 +116,33 @@
     return initial;
   }
 
-  // Update Topbar Flashcards button counter
+  // Update Topbar Flashcards button counter (unified with Mistake Vault due count)
   function updateTopbarBadge() {
-    var srsBtns = document.querySelectorAll('.btn-srs');
-    if (!srsBtns.length) return;
-    var due = getDueCards();
-    var count = due.length;
+    if (typeof document === 'undefined') return;
+    var counts = getCombinedDueCount();
+    var count = counts.totalDue;
+    var srsBtns = document.querySelectorAll('.btn-srs, .study-srs-btn, #srsBtn, [data-srs-badge]');
     srsBtns.forEach(function (btn) {
       var lbl = btn.querySelector('.tool-lbl');
       if (lbl) {
         lbl.textContent = count > 0 ? `Flashcards (${count})` : 'Flashcards';
+      } else {
+        var badge = btn.querySelector('.srs-due-badge');
+        if (count > 0) {
+          if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'srs-due-badge';
+            badge.style.cssText = 'background:#f43f5e;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:10px;margin-left:4px;line-height:1.2;';
+            btn.appendChild(badge);
+          }
+          badge.textContent = count;
+        } else if (badge) {
+          badge.remove();
+        }
       }
       if (count > 0) {
         btn.style.boxShadow = '0 0 10px rgba(139,92,246,0.35)';
+        btn.title = counts.srsDue + ' SRS flashcards + ' + counts.mistakeDue + ' mistake reviews due';
       } else {
         btn.style.boxShadow = 'none';
       }
@@ -290,13 +321,20 @@
   }
 
   // Initial badge update on load
-  document.addEventListener('DOMContentLoaded', function () {
-    seedDefaultFlashcards();
-    updateTopbarBadge();
-  });
+  if (typeof document !== 'undefined') {
+    document.addEventListener('DOMContentLoaded', function () {
+      seedDefaultFlashcards();
+      updateTopbarBadge();
+    });
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('lm_mistake_vault_updated', updateTopbarBadge);
+    window.addEventListener('lm_study_cloud_synced', updateTopbarBadge);
+  }
 
   window.StudySRS = {
     getDueCards: getDueCards,
+    getCombinedDueCount: getCombinedDueCount,
     getCards: getCards,
     addCard: addCard,
     showModal: showSRSModal,

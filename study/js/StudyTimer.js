@@ -136,6 +136,69 @@
     }).catch(function () { return getState(); });
   }
 
+  /* ── Local Session Ledger & Streak Integration ─────── */
+  function _localDateKey(dt) {
+    var d = dt ? new Date(dt) : new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function _recordLocalSession(topic, durationSecs, startedAt, endedAt, source) {
+    if (!durationSecs || durationSecs <= 0) return;
+    try {
+      if (typeof localStorage === 'undefined') return;
+      var dk = _localDateKey(endedAt || startedAt);
+      var totals = {};
+      try { totals = JSON.parse(localStorage.getItem('study_timer_daily_totals_v1') || '{}') || {}; } catch (e) { totals = {}; }
+      totals[dk] = (Number(totals[dk]) || 0) + Math.round(durationSecs);
+      localStorage.setItem('study_timer_daily_totals_v1', JSON.stringify(totals));
+
+      var logs = [];
+      try { logs = JSON.parse(localStorage.getItem('study_timer_local_log_v1') || '[]') || []; } catch (e) { logs = []; }
+      if (!Array.isArray(logs)) logs = [];
+      logs.unshift({
+        id: 'loc_' + Date.now(),
+        page: topic || 'Study Focus',
+        started_at: startedAt || new Date(Date.now() - durationSecs * 1000).toISOString(),
+        ended_at: endedAt || new Date().toISOString(),
+        duration_seconds: Math.round(durationSecs),
+        source: source || 'timer'
+      });
+      localStorage.setItem('study_timer_local_log_v1', JSON.stringify(logs.slice(0, 60)));
+
+      if (window.StudySync && typeof window.StudySync.touchStreakToday === 'function') {
+        window.StudySync.touchStreakToday();
+      } else {
+        localStorage.setItem('study_last_completed_date', _localDateKey());
+      }
+    } catch (e) {}
+
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('lm_study_session_logged', {
+          detail: { topic: topic || 'Study Focus', duration: Math.round(durationSecs), source: source || 'timer' }
+        }));
+      }
+    } catch (e) {}
+  }
+
+  function recordExternalSession(opts) {
+    if (!opts) return;
+    var dur = Math.min(Math.max(0, Number(opts.durationSeconds || opts.duration || 0)), MAX_DURATION_SECONDS);
+    if (!dur) return;
+    _recordLocalSession(opts.topic || 'Pomodoro Focus', dur, opts.startedAt, opts.endedAt, opts.source || 'pomodoro');
+  }
+
+  function getTodaySeconds() {
+    var total = 0;
+    try {
+      var totals = JSON.parse(localStorage.getItem('study_timer_daily_totals_v1') || '{}') || {};
+      total = Number(totals[_localDateKey()]) || 0;
+    } catch (e) {}
+    var st = getState();
+    if (st && st.running && st.elapsed) total += st.elapsed;
+    return total;
+  }
+
   /* ── Public: stop ────────────────────────────────────── */
   function stop(isAuto) {
     var st = _load();
@@ -148,6 +211,7 @@
     var snapshot = { sessionId: st.sessionId, startedAt: st.startedAt, endedAt: now, duration: duration, topic: st.topic, autoStopped: !!isAuto };
 
     _clearLS();
+    _recordLocalSession(st.topic || st.page || 'Study', duration, st.startedAt, now, 'study_timer');
     if (typeof _onTick === 'function') _onTick(getState());
 
     var sb = _sb();
@@ -185,20 +249,34 @@
 
   /* ── Public: getSessions ─────────────────────────────── */
   function getSessions(limit) {
+    var localLogs = [];
+    try { localLogs = JSON.parse(localStorage.getItem('study_timer_local_log_v1') || '[]') || []; } catch (e) { localLogs = []; }
+    if (!Array.isArray(localLogs)) localLogs = [];
+
     var sb = _sb();
-    if (!sb) return Promise.resolve([]);
+    if (!sb) return Promise.resolve(localLogs.slice(0, limit || 60));
     return sb.auth.getSession().then(function (r) {
       var uid = r.data && r.data.session && r.data.session.user && r.data.session.user.id;
-      if (!uid) return [];
+      if (!uid) return localLogs.slice(0, limit || 60);
       return sb.from('study_sessions')
         .select('*')
         .eq('user_id', uid)
         .not('ended_at', 'is', null)
         .order('started_at', { ascending: false })
         .limit(limit || 60)
-        .then(function (res) { return res.data || []; })
-        .catch(function ()   { return []; });
-    }).catch(function () { return []; });
+        .then(function (res) {
+          var remote = (res && res.data) || [];
+          var seen = {};
+          remote.forEach(function (s) { seen[String(s.started_at || '').slice(0, 16)] = true; });
+          var merged = remote.slice();
+          localLogs.forEach(function (l) {
+            if (!seen[String(l.started_at || '').slice(0, 16)]) merged.push(l);
+          });
+          merged.sort(function (a, b) { return new Date(b.started_at || 0) - new Date(a.started_at || 0); });
+          return merged.slice(0, limit || 60);
+        })
+        .catch(function () { return localLogs.slice(0, limit || 60); });
+    }).catch(function () { return localLogs.slice(0, limit || 60); });
   }
 
   /* ── Injected styles ─────────────────────────────────── */
@@ -506,6 +584,8 @@
     fmt                 : fmt,
     getTopics           : getTopics,
     setTopics           : setTopics,
+    recordExternalSession: recordExternalSession,
+    getTodaySeconds     : getTodaySeconds,
     MAX_DURATION_SECONDS: MAX_DURATION_SECONDS,
   };
 }());

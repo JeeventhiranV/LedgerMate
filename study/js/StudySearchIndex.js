@@ -436,7 +436,176 @@
       });
     });
 
+    _appendDynamicItems();
+    _ensurePdfsLoaded();
+
     _initialized = true;
+  }
+
+  var _pdfItemsCache = null;
+  var _pdfsFetchStarted = false;
+
+  function _studyBase() {
+    try {
+      return (typeof location !== 'undefined' && location.pathname.indexOf('/study/prep/') !== -1) ? '../' : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function _appendDynamicItems() {
+    var base = _studyBase();
+
+    // 1. Indexed Interview Prep Kit PDFs
+    if (Array.isArray(_pdfItemsCache) && _pdfItemsCache.length) {
+      _pdfItemsCache.forEach(function (it) {
+        if (!_items.some(function (x) { return x.id === it.id; })) _items.push(it);
+      });
+    }
+
+    // 2. Custom Workspace tracks, topics & uploaded materials
+    try {
+      var wsState = (window.StudyWorkspace && typeof window.StudyWorkspace.getState === 'function')
+        ? window.StudyWorkspace.getState()
+        : JSON.parse((typeof localStorage !== 'undefined' ? localStorage.getItem('study_custom_workspace_v1') : 'null') || 'null');
+      if (wsState && typeof wsState === 'object') {
+        var catToDomain = {};
+        (wsState.categories || []).forEach(function (c) { catToDomain[c.id] = c.domain_id; });
+        var topicToDomain = {};
+        (wsState.topics || []).forEach(function (t) { topicToDomain[t.id] = catToDomain[t.category_id] || ''; });
+
+        (wsState.domains || []).forEach(function (d) {
+          var did = 'ws-dom-' + d.id;
+          if (_items.some(function (x) { return x.id === did; })) return;
+          _items.push({
+            id: did,
+            type: 'workspace',
+            category: 'all',
+            title: d.title || 'Custom Track',
+            sub: 'Custom Workspace Track · ' + (d.description || 'Topics & Resources'),
+            url: 'topic.html?domain=' + encodeURIComponent(d.id),
+            icon: d.icon || '📚',
+            badge: 'Track',
+            tags: ['custom', 'track', 'workspace', d.title || '']
+          });
+        });
+
+        (wsState.topics || []).forEach(function (t) {
+          var tid = 'ws-top-' + t.id;
+          if (_items.some(function (x) { return x.id === tid; })) return;
+          var domId = catToDomain[t.category_id] || '';
+          _items.push({
+            id: tid,
+            type: 'workspace',
+            category: 'all',
+            title: t.title || 'Topic',
+            sub: 'Workspace Topic · ' + (t.difficulty || 'Intermediate') + ' · ' + (t.status || 'pending'),
+            url: 'topic.html?domain=' + encodeURIComponent(domId) + '&topic=' + encodeURIComponent(t.id),
+            icon: '📌',
+            badge: 'Topic',
+            tags: ['topic', 'workspace', t.title || '', t.difficulty || '']
+          });
+        });
+
+        (wsState.materials || []).forEach(function (m) {
+          var mid = 'ws-mat-' + m.id;
+          if (_items.some(function (x) { return x.id === mid; })) return;
+          var domId = topicToDomain[m.topic_id] || '';
+          _items.push({
+            id: mid,
+            type: 'material',
+            category: 'all',
+            title: m.title || 'Material',
+            sub: 'Study Material (' + String(m.material_type || 'note').toUpperCase() + ')',
+            url: 'topic.html?domain=' + encodeURIComponent(domId) + '&topic=' + encodeURIComponent(m.topic_id || ''),
+            action: (window.StudyFileViewer && m.material_type !== 'note')
+              ? function () { window.StudyFileViewer.openMaterial(m.id, wsState); }
+              : undefined,
+            icon: m.material_type === 'pdf' ? '📄' : m.material_type === 'code' ? '💻' : '📎',
+            badge: 'Vault',
+            tags: ['material', m.material_type || 'note'].concat(Array.isArray(m.tags) ? m.tags : [])
+          });
+        });
+      }
+    } catch (e) {}
+
+    // 3. Spaced Repetition Flashcards (SRS)
+    try {
+      var srsCards = typeof localStorage !== 'undefined'
+        ? JSON.parse(localStorage.getItem('study_srs_cards_v1') || '[]')
+        : [];
+      if (Array.isArray(srsCards)) {
+        srsCards.forEach(function (c, idx) {
+          var sid = 'srs-' + (c.id || idx);
+          if (_items.some(function (x) { return x.id === sid; })) return;
+          _items.push({
+            id: sid,
+            type: 'srs',
+            category: 'actions',
+            title: c.question || 'SRS Flashcard',
+            sub: 'SRS Flashcard · ' + (c.module || 'General').toUpperCase(),
+            action: function () { if (window.StudySRS) window.StudySRS.showModal(); },
+            icon: '🧠',
+            badge: 'SRS',
+            tags: ['srs', 'flashcard', c.module || 'general', c.question || '']
+          });
+        });
+      }
+    } catch (e) {}
+  }
+
+  function _ensurePdfsLoaded() {
+    if (_pdfsFetchStarted || _pdfItemsCache || typeof fetch !== 'function') return;
+    _pdfsFetchStarted = true;
+    var base = _studyBase();
+    fetch(base + 'data/pdfs.json')
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.categories)) return;
+        var built = [];
+        data.categories.forEach(function (cat) {
+          (cat.files || []).forEach(function (f) {
+            var relPath = String(f.path || '').replace(/^study\//, '');
+            var resolvedUrl = base + relPath;
+            built.push({
+              id: 'pdf-' + (f.id || built.length),
+              type: 'pdf',
+              category: 'all',
+              title: f.name || 'PDF Guide',
+              sub: 'PDF Library · ' + (cat.title || '') + (f.technology ? ' · ' + f.technology : ''),
+              url: 'prep/Interview-Prep-Kit.html',
+              action: function () {
+                if (window.StudyFileViewer && typeof window.StudyFileViewer.open === 'function') {
+                  window.StudyFileViewer.open({ title: f.name, fileUrl: resolvedUrl, type: 'pdf' });
+                } else {
+                  window.location.href = base + 'prep/Interview-Prep-Kit.html';
+                }
+              },
+              icon: '📄',
+              badge: 'PDF',
+              tags: ['pdf', cat.title || '', f.technology || '', f.name || '']
+            });
+          });
+        });
+        _pdfItemsCache = built;
+        rebuildIndex();
+      })
+      .catch(function () {});
+  }
+
+  function rebuildIndex() {
+    _initialized = false;
+    _items = [];
+    _initIndex();
+    return _items;
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    ['lm_study_workspace_updated', 'lm_srs_updated', 'lm_study_cloud_synced'].forEach(function (evt) {
+      window.addEventListener(evt, function () {
+        if (_initialized) rebuildIndex();
+      });
+    });
   }
 
   /**
@@ -468,7 +637,7 @@
 
       var titleLower = item.title.toLowerCase();
       var subLower = (item.sub || '').toLowerCase();
-      var tagStr = item.tags.join(' ');
+      var tagStr = (item.tags || []).join(' ').toLowerCase();
 
       var score = 0;
       var matchesAll = true;
@@ -505,6 +674,7 @@
   window.StudySearchIndex = {
     init: _initIndex,
     search: search,
+    rebuildIndex: rebuildIndex,
     getAllItems: function () { _initIndex(); return _items; },
     indexAll: function () { _initIndex(); return _items; }
   };

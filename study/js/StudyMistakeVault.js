@@ -43,6 +43,9 @@
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        if (typeof window !== 'undefined' && window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+          window.StudySync.saveCloudKey(STORAGE_KEY, list);
+        }
       }
       _notify();
     } catch (e) {}
@@ -207,6 +210,48 @@
     _save(list);
   }
 
+  function promoteToSRS(id) {
+    var list = _load();
+    var item = list.find(function (m) { return m.id === id; });
+    if (!item) return false;
+    var qText = item.question || item.q || 'Study Question';
+    var ansParts = [];
+    if (item.correctAnswerText) ansParts.push('Correct: ' + item.correctAnswerText);
+    else if (Array.isArray(item.options) && item.options[item.correctAnswer] !== undefined) ansParts.push('Correct: ' + item.options[item.correctAnswer]);
+    if (item.explanation || item.exp) ansParts.push(item.explanation || item.exp);
+    var answerText = ansParts.join('\n\n') || 'Review concept & notes';
+
+    if (typeof window !== 'undefined' && window.StudySRS && typeof window.StudySRS.addCard === 'function') {
+      window.StudySRS.addCard(item.topic || 'mistake', qText, answerText);
+    } else if (typeof localStorage !== 'undefined') {
+      try {
+        var srsCards = JSON.parse(localStorage.getItem('study_srs_cards_v1') || '[]') || [];
+        srsCards.unshift({
+          id: 'srs_mv_' + Date.now(),
+          module: item.topic || 'mistake',
+          question: qText,
+          answer: answerText,
+          interval: 0,
+          repetitions: 0,
+          ef: 2.5,
+          dueDate: _today(),
+          updatedAt: new Date().toISOString()
+        });
+        localStorage.setItem('study_srs_cards_v1', JSON.stringify(srsCards));
+        if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+          window.StudySync.saveCloudKey('study_srs_cards_v1', srsCards);
+        }
+      } catch (e) {}
+    }
+
+    item.promotedToSrs = true;
+    _save(list);
+    if (typeof window !== 'undefined' && window.LMToast) {
+      window.LMToast.show('🧠 Saved to permanent SRS Flashcard Deck!');
+    }
+    return true;
+  }
+
   function clearAll() {
     _save([]);
   }
@@ -337,7 +382,8 @@
               ${item.consecutiveCorrect >= 1 ? ' · (1 more correct answer to graduate!)' : ''}
             </div>
 
-            <div style="display:flex;gap:8px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="mv-promote-srs-btn" style="padding:8px 14px;background:rgba(139,92,246,0.16);border:1px solid rgba(139,92,246,0.4);border-radius:8px;color:#c4b5fd;font-weight:700;font-size:12px;cursor:pointer;">${item.promotedToSrs ? '✓ In SRS Deck' : '🧠 Save to SRS Deck'}</button>
               <button id="mv-again-btn" style="padding:8px 16px;background:rgba(244,63,94,0.15);border:1px solid rgba(244,63,94,0.35);border-radius:8px;color:#f43f5e;font-weight:700;font-size:12px;cursor:pointer;">
                 ❌ Still Tricky (Again)
               </button>
@@ -374,6 +420,16 @@
         });
       }
 
+      var promoteBtn = document.getElementById('mv-promote-srs-btn');
+      if (promoteBtn) {
+        promoteBtn.onclick = function () {
+          if (promoteToSRS(item.id)) {
+            promoteBtn.textContent = '✓ Saved in SRS Deck';
+            promoteBtn.disabled = true;
+          }
+        };
+      }
+
       document.getElementById('mv-again-btn').onclick = function () {
         recordReviewResult(item.id, false);
         currentIdx++;
@@ -394,6 +450,10 @@
     document.body.appendChild(modal);
   }
 
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('lm_study_cloud_synced', updateHubBadge);
+  }
+
   return {
     getAll: getAll,
     getActive: getActive,
@@ -403,6 +463,7 @@
     logMistake: logMistake,
     recordReviewResult: recordReviewResult,
     removeMistake: removeMistake,
+    promoteToSRS: promoteToSRS,
     clearAll: clearAll,
     updateHubBadge: updateHubBadge,
     showSprintModal: showSprintModal
