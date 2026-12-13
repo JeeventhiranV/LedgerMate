@@ -73,7 +73,8 @@
 <link rel="stylesheet" href="./src/styles/trip-planner.css">
 <link rel="stylesheet" href="./src/styles/business.css">
 <link rel="stylesheet" href="./src/styles/module-hub.css">
-  <script defer src="./assets/vendor/tailwind.min.js"></script>
+  <script defer src="./assets/vendor/chart.umd.min.js"></script>
+  <script defer src="./src/scripts/Core/AssetLoader.js"></script>
   <!-- Cloud auth + sync – Vendored locally for 0ms offline/reliable load before AuthManager -->
   <script defer src="./assets/vendor/supabase.min.js"></script>
   <script defer src="./auth/supabase-config.js"></script>
@@ -698,6 +699,9 @@
 
         <!-- 🌅 SMART DAILY FINANCIAL BRIEFING STRIP -->
         <div id="dashDailyBriefing" class="fade-up fade-up-1" style="margin-bottom:16px;"></div>
+
+        <!-- 🚀 PROGRESSIVE FIRST-TIME ONBOARDING WIZARD -->
+        <div id="dashOnboardingWrap" class="fade-up fade-up-1" style="display:none; margin-bottom:16px;"></div>
 
         <!-- 🌴 DASHBOARD 2.0: ACTIVE TRAVEL COMPANION DOCK -->
         <div id="dashActiveTripSection" class="fade-up fade-up-1" style="display:none; margin-bottom:16px;"></div>
@@ -2133,6 +2137,10 @@ function setGreeting() {
   <script defer src="./src/scripts/Modules/UnifiedDuesTimeline.js"></script>
   <!-- PWA install prompt — works on any page -->
   <script defer src="./src/scripts/pwa-install.js"></script>
+  <!-- Enterprise Storage Quota & Audit Log Maintenance -->
+  <script defer src="./src/scripts/Core/StorageMaintenance.js"></script>
+  <!-- Progressive First-Time Onboarding Wizard -->
+  <script defer src="./src/scripts/Modules/OnboardingWizard.js"></script>
   <!-- Unified Deep Link & Notification Screen Router -->
   <script defer src="./src/scripts/Common/DeepLinkRouter.js"></script>
   <!-- Real-time push notifications -->
@@ -3112,8 +3120,6 @@ function setGreeting() {
 })();
 </script>
 
-  <!-- Deferred heavy export libraries (loaded asynchronously so they never block initial paint/hydration) -->
-  <script defer src="./assets/vendor/jspdf.umd.min.js"></script>
-  <script defer src="./assets/vendor/html2canvas.min.js"></script>
+  <!-- Heavy export libraries (jsPDF, html2canvas) are lazy-loaded cleanly on demand via LM_Assets.ensurePdfExportLibs() -->
 </body>
 </html>

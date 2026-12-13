@@ -289,6 +289,24 @@
         }
       }
 
+      // 4. Cross-Module 1-Tap Inline Action Chips (zero extra navigation hops)
+      var inlineActions = [];
+      if (hasUrgentDue && firstDue) {
+        var safeTitle = String(firstDue.title || 'Due').replace(/'/g, "\\'");
+        inlineActions.push('<button type="button" onclick="window.LM_InterlinkEngine?.handleQuickPayObligation(\'' + firstDue.type + '\', \'' + safeTitle + '\', ' + Number(firstDue.amount || 0) + ')" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(244,63,94,0.35);background:rgba(244,63,94,0.12);color:#fb7185;font-size:11px;font-weight:700;cursor:pointer;">⚡ Pay ' + _fmtINR(firstDue.amount) + ' Now</button>');
+      }
+      var recQueue = Array.isArray(window._lmPendingRecurringQueue) ? window._lmPendingRecurringQueue : [];
+      if (recQueue.length > 0) {
+        inlineActions.push('<button type="button" onclick="showPage(\'transactions\')" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(56,189,248,0.35);background:rgba(56,189,248,0.12);color:#38bdf8;font-size:11px;font-weight:700;cursor:pointer;">🔁 Confirm ' + recQueue.length + ' Due Recurring</button>');
+      }
+      var syncStats = (window.LM_CloudSync && typeof window.LM_CloudSync.getSyncStats === 'function') ? window.LM_CloudSync.getSyncStats() : {};
+      if (syncStats.pendingStores && syncStats.pendingStores.length > 0 && navigator.onLine) {
+        inlineActions.push('<button type="button" onclick="window.LM_handleTopbarSyncClick?.()" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(245,158,11,0.35);background:rgba(245,158,11,0.12);color:#fbbf24;font-size:11px;font-weight:700;cursor:pointer;">☁️ Sync ' + syncStats.pendingStores.length + ' Pending</button>');
+      }
+      var inlineActionBar = inlineActions.length > 0
+        ? `<div class="dash-briefing-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border,rgba(255,255,255,0.08));"><span style="font-size:11px;color:var(--text-3);font-weight:600;">1-Tap Actions:</span>${inlineActions.join('')}</div>`
+        : '';
+
       var html = `
         <div class="dash-briefing-card card">
           <div class="dash-briefing-header">
@@ -340,10 +358,14 @@
               </div>
             </div>
           </div>
+          ${inlineActionBar}
         </div>
       `;
 
       container.innerHTML = html;
+      if (window.LM_OnboardingWizard && typeof window.LM_OnboardingWizard.render === 'function') {
+        try { window.LM_OnboardingWizard.render(); } catch (e) {}
+      }
     },
 
     // ─────────────────────────────────────────────────────────────

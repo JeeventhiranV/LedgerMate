@@ -4486,10 +4486,18 @@ async function mergeRestore(payload) {
     ? window.LM_Auth.getCurrentUserId()
     : 'default';
 
-  /* High-speed batched store merge: 1 read + 1 batch write tx per store (eliminates 1000s of sequential IDB fsyncs) */
+  const remoteDigests = (payload._storeDigests && typeof payload._storeDigests === 'object') ? payload._storeDigests : null;
+  const localDigests = (window.LM_CloudSync && typeof window.LM_CloudSync.getStoreDigests === 'function')
+    ? (window.LM_CloudSync.getStoreDigests() || {})
+    : {};
+
+  /* High-speed batched store merge: delta-digest skip + 1 read + 1 batch write tx per store */
   const upsertList = async (store, arr) => {
     if (!Array.isArray(arr) || !arr.length) return;
     if (db && db.objectStoreNames && !db.objectStoreNames.contains(store)) return;
+    if (remoteDigests && remoteDigests[store] && localDigests[store] === remoteDigests[store] && !pendingSet.has(store)) {
+      return;
+    }
     let existingMap = new Map();
     if (typeof getAll === 'function') {
       try {

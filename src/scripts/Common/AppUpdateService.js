@@ -933,6 +933,17 @@
         return;
       }
 
+      // Notify user subtly when a newer web shell release is active without requiring APK rebuild
+      if (remoteMeta && remoteMeta.commit) {
+        try {
+          const prevWebCommit = localStorage.getItem('lm_last_seen_web_commit');
+          if (prevWebCommit && prevWebCommit !== remoteMeta.commit) {
+            showNotificationToast('✨ LedgerMate updated to latest web release (' + (remoteMeta.version || remoteMeta.commit.slice(0, 7)) + ')', 'info');
+          }
+          localStorage.setItem('lm_last_seen_web_commit', remoteMeta.commit);
+        } catch (e) {}
+      }
+
       console.log(`[AppUpdate] Installed: v${currentName} (code ${currentCode}), Remote Highest: v${remoteName} (code ${remoteCode})`);
 
       const hasUpdate = (remoteCode > currentCode) || (remoteCode === currentCode && isSemanticNewer(remoteName, currentName));

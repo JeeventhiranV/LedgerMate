@@ -213,9 +213,15 @@ async function showMonthlySummary(selectedMonth = null, selectedYear = null, com
     // --- Executive Bank-Grade PDF Export ---
     const expBtn = document.getElementById('exportSummaryPDF');
     if (expBtn) {
-      expBtn.onclick = () => {
+      expBtn.onclick = async () => {
+        if ((!window.jspdf || !window.jspdf.jsPDF) && window.LM_Assets && typeof window.LM_Assets.ensurePdfExportLibs === 'function') {
+          try {
+            if (typeof showToast === 'function') showToast('⏳ Preparing PDF engine...', 'info');
+            await window.LM_Assets.ensurePdfExportLibs();
+          } catch (e) {}
+        }
         if (!window.jspdf || !window.jspdf.jsPDF) {
-          showToast('PDF generator is initializing, please try in 1 second...', 'info');
+          showToast('PDF generator unavailable offline — please retry.', 'error');
           return;
         }
         const { jsPDF } = window.jspdf;

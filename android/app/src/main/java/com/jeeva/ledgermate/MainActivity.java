@@ -416,26 +416,68 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
 
+            private String escHtml(String v) {
+                if (v == null) return "";
+                return v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                        .replace("\"", "&quot;").replace("'", "&#39;");
+            }
+
             private void renderOfflineFallbackPage(WebView view, String retryUrl) {
                 try {
                     SharedPreferences prefs = getSharedPreferences(BackgroundReminderWorker.PREFS_NAME, Context.MODE_PRIVATE);
                     String rawJson = prefs.getString(BackgroundReminderWorker.KEY_DUES_PAYLOAD, "{}");
                     JSONObject dues = NotificationScheduler.parseJsonObjectSafe(rawJson);
-                    int remCount = dues.optJSONArray("reminders") != null ? dues.optJSONArray("reminders").length() : 0;
-                    int cardCount = dues.optJSONArray("creditCards") != null ? dues.optJSONArray("creditCards").length() : 0;
-                    int loanCount = (dues.optJSONArray("loans") != null ? dues.optJSONArray("loans").length() : 0)
-                            + (dues.optJSONArray("emiLoans") != null ? dues.optJSONArray("emiLoans").length() : 0);
+                    org.json.JSONArray remsArr = dues.optJSONArray("reminders");
+                    org.json.JSONArray cardsArr = dues.optJSONArray("creditCards");
+                    org.json.JSONArray loansArr = dues.optJSONArray("loans");
+                    org.json.JSONArray emisArr = dues.optJSONArray("emiLoans");
+
+                    int remCount = remsArr != null ? remsArr.length() : 0;
+                    int cardCount = cardsArr != null ? cardsArr.length() : 0;
+                    int loanCount = (loansArr != null ? loansArr.length() : 0) + (emisArr != null ? emisArr.length() : 0);
+
+                    StringBuilder itemsHtml = new StringBuilder();
+                    int shown = 0;
+                    if (cardsArr != null) {
+                        for (int i = 0; i < cardsArr.length() && shown < 4; i++) {
+                            JSONObject c = cardsArr.optJSONObject(i);
+                            if (c == null) continue;
+                            double bal = c.optDouble("balance", c.optDouble("current_due", 0));
+                            if (bal <= 0) continue;
+                            itemsHtml.append("<div class='item'><span>💳 ").append(escHtml(c.optString("name", "Credit Card")))
+                                    .append("</span><strong>₹").append(Math.round(bal)).append("</strong></div>");
+                            shown++;
+                        }
+                    }
+                    if (remsArr != null) {
+                        for (int i = 0; i < remsArr.length() && shown < 6; i++) {
+                            JSONObject r = remsArr.optJSONObject(i);
+                            if (r == null || r.optBoolean("completed", false)) continue;
+                            String dd = r.optString("dueDate", "");
+                            itemsHtml.append("<div class='item'><span>🔔 ").append(escHtml(r.optString("title", "Reminder")))
+                                    .append("</span><span class='muted'>").append(escHtml(dd)).append("</span></div>");
+                            shown++;
+                        }
+                    }
+
                     String safeRetry = retryUrl != null && retryUrl.startsWith("http") ? retryUrl : APP_URL;
+                    String listBlock = itemsHtml.length() > 0
+                            ? "<div class='list'>" + itemsHtml.toString() + "</div>"
+                            : "";
                     String html = "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
                             + "<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#070a17;color:#f8fafc;font-family:sans-serif;padding:20px;}"
-                            + ".card{max-width:400px;width:100%;background:#0f162e;border:1px solid #243056;border-radius:18px;padding:24px;text-align:center;}"
+                            + ".card{max-width:420px;width:100%;background:#0f162e;border:1px solid #243056;border-radius:18px;padding:22px;text-align:center;}"
                             + "h2{margin:0 0 8px;color:#00f0ff;font-size:20px;}p{color:#94a3b8;font-size:13px;line-height:1.5;}"
-                            + ".stats{background:#151e3d;border-radius:12px;padding:12px;margin:16px 0;font-size:12px;color:#cbd5e1;}"
+                            + ".stats{background:#151e3d;border-radius:12px;padding:12px;margin:14px 0;font-size:12px;color:#cbd5e1;}"
+                            + ".list{background:#111936;border-radius:12px;padding:10px 12px;margin:10px 0 16px;text-align:left;}"
+                            + ".item{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.06);font-size:12px;}"
+                            + ".item:last-child{border-bottom:none;}.muted{color:#94a3b8;font-size:11px;}"
                             + "button{width:100%;padding:12px;border:none;border-radius:10px;background:#10b981;color:#fff;font-weight:700;font-size:14px;cursor:pointer;}</style></head>"
-                            + "<body><div class='card'><h2>⚡ You Are Offline</h2>"
-                            + "<p>LedgerMate couldn't load the web bundle yet because no internet connection is active.</p>"
+                            + "<body><div class='card'><h2>⚡ Offline Snapshot</h2>"
+                            + "<p>No active internet connection to refresh the web shell. Your upcoming commitments &amp; exact alarms remain active:</p>"
                             + "<div class='stats'>🔔 <strong>" + remCount + "</strong> reminders · 💳 <strong>" + cardCount
-                            + "</strong> cards · 🏦 <strong>" + loanCount + "</strong> loans are still armed for native alarms.</div>"
+                            + "</strong> cards · 🏦 <strong>" + loanCount + "</strong> loans armed</div>"
+                            + listBlock
                             + "<button onclick=\"window.location.replace(" + JSONObject.quote(safeRetry) + ")\">🔄 Retry Connection</button></div></body></html>";
                     view.loadDataWithBaseURL(APP_URL, html, "text/html", "UTF-8", null);
                 } catch (Exception ignored) {}

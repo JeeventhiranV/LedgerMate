@@ -1598,8 +1598,15 @@ async function exportNoteToPDF() {
     return;
   }
 
+  if ((!window.jspdf || !window.html2canvas) && window.LM_Assets && typeof window.LM_Assets.ensurePdfExportLibs === 'function') {
+    try {
+      showToast('⏳ Loading PDF engine...', 'info');
+      await window.LM_Assets.ensurePdfExportLibs();
+    } catch (e) {}
+  }
+
   if (!window.jspdf || !window.html2canvas) {
-    showToast('PDF libraries not loaded', 'error');
+    showToast('PDF libraries could not be loaded', 'error');
     return;
   }
 

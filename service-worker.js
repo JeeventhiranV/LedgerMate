@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.49.0';
+const CACHE_VERSION = 'lm-v2.50.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 /* Critical shell & auth assets pre-cached synchronously during install (< 400ms) */
@@ -25,7 +25,8 @@ const CRITICAL_ASSETS = [
   './src/styles/auth.css',
   './src/styles/style.css',
   './assets/vendor/supabase.min.js',
-  './assets/vendor/tailwind.min.js',
+  './assets/vendor/chart.umd.min.js',
+  './src/scripts/Core/AssetLoader.js',
   './src/scripts/Core/IconSystem.js',
   './src/scripts/Core/AppBus.js',
   './src/scripts/Core/LedgerDB.js',
@@ -63,7 +64,6 @@ const STATIC_ASSETS = [
   /* Third-party libs */
   './assets/vendor/supabase.min.js',
   './assets/vendor/chart.umd.min.js',
-  './assets/vendor/tailwind.min.js',
   './assets/vendor/jspdf.umd.min.js',
   './assets/vendor/html2canvas.min.js',
   './assets/vendor/drive.min.js',
@@ -71,6 +71,8 @@ const STATIC_ASSETS = [
   './assets/vendor/pdf.worker.min.js',
 
   /* Core JS */
+  './src/scripts/Core/AssetLoader.js',
+  './src/scripts/Core/StorageMaintenance.js',
   './src/scripts/Core/IconSystem.js',
   './src/scripts/Core/AppBus.js',
   './src/scripts/Core/CurrencyFormatter.js',
@@ -169,6 +171,7 @@ const STATIC_ASSETS = [
   './src/scripts/Modules/SafeToSpendWidget.js',
   './src/scripts/Modules/BestCardEngine.js',
   './src/scripts/Modules/UnifiedDuesTimeline.js',
+  './src/scripts/Modules/OnboardingWizard.js',
   './src/scripts/Modules/ReceiptVault.js',
   './src/scripts/Modules/ReceiptOCR.js',
   './src/scripts/Modules/BillSplitter.js',

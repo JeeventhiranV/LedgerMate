@@ -5342,6 +5342,13 @@
         return;
       }
 
+      if ((!window.html2canvas || !window.jspdf?.jsPDF) && window.LM_Assets && typeof window.LM_Assets.ensurePdfExportLibs === 'function') {
+        try {
+          if (typeof showToast === 'function') showToast('⏳ Preparing PDF exporter...', 'info');
+          await window.LM_Assets.ensurePdfExportLibs();
+        } catch (e) {}
+      }
+
       const jsPdfCtor = window.jspdf && window.jspdf.jsPDF;
       if (typeof window.html2canvas === 'function' && typeof jsPdfCtor === 'function') {
         const modalEl = contentEl.closest('.tp-statement-modal');

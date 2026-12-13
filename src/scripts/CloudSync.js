@@ -498,6 +498,56 @@
     } catch (e) {}
   }
 
+  // ── Delta Store Digests (Skip unchanged heavy stores on sync merges) ──
+  function _computeStoreDigest(arr) {
+    if (!Array.isArray(arr) || arr.length === 0) return '0';
+    var len = arr.length;
+    var last = arr[len - 1];
+    var maxTs = '';
+    for (var i = 0; i < len; i++) {
+      var it = arr[i];
+      if (!it) continue;
+      var ts = String(it.updatedAt || it.createdAt || '');
+      if (ts > maxTs) maxTs = ts;
+    }
+    var firstId = arr[0] && arr[0].id != null ? String(arr[0].id) : '';
+    var lastId = last && last.id != null ? String(last.id) : '';
+    return len + '|' + maxTs + '|' + firstId + '|' + lastId;
+  }
+
+  function _computePayloadDigests(payloadObj) {
+    if (!payloadObj || typeof payloadObj !== 'object') return {};
+    var digests = {};
+    var stores = [
+      'transactions', 'budgets', 'loans', 'reminders', 'savings', 'investments',
+      'trips', 'notes', 'emi_loans', 'net_worth_snapshots', 'savings_goals',
+      'subscriptions', 'fd_rd', 'tx_templates', 'credit_cards', 'vehicles',
+      'businesses', 'business_transactions', 'receipt_attachments', 'audit_logs'
+    ];
+    for (var i = 0; i < stores.length; i++) {
+      var st = stores[i];
+      if (Array.isArray(payloadObj[st])) {
+        digests[st] = _computeStoreDigest(payloadObj[st]);
+      }
+    }
+    return digests;
+  }
+
+  function _saveLocalDigests(digests) {
+    try {
+      if (digests && typeof digests === 'object') {
+        localStorage.setItem(_scopedKey('lm_sync_store_digests'), JSON.stringify(digests));
+      }
+    } catch (e) {}
+  }
+
+  function _readLocalDigests() {
+    try {
+      var raw = localStorage.getItem(_scopedKey('lm_sync_store_digests'));
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) { return {}; }
+  }
+
   // ── Push a JSON string to Supabase ──────────────────────────
   function _push(jsonStr) {
     if (isOfflineMode() || !_isNetworkOnline()) {
@@ -513,11 +563,17 @@
         throw authErr;
       }
       var rev = 'rev_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+      var computedDigests = {};
+      try {
+        var parsedForDigest = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+        computedDigests = _computePayloadDigests(parsedForDigest);
+      } catch (e) {}
       return compressPayload(jsonStr).then(function (dataToSave) {
         if (dataToSave && typeof dataToSave === 'object') {
           dataToSave._rev = rev;
           dataToSave._clientId = _clientSessionId;
           dataToSave._tombstones = getTombstones();
+          dataToSave._storeDigests = computedDigests;
         }
         var nowIso = new Date().toISOString();
         return _supabase
@@ -542,6 +598,7 @@
               var actualIso = (r.data && r.data.updated_at) ? String(r.data.updated_at) : nowIso;
               var actualMs = new Date(actualIso).getTime();
               _writeSyncMeta(uid, actualMs, actualIso, rev);
+              _saveLocalDigests(computedDigests);
               clearPendingQueue();
               _dirty = false;
               _needsPushBack = false;
@@ -824,6 +881,7 @@
               _isImporting = false;
               // Record sync metadata ONLY after import finishes successfully
               _writeSyncMeta(uid, remoteMs, remoteIso, payload._rev || null);
+              _saveLocalDigests(_computePayloadDigests(payload));
               if (hasLocalUnsaved || preservedLocal) {
                 _dirty = true;
                 _needsPushBack = true;
@@ -1107,6 +1165,8 @@
     getConflicts           : getConflicts,
     recordConflicts        : recordConflicts,
     resolveConflict        : resolveConflict,
+    getStoreDigests        : _readLocalDigests,
+    computePayloadDigests  : _computePayloadDigests,
     compressPayload        : compressPayload,
     decompressPayload      : decompressPayload,
     getLastPayloadStats    : function () { return Object.assign({}, _lastPayloadStats); },

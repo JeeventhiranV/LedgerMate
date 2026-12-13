@@ -35,6 +35,9 @@ jobs:
       - name: Run Universal Regression Test Gate
         run: node tests/run_all_tests.js
 
+      - name: Run Headless Browser Boot Smoke Test (Unbundled Source)
+        run: node tests/smoke_boot_ci.js .
+
       - name: Generate Supabase config
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -57,6 +60,15 @@ jobs:
             cp -r "$item" _site/
           done
           rm -f _site/auth/*.sql _site/*.sql
+
+      - name: Install esbuild & Optimize Production Site Bundles
+        run: |
+          npm install --no-save esbuild@0.24.2 || true
+          PATH="$PWD/node_modules/.bin:$PATH" node .github/scripts/optimize_site.mjs _site
+          rm -rf node_modules
+
+      - name: Run Headless Browser Boot Smoke Test (Optimized _site)
+        run: node tests/smoke_boot_ci.js _site
 
       - name: Setup Pages
         uses: actions/configure-pages@v4

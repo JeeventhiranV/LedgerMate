@@ -112,6 +112,9 @@
                 <span>🔍 Health Check</span>
               </button>
             </div>
+            <button type="button" class="admin-btn" onclick="window.LM_SyncHealthModal.pruneStorage()" style="display:flex;align-items:center;justify-content:center;gap:6px;padding:9px;font-size:12px;border-radius:9px;background:rgba(16,185,129,0.08);color:#10b981;border:1px solid rgba(16,185,129,0.28);cursor:pointer;font-weight:600;">
+              <span>🧹 Prune Old Audit Logs &amp; Optimize Storage</span>
+            </button>
           </div>
         </div>
       </div>
@@ -182,7 +185,16 @@
     }
 
     if (storageEl) {
-      if (navigator.storage && navigator.storage.estimate) {
+      if (window.LM_StorageMaintenance && typeof window.LM_StorageMaintenance.getStorageHealth === 'function') {
+        window.LM_StorageMaintenance.getStorageHealth().then(h => {
+          const warnTxt = h.highUsage ? ` ⚠️ (${h.pctUsed}%)` : (h.pctUsed > 0 ? ` (${h.pctUsed}%)` : '');
+          storageEl.innerHTML = h.highUsage
+            ? `<span style="color:#f59e0b;">${h.usedMb} MB${warnTxt}</span>`
+            : `${h.usedMb} MB indexed${warnTxt}`;
+        }).catch(() => {
+          storageEl.textContent = 'IndexedDB Active';
+        });
+      } else if (navigator.storage && navigator.storage.estimate) {
         navigator.storage.estimate().then(est => {
           const usedMb = ((est.usage || 0) / (1024 * 1024)).toFixed(2);
           storageEl.textContent = `${usedMb} MB indexed`;
@@ -351,6 +363,13 @@
     _refreshDetails();
   }
 
+  async function pruneStorage() {
+    if (window.LM_StorageMaintenance && typeof window.LM_StorageMaintenance.runMaintenance === 'function') {
+      await window.LM_StorageMaintenance.runMaintenance({ interactive: true });
+      _refreshDetails();
+    }
+  }
+
   window.LM_SyncHealthModal = {
     open: open,
     close: close,
@@ -358,7 +377,8 @@
     downloadBackup: downloadBackup,
     runDiagnostics: runDiagnostics,
     handleE2eeAction: handleE2eeAction,
-    resolveConflict: resolveConflict
+    resolveConflict: resolveConflict,
+    pruneStorage: pruneStorage
   };
 
 })();

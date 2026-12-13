@@ -1,0 +1,225 @@
+#!/usr/bin/env node
+/**
+ * LedgerMate – Headless Chromium Boot & Service Worker CI Smoke Test
+ * Serves target site directory (`.`, `_site`, or CLI arg), boots Chromium via CDP,
+ * verifies:
+ *  1) index.html cold boot redirects cleanly to login.html & dismisses loader
+ *  2) index.html authenticated boot completes LM_StartApp, shows #app, dismisses loader
+ *  3) service-worker.js activates cleanly with 0 runtime JS exceptions
+ */
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const net = require('net');
+const crypto = require('crypto');
+const { spawn, execSync } = require('child_process');
+
+const ROOT = path.resolve(process.argv[2] || process.env.SMOKE_DIR || '.');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.svg': 'image/svg+xml'
+};
+
+function findBrowser() {
+  const explicit = process.env.CHROME_BIN;
+  if (explicit && fs.existsSync(explicit)) return explicit;
+  const candidates = [
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/brave-browser'
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  try {
+    return execSync('which google-chrome chromium chromium-browser brave-browser 2>/dev/null | head -n 1', { encoding: 'utf8' }).trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+function connectWs(wsUrl) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(wsUrl);
+    const sock = net.createConnection(Number(u.port), u.hostname, () => {
+      sock.write(`GET ${u.pathname} HTTP/1.1\r\nHost: ${u.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${crypto.randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+    });
+    let upgraded = false;
+    let buf = Buffer.alloc(0);
+    const listeners = [];
+    sock.on('data', chunk => {
+      buf = Buffer.concat([buf, chunk]);
+      if (!upgraded) {
+        const idx = buf.indexOf('\r\n\r\n');
+        if (idx === -1) return;
+        upgraded = true;
+        buf = buf.slice(idx + 4);
+        resolve({
+          send(obj) {
+            const payload = Buffer.from(JSON.stringify(obj), 'utf8');
+            const mask = crypto.randomBytes(4);
+            const header = payload.length < 126
+              ? Buffer.from([0x81, 0x80 | payload.length, mask[0], mask[1], mask[2], mask[3]])
+              : (() => { const b = Buffer.alloc(8); b[0] = 0x81; b[1] = 0x80 | 126; b.writeUInt16BE(payload.length, 2); mask.copy(b, 4); return b; })();
+            const masked = Buffer.alloc(payload.length);
+            for (let i = 0; i < payload.length; i++) masked[i] = payload[i] ^ mask[i % 4];
+            sock.write(Buffer.concat([header, masked]));
+          },
+          onMsg(fn) { listeners.push(fn); },
+          close() { try { sock.destroy(); } catch {} }
+        });
+      }
+      while (buf.length >= 2) {
+        const b1 = buf[0], b2 = buf[1], masked = (b2 & 0x80) !== 0;
+        let len = b2 & 0x7f, offset = 2;
+        if (len === 126) { if (buf.length < 4) break; len = buf.readUInt16BE(2); offset = 4; }
+        else if (len === 127) { if (buf.length < 10) break; len = Number(buf.readBigUInt64BE(2)); offset = 10; }
+        if (masked) offset += 4;
+        if (buf.length < offset + len) break;
+        const payload = buf.slice(offset, offset + len);
+        buf = buf.slice(offset + len);
+        if ((b1 & 0x0f) === 0x08) { sock.end(); break; }
+        if ((b1 & 0x0f) === 0x01) {
+          try { const m = JSON.parse(payload.toString('utf8')); listeners.forEach(fn => fn(m)); } catch {}
+        }
+      }
+    });
+    sock.on('error', reject);
+  });
+}
+
+(async () => {
+  const browserBin = findBrowser();
+  if (!browserBin) {
+    console.warn('⚠️ No Chromium/Chrome binary found — skipping headless smoke test.');
+    process.exit(0);
+  }
+
+  const server = http.createServer((req, res) => {
+    const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+    let filePath = path.join(ROOT, urlPath === '/' ? 'index.html' : urlPath);
+    if (!filePath.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) filePath = path.join(filePath, 'index.html');
+    if (!fs.existsSync(filePath)) { res.writeHead(404); return res.end('Not found'); }
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+    fs.createReadStream(filePath).pipe(res);
+  });
+
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const dbgPort = port + 1000;
+  const userDir = '/tmp/lm_ci_smoke_' + process.pid;
+  fs.mkdirSync(userDir, { recursive: true });
+
+  const chrome = spawn(browserBin, [
+    '--headless=new',
+    '--no-sandbox',
+    '--disable-gpu',
+    `--remote-debugging-port=${dbgPort}`,
+    `--user-data-dir=${userDir}`,
+    'about:blank'
+  ], { stdio: 'ignore' });
+
+  let targets = null;
+  for (let i = 0; i < 60; i++) {
+    try {
+      targets = await new Promise((res, rej) => {
+        http.get(`http://127.0.0.1:${dbgPort}/json/list`, r => {
+          let d = ''; r.on('data', c => d += c); r.on('end', () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } });
+        }).on('error', rej);
+      });
+      if (targets && targets.length) break;
+    } catch {}
+    await new Promise(r => setTimeout(r, 200));
+  }
+  if (!targets || !targets.length) throw new Error('Headless Chromium failed to expose CDP target');
+
+  const pageTarget = targets.find(t => t.type === 'page') || targets[0];
+  const ws = await connectWs(pageTarget.webSocketDebuggerUrl);
+  let msgId = 0;
+  const pending = new Map();
+  const exceptions = [];
+  ws.onMsg(m => {
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    else if (m.method === 'Runtime.exceptionThrown') {
+      exceptions.push(m.params.exceptionDetails.text + ' ' + (m.params.exceptionDetails.exception?.description || ''));
+    }
+  });
+  function cdp(method, params = {}, ms = 8000) {
+    return new Promise(res => {
+      const id = ++msgId;
+      const t = setTimeout(() => { pending.delete(id); res({ timeout: true }); }, ms);
+      pending.set(id, v => { clearTimeout(t); res(v); });
+      ws.send({ id, method, params });
+    });
+  }
+
+  try {
+    await cdp('Runtime.enable');
+    await cdp('Page.enable');
+
+    // 1. Cold boot -> redirect cleanly to login.html with loader dismissed
+    await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/index.html` }, 6000);
+    let cold = null;
+    for (let i = 0; i < 16; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      const r = await cdp('Runtime.evaluate', {
+        returnByValue: true,
+        expression: `({path:location.pathname, loader:!!document.getElementById('lmPageLoader'), btn:!!document.getElementById('signinBtn')})`
+      }, 2000);
+      const v = r?.result?.result?.value;
+      if (v && v.path.endsWith('/login.html') && !v.loader && v.btn) { cold = v; break; }
+    }
+    if (!cold) throw new Error('Cold boot failed to reach interactive /login.html with loader dismissed');
+    console.log('✅ Smoke 1 Passed (Cold redirect to login.html):', JSON.stringify(cold));
+
+    // 2. Authenticated boot -> #app visible, page rendered, loader gone, SW active
+    await cdp('Runtime.evaluate', {
+      expression: `localStorage.setItem('lm_session', JSON.stringify({userId:'ci_smoke_1',username:'ci@ledgermate.app',displayName:'CI User',role:'user',loginAt:Date.now()}));`
+    });
+    await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/index.html` }, 6000);
+    let authBoot = null;
+    for (let i = 0; i < 20; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      const r = await cdp('Runtime.evaluate', {
+        returnByValue: true,
+        expression: `({db:!!window.LM_DB_READY, app:document.getElementById('app')?.style.display, loader:!!document.getElementById('lmPageLoader'), page:window._currentActivePage, boot:!!window._lmBootPageRendered})`
+      }, 2000);
+      const v = r?.result?.result?.value;
+      if (v && v.db && v.app === 'flex' && !v.loader && v.boot) { authBoot = v; break; }
+    }
+    if (!authBoot) throw new Error('Authenticated boot failed to render dashboard and dismiss loader');
+
+    await new Promise(r => setTimeout(r, 1500));
+    const swRegs = await cdp('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `navigator.serviceWorker.getRegistrations().then(rs => rs.map(r => r.active?.state || r.installing?.state || 'none'))`
+    }, 3000);
+    const swStates = swRegs?.result?.result?.value || [];
+    if (!swStates.includes('activated')) {
+      throw new Error('Service Worker failed to reach activated state: ' + JSON.stringify(swStates));
+    }
+    if (exceptions.length > 0) {
+      throw new Error('Uncaught browser exceptions during CI smoke boot: ' + exceptions.join(' | '));
+    }
+    console.log('✅ Smoke 2 Passed (Authenticated dashboard + SW activated, 0 exceptions):', JSON.stringify({ ...authBoot, swStates }));
+  } finally {
+    ws.close();
+    chrome.kill();
+    server.close();
+    try { fs.rmSync(userDir, { recursive: true, force: true }); } catch {}
+  }
+})().catch(err => {
+  console.error('❌ Headless Chromium Boot Smoke Failed:', err.message);
+  process.exit(1);
+});

@@ -209,7 +209,9 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(!sw.includes('fetch(event.request, { cache: \'no-cache\' })\n      .then(response'), 'Service worker must not block every JS/CSS file behind serial no-cache fetch');
 
     const html = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
-    assert(html.includes('<script defer src="./assets/vendor/tailwind.min.js">'), 'tailwind.min.js must be deferred out of blocking <head>');
+    assert(html.includes('<script defer src="./assets/vendor/chart.umd.min.js">'), 'chart.umd.min.js must be deferred cleanly in <head>');
+    assert(!html.includes('tailwind.min.js'), 'Misnamed duplicate tailwind.min.js should not be loaded');
+    assert(!html.includes('<script defer src="./assets/vendor/jspdf.umd.min.js">'), 'jsPDF must be lazy-loaded on demand via AssetLoader');
     assert(html.includes('<script defer src="./assets/vendor/supabase.min.js">'), 'supabase-js must load from vendored ./assets/vendor/supabase.min.js');
     assert(html.includes('LM_renderAllNow'), 'Dashboard showPage should use single-pass LM_renderAllNow without duplicate renderKPIs/renderCharts');
 
@@ -264,6 +266,32 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(vehCode.includes('_vehRemUnchanged') && vehCode.includes('_initPromise'), 'VehicleService must deduplicate init and skip unchanged reminder writes');
     const ccCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Modules/CreditCards/CreditCardsService.js'), 'utf8');
     assert(ccCode.includes('_ccRemUnchanged') && ccCode.includes('_initPromise'), 'CreditCardsService must deduplicate init and skip unchanged reminder writes');
+  });
+
+  // ── 13. Enterprise Improvements: AssetLoader, Quota Maintenance, Onboarding & CI Bundler ──
+  await suite.it('Enterprise Upgrades: AssetLoader, StorageMaintenance, OnboardingWizard & CloudSync Digests work cleanly', async () => {
+    require(path.resolve(ROOT, 'src/scripts/Core/AssetLoader.js'));
+    assert(window.LM_Assets && typeof window.LM_Assets.ensurePdfExportLibs === 'function', 'LM_Assets.ensurePdfExportLibs must exist');
+
+    require(path.resolve(ROOT, 'src/scripts/Core/StorageMaintenance.js'));
+    assert(window.LM_StorageMaintenance && typeof window.LM_StorageMaintenance.pruneAuditLogs === 'function', 'LM_StorageMaintenance must exist');
+    const health = await window.LM_StorageMaintenance.getStorageHealth();
+    assert(typeof health.usedMb === 'string' && typeof health.pctUsed === 'number', 'getStorageHealth must return quota metrics');
+
+    require(path.resolve(ROOT, 'src/scripts/Modules/OnboardingWizard.js'));
+    assert(window.LM_OnboardingWizard && typeof window.LM_OnboardingWizard.evaluateProgress === 'function', 'LM_OnboardingWizard must exist');
+    window.state = { transactions: [], credit_cards: [], reminders: [] };
+    const prog0 = window.LM_OnboardingWizard.evaluateProgress();
+    assert.strictEqual(prog0.completedCount, 0, 'Empty state should show 0/3 onboarding steps complete');
+    window.state = { transactions: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }], credit_cards: [{ id: 'c1' }], reminders: [{ id: 'r1' }] };
+    const prog3 = window.LM_OnboardingWizard.evaluateProgress();
+    assert.strictEqual(prog3.allDone, true, 'Populated workspace should complete onboarding automatically');
+
+    const csCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/CloudSync.js'), 'utf8');
+    assert(csCode.includes('_storeDigests') && csCode.includes('_computePayloadDigests'), 'CloudSync must attach store digests for delta sync merges');
+
+    assert(fs.existsSync(path.resolve(ROOT, '.github/scripts/optimize_site.mjs')), 'CI optimize_site.mjs script must exist');
+    assert(fs.existsSync(path.resolve(ROOT, 'tests/smoke_boot_ci.js')), 'CI headless smoke_boot_ci.js test must exist');
   });
 
   suite.summary();
