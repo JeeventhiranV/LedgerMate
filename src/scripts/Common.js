@@ -305,6 +305,44 @@ async function loadAllFromDB(){
   state.budgets = budgets;
   state.loans = loans;
   state.reminders = reminders;
+
+  // One-time safe heal: older handleLoanTransaction wrote inverted type:'in' + "Loan from ..." when a 'given' loan was disbursed.
+  // Legitimate repayments have "Loan repayment from ..." or a matching loan.repayments[i].linkedTxId; never touch those.
+  if (Array.isArray(transactions) && Array.isArray(loans) && loans.length > 0) {
+    const loanById = new Map(loans.map(l => [String(l.id), l]));
+    for (const tx of transactions) {
+      if (!tx || tx.deleted || !tx.interlink) continue;
+      if (tx.interlink.sourceModule !== 'loans' || !tx.interlink.sourceId) continue;
+      const matchedLoan = loanById.get(String(tx.interlink.sourceId));
+      if (!matchedLoan) continue;
+      const isLinkedRepayment = Array.isArray(matchedLoan.repayments) &&
+        matchedLoan.repayments.some(r => String(r.linkedTxId) === String(tx.id));
+      if (isLinkedRepayment) continue;
+
+      const noteStr = String(tx.note || '');
+      const isInvertedGivenDisbursement =
+        matchedLoan.type === 'given' &&
+        tx.type === 'in' &&
+        noteStr.startsWith('Loan from ') &&
+        !noteStr.startsWith('Loan repayment');
+
+      const isInvertedTakenDisbursement =
+        matchedLoan.type === 'taken' &&
+        tx.type === 'out' &&
+        noteStr.startsWith('Loan to ') &&
+        !noteStr.startsWith('Loan repayment');
+
+      if (isInvertedGivenDisbursement || isInvertedTakenDisbursement) {
+        tx.type = matchedLoan.type === 'given' ? 'out' : 'in';
+        tx.interlink.refType = 'loan_disbursement';
+        tx.note = matchedLoan.type === 'given'
+          ? `Loan given to ${matchedLoan.person}${matchedLoan.note ? `: ${matchedLoan.note}` : ''}`
+          : `Loan taken from ${matchedLoan.person}${matchedLoan.note ? `: ${matchedLoan.note}` : ''}`;
+        tx.updatedAt = new Date().toISOString();
+        try { await put('transactions', tx); } catch (e) {}
+      }
+    }
+  }
   state.dropdowns = dd.length
     ? autoSortDropdowns(dd[0])
     : { id: 'main', accounts: [], categories: [], persons: [], reminderTypes: [], recurrences: [] };
@@ -901,32 +939,53 @@ function ensureDropdownKey(key) {
 }
 
 // ---------- Transaction sync (uses loan.category) ----------
-async function handleLoanTransaction(loan, shouldAdd) {
-  // canonical note to find transaction
-  const transactionNote = `Loan ${loan.type === 'given' ? 'from' : 'to'} ${loan.person}${loan.note ? `: ${loan.note}` : ''}`;
+// mode: 'disbursement' (initial loan creation: given => Debit/'out', taken => Credit/'in')
+//    or 'settlement'   (repayment/collection:  given => Credit/'in', taken => Debit/'out')
+async function handleLoanTransaction(loan, shouldAdd, mode = 'disbursement') {
+  const isGiven = loan.type === 'given';
+  const isSettlement = mode === 'settlement';
+
+  // Cashflow direction:
+  // - Creating/giving a loan ('given', disbursement)  => cash leaves wallet => 'out' (Debit)
+  // - Creating/taking a loan ('taken', disbursement)  => cash enters wallet => 'in'  (Credit)
+  // - Settling a given loan ('given', settlement)     => cash returns        => 'in'  (Credit)
+  // - Settling a taken loan ('taken', settlement)     => cash paid back      => 'out' (Debit)
+  const txType = isSettlement
+    ? (isGiven ? 'in' : 'out')
+    : (isGiven ? 'out' : 'in');
+
+  const transactionNote = isSettlement
+    ? `Loan repayment ${isGiven ? 'from' : 'to'} ${loan.person}${loan.note ? `: ${loan.note}` : ''}`
+    : `Loan ${isGiven ? 'given to' : 'taken from'} ${loan.person}${loan.note ? `: ${loan.note}` : ''}`;
+
+  const legacyInvertedNote = `Loan ${isGiven ? 'from' : 'to'} ${loan.person}${loan.note ? `: ${loan.note}` : ''}`;
+  const txDate = loan.startDate || nowISO1().split('T')[0];
 
   if (shouldAdd) {
     if (window.LM_InterlinkEngine && typeof window.LM_InterlinkEngine.recordInterlinkedTx === 'function') {
+      const refType = isSettlement
+        ? (isGiven ? window.LM_InterlinkEngine.REF_TYPES.LOAN_REPAYMENT : window.LM_InterlinkEngine.REF_TYPES.LOAN_EMI)
+        : window.LM_InterlinkEngine.REF_TYPES.LOAN_DISBURSEMENT;
       await window.LM_InterlinkEngine.recordInterlinkedTx({
         sourceModule: window.LM_InterlinkEngine.MODULES.LOANS,
         sourceId: loan.id,
-        refType: loan.type === 'given' ? window.LM_InterlinkEngine.REF_TYPES.LOAN_REPAYMENT : window.LM_InterlinkEngine.REF_TYPES.LOAN_EMI,
+        refType: refType,
         entityName: 'Loan: ' + (loan.person || 'Person'),
-        date: nowISO1().split('T')[0],
-        type: loan.type === 'given' ? 'in' : 'out',
+        date: txDate,
+        type: txType,
         amount: loan.amount,
-        account: loan.loanAccount || 'Bank',
+        account: loan.loanAccount || 'Cash',
         category: loan.category || 'Loans',
         note: transactionNote,
-        extraData: { loanId: loan.id, person: loan.person }
+        extraData: { loanId: loan.id, person: loan.person, loanType: loan.type, mode: mode }
       });
     } else {
       const transaction = {
         id: uid('tx'),
-        date: nowISO1().split('T')[0],
-        type: loan.type === 'given' ? 'in' : 'out',
+        date: txDate,
+        type: txType,
         amount: loan.amount,
-        account: loan.loanAccount,
+        account: loan.loanAccount || 'Cash',
         category: loan.category || 'Loan',
         recurrence: '',
         note: transactionNote,
@@ -937,8 +996,12 @@ async function handleLoanTransaction(loan, shouldAdd) {
     }
   } else {
     const idx = state.transactions.findIndex(t =>
-      (t.interlink && t.interlink.sourceId === loan.id) ||
-      (t.note === transactionNote && Number(t.amount) === Number(loan.amount) && (t.category || 'Loan') === (loan.category || 'Loan'))
+      (t.interlink && String(t.interlink.sourceId) === String(loan.id) &&
+        (!isSettlement || t.interlink.refType !== 'loan_disbursement') &&
+        !(Array.isArray(loan.repayments) && loan.repayments.some(r => String(r.linkedTxId) === String(t.id)))) ||
+      ((t.note === transactionNote || t.note === legacyInvertedNote) &&
+        Number(t.amount) === Number(loan.amount) &&
+        (t.category || 'Loan') === (loan.category || 'Loan'))
     );
     if (idx !== -1) {
       const id = state.transactions[idx].id;
@@ -956,16 +1019,18 @@ async function handleLoanTransaction(loan, shouldAdd) {
 }
 
 async function handleLoanTransaction_V1(loan, shouldAdd) {
-  // canonical note to find transaction
-  const transactionNote = `Loan ${loan.type === 'given' ? 'from' : 'to'} ${loan.person}${loan.note ? `: ${loan.note}` : ''}`;
+  const isGiven = loan.type === 'given';
+  const transactionNote = `Loan ${isGiven ? 'given to' : 'taken from'} ${loan.person}${loan.note ? `: ${loan.note}` : ''}`;
+  const legacyInvertedNote = `Loan ${isGiven ? 'from' : 'to'} ${loan.person}${loan.note ? `: ${loan.note}` : ''}`;
+  const txDate = loan.startDate || nowISO1().split('T')[0];
 
   if (shouldAdd) {
     const transaction = {
       id: uid('tx'),
-      date: nowISO1().split('T')[0],
-      type: loan.type === 'given' ? 'out' : 'in',  
+      date: txDate,
+      type: isGiven ? 'out' : 'in',
       amount: loan.amount,
-      account: loan.loanAccount,
+      account: loan.loanAccount || 'Cash',
       category: loan.category || 'Loan',
       recurrence: '',
       note: transactionNote,
@@ -975,7 +1040,7 @@ async function handleLoanTransaction_V1(loan, shouldAdd) {
     state.transactions.push(transaction);
   } else {
     const idx = state.transactions.findIndex(t =>
-      t.note === transactionNote &&
+      (t.note === transactionNote || t.note === legacyInvertedNote) &&
       Number(t.amount) === Number(loan.amount) &&
       (t.category || 'Loan') === (loan.category || 'Loan')
     );
@@ -984,7 +1049,7 @@ async function handleLoanTransaction_V1(loan, shouldAdd) {
       await del('transactions', id);
       state.transactions.splice(idx, 1);
     }
-  } 
+  }
   refreshRecentList();
   renderAll();
 }
@@ -1126,9 +1191,9 @@ async function applyLoanEdit(loan, updates, scope = 'this') {
     for (const a of affected) {
       // remove duplicates then add if collected
       if (a.collected) {
-        await handleLoanTransaction(a, true);
+        await handleLoanTransaction(a, true, 'settlement');
       } else {
-        await handleLoanTransaction(a, false);
+        await handleLoanTransaction(a, false, 'settlement');
       }
     }
   }
@@ -1557,8 +1622,8 @@ function attachLoanEvents() {
       loan.collected = !loan.collected;
       loan.collectedAt = loan.collected ? nowISO1() : null;
       await put('loans', loan);
-      if (loan.collected) await handleLoanTransaction(loan, true);
-      else await handleLoanTransaction(loan, false);
+      if (loan.collected) await handleLoanTransaction(loan, true, 'settlement');
+      else await handleLoanTransaction(loan, false, 'settlement');
       autoBackup();
       renderNotifications();
       showToast(loan.collected ? 'Collected ✅' : 'Pending ⏳', 'info');

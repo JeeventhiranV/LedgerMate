@@ -1802,9 +1802,8 @@ body.privacy-mode [data-amount]:active {
 
 /* ── Active Mobile Bottom Nav Tab Icon Glow ── */
 .bnav-item.active .bnav-icon {
-  filter: drop-shadow(0 0 6px rgba(0, 212, 180, 0.5)) !important;
-  transform: scale(1.1) !important;
-  transition: transform 0.2s var(--ease-spring);
+  filter: drop-shadow(0 0 8px var(--ico-glow, rgba(0, 212, 180, 0.5)));
+  transition: transform 0.25s var(--ease-spring), filter 0.25s ease;
 }
 
 /* ── Active Range Filter Pills & Quick Filter Chips Glow ── */

@@ -184,23 +184,23 @@
   <div class="adm-body">
     <nav class="adm-nav-rail" role="tablist" aria-label="Admin Navigation Tabs">
       <button class="adm-tab-btn ${defaultTab==='approvals'?'active':''}" id="tab-btn-approvals" data-tab="approvals" role="tab" aria-selected="${defaultTab==='approvals'}" aria-controls="adminContent" onclick="window.LM_Admin.switchTab('approvals')">
-        <span>⏳ Approvals</span>
+        ${window.LM_Icons?.badge ? window.LM_Icons.badge('clock', { size: 13, badgeClass: 'lm-ico-sm' }) : '<span>⏳</span>'}<span>Approvals</span>
         <span id="adminApprovalsTabBadge" class="adm-tab-badge" style="${_pendingApprovalsCount>0?'':'display:none;'}">${_pendingApprovalsCount}</span>
       </button>
       <button class="adm-tab-btn ${defaultTab==='users'?'active':''}" id="tab-btn-users" data-tab="users" role="tab" aria-selected="${defaultTab==='users'}" aria-controls="adminContent" onclick="window.LM_Admin.switchTab('users')">
-        <span>👥 Users &amp; Permissions</span>
+        ${window.LM_Icons?.badge ? window.LM_Icons.badge('users', { size: 13, badgeClass: 'lm-ico-sm' }) : '<span>👥</span>'}<span>Users &amp; Permissions</span>
       </button>
       <button class="adm-tab-btn ${defaultTab==='study'?'active':''}" id="tab-btn-study" data-tab="study" role="tab" aria-selected="${defaultTab==='study'}" aria-controls="adminContent" onclick="window.LM_Admin.switchTab('study')">
-        <span>📚 Study Hub</span>
+        ${window.LM_Icons?.badge ? window.LM_Icons.badge('book', { size: 13, badgeClass: 'lm-ico-sm' }) : '<span>📚</span>'}<span>Study Hub</span>
       </button>
       <button class="adm-tab-btn ${defaultTab==='stats'?'active':''}" id="tab-btn-stats" data-tab="stats" role="tab" aria-selected="${defaultTab==='stats'}" aria-controls="adminContent" onclick="window.LM_Admin.switchTab('stats')">
-        <span>📊 Statistics</span>
+        ${window.LM_Icons?.badge ? window.LM_Icons.badge('analytics', { size: 13, badgeClass: 'lm-ico-sm' }) : '<span>📊</span>'}<span>Statistics</span>
       </button>
       <button class="adm-tab-btn ${defaultTab==='appsettings'?'active':''}" id="tab-btn-appsettings" data-tab="appsettings" role="tab" aria-selected="${defaultTab==='appsettings'}" aria-controls="adminContent" onclick="window.LM_Admin.switchTab('appsettings')">
-        <span>🔧 App Settings</span>
+        ${window.LM_Icons?.badge ? window.LM_Icons.badge('settings', { size: 13, badgeClass: 'lm-ico-sm' }) : '<span>🔧</span>'}<span>App Settings</span>
       </button>
       <button class="adm-tab-btn ${defaultTab==='backup'?'active':''}" id="tab-btn-backup" data-tab="backup" role="tab" aria-selected="${defaultTab==='backup'}" aria-controls="adminContent" onclick="window.LM_Admin.switchTab('backup')">
-        <span>🗄️ Backup &amp; Sync</span>
+        ${window.LM_Icons?.badge ? window.LM_Icons.badge('cloud', { size: 13, badgeClass: 'lm-ico-sm' }) : '<span>🗄️</span>'}<span>Backup &amp; Sync</span>
       </button>
     </nav>
 

@@ -307,6 +307,12 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
 
     assert(fs.existsSync(path.resolve(ROOT, '.github/scripts/optimize_site.mjs')), 'CI optimize_site.mjs script must exist');
     assert(fs.existsSync(path.resolve(ROOT, 'tests/smoke_boot_ci.js')), 'CI headless smoke_boot_ci.js test must exist');
+
+    const indexHtml = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
+    assert(indexHtml.includes('id="bnav-loans"') && indexHtml.includes('data-lm-icon="loans"'), 'Bottom nav Loans tab must use semantic loans icon');
+    assert(indexHtml.includes('id="bnav-more"') && indexHtml.includes('data-lm-icon="menu"'), 'Bottom nav More tab must use staggered menu drawer icon');
+    const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
+    assert(commonCode.includes('isInvertedGivenDisbursement'), 'Common.js must heal historical inverted loan disbursement transactions on load');
   });
 
   suite.summary();

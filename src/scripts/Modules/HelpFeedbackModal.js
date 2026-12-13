@@ -1127,10 +1127,10 @@
 
         <div class="lm-help-tabs">
           <button class="lm-help-tab-btn ${_activeTab === 'faq' ? 'active' : ''}" id="lmTabFaqBtn">
-            <span>📚</span> Knowledge Base &amp; FAQs
+            ${window.LM_Icons?.badge ? window.LM_Icons.badge('book', { size: 14, badgeClass: 'lm-ico-sm' }) : '<span>📚</span>'} Knowledge Base &amp; FAQs
           </button>
           <button class="lm-help-tab-btn ${_activeTab === 'feedback' ? 'active' : ''}" id="lmTabFeedbackBtn">
-            <span>💬</span> Reviews, Suggestions &amp; Complaints
+            ${window.LM_Icons?.badge ? window.LM_Icons.badge('message-square', { size: 14, badgeClass: 'lm-ico-sm' }) : '<span>💬</span>'} Reviews, Suggestions &amp; Complaints
           </button>
         </div>
 

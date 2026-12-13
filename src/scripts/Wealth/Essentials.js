@@ -324,11 +324,11 @@ function showEssentialsPage() {
     </div>
 
     <div class="wealth-tabs fade-up fade-up-3">
-      <button class="wealth-tab ${activeTab==='health'     ?'active':''}" onclick="switchEssentialsTab('health')">Health</button>
-      <button class="wealth-tab ${activeTab==='goals'      ?'active':''}" onclick="switchEssentialsTab('goals')">Goals</button>
-      <button class="wealth-tab ${activeTab==='predictions'?'active':''}" onclick="switchEssentialsTab('predictions')">Predictions</button>
-      <button class="wealth-tab ${activeTab==='retirement' ?'active':''}" onclick="switchEssentialsTab('retirement')">Retirement</button>
-      <button class="wealth-tab ${activeTab==='debt'       ?'active':''}" onclick="switchEssentialsTab('debt')">Debt Payoff</button>
+      <button class="wealth-tab ${activeTab==='health'     ?'active':''}" onclick="switchEssentialsTab('health')">${window.LM_Icons?.svg ? window.LM_Icons.svg('shield-check', { size: 13 }) : ''}<span>Health</span></button>
+      <button class="wealth-tab ${activeTab==='goals'      ?'active':''}" onclick="switchEssentialsTab('goals')">${window.LM_Icons?.svg ? window.LM_Icons.svg('target', { size: 13 }) : ''}<span>Goals</span></button>
+      <button class="wealth-tab ${activeTab==='predictions'?'active':''}" onclick="switchEssentialsTab('predictions')">${window.LM_Icons?.svg ? window.LM_Icons.svg('sparkles', { size: 13 }) : ''}<span>Predictions</span></button>
+      <button class="wealth-tab ${activeTab==='retirement' ?'active':''}" onclick="switchEssentialsTab('retirement')">${window.LM_Icons?.svg ? window.LM_Icons.svg('flame', { size: 13 }) : ''}<span>Retirement</span></button>
+      <button class="wealth-tab ${activeTab==='debt'       ?'active':''}" onclick="switchEssentialsTab('debt')">${window.LM_Icons?.svg ? window.LM_Icons.svg('zap', { size: 13 }) : ''}<span>Debt Payoff</span></button>
     </div>
     <div id="essentials-tab-content" class="fade-up fade-up-4"></div>
     <div id="essentialModals"></div>`;

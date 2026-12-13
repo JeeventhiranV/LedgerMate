@@ -199,13 +199,23 @@
                 });
               }
             }
-          } else if (sourceModule === this.MODULES.LOANS && link.refType === this.REF_TYPES.LOAN_EMI) {
-            // Restore loan remaining balance
+          } else if (sourceModule === this.MODULES.LOANS && (link.refType === this.REF_TYPES.LOAN_EMI || link.refType === this.REF_TYPES.LOAN_REPAYMENT)) {
+            // Restore loan remaining balance when an EMI or repayment transaction is reverted
+            if (typeof state === 'object' && Array.isArray(state.emi_loans)) {
+              var emiLoan = state.emi_loans.find(l => String(l.id) === String(sourceId));
+              if (emiLoan) {
+                emiLoan.outstanding = _round2((Number(emiLoan.outstanding ?? emiLoan.remainingAmount) || 0) + amount);
+                emiLoan.remainingAmount = emiLoan.outstanding;
+                if (typeof window.put === 'function') await window.put('emi_loans', emiLoan);
+              }
+            }
             if (typeof state === 'object' && Array.isArray(state.loans)) {
-              var loan = state.loans.find(l => l.id === sourceId);
-              if (loan) {
-                loan.remainingAmount = _round2((Number(loan.remainingAmount || loan.amount) || 0) + amount);
-                if (typeof window.put === 'function') await window.put('loans', loan);
+              var pLoan = state.loans.find(l => String(l.id) === String(sourceId));
+              if (pLoan && Array.isArray(pLoan.repayments)) {
+                pLoan.repayments = pLoan.repayments.filter(r => String(r.linkedTxId) !== String(txId));
+                pLoan.collected = false;
+                pLoan.collectedAt = null;
+                if (typeof window.put === 'function') await window.put('loans', pLoan);
               }
             }
           }

@@ -619,11 +619,11 @@ function showWealthPage() {
     </div>
 
     <div class="wealth-tabs fade-up fade-up-3">
-      <button class="wealth-tab" onclick="switchWealthTab('assets')">Assets</button>
-      <button class="wealth-tab" onclick="switchWealthTab('liabilities')">Liabilities</button>
-      <button class="wealth-tab" onclick="switchWealthTab('loans')">Loans</button>
-      <button class="wealth-tab" onclick="switchWealthTab('networth')">Net Worth</button>
-      <button class="wealth-tab" onclick="switchWealthTab('allocation')">Allocation</button>
+      <button class="wealth-tab" onclick="switchWealthTab('assets')">${window.LM_Icons?.svg ? window.LM_Icons.svg('briefcase', { size: 13 }) : ''}<span>Assets</span></button>
+      <button class="wealth-tab" onclick="switchWealthTab('liabilities')">${window.LM_Icons?.svg ? window.LM_Icons.svg('credit-card', { size: 13 }) : ''}<span>Liabilities</span></button>
+      <button class="wealth-tab" onclick="switchWealthTab('loans')">${window.LM_Icons?.svg ? window.LM_Icons.svg('loans', { size: 13 }) : ''}<span>Loans</span></button>
+      <button class="wealth-tab" onclick="switchWealthTab('networth')">${window.LM_Icons?.svg ? window.LM_Icons.svg('gem', { size: 13 }) : ''}<span>Net Worth</span></button>
+      <button class="wealth-tab" onclick="switchWealthTab('allocation')">${window.LM_Icons?.svg ? window.LM_Icons.svg('pie-chart', { size: 13 }) : ''}<span>Allocation</span></button>
     </div>
 
     <div id="wealth-tab-content" class="fade-up fade-up-4"></div>
@@ -1666,19 +1666,20 @@ function renderWealthLoans(container) {
   const collectedPct = s.totalGiven > 0 ? Math.round((s.collectedGiven / s.totalGiven) * 100) : 0;
   const urgentCount = s.overdue.length + pm.dueSoonEmis.length;
 
+  const _wIco = (n, fb) => (window.LM_Icons?.svg ? window.LM_Icons.svg(n, { size: 14 }) : fb);
   const topActionBarHtml = `
     <div class="loan-command-header">
       <div class="loan-workspace-tabs" role="tablist">
-        <button type="button" class="loan-ws-tab ${activeMainTab === 'overview' ? 'active' : ''}" onclick="setLoanMainTab('overview')">📊 Overview</button>
-        <button type="button" class="loan-ws-tab ${activeMainTab === 'emi' ? 'active' : ''}" onclick="setLoanMainTab('emi')">🏦 Bank &amp; EMI (${emiLoans.length})</button>
-        <button type="button" class="loan-ws-tab ${activeMainTab === 'personal' ? 'active' : ''}" onclick="setLoanMainTab('personal')">🤝 Personal (${loans.length})</button>
-        <button type="button" class="loan-ws-tab ${activeMainTab === 'calculators' ? 'active' : ''}" onclick="setLoanMainTab('calculators')">🧮 Calculators</button>
+        <button type="button" class="loan-ws-tab ${activeMainTab === 'overview' ? 'active' : ''}" onclick="setLoanMainTab('overview')">${_wIco('analytics', '📊')}<span>Overview</span></button>
+        <button type="button" class="loan-ws-tab ${activeMainTab === 'emi' ? 'active' : ''}" onclick="setLoanMainTab('emi')">${_wIco('landmark', '🏦')}<span>Bank &amp; EMI (${emiLoans.length})</span></button>
+        <button type="button" class="loan-ws-tab ${activeMainTab === 'personal' ? 'active' : ''}" onclick="setLoanMainTab('personal')">${_wIco('loans', '🤝')}<span>Personal (${loans.length})</span></button>
+        <button type="button" class="loan-ws-tab ${activeMainTab === 'calculators' ? 'active' : ''}" onclick="setLoanMainTab('calculators')">${_wIco('calculator', '🧮')}<span>Calculators</span></button>
       </div>
       <div class="loan-command-actions">
-        <button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 12px;font-size:12px;" onclick="openAddLiabilityModal()">🏦 + EMI Loan</button>
-        <button type="button" class="lm-btn lm-btn-primary" style="padding:7px 12px;font-size:12px;" onclick="openAddLoanModal()">🤝 + Personal Loan</button>
-        ${window.LM_DebtOptimizer ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;color:#00f0ff;border-color:rgba(0,240,255,0.35);" onclick="window.LM_DebtOptimizer.showModal()">🎯 Optimizer</button>` : ''}
-        ${(loans.length + emiLoans.length) > 0 ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;" onclick="exportLoansCSV()" title="Export Loans to CSV">📥 CSV</button>` : ''}
+        <button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 12px;font-size:12px;" onclick="openAddLiabilityModal()">${_wIco('landmark', '🏦')}<span>+ EMI Loan</span></button>
+        <button type="button" class="lm-btn lm-btn-primary" style="padding:7px 12px;font-size:12px;" onclick="openAddLoanModal()">${_wIco('loans', '🤝')}<span>+ Personal Loan</span></button>
+        ${window.LM_DebtOptimizer ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;color:#00f0ff;border-color:rgba(0,240,255,0.35);" onclick="window.LM_DebtOptimizer.showModal()">${_wIco('compass', '🎯')}<span>Optimizer</span></button>` : ''}
+        ${(loans.length + emiLoans.length) > 0 ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;" onclick="exportLoansCSV()" title="Export Loans to CSV">${_wIco('download', '📥')}<span>CSV</span></button>` : ''}
       </div>
     </div>`;
 
@@ -1999,6 +2000,13 @@ function selectLoanModalType(type, prefix = '') {
 
   const iconEl = document.getElementById(prefix + 'loanModalHeaderIcon');
   if (iconEl) iconEl.textContent = type === 'given' ? '💸' : '📥';
+
+  const txHintEl = document.getElementById(prefix + 'loanTxLedgerHint');
+  if (txHintEl) {
+    txHintEl.textContent = type === 'given'
+      ? 'Logs Debit (−) outflow in Transactions Ledger'
+      : 'Logs Credit (+) inflow in Transactions Ledger';
+  }
 
   updateLoanFormState(prefix);
 }
@@ -2429,6 +2437,30 @@ function openRepayLoanModal(loanId) {
     }
 
     await put('loans', loan);
+
+    // Keep linked initial disbursement transaction in sync if user changed type, amount, account, date or category
+    if (Array.isArray(state.transactions)) {
+      const linkedTx = state.transactions.find(t =>
+        !t.deleted &&
+        t.interlink &&
+        t.interlink.sourceModule === 'loans' &&
+        String(t.interlink.sourceId) === String(loan.id) &&
+        (!Array.isArray(loan.repayments) || !loan.repayments.some(r => String(r.linkedTxId) === String(t.id))) &&
+        (t.interlink.refType === 'loan_disbursement' || (/^Loan (from|to|given to|taken from) /.test(String(t.note || ''))))
+      );
+      if (linkedTx) {
+        const isGiven = loan.type === 'given';
+        linkedTx.type = isGiven ? 'out' : 'in';
+        linkedTx.amount = Number(loan.amount) || linkedTx.amount;
+        linkedTx.account = loan.loanAccount || linkedTx.account || 'Cash';
+        linkedTx.category = loan.category || linkedTx.category || 'Loans';
+        linkedTx.date = loan.startDate || linkedTx.date;
+        linkedTx.note = `Loan ${isGiven ? 'given to' : 'taken from'} ${loan.person}${loan.note ? `: ${loan.note}` : ''}`;
+        linkedTx.interlink.refType = 'loan_disbursement';
+        linkedTx.updatedAt = new Date().toISOString();
+        try { await put('transactions', linkedTx); } catch (e) {}
+      }
+    }
     if (typeof autoBackup === 'function') autoBackup();
     if (typeof showToast === 'function') showToast(`Recorded repayment of ${fmtINR(repAmount)}!`, 'success');
     closeRepayLoanModal();
@@ -2759,7 +2791,7 @@ function openAddLoanModal(prefill = {}) {
                     <span class="loan-toggle-switch"></span>
                     <span class="loan-toggle-text">
                       <strong>💰 Record in Transactions Ledger</strong>
-                      <small style="color:var(--text-3);display:block;">Automatically log initial cash transfer</small>
+                      <small id="loanTxLedgerHint" style="color:var(--text-3);display:block;">Logs Debit (−) outflow in Transactions Ledger</small>
                     </span>
                   </label>
                 </div>
@@ -3148,6 +3180,30 @@ function openEditLoanModal(loan, onSaveCallback) {
     }
 
     await put('loans', loan);
+
+    // Keep linked initial disbursement transaction in sync if user changed type, amount, account, date or category
+    if (Array.isArray(state.transactions)) {
+      const linkedTx = state.transactions.find(t =>
+        !t.deleted &&
+        t.interlink &&
+        t.interlink.sourceModule === 'loans' &&
+        String(t.interlink.sourceId) === String(loan.id) &&
+        (!Array.isArray(loan.repayments) || !loan.repayments.some(r => String(r.linkedTxId) === String(t.id))) &&
+        (t.interlink.refType === 'loan_disbursement' || (/^Loan (from|to|given to|taken from) /.test(String(t.note || ''))))
+      );
+      if (linkedTx) {
+        const isGiven = loan.type === 'given';
+        linkedTx.type = isGiven ? 'out' : 'in';
+        linkedTx.amount = Number(loan.amount) || linkedTx.amount;
+        linkedTx.account = loan.loanAccount || linkedTx.account || 'Cash';
+        linkedTx.category = loan.category || linkedTx.category || 'Loans';
+        linkedTx.date = loan.startDate || linkedTx.date;
+        linkedTx.note = `Loan ${isGiven ? 'given to' : 'taken from'} ${loan.person}${loan.note ? `: ${loan.note}` : ''}`;
+        linkedTx.interlink.refType = 'loan_disbursement';
+        linkedTx.updatedAt = new Date().toISOString();
+        try { await put('transactions', linkedTx); } catch (e) {}
+      }
+    }
 
     if (typeof autoBackup === 'function') autoBackup();
     if (typeof showToast === 'function') showToast('✅ Loan details updated successfully', 'success');

@@ -194,5 +194,74 @@ require(path.resolve(ROOT, 'src/scripts/Modules/MonteCarloFIRE.js'));
     assert(container.innerHTML.includes('Interactive Bank EMI Calculator'), 'Calculators tab must render');
   });
 
+  await suite.it('Loan <-> Transactions Sync: Given loan logs Debit (out), Taken loan logs Credit (in), Settlement reverses', async () => {
+    const fs = require('fs');
+    const vm = require('vm');
+    const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
+    const startIdx = commonCode.indexOf('async function handleLoanTransaction(');
+    const endIdx = commonCode.indexOf('async function handleLoanTransaction_V1(');
+    assert(startIdx !== -1 && endIdx > startIdx, 'handleLoanTransaction must exist in Common.js');
+    const fnCode = commonCode.slice(startIdx, endIdx);
+
+    const ctxState = { transactions: [] };
+    const deletedIds = [];
+    let seq = 0;
+    const sandbox = {
+      state: ctxState,
+      uid: (p) => `${p}_${++seq}`,
+      nowISO1: () => '2026-12-13T10:00:00',
+      put: async (store, item) => item,
+      del: async (store, id) => { deletedIds.push(id); },
+      refreshRecentList: () => {},
+      renderAll: () => {},
+      localStorage: { getItem: () => null },
+      window: {
+        LM_Auth: { getCurrentUserId: () => 'u1' },
+        LM_InterlinkEngine: {
+          MODULES: { LOANS: 'loans' },
+          REF_TYPES: { LOAN_DISBURSEMENT: 'loan_disbursement', LOAN_REPAYMENT: 'loan_repayment', LOAN_EMI: 'loan_emi_payment' },
+          recordInterlinkedTx: async (params) => {
+            const tx = {
+              id: `tx_il_${++seq}`,
+              date: params.date,
+              type: params.type,
+              amount: params.amount,
+              account: params.account,
+              category: params.category,
+              note: params.note,
+              interlink: { sourceModule: params.sourceModule, sourceId: params.sourceId, refType: params.refType }
+            };
+            ctxState.transactions.push(tx);
+            return tx;
+          }
+        }
+      }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(fnCode, sandbox);
+
+    const givenLoan = { id: 'ln_given_1', type: 'given', person: 'Rohan', amount: 5000, loanAccount: 'HDFC', category: 'Friends', startDate: '2026-12-10', note: 'Trip advance' };
+    await sandbox.handleLoanTransaction(givenLoan, true);
+    assert.strictEqual(ctxState.transactions.length, 1);
+    assert.strictEqual(ctxState.transactions[0].type, 'out', 'Giving a loan must record a Debit (out) transaction, never Credit (in)');
+    assert(ctxState.transactions[0].note.startsWith('Loan given to Rohan'), `Expected Loan given note, got "${ctxState.transactions[0].note}"`);
+    assert.strictEqual(ctxState.transactions[0].interlink.refType, 'loan_disbursement');
+    assert.strictEqual(ctxState.transactions[0].date, '2026-12-10');
+
+    const takenLoan = { id: 'ln_taken_1', type: 'taken', person: 'Meera', amount: 12000, loanAccount: 'Cash', category: 'Personal', startDate: '2026-12-11', note: '' };
+    await sandbox.handleLoanTransaction(takenLoan, true);
+    assert.strictEqual(ctxState.transactions[1].type, 'in', 'Taking a loan must record a Credit (in) transaction');
+    assert(ctxState.transactions[1].note.startsWith('Loan taken from Meera'), `Expected Loan taken note, got "${ctxState.transactions[1].note}"`);
+
+    // Legacy settlement mode: collecting a given loan logs Credit (in)
+    await sandbox.handleLoanTransaction(givenLoan, true, 'settlement');
+    assert.strictEqual(ctxState.transactions[2].type, 'in', 'Collecting a given loan repayment must log Credit (in)');
+    assert(ctxState.transactions[2].note.startsWith('Loan repayment from Rohan'));
+
+    // Deleting the given loan removes the disbursement transaction cleanly while preserving settlement
+    await sandbox.handleLoanTransaction(givenLoan, false);
+    assert.strictEqual(deletedIds.length, 1);
+  });
+
   suite.summary();
 })();

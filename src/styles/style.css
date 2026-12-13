@@ -2025,15 +2025,15 @@ body.sidebar-open #voiceTxBtn {
   letter-spacing: 0.1px;
   line-height: 1;
 }
-.bnav-item.active .bnav-item.hub-center-btn .bnav-icon {
+.bnav-item.active.hub-center-btn .bnav-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 26px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, rgba(0, 240, 255, 0.16), rgba(99, 102, 241, 0.18));
-  border: 1px solid rgba(0, 240, 255, 0.32);
+  width: 44px;
+  height: 28px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.22), rgba(99, 102, 241, 0.24));
+  border: 1px solid rgba(0, 240, 255, 0.45);
   color: var(--teal);
   font-size: 16px;
 }
