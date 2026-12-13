@@ -207,11 +207,19 @@
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
   transform-origin: center;
 }
+.lm-ico-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+  user-select: none;
+  flex-shrink: 0;
+}
 .lm-ico-color {
   filter: drop-shadow(0 1.5px 4px var(--ico-glow, rgba(0, 212, 180, 0.28)));
-}
-:is(.sidebar-nav-item, .sidebar-nav-subitem, .bnav-item, .sm-bnav-item, .mod-card, .icon-btn, .topbar-user-menu-item):hover .lm-ico-color {
-  filter: drop-shadow(0 3px 8px var(--ico-glow, rgba(0, 212, 180, 0.45))) saturate(1.15);
 }
 
 @keyframes lmAnimRing {
@@ -306,7 +314,7 @@
   transform: translateX(-2px);
 }
 
-/* ── Bottom Navigation (Mobile Finance & Study) Vibrant Multi-Color Pill + Bounce + Sheen ── */
+/* ── Bottom Navigation (Mobile Finance & Study) Clean Color Emoji Pill + Bounce ── */
 #bottomNav .bnav-item .bnav-icon,
 #studyMobileBnav .sm-bnav-item .sm-bnav-icon {
   position: relative;
@@ -317,16 +325,15 @@
   width: 44px;
   height: 30px;
   border-radius: 11px;
-  background: linear-gradient(145deg, var(--ico-bg, rgba(255, 255, 255, 0.05)), rgba(255, 255, 255, 0.02));
-  border: 1px solid var(--ico-bd, rgba(255, 255, 255, 0.09));
-  color: var(--ico-c, var(--text-2, #cbd5e1));
-  opacity: 0.96;
+  background: transparent;
+  border: 1px solid transparent;
+  color: inherit;
+  opacity: 0.94;
   transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1),
               background 0.22s ease,
               border-color 0.22s ease,
               box-shadow 0.22s ease,
-              opacity 0.2s ease,
-              color 0.2s ease;
+              opacity 0.2s ease;
 }
 
 #bottomNav .bnav-item .bnav-icon::before,

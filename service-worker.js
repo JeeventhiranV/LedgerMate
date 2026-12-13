@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.54.0';
+const CACHE_VERSION = 'lm-v2.55.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 
 /* Critical shell & auth assets pre-cached synchronously during install (< 400ms) */
