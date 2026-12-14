@@ -905,6 +905,43 @@
   async function payAndCompleteReminder(id) {
     const rem = (state.reminders || []).find(r => String(r.id) === String(id));
     if (!rem) return;
+    const remIdStr = String(rem.id || '');
+
+    // Route Statement Day reminders to statement confirmation modal
+    if (remIdStr.startsWith('rem_cc_stmt_') && rem.cardId) {
+      if (window.LM_CreditCardsUI && typeof window.LM_CreditCardsUI.openCloseStatementModal === 'function') {
+        window.LM_CreditCardsUI.openCloseStatementModal(rem.cardId);
+      } else if (typeof showPage === 'function') {
+        showPage('credit-cards');
+      }
+      return;
+    }
+
+    // Route Credit Card Payment Due / CIBIL alerts through CreditCardsService.payCardBill so due balance & history stay accurate
+    if ((remIdStr.startsWith('rem_cc_') || remIdStr.startsWith('rem_cc_cibil_')) && rem.cardId && window.LM_CreditCardsService?.payCardBill) {
+      const card = window.LM_CreditCardsService.getCardById?.(rem.cardId);
+      const amt = Number(rem.amount || card?.statement_due || card?.current_due || 0);
+      if (amt > 0) {
+        const msg = `Pay "${rem.title}" for ${_fmtMoney(amt)} from ${rem.account || 'Bank'}? This will update your card balance & log a payment transaction.`;
+        const ok = window.LM_Dialog?.confirm
+          ? await window.LM_Dialog.confirm(msg, { title: 'Pay Credit Card Bill', confirmText: 'Pay Bill' })
+          : confirm(msg);
+        if (!ok) return;
+        await window.LM_CreditCardsService.payCardBill({
+          cardId: rem.cardId,
+          amount: amt,
+          paymentDate: _todayISO(),
+          accountId: rem.account || (state.dropdowns?.accounts?.[0]) || 'Bank',
+          recordAsTransaction: true
+        });
+        autoBackup();
+        syncRemindersToNative();
+        renderNotifications();
+        if (typeof renderAll === 'function') renderAll();
+        return;
+      }
+    }
+
     const amt = Number(rem.amount || 0);
     if (!(amt > 0)) {
       await toggleReminderCompleted(id);
@@ -951,6 +988,7 @@
 
     if (rem.completed && rem.id) {
       const remIdStr = String(rem.id);
+      if (rem.dueDate) rem.completedCycleDate = String(rem.dueDate).slice(0, 10);
       if (remIdStr.startsWith('rem_veh_oil_') && window.LM_VehicleService?.completeMaintenanceReminder) {
         try { await window.LM_VehicleService.completeMaintenanceReminder(rem.vehicleId || remIdStr.replace('rem_veh_oil_', ''), 'oil'); } catch (e) {}
       } else if (remIdStr.startsWith('rem_veh_srv_') && window.LM_VehicleService?.completeMaintenanceReminder) {
@@ -959,6 +997,8 @@
       if (rem.autoRepeat && rem.recurrence && rem.recurrence !== 'none') {
         await handleRecurringForReminder(rem);
       }
+    } else if (!rem.completed) {
+      delete rem.completedCycleDate;
     }
 
     await put('reminders', rem);
@@ -980,6 +1020,8 @@
       const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
       d.setDate(d.getDate() + Number(days));
       rem.dueDate = _toLocalYMD(d);
+      rem.userCustomized = true;
+      rem.lastSnoozedAt = new Date().toISOString();
       delete rem.lastAlerted;
       await put('reminders', rem);
       autoBackup();
@@ -1020,6 +1062,8 @@
     } else {
       return snoozeReminder(id, 1);
     }
+    rem.userCustomized = true;
+    rem.lastSnoozedAt = new Date().toISOString();
     delete rem.lastAlerted;
     await put('reminders', rem);
     autoBackup();
@@ -1703,21 +1747,47 @@
     }).filter(b => b.limit > 0 && b.pct >= 85);
 
     const cardsList = Array.isArray(state.credit_cards) ? state.credit_cards : [];
-    const compiledCards = cardsList.map(card => {
-      const dueInfo = window.LM_CreditCardsService?.getDueCountdown?.(card) || {};
-      const bal = Number(card.current_due ?? card.outstanding ?? card.currentBalance ?? 0);
+    const svc = window.LM_CreditCardsService;
+    const allCardsMeta = cardsList.filter(c => c && c.is_active !== false).map(card => {
+      const brk = svc?.getDueBreakdown ? svc.getDueBreakdown(card) : {
+        totalDue: Number(card.current_due ?? card.outstanding ?? card.currentBalance ?? 0),
+        statementDue: Number(card.statement_due ?? card.current_due ?? 0),
+        unbilledSpend: Number(card.unbilled_spend ?? 0),
+        payableDue: Number(card.statement_due ?? card.current_due ?? 0)
+      };
+      const dueInfo = svc?.getDueCountdown ? svc.getDueCountdown(card) : {};
+      const stmtInfo = svc?.getStatementCountdown ? svc.getStatementCountdown(card) : {};
+      const bal = brk.payableDue > 0 ? brk.payableDue : (brk.unbilledSpend > 0 ? 0 : brk.totalDue);
+      const limit = Math.max(0, Number(card.credit_limit || 0));
+      const utilPct = limit > 0 ? Math.round((brk.totalDue / limit) * 100) : 0;
+      const alertCfg = card.alert_settings || {};
       return {
         id: card.id || '',
+        reminderId: 'rem_cc_' + (card.id || ''),
+        stmtReminderId: 'rem_cc_stmt_' + (card.id || ''),
         name: ((card.bank_name ? card.bank_name + ' ' : '') + (card.card_name || card.name || 'Credit Card')).trim(),
         card_name: card.card_name || 'Credit Card',
         bank_name: card.bank_name || 'Bank',
         balance: bal,
-        current_due: bal,
+        statementDue: brk.statementDue,
+        unbilledSpend: brk.unbilledSpend,
+        current_due: brk.totalDue,
+        utilizationPct: utilPct,
+        autopay: !!card.autopay_enabled,
+        statementAlert: alertCfg.statementAlert !== false,
+        preStatementUtilAlert: alertCfg.preStatementUtilAlert !== false,
+        utilThresholdPct: Number(alertCfg.utilThresholdPct || 30),
         dueDate: (dueInfo.nextDueDate && dueInfo.nextDueDate !== 'N/A' && dueInfo.nextDueDate !== 'Cleared') ? dueInfo.nextDueDate : '',
         daysUntilDue: dueInfo.daysUntilDue ?? 999,
-        nextDueDate: dueInfo.nextDueDate || ''
+        nextDueDate: dueInfo.nextDueDate || '',
+        upcomingDueDate: dueInfo.upcomingDueDate || '',
+        nextStatementDate: (stmtInfo.nextStatementDate && stmtInfo.nextStatementDate !== 'N/A') ? stmtInfo.nextStatementDate : '',
+        daysUntilStatement: stmtInfo.daysUntilStatement ?? null,
+        statementClosedToday: !!(card.last_statement_closed_at && stmtInfo.nextStatementDate && card.last_statement_closed_at >= stmtInfo.nextStatementDate)
       };
-    }).filter(c => c.balance > 0 && c.dueDate);
+    });
+    const compiledCards = allCardsMeta.filter(c => c.balance > 0 && c.dueDate);
+    const compiledCardCycles = allCardsMeta.filter(c => c.nextStatementDate);
 
     const compiledLoans = (Array.isArray(state.loans) ? state.loans : [])
       .filter(l => l.type !== 'lent' && l.status !== 'settled' && (l.dueDate || l.nextDueDate))
@@ -1884,6 +1954,7 @@
     return {
       reminders: compiledReminders.concat(moduleMilestones).concat(studyReminders),
       creditCards: compiledCards,
+      cardCycles: compiledCardCycles,
       loans: compiledLoans,
       emiLoans: compiledEmis,
       budgets: compiledBudgets,
@@ -1918,15 +1989,34 @@
       let changed = false;
       for (const act of actions) {
         if (!act || !act.id) continue;
-        const rem = (state.reminders || []).find(r => String(r.id) === String(act.id));
+        const actIdStr = String(act.id);
+        let rem = (state.reminders || []).find(r => String(r.id) === actIdStr);
+        if (!rem) {
+          rem = (state.reminders || []).find(r => String(r.id) === 'rem_cc_' + actIdStr || String(r.id) === 'rem_cc_stmt_' + actIdStr);
+        }
         if (!rem) continue;
 
         if (act.type === 'mark_done' && !rem.completed) {
           rem.completed = true;
           rem.paid = true;
           rem.completedAt = new Date(act.timestamp || Date.now()).toISOString();
+          if (rem.dueDate) rem.completedCycleDate = String(rem.dueDate).slice(0, 10);
           const remIdStr = String(rem.id || '');
-          if (remIdStr.startsWith('rem_veh_oil_') && window.LM_VehicleService?.completeMaintenanceReminder) {
+          if (remIdStr.startsWith('rem_cc_') && !remIdStr.startsWith('rem_cc_stmt_') && !remIdStr.startsWith('rem_cc_cibil_') && rem.cardId && window.LM_CreditCardsService?.payCardBill) {
+            try {
+              const cardObj = window.LM_CreditCardsService.getCardById?.(rem.cardId);
+              const payAmt = Number(rem.amount || cardObj?.statement_due || cardObj?.current_due || 0);
+              if (payAmt > 0) {
+                await window.LM_CreditCardsService.payCardBill({
+                  cardId: rem.cardId,
+                  amount: payAmt,
+                  paymentDate: _todayISO(),
+                  accountId: rem.account || (state.dropdowns?.accounts?.[0]) || 'Bank',
+                  recordAsTransaction: true
+                });
+              }
+            } catch (e) {}
+          } else if (remIdStr.startsWith('rem_veh_oil_') && window.LM_VehicleService?.completeMaintenanceReminder) {
             try { await window.LM_VehicleService.completeMaintenanceReminder(rem.vehicleId || remIdStr.replace('rem_veh_oil_', ''), 'oil'); } catch (e) {}
           } else if (remIdStr.startsWith('rem_veh_srv_') && window.LM_VehicleService?.completeMaintenanceReminder) {
             try { await window.LM_VehicleService.completeMaintenanceReminder(rem.vehicleId || remIdStr.replace('rem_veh_srv_', ''), 'service'); } catch (e) {}
@@ -1940,6 +2030,8 @@
           const snoozeDt = new Date(act.timestamp);
           rem.dueDate = _toLocalYMD(snoozeDt);
           rem.time = _toLocalHM(snoozeDt);
+          rem.userCustomized = true;
+          rem.lastSnoozedAt = new Date().toISOString();
           delete rem.lastAlerted;
           await put('reminders', rem);
           changed = true;

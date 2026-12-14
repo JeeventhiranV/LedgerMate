@@ -58,6 +58,7 @@ public class LedgerMateDuesWidget extends AppWidgetProvider {
             try {
                 JSONObject payload = new JSONObject(jsonStr);
                 JSONArray cards = payload.optJSONArray("creditCards");
+                JSONArray cycles = payload.optJSONArray("cardCycles");
                 JSONArray loans = payload.optJSONArray("loans");
                 JSONArray emis = payload.optJSONArray("emiLoans");
                 JSONArray rems = payload.optJSONArray("reminders");
@@ -73,6 +74,28 @@ public class LedgerMateDuesWidget extends AppWidgetProvider {
                         double bal = c.optDouble("balance", c.optDouble("current_due", 0));
                         line1 = "💳 " + c.optString("name", "Card") + ": ₹" + Math.round(bal) + " (" + c.optString("dueDate", "Due") + ")";
                         line1Route = "./?route=credit-cards&id=" + c.optString("id", "") + "#page-credit-cards";
+                    }
+                } else if (cycles != null && cycles.length() > 0) {
+                    JSONObject nextStmt = null;
+                    int minStmtDays = 9999;
+                    for (int ci = 0; ci < cycles.length(); ci++) {
+                        JSONObject cy = cycles.optJSONObject(ci);
+                        if (cy == null || cy.optString("nextStatementDate", "").isEmpty()) continue;
+                        int sd = cy.optInt("daysUntilStatement", 999);
+                        if (sd < minStmtDays) {
+                            minStmtDays = sd;
+                            nextStmt = cy;
+                        }
+                    }
+                    if (nextStmt != null && minStmtDays <= 7) {
+                        line1 = "📄 " + nextStmt.optString("name", "Card") + " Statement: " + nextStmt.optString("nextStatementDate", "");
+                        line1Route = "./?route=credit-cards&id=" + nextStmt.optString("id", "") + "&act=stmt#page-credit-cards";
+                    } else if (rems != null && rems.length() > 0) {
+                        JSONObject r = rems.optJSONObject(0);
+                        if (r != null) {
+                            line1 = "⏰ " + r.optString("title", "Reminder") + " (" + r.optString("dueDate", "") + ")";
+                            line1Route = r.optString("route", "./?route=notifications");
+                        }
                     }
                 } else if (rems != null && rems.length() > 0) {
                     JSONObject r = rems.optJSONObject(0);

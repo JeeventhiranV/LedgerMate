@@ -11,26 +11,42 @@
   'use strict';
 
   function calculateLiquidity() {
-    // 1. Calculate liquid bank & cash balances (transfers between own accounts are net neutral)
-    const txs = (window.state && Array.isArray(window.state.transactions)) ? window.state.transactions : [];
-    let liquidCash = 0;
-    for (const t of txs) {
-      const amt = parseFloat(t.amount) || 0;
-      if (t.type === 'in' || t.type === 'income') liquidCash += amt;
-      else if (t.type === 'out' || t.type === 'expense') liquidCash -= amt;
-    }
-
-    // 2. Calculate pending credit card dues (prefer live state.credit_cards, fallback to service)
+    // 2. Collect active credit cards (used both for ccDues and to avoid double-counting card swipes against liquid bank cash)
     let ccDues = 0;
     const cards = (window.state && Array.isArray(window.state.credit_cards) && window.state.credit_cards.length > 0)
       ? window.state.credit_cards
       : ((window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getAllCards === 'function')
         ? window.LM_CreditCardsService.getAllCards()
         : (Array.isArray(window.state?.creditCards) ? window.state.creditCards : []));
+    const cardNameTokens = new Set();
     for (const c of cards) {
       if (c && c.is_active !== false) {
         ccDues += (parseFloat(c.current_due) || parseFloat(c.currentBalance) || parseFloat(c.statementDue) || 0);
+        const cn = String(c.card_name || c.name || '').toLowerCase().trim();
+        const bn = String(c.bank_name || '').toLowerCase().trim();
+        if (cn) cardNameTokens.add(cn);
+        if (bn && cn) cardNameTokens.add((bn + ' ' + cn).trim());
       }
+    }
+
+    const _isCreditCardSpendTx = (t) => {
+      if (!t || (t.type !== 'out' && t.type !== 'expense')) return false;
+      if (t.interlink && t.interlink.sourceModule === 'credit_cards' && t.interlink.refType === 'card_swipe') return true;
+      if (t.interlink && t.interlink.refType === 'card_bill') return false;
+      const cat = String(t.category || '').toLowerCase();
+      if (cat.includes('credit card payment') || cat === 'card bill') return false;
+      const acc = String(t.account || '').toLowerCase().trim();
+      if (t.cardId && acc !== 'bank') return true;
+      return acc && (acc.includes('credit card') || cardNameTokens.has(acc));
+    };
+
+    // 1. Calculate liquid bank & cash balances (transfers neutral; unpaid credit card swipes belong in ccDues, not deducted twice)
+    const txs = (window.state && Array.isArray(window.state.transactions)) ? window.state.transactions : [];
+    let liquidCash = 0;
+    for (const t of txs) {
+      const amt = parseFloat(t.amount) || 0;
+      if (t.type === 'in' || t.type === 'income') liquidCash += amt;
+      else if ((t.type === 'out' || t.type === 'expense') && !_isCreditCardSpendTx(t)) liquidCash -= amt;
     }
 
     // 3. Calculate upcoming commitments in next 15 days
@@ -46,9 +62,10 @@
       return isNaN(d.getTime()) ? null : d;
     };
 
-    // From reminders (check both completed & paid flags)
+    // From reminders (check both completed & paid flags; skip rem_cc_* already reflected in ccDues)
     const reminders = (window.state && Array.isArray(window.state.reminders)) ? window.state.reminders : [];
     for (const r of reminders) {
+      if (String(r.id || '').startsWith('rem_cc_')) continue;
       if (!(r.completed || r.paid) && r.dueDate) {
         const d = _parseDue(r.dueDate);
         if (d && d >= todayStart && d <= future15) {

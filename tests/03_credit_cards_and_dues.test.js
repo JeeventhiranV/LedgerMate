@@ -172,5 +172,140 @@ require(path.resolve(ROOT, 'src/scripts/Modules/UnifiedDuesTimeline.js'));
     assert(rec.best.graceDays >= 1 && rec.best.graceDays <= 60, 'Calculated graceDays must be valid');
   });
 
+  await suite.it('CreditCardsService: clamps 31st dates in short months & preserves upcoming schedule when cleared', () => {
+    const svc = window.LM_CreditCardsService;
+    const card31 = {
+      id: 'c_feb_clamp',
+      card_name: 'Feb Clamp Card',
+      credit_limit: 100000,
+      statement_due: 5000,
+      current_due: 5000,
+      statement_day: 31,
+      due_day: 31
+    };
+    const febRef = new Date(2026, 1, 10); // Feb 10, 2026 (non-leap)
+    const stmt = svc.getStatementCountdown(card31, febRef);
+    const due = svc.getDueCountdown(card31, febRef);
+    assert.strictEqual(stmt.nextStatementDate, '2026-02-28', 'Statement day 31 in Feb must clamp to Feb 28');
+    assert.strictEqual(due.nextDueDate, '2026-02-28', 'Due day 31 in Feb must clamp to Feb 28');
+
+    const clearedCard = { id: 'c_cleared', card_name: 'Cleared Card', credit_limit: 100000, current_due: 0, statement_due: 0, statement_day: 15, due_day: 31 };
+    const clearedDue = svc.getDueCountdown(clearedCard, febRef);
+    assert.strictEqual(clearedDue.isPaid, true, 'Zero balance card must be marked isPaid');
+    assert.strictEqual(clearedDue.upcomingDueDate, '2026-02-28', 'Cleared card must still compute upcoming clamped due date');
+  });
+
+  await suite.it('CreditCardsService: syncs statement + payment + CIBIL alerts and preserves snooze', async () => {
+    const svc = window.LM_CreditCardsService;
+    window.state = { credit_cards: [], reminders: [], dropdowns: { accounts: ['HDFC Bank'] } };
+    await svc.importData([
+      {
+        id: 'cc_cibil_test',
+        card_name: 'Sapphiro',
+        bank_name: 'ICICI',
+        credit_limit: 100000,
+        statement_due: 42000,
+        unbilled_spend: 0,
+        current_due: 42000, // 42% utilization >= 30% threshold
+        statement_day: 25,
+        due_day: 12,
+        alert_settings: { statementAlert: true, preStatementUtilAlert: true, utilThresholdPct: 30, alertTime: '09:30' }
+      },
+      {
+        id: 'cc_zero_test',
+        card_name: 'Flipkart Axis',
+        bank_name: 'Axis',
+        credit_limit: 80000,
+        statement_due: 0,
+        current_due: 0,
+        statement_day: 20,
+        due_day: 10
+      }
+    ]);
+
+    const payRem = window.state.reminders.find(r => r.id === 'rem_cc_cc_cibil_test');
+    const stmtRemZero = window.state.reminders.find(r => r.id === 'rem_cc_stmt_cc_zero_test');
+    const cibilRem = window.state.reminders.find(r => r.id === 'rem_cc_cibil_cc_cibil_test');
+    assert(payRem && !payRem.completed, 'Active bill reminder must exist');
+    assert(stmtRemZero && !stmtRemZero.completed, 'Statement date reminder must exist even when card balance is 0');
+    assert(cibilRem && !cibilRem.completed, 'Pre-statement CIBIL alert must trigger when utilization >= 30%');
+
+    // Simulate user snooze / customization
+    payRem.dueDate = '2099-12-30';
+    payRem.time = '18:45';
+    payRem.userCustomized = true;
+    payRem.lastSnoozedAt = new Date().toISOString();
+    await svc.syncReminders();
+    const afterSync = window.state.reminders.find(r => r.id === 'rem_cc_cc_cibil_test');
+    assert.strictEqual(afterSync.dueDate, '2099-12-30', 'syncReminders must preserve user snoozed date');
+    assert.strictEqual(afterSync.time, '18:45', 'syncReminders must preserve custom time');
+  });
+
+  await suite.it('CreditCardsService: separates unbilled swipes from billed statement due until cycle close', async () => {
+    const svc = window.LM_CreditCardsService;
+    window.state = { credit_cards: [], reminders: [], transactions: [], dropdowns: { accounts: ['SBI'] } };
+    await svc.importData([
+      {
+        id: 'cc_split_test',
+        card_name: 'Cashback SBI',
+        bank_name: 'SBI',
+        credit_limit: 200000,
+        statement_due: 10000,
+        unbilled_spend: 0,
+        current_due: 10000,
+        statement_day: 15,
+        due_day: 5
+      }
+    ]);
+
+    await svc.recordCardSwipe('cc_split_test', 4500, { billed: false });
+    let card = svc.getCardById('cc_split_test');
+    let brk = svc.getDueBreakdown(card);
+    assert.strictEqual(brk.statementDue, 10000, 'Statement due stays 10000 after unbilled swipe');
+    assert.strictEqual(brk.unbilledSpend, 4500, 'Unbilled spend increases to 4500');
+    assert.strictEqual(card.current_due, 14500, 'Total current_due becomes 14500');
+    assert.strictEqual(card.milestone_spent, 4500, 'Milestone spent increments on card swipe');
+
+    await svc.payCardBill({ cardId: 'cc_split_test', amount: 10000, accountId: 'SBI', recordAsTransaction: false });
+    card = svc.getCardById('cc_split_test');
+    brk = svc.getDueBreakdown(card);
+    assert.strictEqual(brk.statementDue, 0, 'Statement due clears to 0 when billed amount paid');
+    assert.strictEqual(brk.unbilledSpend, 4500, 'Unbilled spend remains intact until next statement');
+
+    await svc.closeStatementCycle('cc_split_test', 4500);
+    card = svc.getCardById('cc_split_test');
+    brk = svc.getDueBreakdown(card);
+    assert.strictEqual(brk.statementDue, 4500, 'Closing cycle converts unbilled spend into billed statement due');
+    assert.strictEqual(brk.unbilledSpend, 0, 'Unbilled spend resets to 0 on cycle close');
+  });
+
+  await suite.it('SafeToSpendWidget & UnifiedDuesTimeline: avoid CC double-counting and duplicate reminders', () => {
+    require(path.resolve(ROOT, 'src/scripts/Modules/SafeToSpendWidget.js'));
+    window.state = {
+      transactions: [
+        { id: 't_sal', type: 'in', amount: 50000, account: 'HDFC Bank', date: '2026-12-01' },
+        { id: 't_cc', type: 'out', amount: 8000, account: 'HDFC Regalia', cardId: 'cc_1', interlink: { sourceModule: 'credit_cards', refType: 'card_swipe' }, date: '2026-12-05' }
+      ],
+      credit_cards: [
+        { id: 'cc_1', bank_name: 'HDFC', card_name: 'Regalia', current_due: 8000, statement_due: 8000, due_day: 25, statement_day: 20, is_active: true }
+      ],
+      reminders: [
+        { id: 'rem_cc_cc_1', cardId: 'cc_1', title: 'Pay Regalia', amount: 8000, dueDate: '2026-12-25', completed: false }
+      ],
+      loans: [],
+      emi_loans: []
+    };
+
+    const liq = window.LM_SafeToSpend.calculate();
+    assert.strictEqual(liq.liquidCash, 50000, 'Card swipe must NOT subtract from liquid bank cash');
+    assert.strictEqual(liq.ccDues, 8000, 'Card liability must be 8000');
+    assert.strictEqual(liq.safeToSpend, 42000, 'Safe-To-Spend must be 50000 - 8000 = 42000 (not double-subtracted 34000)');
+
+    const dues = window.LM_UnifiedDues.getUpcomingDues(45);
+    const cardBillEntries = dues.filter(d => d.type === 'Credit Card');
+    assert.strictEqual(cardBillEntries.length, 1, 'UnifiedDuesTimeline must deduplicate cc_<id> vs rem_cc_<id>');
+    assert(dues.some(d => d.type === 'Card Statement'), 'UnifiedDuesTimeline must surface upcoming Card Statement date');
+  });
+
   suite.summary();
 })();

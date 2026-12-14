@@ -170,6 +170,8 @@
         if (targetPage === 'credit-cards') {
           if (id && act === 'pay' && window.LM_CreditCardsUI && typeof window.LM_CreditCardsUI.openPayModal === 'function') {
             window.LM_CreditCardsUI.openPayModal(id);
+          } else if (id && act === 'stmt' && window.LM_CreditCardsUI && typeof window.LM_CreditCardsUI.openCloseStatementModal === 'function') {
+            window.LM_CreditCardsUI.openCloseStatementModal(id);
           } else if (id) {
             var escCard = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(id) : String(id).replace(/"/g, '\\"');
             _flashElement('#ccFlipper_' + escCard + ', [data-card-id="' + escCard + '"]');

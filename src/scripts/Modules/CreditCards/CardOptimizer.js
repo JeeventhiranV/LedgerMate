@@ -31,6 +31,14 @@
     };
   }
 
+  function _clampedDayDate(year, month, day) {
+    var anchor = new Date(year, month, 1);
+    var y = anchor.getFullYear();
+    var m = anchor.getMonth();
+    var maxD = new Date(y, m + 1, 0).getDate();
+    return new Date(y, m, Math.min(Math.max(1, day), maxD));
+  }
+
   /**
    * Calculate interest-free days remaining for a card given statement billing day & due day
    * @param {number} billingDay - Day of the month billing statement generates (1-31)
@@ -46,29 +54,23 @@
     var curMonth = today.getMonth();
     var curDate = today.getDate();
 
-    // Determine when a purchase made TODAY will generate its statement
-    var targetStatementDate;
-    if (curDate <= bDay) {
-      // Swiped before or on statement day -> included in THIS month's statement
-      targetStatementDate = new Date(curYear, curMonth, bDay);
-    } else {
-      // Swiped after statement day -> included in NEXT month's statement (MAX GRACE PERIOD!)
-      targetStatementDate = new Date(curYear, curMonth + 1, bDay);
-    }
+    // Determine when a purchase made TODAY will generate its statement (clamped to month length)
+    var thisMonthStmt = _clampedDayDate(curYear, curMonth, bDay);
+    var targetStatementDate = (curDate <= thisMonthStmt.getDate())
+      ? thisMonthStmt
+      : _clampedDayDate(curYear, curMonth + 1, bDay);
 
-    // Determine the due date corresponding to targetStatementDate
+    // Determine the due date corresponding to targetStatementDate (clamped to month length)
     var targetDueDate;
     if (dDay > bDay) {
-      // Due day is later in the same month as statement (e.g. stmt 5th, due 25th)
-      targetDueDate = new Date(targetStatementDate.getFullYear(), targetStatementDate.getMonth(), dDay);
+      targetDueDate = _clampedDayDate(targetStatementDate.getFullYear(), targetStatementDate.getMonth(), dDay);
     } else {
-      // Due day is in the following month (e.g. stmt 15th, due 5th of next month)
-      targetDueDate = new Date(targetStatementDate.getFullYear(), targetStatementDate.getMonth() + 1, dDay);
+      targetDueDate = _clampedDayDate(targetStatementDate.getFullYear(), targetStatementDate.getMonth() + 1, dDay);
     }
 
     var startOfToday = new Date(curYear, curMonth, curDate);
     var diffMs = targetDueDate.getTime() - startOfToday.getTime();
-    var diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+    var diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
 
     return Math.max(1, diffDays);
   }

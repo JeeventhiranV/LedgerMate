@@ -2681,8 +2681,9 @@
   }
 
   // #1 Enterprise Multi-File Drag-and-Drop Statement Upload & Queue Center
-  function openStatementFilePicker() {
+  function openStatementFilePicker(opts) {
     if (typeof document === 'undefined') return;
+    opts = opts && typeof opts === 'object' ? opts : {};
     var existing = document.getElementById('lm-stmt-upload-modal');
     if (existing) existing.remove();
 
@@ -2695,7 +2696,7 @@
       <div style="background:var(--surface-card,#0c1026);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:18px;max-width:560px;width:100%;padding:24px;box-shadow:0 18px 48px rgba(0,0,0,0.65);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <div>
-            <h3 style="margin:0;font-size:17px;font-weight:700;color:#f1f5f9;">📥 Smart Bank &amp; Card Statement Importer</h3>
+            <h3 style="margin:0;font-size:17px;font-weight:700;color:#f1f5f9;">📥 ${opts.cardLabel ? _esc(opts.cardLabel) + ' Statement Importer' : 'Smart Bank &amp; Card Statement Importer'}</h3>
             <div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">Upload one or multiple PDF, Word, Excel, or CSV statements at once</div>
           </div>
           <button id="lm-up-close" style="background:none;border:none;color:#64748b;font-size:22px;cursor:pointer;">×</button>
@@ -2736,6 +2737,9 @@
         });
         modal.remove();
         if (combined && combined.transactions && combined.transactions.length) {
+          if (opts.targetAccount) combined._overrideTargetAccount = opts.targetAccount;
+          if (opts.defaultMode) combined._overrideDefaultMode = opts.defaultMode;
+          if (opts.isCreditCard) combined.isCreditCard = true;
           showImportModal(combined);
         }
       } catch (err) {

@@ -157,6 +157,7 @@
         return;
       }
 
+      var pendingSum = service.getPendingSummary();
       var summary = service.getSummary();
       var allCards = service.getAllCards();
 
@@ -182,12 +183,16 @@
         ? '<span style="color:var(--rose); font-weight:700;">' + summary.overdueCount + ' OVERDUE</span>'
         : summary.dueSoonCount > 0
           ? '<span style="color:var(--gold); font-weight:700;">' + summary.dueSoonCount + ' Due Soon</span>'
-          : '<span style="color:var(--emerald);">All Clear</span>';
+          : (pendingSum.statementTodayCount > 0
+            ? '<span style="color:#38bdf8; font-weight:700;">📄 ' + pendingSum.statementTodayCount + ' Stmt Today</span>'
+            : '<span style="color:var(--emerald);">All Clear</span>');
 
       // Speedometer calculations (Circumference ~ 175.93 for R=28)
       var circ = 175.93;
       var gaugeOffset = circ * (1 - Math.min(100, summary.utilizationPct) / 100);
       var gaugeTier = summary.utilizationPct < 10 ? 'Excellent' : summary.utilizationPct <= 30 ? 'Optimal' : summary.utilizationPct <= 50 ? 'Caution' : 'Critical';
+
+      var totalRewardPts = allCards.reduce(function (s, c) { return s + (parseInt(c.reward_points, 10) || 0); }, 0);
 
       var html = `
         <div class="cc-container">
@@ -227,17 +232,19 @@
             </div>
 
             <div class="cc-kpi-card" style="--kpi-accent: ${summary.totalCurrentDue > 0 ? 'var(--rose)' : 'var(--emerald)'};">
-              <div class="cc-kpi-label">Total Outstanding Due</div>
+              <div class="cc-kpi-label">Billed Due · Unbilled</div>
               <div class="cc-kpi-val blur-val" style="color: ${summary.totalCurrentDue > 0 ? 'var(--rose)' : 'var(--emerald)'};">
-                ${_fmtINR(summary.totalCurrentDue)}
+                ${_fmtINR(pendingSum.totalStatementDue)}
               </div>
-              <div class="cc-kpi-sub">Min Due: <span class="blur-val">${_fmtINR(summary.totalMinDue)}</span></div>
+              <div class="cc-kpi-sub">
+                Unbilled: <strong class="blur-val">${_fmtINR(pendingSum.totalUnbilledSpend)}</strong> · Min: <span class="blur-val">${_fmtINR(summary.totalMinDue)}</span>
+              </div>
             </div>
 
             <div class="cc-kpi-card" style="--kpi-accent: var(--emerald);">
               <div class="cc-kpi-label">Available Credit</div>
               <div class="cc-kpi-val blur-val" style="color: var(--emerald);">${_fmtINR(summary.totalAvailable)}</div>
-              <div class="cc-kpi-sub">Ready to swipe</div>
+              <div class="cc-kpi-sub">${totalRewardPts > 0 ? '🎁 ' + totalRewardPts.toLocaleString('en-IN') + ' Reward Pts' : 'Ready to swipe'}</div>
             </div>
 
             <!-- Credit Health Speedometer Gauge Card -->
@@ -261,6 +268,9 @@
               </div>
             </div>
           </div>
+
+          <!-- ─── All-Cards Billing & Statement Calendar Strip ─── -->
+          ${allCards.length > 0 ? this._renderBillingCalendarStrip(allCards, service) : ''}
 
           <!-- ─── "Which Card to Swipe Today?" Smart Grace Arbitrage Bar ─── -->
           ${allCards.length > 0 ? `
@@ -320,6 +330,89 @@
       if (window.LM_attachCardPhysics) {
         setTimeout(window.LM_attachCardPhysics, 50);
       }
+    },
+
+    /**
+     * Render chronological upcoming Statement Dates & Payment Due Dates across all cards
+     */
+    _renderBillingCalendarStrip: function (allCards, service) {
+      var events = [];
+      allCards.forEach(function (card) {
+        if (!card || card.is_active === false) return;
+        var brk = service.getDueBreakdown ? service.getDueBreakdown(card) : { payableDue: Number(card.current_due || 0), unbilledSpend: 0 };
+        var dueInfo = service.getDueCountdown(card);
+        var stmtInfo = service.getStatementCountdown(card);
+        var title = (card.card_name || 'Card');
+
+        if (stmtInfo.nextStatementDate && stmtInfo.nextStatementDate !== 'N/A') {
+          events.push({
+            sortDays: stmtInfo.daysUntilStatement != null ? stmtInfo.daysUntilStatement : 99,
+            date: stmtInfo.nextStatementDate,
+            days: stmtInfo.daysUntilStatement,
+            kind: 'stmt',
+            cls: 'is-stmt',
+            icon: '📄',
+            title: title + ' Statement',
+            sub: stmtInfo.isStatementToday ? 'Closes TODAY' : (stmtInfo.daysUntilStatement === 1 ? 'Tomorrow' : 'In ' + stmtInfo.daysUntilStatement + 'd'),
+            amount: brk.unbilledSpend > 0 ? 'Unbilled ' + _fmtINR(brk.unbilledSpend) : 'Cycle Close',
+            action: "window.LM_CreditCardsUI.openCloseStatementModal('" + card.id + "')"
+          });
+        }
+
+        var nextDue = brk.payableDue > 0 ? dueInfo.nextDueDate : dueInfo.upcomingDueDate;
+        var dDays = brk.payableDue > 0 ? dueInfo.daysUntilDue : dueInfo.daysUntilUpcomingDue;
+        if (nextDue && nextDue !== 'N/A' && nextDue !== 'Cleared') {
+          var cls = brk.payableDue > 0
+            ? (dueInfo.isOverdue ? 'is-overdue' : (dueInfo.isDueSoon || dueInfo.isDueToday) ? 'is-due-soon' : 'is-cleared')
+            : 'is-cleared';
+          events.push({
+            sortDays: dDays != null ? dDays : 99,
+            date: nextDue,
+            days: dDays,
+            kind: 'due',
+            cls: cls,
+            icon: brk.payableDue > 0 ? (dueInfo.isOverdue ? '🚨' : '💳') : '✅',
+            title: title + ' Due' + (card.autopay_enabled ? ' ⚡' : ''),
+            sub: brk.payableDue > 0 ? dueInfo.statusText : ('Cleared · Next ' + nextDue),
+            amount: brk.payableDue > 0 ? _fmtINR(brk.payableDue) : '₹0 Due',
+            action: brk.payableDue > 0
+              ? "window.LM_CreditCardsUI.showPayBillModal('" + card.id + "')"
+              : "window.LM_CreditCardsUI.openAlertSettingsModal('" + card.id + "')"
+          });
+        }
+      });
+
+      if (!events.length) return '';
+      events.sort(function (a, b) { return a.sortDays - b.sortDays; });
+
+      return `
+        <div class="cc-calendar-strip">
+          <div class="cc-calendar-strip-head">
+            <div class="cc-calendar-strip-title">
+              <span>🗓️</span> Billing &amp; Statement Schedule
+              <span style="font-size:10.5px; color:var(--text-3); font-weight:500;">(Click any event to Confirm Statement or Pay Bill)</span>
+            </div>
+            <button type="button" class="cc-btn-edit" style="padding:4px 10px; font-size:11px;" onclick="window.LM_CreditCardsUI.importCardStatement()">
+              📥 Import Card Statement
+            </button>
+          </div>
+          <div class="cc-calendar-events">
+            ${events.map(function (ev) {
+              return `
+                <div class="cc-cal-pill ${ev.cls}" onclick="${ev.action}">
+                  <div>
+                    <div style="font-size:11.5px; font-weight:700; color:var(--text);">${ev.icon} ${_escape(ev.title)}</div>
+                    <div style="font-size:10.5px; color:var(--text-3); margin-top:2px;">${_escape(ev.date)} · ${_escape(ev.sub)}</div>
+                  </div>
+                  <div style="font-size:11.5px; font-weight:800; color:${ev.cls === 'is-overdue' ? 'var(--rose)' : ev.kind === 'stmt' ? '#38bdf8' : 'var(--emerald)'}; white-space:nowrap;">
+                    ${ev.amount}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
     },
 
     /**
@@ -404,10 +497,12 @@
       var service = window.LM_CreditCardsService;
       var dueInfo = service.getDueCountdown(card);
       var stmtInfo = service.getStatementCountdown(card);
+      var brk = service.getDueBreakdown ? service.getDueBreakdown(card) : { totalDue: Number(card.current_due || 0), statementDue: Number(card.current_due || 0), unbilledSpend: 0, payableDue: Number(card.current_due || 0) };
+      var cycleTimeline = service.getCycleTimeline ? service.getCycleTimeline(card) : null;
 
       var limit = Number(card.credit_limit || 0);
-      var currentDue = Number(card.current_due || 0);
-      var available = Number(card.available_limit !== undefined ? card.available_limit : (limit - currentDue));
+      var currentDue = brk.totalDue;
+      var available = Number(card.available_limit !== undefined ? card.available_limit : Math.max(0, limit - currentDue));
       var minDue = Number(card.min_due || 0);
 
       var utilPct = limit > 0 ? Math.min(100, Math.round((currentDue / limit) * 1000) / 10) : 0;
@@ -434,8 +529,9 @@
         graceRemaining = window.LM_CardOptimizer.calculateRemainingGraceDays(stmtDay, dueDay);
       }
 
-      // Cycle progress estimation (0 to 100%)
-      var cycleProgressPct = Math.min(100, Math.max(5, Math.round((curDay / 30) * 100)));
+      // True billing cycle progress from lastStatementDate -> nextStatementDate
+      var cycleProgressPct = cycleTimeline ? cycleTimeline.progressPct : Math.min(100, Math.max(5, Math.round((curDay / 30) * 100)));
+      var dueMarkerPct = cycleTimeline ? cycleTimeline.dueMarkerPct : null;
 
       // Network badge styling
       var network = card.card_network || 'Visa';
@@ -448,6 +544,9 @@
       var milestoneTarget = Number(card.milestone_target || 0);
       var milestoneSpent = Number(card.milestone_spent || 0);
       var milestonePct = milestoneTarget > 0 ? Math.min(100, Math.round((milestoneSpent / milestoneTarget) * 100)) : 0;
+      var feeWaiverTarget = Number(card.fee_waiver_target || 0);
+      var feeWaiverPct = feeWaiverTarget > 0 ? Math.min(100, Math.round((milestoneSpent / feeWaiverTarget) * 100)) : 0;
+      var rewardPts = parseInt(card.reward_points, 10) || 0;
 
       return `
         <div class="cc-card-item">
@@ -519,7 +618,7 @@
                   </div>
                   <div class="cc-back-cvv-box" onclick="event.stopPropagation(); window.LM_CreditCardsUI.toggleCvv('${card.id}')" title="Click to reveal/hide CVV">
                     <span style="font-size:10px; color:#64748b; font-weight:700;">CVV</span>
-                    <span id="ccCvv_${card.id}">${card.cvv ? '•••' : '842'}</span>
+                    <span id="ccCvv_${card.id}">${card.cvv ? '•••' : 'Not Set'}</span>
                     <span style="font-size:11px;">👁️</span>
                   </div>
                 </div>
@@ -530,7 +629,7 @@
                     <span>Security &amp; Benefits</span>
                     <span>${card.international_enabled ? '🌐 International' : '🇮🇳 Domestic Only'}</span>
                   </div>
-                  <div>• 24x7 Bank Helpline: <strong>1800-425-0018</strong></div>
+                  <div>• Bank Helpline: <strong>${card.bank_helpline ? _escape(card.bank_helpline) : 'Not set (Edit card)'}</strong>${card.expiry_date ? ` · Exp: <strong>${_escape(card.expiry_date)}</strong>` : ''}</div>
                   <div>• Contactless Tap &amp; Pay: <strong>${card.contactless_enabled !== false ? 'Active' : 'Disabled'}</strong></div>
                   ${perks.length > 0 ? `<div>• Perks: <strong>${_escape(perks[0])}</strong></div>` : ''}
                 </div>
@@ -555,34 +654,47 @@
                 <span class="cc-cycle-title">
                   <span>📅</span> Billing Cycle Timeline
                 </span>
-                <span class="cc-cycle-countdown" style="background:${dueInfo.isOverdue ? 'rgba(251,113,133,0.2)' : 'rgba(56,189,248,0.15)'}; color:${dueInfo.isOverdue ? '#fb7185' : '#38bdf8'};">
-                  ${dueInfo.isOverdue ? dueInfo.statusText : (graceRemaining + 'd 0% Interest Window')}
+                <span class="cc-cycle-countdown" style="background:${dueInfo.isOverdue ? 'rgba(251,113,133,0.2)' : stmtInfo.isStatementToday ? 'rgba(56,189,248,0.2)' : 'rgba(56,189,248,0.15)'}; color:${dueInfo.isOverdue ? '#fb7185' : '#38bdf8'};">
+                  ${dueInfo.isOverdue ? dueInfo.statusText : (stmtInfo.isStatementToday ? '📄 Statement Generates Today!' : (graceRemaining + 'd 0% Interest Window'))}
                 </span>
               </div>
-              <div class="cc-cycle-track">
+              <div class="cc-cycle-track" style="position:relative;">
                 <div class="cc-cycle-fill" style="width:${cycleProgressPct}%;"></div>
-                <div class="cc-cycle-marker-dot" style="left:${cycleProgressPct}%;" title="Today is day ${curDay}"></div>
+                ${dueMarkerPct !== null ? `<div class="cc-cycle-due-marker" style="left:${dueMarkerPct}%;" title="Payment Due (${dueInfo.upcomingDueDate})"></div>` : ''}
+                <div class="cc-cycle-marker-dot" style="left:${cycleProgressPct}%;" title="Cycle progress: ${cycleProgressPct}%"></div>
               </div>
               <div class="cc-cycle-steps">
-                <span>Stmt: <strong>${stmtDay}th</strong></span>
-                <span>Active 0% Credit</span>
-                <span>Due: <strong>${dueDay}th</strong> (Min ${_fmtINR(minDue)})</span>
+                <span>Next Stmt: <strong>${stmtInfo.nextStatementDate !== 'N/A' ? stmtInfo.nextStatementDate : (stmtDay + 'th')}</strong> (${stmtInfo.daysUntilStatement === 0 ? 'Today' : (stmtInfo.daysUntilStatement + 'd')})</span>
+                <span>Next Due: <strong>${dueInfo.upcomingDueDate && dueInfo.upcomingDueDate !== 'N/A' ? dueInfo.upcomingDueDate : (dueDay + 'th')}</strong>${minDue > 0 ? ' · Min ' + _fmtINR(minDue) : ''}</span>
               </div>
             </div>
 
-            <!-- Outstanding Due & Countdown Badge -->
+            <!-- Outstanding Due, Billed/Unbilled Split & Countdown Badge -->
             <div class="cc-dues-row" style="margin-top:4px;">
               <div class="cc-due-amount-wrap">
-                <span class="cc-due-label">Current Outstanding</span>
+                <span class="cc-due-label">Current Outstanding ${card.autopay_enabled ? '<span style="color:#38bdf8; font-weight:700;">· ⚡ Auto-Pay</span>' : ''}</span>
                 <span class="cc-due-val blur-val" style="color: ${currentDue > 0 ? 'var(--rose)' : 'var(--emerald)'};">
                   ${_fmtINR(currentDue)}
                 </span>
+                ${(brk.unbilledSpend > 0 || brk.statementDue !== currentDue) ? `
+                  <div class="cc-split-pills">
+                    <span class="cc-split-chip">📄 Billed: <strong class="blur-val">${_fmtINR(brk.statementDue)}</strong></span>
+                    <span class="cc-split-chip">🧾 Unbilled: <strong class="blur-val">${_fmtINR(brk.unbilledSpend)}</strong></span>
+                  </div>
+                ` : ''}
               </div>
               <div class="cc-countdown-badge ${dueInfo.isPaid ? 'badge-paid' : dueInfo.isOverdue ? 'badge-overdue' : (dueInfo.isDueSoon || dueInfo.isDueToday) ? 'badge-duesoon' : 'badge-dueok'}">
                 <span>${badgeIcon}</span>
                 <span>${dueInfo.statusText}</span>
               </div>
             </div>
+
+            ${(rewardPts > 0 || feeWaiverTarget > 0 || Number(card.annual_fee || 0) > 0) ? `
+              <div class="cc-split-pills" style="margin-top:2px;">
+                ${rewardPts > 0 ? `<span class="cc-split-chip">🎁 <strong>${rewardPts.toLocaleString('en-IN')}</strong> pts</span>` : ''}
+                ${feeWaiverTarget > 0 ? `<span class="cc-split-chip">🛡️ Fee Waiver: <strong>${feeWaiverPct}%</strong> (<span class="blur-val">${_fmtINR(milestoneSpent)}</span>/${_fmtINR(feeWaiverTarget)})</span>` : (Number(card.annual_fee || 0) > 0 ? `<span class="cc-split-chip">Annual Fee: <span class="blur-val">${_fmtINR(card.annual_fee)}</span></span>` : '')}
+              </div>
+            ` : ''}
 
             <!-- Utilization Progress Bar -->
             <div class="cc-util-wrap">
@@ -645,9 +757,18 @@
             ` : ''}
 
             <!-- Card Actions Row -->
-            <div class="cc-actions-row">
+            <div class="cc-actions-row" style="flex-wrap:wrap;">
               <button class="cc-btn-pay" onclick="window.LM_CreditCardsUI.showPayBillModal('${card.id}')">
                 💳 Pay Bill
+              </button>
+              <button class="cc-btn-edit" onclick="window.LM_CreditCardsUI.openCloseStatementModal('${card.id}')" title="Confirm Statement Bill / Close Billing Cycle">
+                📄 Statement
+              </button>
+              <button class="cc-btn-edit" onclick="window.LM_CreditCardsUI.openAlertSettingsModal('${card.id}')" title="Statement, Due Date & CIBIL Alert Preferences">
+                🔔 Alerts
+              </button>
+              <button class="cc-btn-edit" onclick="window.LM_CreditCardsUI.importCardStatement('${card.id}')" title="Import Card Statement PDF/CSV">
+                📥 Import
               </button>
               <button class="cc-btn-edit" onclick="window.LM_CreditCardsUI.showSpendSimulator('${card.id}')" title="Simulate Spend on this Card">
                 ⚡ Simulate
@@ -683,11 +804,12 @@
      * Reset lounge visits on card
      */
     resetLoungeVisits: async function (cardId) {
-      if (confirm('Reset lounge visits to 0 for a new quarter?')) {
-        if (window.LM_CreditCardsService) {
-          await window.LM_CreditCardsService.resetLoungeVisits(cardId);
-          this.render();
-        }
+      var ok = window.LM_Dialog?.confirm
+        ? await window.LM_Dialog.confirm('Reset lounge visits to 0 for a new quarter?', { title: 'Reset Lounge Visits', confirmText: 'Reset' })
+        : confirm('Reset lounge visits to 0 for a new quarter?');
+      if (ok && window.LM_CreditCardsService) {
+        await window.LM_CreditCardsService.resetLoungeVisits(cardId);
+        this.render();
       }
     },
 
@@ -833,39 +955,67 @@
       var card = window.LM_CreditCardsService?.getCardById(cardId);
       if (!card || amt <= 0) return;
 
-      var newDue = Number(card.current_due || 0) + amt;
-      var newAvail = Number(card.credit_limit || 0) - newDue;
-      await window.LM_CreditCardsService.updateCard(cardId, {
-        current_due: newDue,
-        available_limit: newAvail
-      });
+      var now = new Date();
+      var todayYMD = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+      var cardTitle = ((card.bank_name ? card.bank_name + ' ' : '') + (card.card_name || 'Credit Card')).trim();
 
-      var tx = {
-        id: typeof uid === 'function' ? uid('tx') : ('tx_' + Date.now()),
-        date: new Date().toISOString().split('T')[0],
-        type: 'out',
-        amount: amt,
-        category: cat,
-        account: card.card_name || 'Credit Card',
-        note: 'Credit Card Swipe - ' + card.card_name + ' (•••• ' + (card.last_4_digits || '0000') + ')',
-        profile: window.LM_Auth?.getCurrentUserId?.() || 'default',
-        createdAt: new Date().toISOString()
-      };
+      if (typeof window.LM_CreditCardsService.recordCardSwipe === 'function') {
+        await window.LM_CreditCardsService.recordCardSwipe(cardId, amt, { billed: false });
+      } else {
+        var newDue = Number(card.current_due || 0) + amt;
+        var newAvail = Math.max(0, Number(card.credit_limit || 0) - newDue);
+        await window.LM_CreditCardsService.updateCard(cardId, {
+          current_due: newDue,
+          available_limit: newAvail
+        });
+      }
 
-      if (typeof window.put === 'function') {
-        try { await window.put('transactions', tx); } catch (e) {}
+      if (window.LM_InterlinkEngine && typeof window.LM_InterlinkEngine.recordInterlinkedTx === 'function') {
+        await window.LM_InterlinkEngine.recordInterlinkedTx({
+          sourceModule: window.LM_InterlinkEngine.MODULES.CREDIT_CARDS,
+          sourceId: card.id,
+          refType: window.LM_InterlinkEngine.REF_TYPES.CARD_SWIPE,
+          entityName: cardTitle + ' (•••• ' + (card.last_4_digits || '0000') + ')',
+          date: todayYMD,
+          type: 'out',
+          amount: amt,
+          category: cat,
+          account: cardTitle,
+          note: 'Credit Card Swipe - ' + cardTitle + ' (•••• ' + (card.last_4_digits || '0000') + ')',
+          extraData: { cardId: card.id, last4: card.last_4_digits }
+        });
+      } else {
+        var tx = {
+          id: typeof uid === 'function' ? uid('tx') : ('tx_' + Date.now()),
+          date: todayYMD,
+          type: 'out',
+          amount: amt,
+          category: cat,
+          account: cardTitle,
+          cardId: card.id,
+          note: 'Credit Card Swipe - ' + cardTitle + ' (•••• ' + (card.last_4_digits || '0000') + ')',
+          profile: window.LM_Auth?.getCurrentUserId?.() || 'default',
+          createdAt: new Date().toISOString()
+        };
+
+        if (typeof window.put === 'function') {
+          try { await window.put('transactions', tx); } catch (e) {}
+        }
+        if (typeof state === 'object' && Array.isArray(state.transactions)) {
+          state.transactions.push(tx);
+        }
+        if (window.LM_Bus) {
+          window.LM_Bus.emit('lm:data:changed', { store: 'transactions' });
+        }
       }
-      if (typeof state === 'object' && Array.isArray(state.transactions)) {
-        state.transactions.push(tx);
-      }
+
       if (window.LM_Bus) {
-        window.LM_Bus.emit('lm:data:changed', { store: 'transactions' });
+        window.LM_Bus.emit('lm:card:updated', { cardId: card.id, action: 'swipe' });
       }
-
       this.closeModal('ccSimulatorModal');
       this.render();
       if (typeof showToast === 'function') {
-        showToast('✅ Recorded ₹' + amt.toLocaleString('en-IN') + ' spend on ' + card.card_name, 'success');
+        showToast('✅ Recorded ₹' + amt.toLocaleString('en-IN') + ' swipe on ' + card.card_name + ' (Unbilled Cycle)', 'success');
       }
     },
 
@@ -992,8 +1142,18 @@
                 </div>
 
                 <div class="cc-form-group">
-                  <label for="ccCurrentDue">Current Outstanding Due (₹)</label>
-                  <input type="number" id="ccCurrentDue" class="cc-input" step="1" min="0" placeholder="e.g. 24500" value="${card?.current_due || 0}">
+                  <label for="ccStatementDue">Billed Statement Due (₹)</label>
+                  <input type="number" id="ccStatementDue" class="cc-input" step="1" min="0" placeholder="Due on bill due date" value="${card ? (card.statement_due ?? card.current_due ?? 0) : 0}">
+                </div>
+
+                <div class="cc-form-group">
+                  <label for="ccUnbilledSpend">Unbilled Current Cycle Spend (₹)</label>
+                  <input type="number" id="ccUnbilledSpend" class="cc-input" step="1" min="0" placeholder="Post-statement swipes" value="${card?.unbilled_spend || 0}">
+                </div>
+
+                <div class="cc-form-group">
+                  <label for="ccMinDue">Minimum Amount Due (₹)</label>
+                  <input type="number" id="ccMinDue" class="cc-input" step="1" min="0" placeholder="Auto 5% if blank" value="${card?.min_due !== undefined ? card.min_due : ''}">
                 </div>
 
                 <div class="cc-form-group">
@@ -1004,6 +1164,36 @@
                 <div class="cc-form-group">
                   <label for="ccDueDay">Payment Due Day (1-31) *</label>
                   <input type="number" id="ccDueDay" class="cc-input" min="1" max="31" placeholder="e.g. 5" required value="${card?.due_day || 5}">
+                </div>
+
+                <div class="cc-form-group">
+                  <label for="ccRewardPts">Reward Points Balance</label>
+                  <input type="number" id="ccRewardPts" class="cc-input" min="0" placeholder="e.g. 4250" value="${card?.reward_points || 0}">
+                </div>
+
+                <div class="cc-form-group">
+                  <label for="ccFeeWaiver">Annual Fee Waiver Target (₹)</label>
+                  <input type="number" id="ccFeeWaiver" class="cc-input" step="5000" min="0" placeholder="e.g. 200000" value="${card?.fee_waiver_target || 0}">
+                </div>
+
+                <div class="cc-form-group">
+                  <label for="ccAnnualFee">Annual Fee (₹)</label>
+                  <input type="number" id="ccAnnualFee" class="cc-input" min="0" placeholder="e.g. 1000" value="${card?.annual_fee || 0}">
+                </div>
+
+                <div class="cc-form-group">
+                  <label for="ccHelpline">Bank Card Helpline</label>
+                  <input type="text" id="ccHelpline" class="cc-input" placeholder="e.g. 1800-202-6161" value="${_escape(card?.bank_helpline || '')}">
+                </div>
+
+                <div class="cc-form-group">
+                  <label for="ccExpiryDate">Card Expiry (MM/YY)</label>
+                  <input type="text" id="ccExpiryDate" class="cc-input" maxlength="7" placeholder="e.g. 08/29" value="${_escape(card?.expiry_date || '')}">
+                </div>
+
+                <div class="cc-form-group" style="display:flex; align-items:center; gap:8px; padding-top:18px;">
+                  <input type="checkbox" id="ccAutopay" ${card?.autopay_enabled ? 'checked' : ''} style="accent-color:var(--teal); width:16px; height:16px;">
+                  <label for="ccAutopay" style="margin:0; cursor:pointer; font-weight:600; font-size:12px;">⚡ Auto-Pay / NACH Enabled</label>
                 </div>
 
                 <!-- Luxury Perks & Lounge Fields -->
@@ -1088,9 +1278,21 @@
       var network = document.getElementById('ccNetwork')?.value || 'Visa';
       var last4 = document.getElementById('ccLast4')?.value?.trim();
       var limit = parseFloat(document.getElementById('ccLimit')?.value) || 0;
-      var currentDue = parseFloat(document.getElementById('ccCurrentDue')?.value) || 0;
-      var stmtDay = parseInt(document.getElementById('ccStmtDay')?.value, 10) || 15;
-      var dueDay = parseInt(document.getElementById('ccDueDay')?.value, 10) || 5;
+      var statementDue = Math.max(0, parseFloat(document.getElementById('ccStatementDue')?.value) || 0);
+      var unbilledSpend = Math.max(0, parseFloat(document.getElementById('ccUnbilledSpend')?.value) || 0);
+      var currentDue = Math.round((statementDue + unbilledSpend) * 100) / 100;
+      var minDueRaw = document.getElementById('ccMinDue')?.value;
+      var minDue = (minDueRaw !== undefined && minDueRaw !== '' && !isNaN(Number(minDueRaw)))
+        ? Math.max(0, parseFloat(minDueRaw))
+        : Math.round(statementDue * 0.05);
+      var stmtDay = Math.min(31, Math.max(1, parseInt(document.getElementById('ccStmtDay')?.value, 10) || 15));
+      var dueDay = Math.min(31, Math.max(1, parseInt(document.getElementById('ccDueDay')?.value, 10) || 5));
+      var rewardPoints = Math.max(0, parseInt(document.getElementById('ccRewardPts')?.value, 10) || 0);
+      var feeWaiverTarget = Math.max(0, parseFloat(document.getElementById('ccFeeWaiver')?.value) || 0);
+      var annualFee = Math.max(0, parseFloat(document.getElementById('ccAnnualFee')?.value) || 0);
+      var bankHelpline = document.getElementById('ccHelpline')?.value?.trim() || '';
+      var expiryDate = document.getElementById('ccExpiryDate')?.value?.trim() || '';
+      var autopayEnabled = !!document.getElementById('ccAutopay')?.checked;
       var theme = document.getElementById('ccSelectedTheme')?.value || 'theme-midnight';
       var notes = document.getElementById('ccNotes')?.value?.trim();
       var cvv = document.getElementById('ccCvv')?.value?.trim();
@@ -1118,10 +1320,18 @@
         card_network: network,
         last_4_digits: last4,
         credit_limit: limit,
+        statement_due: statementDue,
+        unbilled_spend: unbilledSpend,
         current_due: currentDue,
-        min_due: Math.round(currentDue * 0.05),
+        min_due: minDue,
         statement_day: stmtDay,
         due_day: dueDay,
+        autopay_enabled: autopayEnabled,
+        reward_points: rewardPoints,
+        annual_fee: annualFee,
+        fee_waiver_target: feeWaiverTarget,
+        bank_helpline: bankHelpline,
+        expiry_date: expiryDate,
         color_theme: theme,
         notes: notes,
         cvv: cvv,
@@ -1167,12 +1377,15 @@
     },
 
     showPayBillModal: function (cardId) {
-      var card = window.LM_CreditCardsService?.getCardById(cardId);
+      var svc = window.LM_CreditCardsService;
+      var card = svc?.getCardById(cardId);
       if (!card) return;
 
-      var currentDue = Number(card.current_due || 0);
-      var minDue = Number(card.min_due || Math.round(currentDue * 0.05));
-      var halfDue = Math.round(currentDue / 2);
+      var brk = svc.getDueBreakdown ? svc.getDueBreakdown(card) : { totalDue: Number(card.current_due || 0), statementDue: Number(card.current_due || 0), unbilledSpend: 0, payableDue: Number(card.current_due || 0) };
+      var currentDue = brk.totalDue;
+      var defaultPay = brk.payableDue > 0 ? brk.payableDue : currentDue;
+      var minDue = Number(card.min_due || Math.round(defaultPay * 0.05));
+      var halfDue = Math.round(defaultPay / 2);
 
       var accounts = (typeof state === 'object' && state.dropdowns?.accounts) || ['Bank', 'Cash'];
 
@@ -1185,7 +1398,8 @@
         document.body.appendChild(modalContainer);
       }
 
-      var todayISO = new Date().toISOString().split('T')[0];
+      var nowDt = new Date();
+      var todayISO = nowDt.getFullYear() + '-' + String(nowDt.getMonth() + 1).padStart(2, '0') + '-' + String(nowDt.getDate()).padStart(2, '0');
 
       modalContainer.innerHTML = `
         <div class="modal-overlay show" id="ccPayModal" style="display:flex;">
@@ -1196,7 +1410,7 @@
                   💳 Pay Credit Card Bill
                 </h2>
                 <div style="font-size: 12px; color:var(--text-3); margin-top:2px;">
-                  ${_escape(card.bank_name)} ${_escape(card.card_name)} (•••• ${_escape(card.last_4_digits || '0000')})
+                  ${_escape(card.bank_name)} ${_escape(card.card_name)} (•••• ${_escape(card.last_4_digits || '0000')})${card.autopay_enabled ? ' · ⚡ Auto-Pay' : ''}
                 </div>
               </div>
               <button type="button" onclick="window.LM_CreditCardsUI.closeModal('ccPayModal')" style="background:none; border:none; font-size:24px; color:var(--text-3); cursor:pointer; padding:4px 8px;" aria-label="Close">&times;</button>
@@ -1205,10 +1419,11 @@
             <!-- Dues Info Box -->
             <div style="background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center;">
               <div>
-                <div style="font-size: 11px; color: var(--text-3);">Total Outstanding</div>
-                <div class="blur-val" style="font-size: 1.4rem; font-weight: 700; color: ${currentDue > 0 ? 'var(--rose)' : 'var(--emerald)'}; font-family: var(--font-m);">
-                  ${_fmtINR(currentDue)}
+                <div style="font-size: 11px; color: var(--text-3);">${brk.unbilledSpend > 0 ? 'Billed Statement Due' : 'Total Outstanding'}</div>
+                <div class="blur-val" style="font-size: 1.4rem; font-weight: 700; color: ${defaultPay > 0 ? 'var(--rose)' : 'var(--emerald)'}; font-family: var(--font-m);">
+                  ${_fmtINR(defaultPay)}
                 </div>
+                ${brk.unbilledSpend > 0 ? `<div style="font-size:10.5px; color:var(--text-3);">+ Unbilled: <span class="blur-val">${_fmtINR(brk.unbilledSpend)}</span> (Total ${_fmtINR(currentDue)})</div>` : ''}
               </div>
               <div style="text-align:right;">
                 <div style="font-size: 11px; color: var(--text-3);">Minimum Due</div>
@@ -1223,15 +1438,20 @@
               <div style="margin-bottom: 14px;">
                 <label style="font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; display:block;">Quick Select Presets</label>
                 <div style="display:flex; gap: 8px; flex-wrap:wrap;">
-                  <button type="button" class="cc-filter-pill active" onclick="document.getElementById('ccPayAmount').value = '${currentDue}';">
-                    Full Due (${_fmtINR(currentDue)})
+                  <button type="button" class="cc-filter-pill active" onclick="document.getElementById('ccPayAmount').value = '${defaultPay}';">
+                    ${brk.unbilledSpend > 0 ? 'Statement Due' : 'Full Due'} (${_fmtINR(defaultPay)})
                   </button>
-                  ${minDue > 0 && minDue < currentDue ? `
+                  ${brk.unbilledSpend > 0 && currentDue > defaultPay ? `
+                    <button type="button" class="cc-filter-pill" onclick="document.getElementById('ccPayAmount').value = '${currentDue}';">
+                      Total incl. Unbilled (${_fmtINR(currentDue)})
+                    </button>
+                  ` : ''}
+                  ${minDue > 0 && minDue < defaultPay ? `
                     <button type="button" class="cc-filter-pill" onclick="document.getElementById('ccPayAmount').value = '${minDue}';">
                       Min Due (${_fmtINR(minDue)})
                     </button>
                   ` : ''}
-                  ${halfDue > 0 && halfDue < currentDue ? `
+                  ${halfDue > 0 && halfDue < defaultPay ? `
                     <button type="button" class="cc-filter-pill" onclick="document.getElementById('ccPayAmount').value = '${halfDue}';">
                       50% (${_fmtINR(halfDue)})
                     </button>
@@ -1241,7 +1461,7 @@
 
               <div class="cc-form-group" style="margin-bottom: 14px;">
                 <label for="ccPayAmount">Payment Amount (₹) *</label>
-                <input type="number" id="ccPayAmount" class="cc-input" step="1" min="1" max="${Math.max(1, currentDue * 2)}" value="${currentDue}" required>
+                <input type="number" id="ccPayAmount" class="cc-input" step="1" min="1" max="${Math.max(1, currentDue * 2)}" value="${defaultPay}" required>
               </div>
 
               <div class="cc-form-group" style="margin-bottom: 14px;">
@@ -1362,6 +1582,228 @@
     },
 
     /**
+     * Launch Statement Parser pre-targeted to a specific credit card (or general card upload)
+     */
+    importCardStatement: function (cardId) {
+      var card = cardId ? window.LM_CreditCardsService?.getCardById(cardId) : null;
+      if (window.LM_StatementParser && typeof window.LM_StatementParser.openFilePicker === 'function') {
+        var targetAcc = card ? ((card.bank_name ? card.bank_name + ' ' : '') + (card.card_name || 'Credit Card')).trim() : '';
+        window.LM_StatementParser.openFilePicker({
+          targetAccount: targetAcc || undefined,
+          cardLabel: targetAcc || 'Credit Card',
+          isCreditCard: true
+        });
+      } else if (typeof showToast === 'function') {
+        showToast('Statement importer is still loading…', 'info');
+      }
+    },
+
+    /**
+     * Open Statement Generation / Close Cycle Modal so users confirm billed statement & roll unbilled spends
+     */
+    openCloseStatementModal: function (cardId) {
+      var svc = window.LM_CreditCardsService;
+      var card = svc?.getCardById(cardId);
+      if (!card) return;
+      var brk = svc.getDueBreakdown ? svc.getDueBreakdown(card) : { statementDue: Number(card.current_due || 0), unbilledSpend: 0, totalDue: Number(card.current_due || 0) };
+      var stmtInfo = svc.getStatementCountdown(card);
+      var dueInfo = svc.getDueCountdown(card);
+      var suggestedBill = Math.round((brk.statementDue + brk.unbilledSpend) * 100) / 100;
+
+      var modalContainer = document.getElementById('creditCardModals');
+      if (!modalContainer) {
+        modalContainer = document.createElement('div');
+        modalContainer.id = 'creditCardModals';
+        document.body.appendChild(modalContainer);
+      } else if (modalContainer.parentNode !== document.body) {
+        document.body.appendChild(modalContainer);
+      }
+
+      modalContainer.innerHTML = `
+        <div class="modal-overlay show" id="ccCloseStmtModal" style="display:flex;">
+          <div class="modal-box glass" style="max-width:480px; width:95%; padding:24px; border-radius:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:12px;">
+              <div>
+                <h2 style="font-size:1.2rem; font-weight:700; color:var(--text); margin:0;">📄 Confirm Statement Bill</h2>
+                <div style="font-size:12px; color:var(--text-3); margin-top:2px;">
+                  ${_escape(card.bank_name)} ${_escape(card.card_name)} · Stmt Day ${card.statement_day || 15} (Next: ${_escape(stmtInfo.nextStatementDate)})
+                </div>
+              </div>
+              <button type="button" onclick="window.LM_CreditCardsUI.closeModal('ccCloseStmtModal')" style="background:none; border:none; font-size:24px; color:var(--text-3); cursor:pointer;">&times;</button>
+            </div>
+
+            <div style="background:var(--bg2); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:14px; display:flex; justify-content:space-between; font-size:12px;">
+              <div>
+                <div style="color:var(--text-3);">Previous Billed</div>
+                <strong class="blur-val">${_fmtINR(brk.statementDue)}</strong>
+              </div>
+              <div>
+                <div style="color:var(--text-3);">Unbilled Cycle Swipes</div>
+                <strong class="blur-val" style="color:#38bdf8;">${_fmtINR(brk.unbilledSpend)}</strong>
+              </div>
+              <div style="text-align:right;">
+                <div style="color:var(--text-3);">Payment Due</div>
+                <strong>${_escape(dueInfo.upcomingDueDate || 'Due day ' + (card.due_day || 5))}</strong>
+              </div>
+            </div>
+
+            <form onsubmit="window.LM_CreditCardsUI.handleCloseStatementSubmit(event, '${card.id}')">
+              <div class="cc-form-group" style="margin-bottom:12px;">
+                <label for="ccCloseStmtAmt">Final Generated Statement Amount (₹) *</label>
+                <input type="number" id="ccCloseStmtAmt" class="cc-input" step="1" min="0" value="${suggestedBill}" required>
+              </div>
+              <div class="cc-form-group" style="margin-bottom:16px;">
+                <label for="ccCloseMinDue">Bank Minimum Amount Due (₹)</label>
+                <input type="number" id="ccCloseMinDue" class="cc-input" step="1" min="0" value="${Math.round(suggestedBill * 0.05)}">
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:16px;">
+                <button type="button" class="cc-btn-edit" onclick="window.LM_CreditCardsUI.closeModal('ccCloseStmtModal'); window.LM_CreditCardsUI.importCardStatement('${card.id}')">
+                  📥 Import PDF Instead
+                </button>
+                <div style="display:flex; gap:8px;">
+                  <button type="button" class="cc-btn-edit" onclick="window.LM_CreditCardsUI.closeModal('ccCloseStmtModal')">Cancel</button>
+                  <button type="submit" class="cc-add-btn">Confirm Statement</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+    },
+
+    handleCloseStatementSubmit: async function (e, cardId) {
+      if (e && e.preventDefault) e.preventDefault();
+      var billAmt = parseFloat(document.getElementById('ccCloseStmtAmt')?.value) || 0;
+      var minDueVal = document.getElementById('ccCloseMinDue')?.value;
+      try {
+        await window.LM_CreditCardsService.closeStatementCycle(cardId, billAmt, minDueVal);
+        this.closeModal('ccCloseStmtModal');
+        this.render();
+        if (typeof window.renderDashboardCreditCardReminders === 'function') window.renderDashboardCreditCardReminders();
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('❌ Could not confirm statement: ' + err.message, 'error');
+      }
+    },
+
+    /**
+     * Per-Card Notification, Statement Date & CIBIL Utilization Preferences Modal
+     */
+    openAlertSettingsModal: function (cardId) {
+      var svc = window.LM_CreditCardsService;
+      var card = svc?.getCardById(cardId);
+      if (!card) return;
+      var cfg = Object.assign({
+        statementAlert: true,
+        preStatementUtilAlert: true,
+        utilThresholdPct: 30,
+        dueLeadDays: [3, 1, 0],
+        alertTime: '09:30'
+      }, card.alert_settings || {});
+      var leads = new Set(Array.isArray(cfg.dueLeadDays) ? cfg.dueLeadDays.map(Number) : [3, 1, 0]);
+
+      var modalContainer = document.getElementById('creditCardModals');
+      if (!modalContainer) {
+        modalContainer = document.createElement('div');
+        modalContainer.id = 'creditCardModals';
+        document.body.appendChild(modalContainer);
+      } else if (modalContainer.parentNode !== document.body) {
+        document.body.appendChild(modalContainer);
+      }
+
+      modalContainer.innerHTML = `
+        <div class="modal-overlay show" id="ccAlertSettingsModal" style="display:flex;">
+          <div class="modal-box glass" style="max-width:480px; width:95%; padding:24px; border-radius:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:12px;">
+              <div>
+                <h2 style="font-size:1.2rem; font-weight:700; color:var(--text); margin:0;">🔔 Card Reminder &amp; Cycle Alerts</h2>
+                <div style="font-size:12px; color:var(--text-3); margin-top:2px;">
+                  ${_escape(card.bank_name)} ${_escape(card.card_name)} · Stmt ${card.statement_day || 15}th / Due ${card.due_day || 5}th
+                </div>
+              </div>
+              <button type="button" onclick="window.LM_CreditCardsUI.closeModal('ccAlertSettingsModal')" style="background:none; border:none; font-size:24px; color:var(--text-3); cursor:pointer;">&times;</button>
+            </div>
+
+            <form onsubmit="window.LM_CreditCardsUI.handleAlertSettingsSubmit(event, '${card.id}')">
+              <div style="display:flex; flex-direction:column; gap:12px; margin-bottom:16px;">
+                <label style="display:flex; align-items:center; gap:10px; font-size:12.5px; cursor:pointer;">
+                  <input type="checkbox" id="ccCfgStmtAlert" ${cfg.statementAlert !== false ? 'checked' : ''} style="accent-color:var(--teal); width:16px; height:16px;">
+                  <span>📄 Notify on <strong>Statement Generation Date</strong> (day ${card.statement_day || 15})</span>
+                </label>
+                <label style="display:flex; align-items:center; gap:10px; font-size:12.5px; cursor:pointer;">
+                  <input type="checkbox" id="ccCfgUtilAlert" ${cfg.preStatementUtilAlert !== false ? 'checked' : ''} style="accent-color:var(--teal); width:16px; height:16px;">
+                  <span>⚠️ Warn 2 days before statement if utilization ≥</span>
+                  <input type="number" id="ccCfgUtilPct" min="10" max="90" value="${cfg.utilThresholdPct || 30}" class="cc-input" style="width:66px; padding:4px 8px;"> %
+                </label>
+                <label style="display:flex; align-items:center; gap:10px; font-size:12.5px; cursor:pointer;">
+                  <input type="checkbox" id="ccCfgAutopay" ${card.autopay_enabled ? 'checked' : ''} style="accent-color:var(--teal); width:16px; height:16px;">
+                  <span>⚡ Auto-Pay enabled (keep bank-balance check reminder only)</span>
+                </label>
+              </div>
+
+              <div class="cc-form-group" style="margin-bottom:14px;">
+                <label>Payment Due Alert Schedule</label>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:4px; font-size:12px;">
+                  ${[7, 3, 1, 0].map(d => `
+                    <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+                      <input type="checkbox" class="cc-cfg-lead-cb" value="${d}" ${leads.has(d) ? 'checked' : ''} style="accent-color:var(--teal);">
+                      <span>${d === 0 ? 'On Due Day' : (d + 'd Before')}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="cc-form-group" style="margin-bottom:18px;">
+                <label for="ccCfgTime">Preferred Alert Time</label>
+                <input type="time" id="ccCfgTime" class="cc-input" value="${_escape(cfg.alertTime || '09:30')}">
+              </div>
+
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="cc-btn-edit" onclick="window.LM_CreditCardsUI.closeModal('ccAlertSettingsModal'); window.LM_CreditCardsUI.openCardReminder('${card.id}')">
+                  ⏰ Snooze / Custom Reminder
+                </button>
+                <div style="display:flex; gap:8px;">
+                  <button type="button" class="cc-btn-edit" onclick="window.LM_CreditCardsUI.closeModal('ccAlertSettingsModal')">Cancel</button>
+                  <button type="submit" class="cc-add-btn">Save Alert Rules</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+    },
+
+    handleAlertSettingsSubmit: async function (e, cardId) {
+      if (e && e.preventDefault) e.preventDefault();
+      var stmtAlert = !!document.getElementById('ccCfgStmtAlert')?.checked;
+      var utilAlert = !!document.getElementById('ccCfgUtilAlert')?.checked;
+      var utilPct = Math.min(90, Math.max(10, parseInt(document.getElementById('ccCfgUtilPct')?.value, 10) || 30));
+      var autopay = !!document.getElementById('ccCfgAutopay')?.checked;
+      var alertTime = document.getElementById('ccCfgTime')?.value || '09:30';
+      var dueLeads = Array.from(document.querySelectorAll('.cc-cfg-lead-cb:checked')).map(function (cb) { return parseInt(cb.value, 10); });
+      if (!dueLeads.length) dueLeads = [0];
+
+      try {
+        await window.LM_CreditCardsService.updateCard(cardId, {
+          autopay_enabled: autopay,
+          alert_settings: {
+            statementAlert: stmtAlert,
+            preStatementUtilAlert: utilAlert,
+            utilThresholdPct: utilPct,
+            dueLeadDays: dueLeads,
+            alertTime: alertTime
+          }
+        });
+        if (typeof window.syncRemindersToNative === 'function') window.syncRemindersToNative();
+        this.closeModal('ccAlertSettingsModal');
+        this.render();
+        if (typeof window.renderDashboardCreditCardReminders === 'function') window.renderDashboardCreditCardReminders();
+        if (typeof showToast === 'function') showToast('🔔 Card reminder rules & Android alarms updated!', 'success');
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('❌ Failed to save alert settings: ' + err.message, 'error');
+      }
+    },
+
+    /**
      * Render Credit Card Bill Reminders & Pending Payments Widget on Dashboard
      */
     renderDashboardWidget: function (containerEl) {
@@ -1409,13 +1851,13 @@
             <!-- Dues Summary Highlight Header -->
             <div class="dash-cc-summary-banner ${pendingSummary.overdueCount > 0 ? 'is-overdue' : pendingSummary.dueSoonCount > 0 ? 'is-duesoon' : ''}">
               <div class="dash-cc-sum-item">
-                <div class="dash-cc-sum-label">Total Pending Bills</div>
-                <div class="dash-cc-sum-val blur-val" style="color:var(--rose);">${_fmtINR(pendingSummary.totalPendingDue)}</div>
+                <div class="dash-cc-sum-label">${pendingSummary.totalUnbilledSpend > 0 ? 'Billed Statement Bills' : 'Total Pending Bills'}</div>
+                <div class="dash-cc-sum-val blur-val" style="color:var(--rose);">${_fmtINR(pendingSummary.totalStatementDue)}</div>
               </div>
               <div class="dash-cc-sum-divider"></div>
               <div class="dash-cc-sum-item">
-                <div class="dash-cc-sum-label">Total Min Due</div>
-                <div class="dash-cc-sum-val blur-val" style="color:var(--gold);">${_fmtINR(pendingSummary.totalMinDue)}</div>
+                <div class="dash-cc-sum-label">${pendingSummary.totalUnbilledSpend > 0 ? 'Unbilled Cycle' : 'Total Min Due'}</div>
+                <div class="dash-cc-sum-val blur-val" style="color:${pendingSummary.totalUnbilledSpend > 0 ? '#38bdf8' : 'var(--gold)'};">${_fmtINR(pendingSummary.totalUnbilledSpend > 0 ? pendingSummary.totalUnbilledSpend : pendingSummary.totalMinDue)}</div>
               </div>
               <div class="dash-cc-sum-divider"></div>
               <div class="dash-cc-sum-item">
@@ -1425,17 +1867,34 @@
                     ? `<span class="dash-cc-tag overdue">🚨 ${pendingSummary.overdueCount} Overdue Bill(s)</span>`
                     : pendingSummary.dueSoonCount > 0
                       ? `<span class="dash-cc-tag duesoon">⏳ ${pendingSummary.dueSoonCount} Due Soon</span>`
-                      : `<span class="dash-cc-tag normal">📅 ${pendingSummary.pendingCount} Active Bill(s)</span>`}
+                      : pendingSummary.statementTodayCount > 0
+                        ? `<span class="dash-cc-tag normal">📄 ${pendingSummary.statementTodayCount} Stmt Today</span>`
+                        : `<span class="dash-cc-tag normal">📅 ${pendingSummary.pendingCount} Active Card(s)</span>`}
                 </div>
               </div>
             </div>
+
+            ${pendingSummary.statementCards && pendingSummary.statementCards.length > 0 ? `
+              <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                ${pendingSummary.statementCards.map(function (item) {
+                  return `
+                    <div style="flex:1 1 240px; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 12px; border-radius:10px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.28); font-size:11.5px;">
+                      <span>📄 <strong>${_escape(item.card.card_name)}</strong> statement ${item.statement.isStatementToday ? '<strong style="color:#38bdf8;">generates TODAY</strong>' : ('closes in ' + item.statement.daysUntilStatement + 'd (' + item.statement.nextStatementDate + ')')}</span>
+                      <button type="button" onclick="window.LM_CreditCardsUI.openCloseStatementModal('${item.card.id}')" style="background:rgba(56,189,248,0.2); border:1px solid rgba(56,189,248,0.4); color:#38bdf8; border-radius:6px; padding:3px 8px; font-size:10.5px; font-weight:700; cursor:pointer; white-space:nowrap;">Confirm Bill</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
 
             <!-- Pending Cards Grid -->
             <div class="dash-cc-grid">
               ${pendingCards.map(function (card) {
                 var cd = service.getDueCountdown(card);
-                var curDue = Number(card.current_due || 0);
-                var minDue = Number(card.min_due || Math.round(curDue * 0.05));
+                var st = service.getStatementCountdown(card);
+                var brk = service.getDueBreakdown ? service.getDueBreakdown(card) : { totalDue: Number(card.current_due || 0), statementDue: Number(card.current_due || 0), unbilledSpend: 0 };
+                var curDue = brk.totalDue;
+                var minDue = Number(card.min_due || Math.round((brk.statementDue || curDue) * 0.05));
                 var limit = Number(card.credit_limit || 0);
                 var utilPct = limit > 0 ? Math.min(100, Math.round((curDue / limit) * 100)) : 0;
                 var badgeCls = cd.isOverdue ? 'overdue' : (cd.isDueSoon || cd.isDueToday) ? 'duesoon' : 'dueok';
@@ -1445,7 +1904,7 @@
                   <div class="dash-cc-card ${card.color_theme || 'theme-midnight'}">
                     <div class="dash-cc-card-header">
                       <div class="dash-cc-card-bank">
-                        <div class="dash-cc-bank-title">${_escape(card.bank_name || 'Bank')}</div>
+                        <div class="dash-cc-bank-title">${_escape(card.bank_name || 'Bank')}${card.autopay_enabled ? ' · ⚡ Auto-Pay' : ''}</div>
                         <div class="dash-cc-card-name">${_escape(card.card_name || 'Card')} <span class="dash-cc-last4">•••• ${_escape(card.last_4_digits || '0000')}</span></div>
                       </div>
                       <div class="dash-cc-badge ${badgeCls}">
@@ -1455,8 +1914,9 @@
 
                     <div class="dash-cc-due-row">
                       <div>
-                        <div class="dash-cc-due-lbl">Amount Due</div>
-                        <div class="dash-cc-due-amount blur-val">${_fmtINR(curDue)}</div>
+                        <div class="dash-cc-due-lbl">${brk.unbilledSpend > 0 ? 'Billed / Total' : 'Amount Due'}</div>
+                        <div class="dash-cc-due-amount blur-val">${_fmtINR(brk.statementDue > 0 ? brk.statementDue : curDue)}</div>
+                        ${brk.unbilledSpend > 0 ? `<div style="font-size:10px; color:var(--text-3);">+ Unbilled ${_fmtINR(brk.unbilledSpend)}</div>` : ''}
                       </div>
                       <div style="text-align:right;">
                         <div class="dash-cc-due-lbl">Min Due</div>
@@ -1465,8 +1925,8 @@
                     </div>
 
                     <div class="dash-cc-meta-row">
-                      <span>Due: <strong>${cd.nextDueDate}</strong></span>
-                      <span>Stmt: <strong>${card.statement_day ? card.statement_day + 'th' : 'N/A'}</strong></span>
+                      <span>Due: <strong>${cd.upcomingDueDate && cd.upcomingDueDate !== 'N/A' ? cd.upcomingDueDate : cd.nextDueDate}</strong></span>
+                      <span>Stmt: <strong>${st.nextStatementDate !== 'N/A' ? st.nextStatementDate : (card.statement_day ? card.statement_day + 'th' : 'N/A')}</strong></span>
                       <span>Util: <strong>${utilPct}%</strong></span>
                     </div>
 
@@ -1474,12 +1934,12 @@
                       <div class="dash-cc-util-bar ${utilPct > 50 ? 'danger' : utilPct > 30 ? 'warning' : 'safe'}" style="width:${utilPct}%;"></div>
                     </div>
 
-                    <div class="dash-cc-card-actions">
+                      <div class="dash-cc-card-actions">
                       <button class="dash-cc-btn-pay" onclick="window.LM_CreditCardsUI.showPayBillModal('${card.id}')">
                         💳 Pay Bill
                       </button>
-                      <button class="dash-cc-btn-remind" onclick="window.LM_CreditCardsUI.openCardReminder('${card.id}')" title="Snooze or Set Custom Reminder">
-                        ⏰ Remind
+                      <button class="dash-cc-btn-remind" onclick="window.LM_CreditCardsUI.openAlertSettingsModal('${card.id}')" title="Configure Alerts or Snooze">
+                        ⏰ Alerts
                       </button>
                     </div>
                   </div>
@@ -1551,17 +2011,24 @@
       }
 
       var isOverdue = pendingSummary.overdueCount > 0;
+      var hasDueUrgency = isOverdue || pendingSummary.dueSoonCount > 0;
+      var stmtOnly = !hasDueUrgency && pendingSummary.statementTodayCount > 0;
       var bannerCls = isOverdue ? 'banner-overdue' : 'banner-duesoon';
-      var icon = isOverdue ? '🚨' : '⏳';
+      var icon = isOverdue ? '🚨' : (stmtOnly ? '📄' : '⏳');
       var title = isOverdue
         ? `<strong>Urgent:</strong> You have ${pendingSummary.overdueCount} overdue credit card payment(s)`
-        : `<strong>Payment Reminder:</strong> ${pendingSummary.dueSoonCount} credit card bill(s) due soon`;
+        : hasDueUrgency
+          ? `<strong>Payment Reminder:</strong> ${pendingSummary.dueSoonCount} credit card bill(s) due soon`
+          : `<strong>Statement Day:</strong> ${pendingSummary.statementTodayCount} card statement(s) generating today`;
 
       var earliest = pendingSummary.earliestDueCard;
       var earliestInfo = pendingSummary.earliestDueInfo;
-      var subtitle = earliest
-        ? `Total Pending: <strong class="blur-val">${_fmtINR(pendingSummary.totalPendingDue)}</strong> · Next due: <strong>${_escape(earliest.card_name)}</strong> (${earliestInfo?.statusText || ''})`
-        : `Total Pending: <strong class="blur-val">${_fmtINR(pendingSummary.totalPendingDue)}</strong>`;
+      var firstStmt = pendingSummary.statementCards && pendingSummary.statementCards[0];
+      var subtitle = stmtOnly && firstStmt
+        ? `Confirm bill amount or import statement for <strong>${_escape(firstStmt.card.card_name)}</strong>.`
+        : earliest
+          ? `Total Billed Due: <strong class="blur-val">${_fmtINR(pendingSummary.totalStatementDue)}</strong> · Next due: <strong>${_escape(earliest.card_name)}</strong> (${earliestInfo?.statusText || ''})${earliest.autopay_enabled ? ' ⚡Auto-Pay' : ''}`
+          : `Total Pending: <strong class="blur-val">${_fmtINR(pendingSummary.totalPendingDue)}</strong>`;
 
       container.innerHTML = `
         <div class="dash-cc-urgent-alert ${bannerCls}">
@@ -1573,11 +2040,15 @@
             </div>
           </div>
           <div class="dash-cc-urgent-actions">
-            ${earliest ? `
+            ${stmtOnly && firstStmt ? `
+              <button class="dash-cc-urgent-btn-pay" onclick="window.LM_CreditCardsUI.openCloseStatementModal('${firstStmt.card.id}')">
+                📄 Confirm Bill
+              </button>
+            ` : (earliest ? `
               <button class="dash-cc-urgent-btn-pay" onclick="window.LM_CreditCardsUI.showPayBillModal('${earliest.id}')">
                 💳 Pay Now
               </button>
-            ` : ''}
+            ` : '')}
             <button class="dash-cc-urgent-btn-view" onclick="showPage('credit-cards')">
               View All
             </button>

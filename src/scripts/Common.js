@@ -3667,26 +3667,39 @@ function openAddTransactionModal(prefill = {}) {
       try {
         const cards = window.LM_CreditCardsService.getAllCards();
         const accLower = (txObj.account || '').toLowerCase().trim();
-        const matchedCard = cards.find(c => 
-          (c.name && c.name.toLowerCase().trim() === accLower) ||
-          (c.bank_name && accLower.includes(c.bank_name.toLowerCase().trim())) ||
-          (c.name && accLower.includes(c.name.toLowerCase().trim()))
-        );
+        const matchedCard = cards.find(c => {
+          if (txObj.cardId && String(c.id) === String(txObj.cardId)) return true;
+          const cardName = (c.card_name || c.name || '').toLowerCase().trim();
+          const bankName = (c.bank_name || '').toLowerCase().trim();
+          const fullName = ((bankName ? bankName + ' ' : '') + cardName).trim();
+          if (fullName && accLower === fullName) return true;
+          if (cardName && accLower === cardName) return true;
+          if (cardName && accLower.includes(cardName)) return true;
+          return false;
+        }) || (cards.filter(c => c.bank_name && accLower.includes(c.bank_name.toLowerCase().trim())).length === 1
+          ? cards.find(c => c.bank_name && accLower.includes(c.bank_name.toLowerCase().trim()))
+          : null);
         if (matchedCard) {
+          const cardTitle = ((matchedCard.bank_name ? matchedCard.bank_name + ' ' : '') + (matchedCard.card_name || matchedCard.name || 'Card')).trim();
+          txObj.cardId = matchedCard.id;
           txObj.interlink = {
             sourceModule: 'credit_cards',
             sourceId: matchedCard.id,
             refType: 'card_swipe',
-            entityName: matchedCard.name || matchedCard.bank_name,
+            entityName: cardTitle,
             subDetails: { account: txObj.account },
             timestamp: new Date().toISOString()
           };
-          const newDue = (Number(matchedCard.current_due) || 0) + Number(txObj.amount || 0);
-          const newAvail = Math.max(0, (Number(matchedCard.credit_limit) || 0) - newDue);
-          await window.LM_CreditCardsService.updateCard(matchedCard.id, {
-            current_due: newDue,
-            available_limit: newAvail
-          });
+          if (typeof window.LM_CreditCardsService.recordCardSwipe === 'function') {
+            await window.LM_CreditCardsService.recordCardSwipe(matchedCard.id, txObj.amount, { billed: false });
+          } else {
+            const newDue = (Number(matchedCard.current_due) || 0) + Number(txObj.amount || 0);
+            const newAvail = Math.max(0, (Number(matchedCard.credit_limit) || 0) - newDue);
+            await window.LM_CreditCardsService.updateCard(matchedCard.id, {
+              current_due: newDue,
+              available_limit: newAvail
+            });
+          }
         }
       } catch (ccErr) {
         console.warn('[LM] Credit card swipe interlink error:', ccErr);
@@ -9915,15 +9928,30 @@ function _calculateCashflowForecast(days = 30) {
   // Upcoming scheduled commitments
   const scheduleMap = {}; // dateISO -> array of { type, title, amount, id }
   
-  // 1. Credit Cards
+  const _fmtLocalYMD = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const _clampMonthDate = (y, m, day) => {
+    const a = new Date(y, m, 1);
+    const maxD = new Date(a.getFullYear(), a.getMonth() + 1, 0).getDate();
+    return new Date(a.getFullYear(), a.getMonth(), Math.min(Math.max(1, parseInt(day, 10) || 1), maxD));
+  };
+
+  // 1. Credit Cards (Payment Due + Statement Generation)
   (state.credit_cards || []).forEach(c => {
-    const due = Number(c.current_due || 0);
+    if (c && c.is_active === false) return;
+    const due = Number(c.statement_due ?? c.current_due ?? 0);
     if (due > 0 && c.due_day) {
-      let dDate = new Date(today.getFullYear(), today.getMonth(), c.due_day);
-      if (dDate < today) dDate = new Date(today.getFullYear(), today.getMonth() + 1, c.due_day);
-      const ds = dDate.toISOString().slice(0, 10);
+      let dDate = _clampMonthDate(today.getFullYear(), today.getMonth(), c.due_day);
+      if (dDate < today) dDate = _clampMonthDate(today.getFullYear(), today.getMonth() + 1, c.due_day);
+      const ds = _fmtLocalYMD(dDate);
       if (!scheduleMap[ds]) scheduleMap[ds] = [];
-      scheduleMap[ds].push({ type: 'Credit Card', title: `${c.card_name || 'Card'} Bill Due`, amount: due, id: c.id });
+      scheduleMap[ds].push({ type: 'Credit Card', title: `${c.card_name || c.name || 'Card'} Bill Due`, amount: due, id: c.id });
+    }
+    if (c.statement_day) {
+      let sDate = _clampMonthDate(today.getFullYear(), today.getMonth(), c.statement_day);
+      if (sDate < today) sDate = _clampMonthDate(today.getFullYear(), today.getMonth() + 1, c.statement_day);
+      const ss = _fmtLocalYMD(sDate);
+      if (!scheduleMap[ss]) scheduleMap[ss] = [];
+      scheduleMap[ss].push({ type: 'Card Statement', title: `${c.card_name || c.name || 'Card'} Statement Closes`, amount: Number(c.unbilled_spend || 0), id: 'stmt_' + c.id });
     }
   });
 
@@ -9941,8 +9969,10 @@ function _calculateCashflowForecast(days = 30) {
 
   // 3. Reminders
   (state.reminders || []).forEach(r => {
-    if (!r.paid && r.date) {
-      const ds = String(r.date).slice(0, 10);
+    if (String(r.id || '').startsWith('rem_cc_')) return;
+    const remDate = r.dueDate || r.date;
+    if (!(r.paid || r.completed) && remDate) {
+      const ds = String(remDate).slice(0, 10);
       const amt = parseFloat(r.amount) || 0;
       if (amt > 0) {
         if (!scheduleMap[ds]) scheduleMap[ds] = [];

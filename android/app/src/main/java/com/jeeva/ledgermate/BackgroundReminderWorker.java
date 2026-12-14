@@ -139,7 +139,7 @@ public class BackgroundReminderWorker extends Worker {
             int currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
             if (currentHour >= 8) {
 
-                // 2. Credit Cards ([-7, 3] days)
+                // 2. Credit Cards Bill Due ([-7, 3] days) & Statement Generation / CIBIL Alerts
                 JSONArray cards = payload.optJSONArray("creditCards");
                 if (cards != null) {
                     for (int i = 0; i < cards.length(); i++) {
@@ -152,19 +152,81 @@ public class BackgroundReminderWorker extends Worker {
                         long diffDays = TimeUnit.MILLISECONDS.toDays(sdf.parse(dueDate).getTime() - todayMidnight);
                         if (diffDays <= 3 && diffDays >= -7) {
                             String id = card.optString("id", card.optString("name", "card" + i));
-                            if (isSnoozed(snoozedUntil, id, nowMs)) continue;
+                            String remId = card.optString("reminderId", "rem_cc_" + id);
+                            if (completedIds.optBoolean(remId, false) || completedIds.optBoolean(id, false)) continue;
+                            if (isSnoozed(snoozedUntil, remId, nowMs) || isSnoozed(snoozedUntil, id, nowMs)) continue;
                             String name = card.optString("name", "Credit Card");
+                            boolean autopay = card.optBoolean("autopay", false);
                             String dedupeKey = "cc_" + id + "_" + dueDate + "_" + todayStr;
                             if (canTrigger(alertHistory, dedupeKey, todayStr)) {
                                 String when = diffDays < 0 ? Math.abs(diffDays) + "d overdue!" : (diffDays == 0 ? "DUE TODAY!" : "Due in " + diffDays + "d");
-                                String msg = name + " bill of ₹" + Math.round(balance) + " — " + when;
+                                String msg = name + " bill of ₹" + Math.round(balance) + " — " + when + (autopay ? " (Auto-Pay enabled)" : "");
                                 NotificationHelper.dispatch(
                                         context,
-                                        "Credit Card Payment",
+                                        autopay ? "Credit Card Auto-Pay Check" : "Credit Card Payment",
                                         msg,
                                         dedupeKey,
                                         "./?route=credit-cards&id=" + enc(id) + "&act=pay#page-credit-cards",
-                                        id,
+                                        remId,
+                                        "credit",
+                                        "high",
+                                        true
+                                );
+                                markTriggered(alertHistory, dedupeKey, todayStr, nowMs);
+                            }
+                        }
+                    }
+                }
+
+                // 2b. Credit Card Statement Dates & Pre-Statement Utilization Warnings
+                JSONArray cycles = payload.optJSONArray("cardCycles");
+                if (cycles != null) {
+                    for (int i = 0; i < cycles.length(); i++) {
+                        JSONObject cyc = cycles.optJSONObject(i);
+                        if (cyc == null) continue;
+                        String id = cyc.optString("id", "card" + i);
+                        String name = cyc.optString("name", "Credit Card");
+                        String stmtDate = cyc.optString("nextStatementDate", "");
+                        if (stmtDate.isEmpty() || cyc.optBoolean("statementClosedToday", false)) continue;
+
+                        long stmtDiff = TimeUnit.MILLISECONDS.toDays(sdf.parse(stmtDate).getTime() - todayMidnight);
+                        int utilPct = cyc.optInt("utilizationPct", 0);
+                        int utilThresh = cyc.optInt("utilThresholdPct", 30);
+
+                        if (cyc.optBoolean("statementAlert", true) && (stmtDiff == 0 || stmtDiff == 1)) {
+                            String stmtRemId = cyc.optString("stmtReminderId", "rem_cc_stmt_" + id);
+                            if (!completedIds.optBoolean(stmtRemId, false) && !isSnoozed(snoozedUntil, stmtRemId, nowMs)) {
+                                String dedupeKey = "cc_stmt_" + id + "_" + stmtDate + "_" + todayStr;
+                                if (canTrigger(alertHistory, dedupeKey, todayStr)) {
+                                    double unbilled = cyc.optDouble("unbilledSpend", 0);
+                                    String msg = stmtDiff == 0
+                                            ? name + " statement generates TODAY!" + (unbilled > 0 ? " (₹" + Math.round(unbilled) + " unbilled)" : " Verify & log bill.")
+                                            : name + " statement closes tomorrow (" + stmtDate + ").";
+                                    NotificationHelper.dispatch(
+                                            context,
+                                            "Card Statement Date",
+                                            msg,
+                                            dedupeKey,
+                                            "./?route=credit-cards&id=" + enc(id) + "&act=stmt#page-credit-cards",
+                                            stmtRemId,
+                                            "credit",
+                                            "medium",
+                                            true
+                                    );
+                                    markTriggered(alertHistory, dedupeKey, todayStr, nowMs);
+                                }
+                            }
+                        } else if (cyc.optBoolean("preStatementUtilAlert", true) && stmtDiff == 2 && utilPct >= utilThresh) {
+                            String dedupeKey = "cc_cibil_" + id + "_" + stmtDate + "_" + todayStr;
+                            if (canTrigger(alertHistory, dedupeKey, todayStr)) {
+                                String msg = name + " utilization is " + utilPct + "% (target <" + utilThresh + "%). Pay down before " + stmtDate + " statement cut-off!";
+                                NotificationHelper.dispatch(
+                                        context,
+                                        "CIBIL Utilization Alert",
+                                        msg,
+                                        dedupeKey,
+                                        "./?route=credit-cards&id=" + enc(id) + "&act=pay#page-credit-cards",
+                                        "rem_cc_cibil_" + id,
                                         "credit",
                                         "high",
                                         true

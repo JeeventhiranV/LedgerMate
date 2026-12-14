@@ -14,13 +14,47 @@
   var _isInitialized = false;
   var _initPromise = null;
 
+  function _daysInMonth(year, monthZeroBased) {
+    return new Date(year, monthZeroBased + 1, 0).getDate();
+  }
+
+  function _clampedDate(year, monthZeroBased, day) {
+    // Adjust year/month automatically via Date(year, month, 1) before clamping day
+    var anchor = new Date(year, monthZeroBased, 1);
+    var y = anchor.getFullYear();
+    var m = anchor.getMonth();
+    var maxDay = _daysInMonth(y, m);
+    var safeDay = Math.min(Math.max(1, parseInt(day, 10) || 1), maxDay);
+    return new Date(y, m, safeDay);
+  }
+
+  function _toLocalYMD(dt) {
+    if (!dt || isNaN(dt.getTime())) return '';
+    return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+  }
+
+  function _defaultAlertSettings(card) {
+    var existing = (card && card.alert_settings && typeof card.alert_settings === 'object') ? card.alert_settings : {};
+    return {
+      statementAlert: existing.statementAlert !== false,
+      preStatementUtilAlert: existing.preStatementUtilAlert !== false,
+      utilThresholdPct: Math.min(90, Math.max(10, parseInt(existing.utilThresholdPct, 10) || 30)),
+      dueLeadDays: Array.isArray(existing.dueLeadDays) && existing.dueLeadDays.length ? existing.dueLeadDays : [3, 1, 0],
+      alertTime: /^\d{2}:\d{2}$/.test(String(existing.alertTime || '')) ? String(existing.alertTime) : '09:30'
+    };
+  }
+
   function _ccRemUnchanged(a, b) {
     return !!a && !!b &&
       a.title === b.title &&
       a.dueDate === b.dueDate &&
+      a.time === b.time &&
+      Number(a.leadMinutes || 0) === Number(b.leadMinutes || 0) &&
       a.priority === b.priority &&
       a.note === b.note &&
-      !!a.completed === !!b.completed;
+      a.tag === b.tag &&
+      !!a.completed === !!b.completed &&
+      String(a.completedCycleDate || '') === String(b.completedCycleDate || '');
   }
 
   function _getProfileId() {
@@ -72,11 +106,43 @@
     },
 
     /**
+     * Split card balance into Billed Statement Due (payable now) vs Unbilled Spend (next cycle)
+     */
+    getDueBreakdown: function (card) {
+      if (!card) return { totalDue: 0, statementDue: 0, unbilledSpend: 0, payableDue: 0, isSplitConfigured: false };
+      var rawStmt = card.statement_due !== undefined && card.statement_due !== null
+        ? card.statement_due
+        : (card.statementDue !== undefined && card.statementDue !== null ? card.statementDue : null);
+      var rawUnbilled = card.unbilled_spend !== undefined && card.unbilled_spend !== null
+        ? card.unbilled_spend
+        : (card.unbilledSpend !== undefined && card.unbilledSpend !== null ? card.unbilledSpend : null);
+      var totalDue = _round2(Number(card.current_due ?? card.currentDue ?? card.currentBalance ?? rawStmt ?? 0));
+      var hasExplicitSplit = rawStmt !== null;
+      var statementDue = hasExplicitSplit ? _round2(Math.max(0, Number(rawStmt || 0))) : totalDue;
+      var unbilledSpend = hasExplicitSplit
+        ? _round2(Math.max(0, rawUnbilled !== null ? Number(rawUnbilled || 0) : (totalDue - statementDue)))
+        : _round2(Math.max(0, Number(rawUnbilled || 0)));
+
+      if (!hasExplicitSplit && unbilledSpend > 0 && totalDue >= unbilledSpend) {
+        statementDue = _round2(totalDue - unbilledSpend);
+      }
+      var payableDue = statementDue > 0 ? statementDue : 0;
+      return {
+        totalDue: totalDue,
+        statementDue: statementDue,
+        unbilledSpend: unbilledSpend,
+        payableDue: payableDue,
+        isSplitConfigured: hasExplicitSplit || unbilledSpend > 0
+      };
+    },
+
+    /**
      * Get all credit cards that have pending dues (current_due > 0)
      */
     getPendingCards: function () {
       var self = this;
       return _cards.filter(function (c) {
+        if (c && c.is_active === false) return false;
         return Number(c.current_due || 0) > 0;
       }).sort(function (a, b) {
         var dueA = self.getDueCountdown(a);
@@ -93,37 +159,70 @@
     getPendingSummary: function () {
       var pendingCards = this.getPendingCards();
       var totalPendingDue = 0;
+      var totalStatementDue = 0;
+      var totalUnbilledSpend = 0;
       var totalMinDue = 0;
       var overdueCount = 0;
       var dueSoonCount = 0;
-      var earliestDueCard = pendingCards[0] || null;
-      var earliestDueInfo = earliestDueCard ? this.getDueCountdown(earliestDueCard) : null;
-
+      var statementTodayCount = 0;
+      var statementSoonCount = 0;
       var self = this;
+
+      var payableCards = [];
       pendingCards.forEach(function (c) {
-        totalPendingDue += Number(c.current_due || 0);
-        totalMinDue += Number(c.min_due || Math.round(Number(c.current_due || 0) * 0.05));
-        var cd = self.getDueCountdown(c);
-        if (cd.isOverdue) overdueCount++;
-        else if (cd.isDueSoon || cd.isDueToday) dueSoonCount++;
+        var brk = self.getDueBreakdown(c);
+        totalPendingDue += brk.totalDue;
+        totalStatementDue += brk.statementDue;
+        totalUnbilledSpend += brk.unbilledSpend;
+        if (brk.payableDue > 0) {
+          payableCards.push(c);
+          totalMinDue += Number(c.min_due || Math.round(brk.payableDue * 0.05));
+          var cd = self.getDueCountdown(c);
+          if (cd.isOverdue) overdueCount++;
+          else if (cd.isDueSoon || cd.isDueToday) dueSoonCount++;
+        }
       });
+
+      var activeCards = _cards.filter(function (c) { return c && c.is_active !== false; });
+      var statementCards = [];
+      activeCards.forEach(function (c) {
+        var st = self.getStatementCountdown(c);
+        if (st.isStatementToday) {
+          statementTodayCount++;
+          statementCards.push({ card: c, statement: st });
+        } else if (st.isStatementSoon) {
+          statementSoonCount++;
+          statementCards.push({ card: c, statement: st });
+        }
+      });
+
+      var earliestDueCard = payableCards[0] || pendingCards[0] || null;
+      var earliestDueInfo = earliestDueCard ? this.getDueCountdown(earliestDueCard) : null;
 
       return {
         pendingCards: pendingCards,
+        payableCards: payableCards,
         pendingCount: pendingCards.length,
+        payableCount: payableCards.length,
         totalPendingDue: _round2(totalPendingDue),
+        totalStatementDue: _round2(totalStatementDue),
+        totalUnbilledSpend: _round2(totalUnbilledSpend),
         totalMinDue: _round2(totalMinDue),
         overdueCount: overdueCount,
         dueSoonCount: dueSoonCount,
+        statementTodayCount: statementTodayCount,
+        statementSoonCount: statementSoonCount,
+        statementCards: statementCards,
         earliestDueCard: earliestDueCard,
         earliestDueInfo: earliestDueInfo,
         hasPendingDues: pendingCards.length > 0,
-        hasUrgentDues: overdueCount > 0 || dueSoonCount > 0
+        hasPayableDues: payableCards.length > 0,
+        hasUrgentDues: overdueCount > 0 || dueSoonCount > 0 || statementTodayCount > 0
       };
     },
 
     /**
-     * Synchronize credit card payment reminders with global reminders store
+     * Synchronize credit card payment due, statement generation, and CIBIL utilization reminders
      */
     syncReminders: async function () {
       if (!Array.isArray(_cards)) return [];
@@ -146,58 +245,183 @@
       });
 
       var changed = false;
+      var now = new Date();
+      var todayYMD = _toLocalYMD(now);
+
+      var upsertManagedReminder = async function (remId, nextRem, preserveSnooze) {
+        var existing = remindersMap.get(remId);
+        // Respect active snooze or user customization inside the same billing cycle
+        if (existing) {
+          var isSnoozedFuture = existing.dueDate && existing.dueDate > nextRem.dueDate && existing.lastSnoozedAt;
+          if (preserveSnooze && (existing.userCustomized || isSnoozedFuture) && !existing.completed) {
+            nextRem.dueDate = existing.dueDate;
+            if (existing.time) nextRem.time = existing.time;
+            if (existing.leadMinutes !== undefined) nextRem.leadMinutes = existing.leadMinutes;
+            nextRem.userCustomized = !!existing.userCustomized;
+            nextRem.lastSnoozedAt = existing.lastSnoozedAt;
+          }
+          // Preserve completion if completed for this exact cycle date
+          if (existing.completed && existing.completedCycleDate && existing.completedCycleDate === nextRem.dueDate) {
+            nextRem.completed = true;
+            nextRem.paid = true;
+            nextRem.completedAt = existing.completedAt || new Date().toISOString();
+            nextRem.completedCycleDate = existing.completedCycleDate;
+          }
+        }
+        if (!_ccRemUnchanged(existing, nextRem)) {
+          nextRem.updatedAt = new Date().toISOString();
+          remindersMap.set(remId, nextRem);
+          if (typeof window.put === 'function') {
+            try { await window.put('reminders', nextRem); } catch (e) {}
+          }
+          changed = true;
+        } else {
+          remindersMap.set(remId, existing);
+        }
+      };
+
+      var closeManagedReminder = async function (remId, cycleDate) {
+        var existingRem = remindersMap.get(remId);
+        if (existingRem && !existingRem.completed) {
+          existingRem.completed = true;
+          existingRem.paid = true;
+          existingRem.completedAt = new Date().toISOString();
+          if (cycleDate) existingRem.completedCycleDate = cycleDate;
+          remindersMap.set(remId, existingRem);
+          if (typeof window.put === 'function') {
+            try { await window.put('reminders', existingRem); } catch (e) {}
+          }
+          changed = true;
+        }
+      };
 
       for (var i = 0; i < _cards.length; i++) {
         var card = _cards[i];
-        var remId = 'rem_cc_' + card.id;
-        var currentDue = Number(card.current_due || 0);
+        if (!card || card.id == null) continue;
+        var isActive = card.is_active !== false;
+        var alertCfg = _defaultAlertSettings(card);
+        var cardLabel = (card.card_name || 'Card') + ' (' + (card.bank_name || 'Bank') + ')';
+        var last4 = card.last_4_digits || '0000';
+        var brk = self.getDueBreakdown(card);
+        var limit = Math.max(0, Number(card.credit_limit || 0));
+        var utilPct = limit > 0 ? Math.round((brk.totalDue / limit) * 100) : 0;
+
+        // 1. Payment Due Reminder (rem_cc_<card.id>)
+        var payRemId = 'rem_cc_' + card.id;
         var dueInfo = self.getDueCountdown(card);
-
-        if (currentDue > 0 && dueInfo.nextDueDate && dueInfo.nextDueDate !== 'N/A' && dueInfo.nextDueDate !== 'Cleared') {
+        if (isActive && brk.payableDue > 0 && dueInfo.nextDueDate && dueInfo.nextDueDate !== 'N/A' && dueInfo.nextDueDate !== 'Cleared') {
           var priority = (dueInfo.isOverdue || dueInfo.isDueToday) ? 'high' : dueInfo.isDueSoon ? 'medium' : 'low';
-          var title = 'Pay ' + (card.card_name || 'Card') + ' (' + (card.bank_name || 'Bank') + ') Bill';
-          var note = 'Outstanding Due: ₹' + Math.round(currentDue).toLocaleString('en-IN') + ' (Min Due: ₹' + (Number(card.min_due) || Math.round(currentDue * 0.05)).toLocaleString('en-IN') + ') • Card ending in •••• ' + (card.last_4_digits || '0000');
-
-          var existing = remindersMap.get(remId);
-          var updatedRem = {
-            id: remId,
+          var minDueVal = Number(card.min_due) || Math.round(brk.payableDue * 0.05);
+          var leadDaysArr = Array.isArray(alertCfg.dueLeadDays) ? alertCfg.dueLeadDays.slice().sort(function (a, b) { return b - a; }) : [3, 1, 0];
+          // Pick next appropriate leadMinutes (if due > 3d ahead and user enabled 3d or 1d lead, notify ahead; otherwise fire on due day)
+          var selectedLeadMin = 0;
+          for (var ldi = 0; ldi < leadDaysArr.length; ldi++) {
+            var ld = Number(leadDaysArr[ldi] || 0);
+            if (ld > 0 && dueInfo.daysUntilDue >= ld) {
+              selectedLeadMin = ld * 1440;
+              break;
+            }
+          }
+          var autopayNote = card.autopay_enabled ? ' • ⚡ Auto-Pay Enabled (verify bank balance)' : '';
+          var existingPay = remindersMap.get(payRemId);
+          await upsertManagedReminder(payRemId, {
+            id: payRemId,
             cardId: card.id,
-            title: title,
+            title: '💳 Pay ' + cardLabel + ' Bill',
             dueDate: dueInfo.nextDueDate,
-            time: '10:00',
+            time: alertCfg.alertTime,
+            leadMinutes: selectedLeadMin,
+            amount: brk.payableDue,
+            account: (state?.dropdowns?.accounts?.[0]) || 'Bank',
             priority: priority,
             tag: 'Credit Card',
-            category: 'Bills',
-            note: note,
+            category: 'Credit Card Payment',
+            note: 'Statement Due: ₹' + Math.round(brk.payableDue).toLocaleString('en-IN') +
+              ' (Min: ₹' + Math.round(minDueVal).toLocaleString('en-IN') + ')' +
+              (brk.unbilledSpend > 0 ? ' · Unbilled: ₹' + Math.round(brk.unbilledSpend).toLocaleString('en-IN') : '') +
+              ' • •••• ' + last4 + autopayNote,
             completed: false,
+            paid: false,
             autoRepeat: false,
             recurrence: 'none',
-            createdAt: existing?.createdAt || new Date().toISOString(),
-            updatedAt: existing?.updatedAt || new Date().toISOString()
-          };
+            createdAt: existingPay?.createdAt || new Date().toISOString(),
+            updatedAt: existingPay?.updatedAt || new Date().toISOString()
+          }, true);
+        } else {
+          await closeManagedReminder(payRemId, dueInfo.upcomingDueDate || dueInfo.nextDueDate);
+        }
 
-          if (!_ccRemUnchanged(existing, updatedRem)) {
-            updatedRem.updatedAt = new Date().toISOString();
-            remindersMap.set(remId, updatedRem);
-            if (typeof window.put === 'function') {
-              try { await window.put('reminders', updatedRem); } catch (e) {}
-            }
-            changed = true;
+        // 2. Statement Generation Date Reminder (rem_cc_stmt_<card.id>)
+        var stmtRemId = 'rem_cc_stmt_' + card.id;
+        var stmtInfo = self.getStatementCountdown(card);
+        if (isActive && alertCfg.statementAlert && card.statement_day && stmtInfo.nextStatementDate && stmtInfo.nextStatementDate !== 'N/A') {
+          var stmtClosedForCycle = card.last_statement_closed_at && stmtInfo.nextStatementDate && card.last_statement_closed_at >= stmtInfo.nextStatementDate;
+          if (stmtClosedForCycle) {
+            await closeManagedReminder(stmtRemId, stmtInfo.nextStatementDate);
           } else {
-            remindersMap.set(remId, existing);
+            var existingStmt = remindersMap.get(stmtRemId);
+            await upsertManagedReminder(stmtRemId, {
+              id: stmtRemId,
+              cardId: card.id,
+              title: '📄 ' + cardLabel + ' Statement Day',
+              dueDate: stmtInfo.nextStatementDate,
+              time: alertCfg.alertTime,
+              leadMinutes: 0,
+              amount: 0,
+              priority: stmtInfo.isStatementToday ? 'high' : 'medium',
+              tag: 'Card Statement',
+              category: 'Credit Card Statement',
+              note: (brk.unbilledSpend > 0
+                ? 'Unbilled Spend: ₹' + Math.round(brk.unbilledSpend).toLocaleString('en-IN') + ' ready to bill — '
+                : 'Statement generates on day ' + card.statement_day + ' — ') +
+                'Confirm bill amount or import bank statement • •••• ' + last4,
+              completed: false,
+              paid: false,
+              autoRepeat: false,
+              recurrence: 'none',
+              createdAt: existingStmt?.createdAt || new Date().toISOString(),
+              updatedAt: existingStmt?.updatedAt || new Date().toISOString()
+            }, true);
           }
         } else {
-          // Card has zero or cleared due — mark corresponding reminder done
-          var existingRem = remindersMap.get(remId);
-          if (existingRem && !existingRem.completed) {
-            existingRem.completed = true;
-            existingRem.completedAt = new Date().toISOString();
-            remindersMap.set(remId, existingRem);
-            if (typeof window.put === 'function') {
-              try { await window.put('reminders', existingRem); } catch (e) {}
-            }
-            changed = true;
-          }
+          await closeManagedReminder(stmtRemId, stmtInfo.nextStatementDate);
+        }
+
+        // 3. Pre-Statement CIBIL / Credit Utilization Alert (rem_cc_cibil_<card.id>)
+        var cibilRemId = 'rem_cc_cibil_' + card.id;
+        var utilLimit = alertCfg.utilThresholdPct || 30;
+        if (isActive && alertCfg.preStatementUtilAlert && card.statement_day && limit > 0 && utilPct >= utilLimit && stmtInfo.daysUntilStatement !== null && stmtInfo.daysUntilStatement > 0) {
+          var stmtDt = _clampedDate(
+            parseInt(stmtInfo.nextStatementDate.slice(0, 4), 10),
+            parseInt(stmtInfo.nextStatementDate.slice(5, 7), 10) - 1,
+            parseInt(stmtInfo.nextStatementDate.slice(8, 10), 10)
+          );
+          var preStmtDt = new Date(stmtDt.getFullYear(), stmtDt.getMonth(), stmtDt.getDate() - 2);
+          var preStmtYMD = _toLocalYMD(preStmtDt);
+          if (preStmtYMD < todayYMD) preStmtYMD = todayYMD;
+          var excessOver30 = Math.max(0, Math.round(brk.totalDue - (limit * (utilLimit / 100))));
+          var existingCibil = remindersMap.get(cibilRemId);
+          await upsertManagedReminder(cibilRemId, {
+            id: cibilRemId,
+            cardId: card.id,
+            title: '⚠️ CIBIL Utilization Alert: ' + (card.card_name || 'Card') + ' at ' + utilPct + '%',
+            dueDate: preStmtYMD,
+            time: alertCfg.alertTime,
+            leadMinutes: 0,
+            amount: excessOver30,
+            priority: utilPct >= 50 ? 'high' : 'medium',
+            tag: 'CIBIL Alert',
+            category: 'Credit Health',
+            note: 'Statement generates ' + stmtInfo.nextStatementDate + '. Pay ₹' + excessOver30.toLocaleString('en-IN') + ' early to drop below ' + utilLimit + '% before bureau reporting.',
+            completed: false,
+            paid: false,
+            autoRepeat: false,
+            recurrence: 'none',
+            createdAt: existingCibil?.createdAt || new Date().toISOString(),
+            updatedAt: existingCibil?.updatedAt || new Date().toISOString()
+          }, true);
+        } else {
+          await closeManagedReminder(cibilRemId, stmtInfo.nextStatementDate);
         }
       }
 
@@ -249,98 +473,170 @@
     },
 
     /**
-     * Calculate Statement countdown and next statement date
+     * Calculate Statement countdown, last statement date, and next statement date (short-month safe)
      */
-    getStatementCountdown: function (card) {
-      if (!card || !card.statement_day) {
-        return { nextStatementDate: 'N/A', daysUntilStatement: null };
+    getStatementCountdown: function (card, refDate) {
+      var rawStmtDay = card && (card.statement_day || card.statementDay || card.statementDate);
+      if (!card || !rawStmtDay) {
+        return {
+          nextStatementDate: 'N/A',
+          lastStatementDate: 'N/A',
+          daysUntilStatement: null,
+          isStatementToday: false,
+          isStatementSoon: false,
+          cycleProgressPct: 0
+        };
       }
 
-      var day = Math.min(31, Math.max(1, parseInt(card.statement_day, 10) || 1));
-      var now = new Date();
+      var day = Math.min(31, Math.max(1, parseInt(rawStmtDay, 10) || 1));
+      var now = refDate ? new Date(refDate) : new Date();
       var currentYear = now.getFullYear();
       var currentMonth = now.getMonth();
+      var startOfToday = new Date(currentYear, currentMonth, now.getDate());
 
-      // Statement this month
-      var thisMonthStatement = new Date(currentYear, currentMonth, day);
+      var thisMonthStatement = _clampedDate(currentYear, currentMonth, day);
       var nextStatement;
+      var lastStatement;
 
-      if (now.getDate() <= day) {
+      if (startOfToday.getTime() <= thisMonthStatement.getTime()) {
         nextStatement = thisMonthStatement;
+        lastStatement = _clampedDate(currentYear, currentMonth - 1, day);
       } else {
-        nextStatement = new Date(currentYear, currentMonth + 1, day);
+        lastStatement = thisMonthStatement;
+        nextStatement = _clampedDate(currentYear, currentMonth + 1, day);
       }
 
-      var startOfToday = new Date(currentYear, currentMonth, now.getDate());
-      var diffDays = Math.ceil((nextStatement.getTime() - startOfToday.getTime()) / (1000 * 60 * 60 * 24));
-
-      var yyyy = nextStatement.getFullYear();
-      var mm = String(nextStatement.getMonth() + 1).padStart(2, '0');
-      var dd = String(nextStatement.getDate()).padStart(2, '0');
+      var msPerDay = 1000 * 60 * 60 * 24;
+      var diffDays = Math.round((nextStatement.getTime() - startOfToday.getTime()) / msPerDay);
+      var spanDays = Math.max(1, Math.round((nextStatement.getTime() - lastStatement.getTime()) / msPerDay));
+      var elapsedDays = Math.max(0, Math.round((startOfToday.getTime() - lastStatement.getTime()) / msPerDay));
+      var cycleProgressPct = Math.min(100, Math.max(4, Math.round((elapsedDays / spanDays) * 100)));
 
       return {
-        nextStatementDate: yyyy + '-' + mm + '-' + dd,
-        daysUntilStatement: diffDays
+        nextStatementDate: _toLocalYMD(nextStatement),
+        lastStatementDate: _toLocalYMD(lastStatement),
+        daysUntilStatement: diffDays,
+        isStatementToday: diffDays === 0,
+        isStatementSoon: diffDays > 0 && diffDays <= 3,
+        cycleProgressPct: cycleProgressPct
       };
     },
 
     /**
-     * Calculate Payment Due countdown, overdue status, and formatted labels
+     * Compute true billing cycle progress & due marker percentages for card visual bar
      */
-    getDueCountdown: function (card) {
-      var currentDue = Number(card?.current_due || 0);
-      var isPaid = currentDue <= 0;
+    getCycleTimeline: function (card, refDate) {
+      var stmt = this.getStatementCountdown(card, refDate);
+      var due = this.getDueCountdown(card, refDate);
+      var now = refDate ? new Date(refDate) : new Date();
+      var startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-      if (!card || !card.due_day) {
+      var progressPct = stmt.cycleProgressPct || 10;
+      var dueMarkerPct = null;
+
+      if (stmt.lastStatementDate !== 'N/A' && stmt.nextStatementDate !== 'N/A' && due.upcomingDueDate && due.upcomingDueDate !== 'N/A') {
+        var parseLocal = function (ymd) {
+          var p = ymd.split('-');
+          return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+        };
+        var ls = parseLocal(stmt.lastStatementDate);
+        var ns = parseLocal(stmt.nextStatementDate);
+        var ud = parseLocal(due.upcomingDueDate);
+        var span = Math.max(1, ns.getTime() - ls.getTime());
+        progressPct = Math.min(100, Math.max(4, Math.round(((startOfToday.getTime() - ls.getTime()) / span) * 100)));
+        if (ud >= ls && ud <= ns) {
+          dueMarkerPct = Math.min(95, Math.max(8, Math.round(((ud.getTime() - ls.getTime()) / span) * 100)));
+        }
+      }
+
+      return {
+        progressPct: progressPct,
+        dueMarkerPct: dueMarkerPct,
+        statement: stmt,
+        due: due
+      };
+    },
+
+    /**
+     * Calculate Payment Due countdown, overdue status, and upcoming schedule even when cleared
+     */
+    getDueCountdown: function (card, refDate) {
+      var brk = this.getDueBreakdown(card);
+      var hasAnyDue = brk.totalDue > 0;
+      var hasPayableDue = brk.payableDue > 0;
+      var isPaid = !hasPayableDue && !hasAnyDue;
+      var rawDueDay = card && (card.due_day || card.dueDay || card.dueDate);
+
+      if (!card || !rawDueDay) {
         return {
           nextDueDate: 'N/A',
+          upcomingDueDate: 'N/A',
           daysUntilDue: 999,
+          daysUntilUpcomingDue: null,
+          isOverdue: false,
+          isDueToday: false,
+          isDueSoon: false,
+          isPaid: !hasAnyDue,
+          isUnbilledOnly: !hasPayableDue && hasAnyDue,
+          statusText: !hasAnyDue ? 'No Due / Cleared' : (!hasPayableDue ? 'Unbilled Cycle Spend' : 'Due date not set')
+        };
+      }
+
+      var day = Math.min(31, Math.max(1, parseInt(rawDueDay, 10) || 1));
+      var now = refDate ? new Date(refDate) : new Date();
+      var currentYear = now.getFullYear();
+      var currentMonth = now.getMonth();
+      var startOfToday = new Date(currentYear, currentMonth, now.getDate());
+      var msPerDay = 1000 * 60 * 60 * 24;
+
+      var thisMonthDue = _clampedDate(currentYear, currentMonth, day);
+      var upcomingDue = (startOfToday.getTime() <= thisMonthDue.getTime())
+        ? thisMonthDue
+        : _clampedDate(currentYear, currentMonth + 1, day);
+      var daysUntilUpcoming = Math.round((upcomingDue.getTime() - startOfToday.getTime()) / msPerDay);
+      var upcomingDueYMD = _toLocalYMD(upcomingDue);
+
+      // If user has ₹0 payable due (either all cleared OR only unbilled post-statement swipes)
+      if (!hasPayableDue) {
+        var unbilledDueDate = upcomingDue;
+        if (hasAnyDue && brk.unbilledSpend > 0 && card.statement_day) {
+          var sDay = Math.min(31, Math.max(1, parseInt(card.statement_day, 10) || 15));
+          var stmtInfo = this.getStatementCountdown(card, now);
+          if (stmtInfo.nextStatementDate !== 'N/A') {
+            var sp = stmtInfo.nextStatementDate.split('-');
+            unbilledDueDate = day > sDay
+              ? _clampedDate(Number(sp[0]), Number(sp[1]) - 1, day)
+              : _clampedDate(Number(sp[0]), Number(sp[1]), day);
+          }
+        }
+        return {
+          nextDueDate: isPaid ? 'Cleared' : _toLocalYMD(unbilledDueDate),
+          upcomingDueDate: _toLocalYMD(unbilledDueDate),
+          daysUntilDue: isPaid ? 999 : Math.round((unbilledDueDate.getTime() - startOfToday.getTime()) / msPerDay),
+          daysUntilUpcomingDue: daysUntilUpcoming,
           isOverdue: false,
           isDueToday: false,
           isDueSoon: false,
           isPaid: isPaid,
-          statusText: isPaid ? 'No Due / Cleared' : 'Due date not set'
+          isUnbilledOnly: !isPaid,
+          statusText: isPaid ? 'Cleared • Next due ' + upcomingDueYMD : 'Next Cycle • Due ' + _toLocalYMD(unbilledDueDate)
         };
       }
 
-      if (isPaid) {
-        return {
-          nextDueDate: 'Cleared',
-          daysUntilDue: 999,
-          isOverdue: false,
-          isDueToday: false,
-          isDueSoon: false,
-          isPaid: true,
-          statusText: 'No Due / Cleared'
-        };
-      }
-
-      var day = Math.min(31, Math.max(1, parseInt(card.due_day, 10) || 1));
-      var now = new Date();
-      var currentYear = now.getFullYear();
-      var currentMonth = now.getMonth();
-      var todayDate = now.getDate();
-
-      // Next due date calculation
+      // Active statement/payable due
       var dueDate;
-      if (todayDate <= day) {
-        dueDate = new Date(currentYear, currentMonth, day);
+      if (startOfToday.getTime() <= thisMonthDue.getTime()) {
+        dueDate = thisMonthDue;
       } else {
-        // If today is past the due day and has outstanding due:
-        // If within 15 days past due_day, this bill is OVERDUE for current month!
-        var currentCycleDue = new Date(currentYear, currentMonth, day);
-        var daysPast = Math.floor((now.getTime() - currentCycleDue.getTime()) / (1000 * 60 * 60 * 24));
-
+        var daysPast = Math.round((startOfToday.getTime() - thisMonthDue.getTime()) / msPerDay);
         if (daysPast <= 25) {
-          dueDate = currentCycleDue; // Flag as overdue!
+          dueDate = thisMonthDue; // Overdue for current month
         } else {
-          dueDate = new Date(currentYear, currentMonth + 1, day);
+          dueDate = _clampedDate(currentYear, currentMonth + 1, day);
         }
       }
 
-      var startOfToday = new Date(currentYear, currentMonth, todayDate);
-      var diffDays = Math.ceil((dueDate.getTime() - startOfToday.getTime()) / (1000 * 60 * 60 * 24));
-
+      var diffDays = Math.round((dueDate.getTime() - startOfToday.getTime()) / msPerDay);
       var isOverdue = diffDays < 0;
       var isDueToday = diffDays === 0;
       var isDueSoon = diffDays > 0 && diffDays <= 5;
@@ -356,17 +652,16 @@
         statusText = 'Due in ' + diffDays + ' days';
       }
 
-      var yyyy = dueDate.getFullYear();
-      var mm = String(dueDate.getMonth() + 1).padStart(2, '0');
-      var dd = String(dueDate.getDate()).padStart(2, '0');
-
       return {
-        nextDueDate: yyyy + '-' + mm + '-' + dd,
+        nextDueDate: _toLocalYMD(dueDate),
+        upcomingDueDate: upcomingDueYMD,
         daysUntilDue: diffDays,
+        daysUntilUpcomingDue: daysUntilUpcoming,
         isOverdue: isOverdue,
         isDueToday: isDueToday,
         isDueSoon: isDueSoon,
         isPaid: false,
+        isUnbilledOnly: false,
         statusText: statusText
       };
     },
@@ -376,9 +671,12 @@
      */
     addCard: async function (data) {
       var limit = _round2(data.credit_limit || 0);
-      var due = _round2(data.current_due || 0);
-      var minDue = _round2(data.min_due || Math.round(due * 0.05));
-      var avail = _round2(data.available_limit !== undefined ? data.available_limit : (limit - due));
+      var hasSplit = data.statement_due !== undefined || data.unbilled_spend !== undefined;
+      var statementDue = hasSplit ? _round2(data.statement_due || 0) : _round2(data.current_due || 0);
+      var unbilledSpend = _round2(data.unbilled_spend || 0);
+      var due = hasSplit ? _round2(statementDue + unbilledSpend) : _round2(data.current_due || 0);
+      var minDue = data.min_due !== undefined && data.min_due !== '' ? _round2(data.min_due) : Math.round(statementDue * 0.05);
+      var avail = _round2(data.available_limit !== undefined ? data.available_limit : Math.max(0, limit - due));
 
       var perksList = [];
       if (Array.isArray(data.perks)) {
@@ -397,9 +695,18 @@
         credit_limit: limit,
         available_limit: avail,
         current_due: due,
+        statement_due: statementDue,
+        unbilled_spend: unbilledSpend,
         min_due: minDue,
-        statement_day: parseInt(data.statement_day, 10) || 15,
-        due_day: parseInt(data.due_day, 10) || 5,
+        statement_day: Math.min(31, Math.max(1, parseInt(data.statement_day, 10) || 15)),
+        due_day: Math.min(31, Math.max(1, parseInt(data.due_day, 10) || 5)),
+        autopay_enabled: !!data.autopay_enabled,
+        alert_settings: _defaultAlertSettings(data),
+        reward_points: Math.max(0, parseInt(data.reward_points, 10) || 0),
+        annual_fee: _round2(data.annual_fee || 0),
+        fee_waiver_target: _round2(data.fee_waiver_target || 0),
+        expiry_date: (data.expiry_date || '').trim(),
+        bank_helpline: (data.bank_helpline || '').trim(),
         color_theme: data.color_theme || 'theme-midnight',
         notes: (data.notes || '').trim(),
         cvv: (data.cvv || '').trim(),
@@ -454,9 +761,22 @@
 
       var existing = _cards[index];
       var limit = data.credit_limit !== undefined ? _round2(data.credit_limit) : existing.credit_limit;
-      var due = data.current_due !== undefined ? _round2(data.current_due) : existing.current_due;
+      var exBrk = this.getDueBreakdown(existing);
+      var statementDue = data.statement_due !== undefined ? _round2(Math.max(0, data.statement_due)) : exBrk.statementDue;
+      var unbilledSpend = data.unbilled_spend !== undefined ? _round2(Math.max(0, data.unbilled_spend)) : exBrk.unbilledSpend;
+      var due;
+      if (data.statement_due !== undefined || data.unbilled_spend !== undefined) {
+        due = _round2(statementDue + unbilledSpend);
+      } else if (data.current_due !== undefined) {
+        due = _round2(Math.max(0, data.current_due));
+        // If total current_due edited directly without specifying split, adjust statement_due cleanly
+        statementDue = _round2(Math.max(0, due - unbilledSpend));
+      } else {
+        due = existing.current_due;
+      }
       var minDue = data.min_due !== undefined ? _round2(data.min_due) : existing.min_due;
-      var avail = data.available_limit !== undefined ? _round2(data.available_limit) : (limit - due);
+      var avail = data.available_limit !== undefined ? _round2(data.available_limit) : Math.max(0, _round2(limit - due));
+      var alertSettings = data.alert_settings ? _defaultAlertSettings({ alert_settings: Object.assign({}, existing.alert_settings || {}, data.alert_settings) }) : _defaultAlertSettings(existing);
 
       var perksList = existing.perks || [];
       if (data.perks !== undefined) {
@@ -470,8 +790,11 @@
       var updated = Object.assign({}, existing, data, {
         credit_limit: limit,
         current_due: due,
+        statement_due: statementDue,
+        unbilled_spend: unbilledSpend,
         min_due: minDue,
         available_limit: avail,
+        alert_settings: alertSettings,
         perks: perksList,
         payment_history: Array.isArray(data.payment_history) ? data.payment_history : (existing.payment_history || []),
         updated_at: new Date().toISOString()
@@ -510,11 +833,13 @@
         state.credit_cards = _cards;
       }
 
-      var remId = 'rem_cc_' + id;
+      var remIds = ['rem_cc_' + id, 'rem_cc_stmt_' + id, 'rem_cc_cibil_' + id];
       if (typeof window.del === 'function') {
         try {
           await window.del('credit_cards', id);
-          await window.del('reminders', remId);
+          for (var ri = 0; ri < remIds.length; ri++) {
+            try { await window.del('reminders', remIds[ri]); } catch (re) {}
+          }
         } catch (e) {
           console.warn('[CreditCardsService] del error:', e);
         }
@@ -525,13 +850,13 @@
         } catch (e) {}
         try {
           var tr = window.db.transaction('reminders', 'readwrite');
-          tr.objectStore('reminders').delete(remId);
+          remIds.forEach(function (rId) { tr.objectStore('reminders').delete(rId); });
         } catch (e) {}
       }
 
       if (typeof state === 'object' && Array.isArray(state.reminders)) {
         state.reminders = state.reminders.filter(function (r) {
-          return String(r.id) !== remId && String(r.cardId) !== String(id);
+          return remIds.indexOf(String(r.id)) === -1 && String(r.cardId) !== String(id);
         });
       }
 
@@ -544,13 +869,73 @@
     },
 
     /**
+     * Record a Credit Card Spend (defaults to unbilled_spend unless billed: true) & update milestone
+     */
+    recordCardSwipe: async function (cardId, spendAmount, options) {
+      var card = this.getCardById(cardId);
+      if (!card) return null;
+      var amt = _round2(Math.max(0, Number(spendAmount) || 0));
+      if (amt <= 0) return card;
+
+      var brk = this.getDueBreakdown(card);
+      var isBilled = !!(options && options.billed);
+      var newStmtDue = isBilled ? _round2(brk.statementDue + amt) : brk.statementDue;
+      var newUnbilled = isBilled ? brk.unbilledSpend : _round2(brk.unbilledSpend + amt);
+      var newTotal = _round2(newStmtDue + newUnbilled);
+      var newAvail = Math.max(0, _round2(Number(card.credit_limit || 0) - newTotal));
+      var newMilestone = _round2(Number(card.milestone_spent || 0) + amt);
+
+      return await this.updateCard(card.id, {
+        statement_due: newStmtDue,
+        unbilled_spend: newUnbilled,
+        current_due: newTotal,
+        available_limit: newAvail,
+        milestone_spent: newMilestone
+      });
+    },
+
+    /**
+     * Close / Confirm Current Billing Statement Cycle: rolls unbilled_spend into billed statement_due
+     */
+    closeStatementCycle: async function (cardId, confirmedBillAmount, minDueOverride) {
+      var card = this.getCardById(cardId);
+      if (!card) throw new Error('Card not found');
+      var brk = this.getDueBreakdown(card);
+      var rolledTotal = _round2(brk.statementDue + brk.unbilledSpend);
+      var finalBill = (confirmedBillAmount !== undefined && confirmedBillAmount !== null && confirmedBillAmount !== '')
+        ? _round2(Math.max(0, Number(confirmedBillAmount)))
+        : rolledTotal;
+      var nextMinDue = (minDueOverride !== undefined && minDueOverride !== null && minDueOverride !== '')
+        ? _round2(Math.max(0, Number(minDueOverride)))
+        : (finalBill <= 0 ? 0 : Math.min(finalBill, _round2(finalBill * 0.05)));
+      var closedYMD = _toLocalYMD(new Date());
+
+      await this.updateCard(card.id, {
+        statement_due: finalBill,
+        unbilled_spend: 0,
+        current_due: finalBill,
+        min_due: nextMinDue,
+        available_limit: Math.max(0, _round2(Number(card.credit_limit || 0) - finalBill)),
+        last_statement_closed_at: closedYMD
+      });
+
+      if (window.LM_Bus) {
+        window.LM_Bus.emit('lm:card:updated', { cardId: card.id, action: 'statement_closed' });
+      }
+      if (typeof showToast === 'function') {
+        showToast('📄 Statement confirmed for ' + card.card_name + ': ₹' + finalBill.toLocaleString('en-IN'), 'success');
+      }
+      return this.getCardById(card.id);
+    },
+
+    /**
      * Pay Credit Card Bill
      * Optionally creates a transaction in 'transactions' store to deduct bank balance
      */
     payCardBill: async function (paymentInfo) {
       var cardId = paymentInfo.cardId;
       var amount = _round2(paymentInfo.amount || 0);
-      var paymentDate = paymentInfo.paymentDate || new Date().toISOString().split('T')[0];
+      var paymentDate = paymentInfo.paymentDate || _toLocalYMD(new Date());
       var accountId = paymentInfo.accountId || (state.dropdowns?.accounts?.[0] || 'Bank');
       var recordAsTransaction = paymentInfo.recordAsTransaction !== false;
 
@@ -558,9 +943,14 @@
       if (!card) throw new Error('Card not found for bill payment');
       if (amount <= 0) throw new Error('Payment amount must be greater than ₹0');
 
-      var newDue = Math.max(0, _round2(Number(card.current_due || 0) - amount));
-      var newAvail = _round2(Number(card.credit_limit || 0) - newDue);
-      var newMinDue = newDue <= 0 ? 0 : Math.min(newDue, _round2(newDue * 0.05));
+      var brk = this.getDueBreakdown(card);
+      var payTowardsStmt = Math.min(brk.statementDue, amount);
+      var remainder = _round2(amount - payTowardsStmt);
+      var newStmtDue = _round2(Math.max(0, brk.statementDue - payTowardsStmt));
+      var newUnbilled = _round2(Math.max(0, brk.unbilledSpend - remainder));
+      var newDue = _round2(newStmtDue + newUnbilled);
+      var newAvail = Math.max(0, _round2(Number(card.credit_limit || 0) - newDue));
+      var newMinDue = newStmtDue <= 0 ? 0 : Math.min(newStmtDue, _round2(newStmtDue * 0.05));
 
       var history = Array.isArray(card.payment_history) ? card.payment_history.slice() : [];
       history.unshift({
@@ -569,11 +959,14 @@
         amount: amount,
         accountId: accountId,
         remainingDue: newDue,
+        remainingStatementDue: newStmtDue,
         timestamp: new Date().toISOString()
       });
       if (history.length > 20) history = history.slice(0, 20);
 
       await this.updateCard(card.id, {
+        statement_due: newStmtDue,
+        unbilled_spend: newUnbilled,
         current_due: newDue,
         available_limit: newAvail,
         min_due: newMinDue,
@@ -629,6 +1022,11 @@
 
       if (typeof showToast === 'function') {
         showToast('✅ Bill payment of ₹' + amount.toLocaleString('en-IN') + ' recorded for ' + card.card_name, 'success');
+      }
+
+      if (window.LM_Bus) {
+        window.LM_Bus.emit('lm:cc:paid', { cardId: card.id, amount: amount, remainingDue: newDue });
+        window.LM_Bus.emit('lm:card:updated', { cardId: card.id, action: 'paid' });
       }
 
       return { success: true, remainingDue: newDue, card: this.getCardById(cardId) };

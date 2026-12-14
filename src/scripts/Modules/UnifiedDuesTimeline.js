@@ -9,46 +9,106 @@
 (function () {
   'use strict';
 
+  function _clampMonthDate(year, month, day) {
+    const anchor = new Date(year, month, 1);
+    const maxD = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
+    return new Date(anchor.getFullYear(), anchor.getMonth(), Math.min(Math.max(1, parseInt(day, 10) || 1), maxD));
+  }
+
   function getUpcomingDues(daysAhead = 30) {
     const list = [];
     const now = new Date();
-    const cutoff = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000);
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const cutoff = new Date(todayStart.getTime() + daysAhead * 24 * 60 * 60 * 1000);
+    const svc = window.LM_CreditCardsService;
 
-    // 1. Credit Cards Statement Dues (prefer live state.credit_cards, fallback to service)
+    // 1. Credit Cards Statement Dues & Statement Generation Dates (prefer live state.credit_cards, fallback to service)
     const stateCards = (window.state && Array.isArray(window.state.credit_cards) && window.state.credit_cards.length > 0)
       ? window.state.credit_cards
       : null;
     const cards = stateCards
-      || ((window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getAllCards === 'function')
-        ? window.LM_CreditCardsService.getAllCards()
+      || ((svc && typeof svc.getAllCards === 'function')
+        ? svc.getAllCards()
         : (Array.isArray(window.state?.creditCards) ? window.state.creditCards : []));
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const coveredCardIds = new Set();
     for (const c of cards) {
-      if (c && c.is_active === false) continue;
-      const dueAmt = parseFloat(c.current_due) || parseFloat(c.statementDue) || parseFloat(c.currentBalance) || 0;
+      if (!c || c.is_active === false) continue;
+      if (c.id) coveredCardIds.add(String(c.id));
+      const brk = (svc && typeof svc.getDueBreakdown === 'function')
+        ? svc.getDueBreakdown(c)
+        : {
+            totalDue: parseFloat(c.current_due) || parseFloat(c.statementDue) || parseFloat(c.currentBalance) || 0,
+            statementDue: parseFloat(c.statement_due) || parseFloat(c.statementDue) || parseFloat(c.current_due) || parseFloat(c.currentBalance) || 0,
+            unbilledSpend: parseFloat(c.unbilled_spend) || 0,
+            payableDue: parseFloat(c.statement_due) || parseFloat(c.statementDue) || parseFloat(c.current_due) || parseFloat(c.currentBalance) || 0
+          };
+      const dueAmt = brk.payableDue > 0 ? brk.payableDue : (brk.unbilledSpend > 0 ? 0 : brk.totalDue);
+      const cardTitle = ((c.bank_name ? c.bank_name + ' ' : '') + (c.card_name || c.name || 'Credit Card')).trim();
+
       if (dueAmt > 0) {
         let dueDate = null;
         if (c.paymentDueDate) {
           dueDate = new Date(c.paymentDueDate);
-        } else {
-          // Estimate due date based on due_day / dueDay
-          const dueDay = parseInt(c.due_day || c.dueDay || c.dueDate || 5, 10);
-          dueDate = new Date(now.getFullYear(), now.getMonth(), dueDay);
-          if (dueDate < todayStart) {
-            dueDate = new Date(now.getFullYear(), now.getMonth() + 1, dueDay);
+        } else if (svc && typeof svc.getDueCountdown === 'function') {
+          const cd = svc.getDueCountdown(c);
+          if (cd.nextDueDate && cd.nextDueDate !== 'N/A' && cd.nextDueDate !== 'Cleared') {
+            const p = cd.nextDueDate.split('-').map(Number);
+            dueDate = new Date(p[0], (p[1] || 1) - 1, p[2] || 1);
           }
         }
-        const cardTitle = ((c.bank_name ? c.bank_name + ' ' : '') + (c.card_name || c.name || 'Credit Card')).trim();
-        if (dueDate <= cutoff) {
+        if (!dueDate) {
+          const dueDay = parseInt(c.due_day || c.dueDay || c.dueDate || 5, 10);
+          const thisMonthDue = _clampMonthDate(now.getFullYear(), now.getMonth(), dueDay);
+          const daysPast = Math.round((todayStart.getTime() - thisMonthDue.getTime()) / 86400000);
+          if (todayStart <= thisMonthDue || (daysPast > 0 && daysPast <= 25)) {
+            dueDate = thisMonthDue;
+          } else {
+            dueDate = _clampMonthDate(now.getFullYear(), now.getMonth() + 1, dueDay);
+          }
+        }
+        if (dueDate && dueDate <= cutoff) {
           list.push({
             id: 'cc_' + (c.id || cardTitle),
+            cardId: c.id || '',
             type: 'Credit Card',
-            title: cardTitle + ' Bill Due',
+            title: cardTitle + ' Bill Due' + (c.autopay_enabled ? ' ⚡AutoPay' : ''),
             amount: dueAmt,
             dueDate: dueDate.toISOString(),
             icon: '💳',
             raw: c
           });
+        }
+      }
+
+      // Also surface upcoming Statement Generation Date if enabled
+      const stmtDay = parseInt(c.statement_day || c.statementDay || c.statementDate || 0, 10);
+      if (stmtDay > 0 && (!c.alert_settings || c.alert_settings.statementAlert !== false)) {
+        let stmtDate = null;
+        if (svc && typeof svc.getStatementCountdown === 'function') {
+          const st = svc.getStatementCountdown(c);
+          if (st.nextStatementDate && st.nextStatementDate !== 'N/A') {
+            const sp = st.nextStatementDate.split('-').map(Number);
+            stmtDate = new Date(sp[0], (sp[1] || 1) - 1, sp[2] || 1);
+          }
+        } else {
+          const thisStmt = _clampMonthDate(now.getFullYear(), now.getMonth(), stmtDay);
+          stmtDate = todayStart <= thisStmt ? thisStmt : _clampMonthDate(now.getFullYear(), now.getMonth() + 1, stmtDay);
+        }
+        if (stmtDate && stmtDate <= cutoff) {
+          const stmtISO = stmtDate.getFullYear() + '-' + String(stmtDate.getMonth() + 1).padStart(2, '0') + '-' + String(stmtDate.getDate()).padStart(2, '0');
+          if (!(c.last_statement_closed_at && c.last_statement_closed_at >= stmtISO)) {
+            list.push({
+              id: 'cc_stmt_' + (c.id || cardTitle),
+              cardId: c.id || '',
+              type: 'Card Statement',
+              title: cardTitle + ' Statement Date',
+              amount: brk.unbilledSpend || 0,
+              dueDate: stmtDate.toISOString(),
+              icon: '📄',
+              raw: c
+            });
+          }
         }
       }
     }
@@ -60,9 +120,13 @@
       return isNaN(d.getTime()) ? null : d;
     };
 
-    // 2. Reminders (unified completed || paid schema)
+    // 2. Reminders (unified completed || paid schema; dedupe rem_cc_* synced cards)
     const reminders = (window.state && Array.isArray(window.state.reminders)) ? window.state.reminders : [];
     for (const r of reminders) {
+      const rId = String(r.id || '');
+      if (rId.startsWith('rem_cc_') && (coveredCardIds.has(String(r.cardId || '')) || rId.startsWith('rem_cc_stmt_') || rId.startsWith('rem_cc_cibil_'))) {
+        continue;
+      }
       if (!(r.completed || r.paid) && r.dueDate) {
         const d = _parseDueDate(r.dueDate);
         if (d && d <= cutoff) {
@@ -136,6 +200,17 @@
     const item = dues.find(d => d.id === id);
     if (!item) return;
 
+    // Statement date milestones open confirm/close modal directly
+    if (item.type === 'Card Statement' && item.raw) {
+      if (window.LM_CreditCardsUI && typeof window.LM_CreditCardsUI.openCloseStatementModal === 'function') {
+        window.LM_CreditCardsUI.openCloseStatementModal(item.raw.id);
+      } else if (typeof showPage === 'function') {
+        showPage('credit-cards');
+      }
+      return;
+    }
+
+    const isCardItem = item.type === 'Credit Card' || (item.id && String(item.id).startsWith('rem_rem_cc_'));
     const confirmMsg = `Mark "${item.title}" for ₹${item.amount.toLocaleString('en-IN')} as Paid and create transaction?`;
     const confirmed = window.LM_Dialog?.confirm
       ? await window.LM_Dialog.confirm(confirmMsg, { title: 'Confirm Due Payment', confirmText: 'Mark Paid & Log' })
@@ -143,7 +218,29 @@
     if (!confirmed) return;
 
     try {
-      // 1. Create Transaction
+      const todayISO = (window.DateUtils && typeof window.DateUtils.todayISO === 'function')
+        ? window.DateUtils.todayISO()
+        : (new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0'));
+
+      // Credit cards settle cleanly through CreditCardsService (updates statement_due, payment_history & logs interlinked tx)
+      if (isCardItem) {
+        const cardId = item.cardId || item.raw?.cardId || item.raw?.id || String(item.id).replace(/^rem_rem_cc_/, '').replace(/^cc_/, '');
+        if (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.payCardBill === 'function' && cardId) {
+          await window.LM_CreditCardsService.payCardBill({
+            cardId: cardId,
+            amount: item.amount,
+            paymentDate: todayISO,
+            accountId: (window.state?.dropdowns?.accounts?.[0]) || 'Bank',
+            recordAsTransaction: true
+          });
+          if (window.LM_Bus) LM_Bus.emit('lm:data:changed', { store: 'transactions' });
+          if (typeof renderAll === 'function') renderAll();
+          renderTimeline();
+          return;
+        }
+      }
+
+      // 1. Create Transaction for non-card items
       const newTx = {
         id: 'tx_due_' + Date.now(),
         title: item.title,
@@ -151,9 +248,7 @@
         type: 'out',
         category: item.type === 'Credit Card' ? 'Credit Card' : (item.type === 'Loan EMI' ? 'Loan / EMI' : 'Utilities'),
         mode: item.type === 'Credit Card' ? 'Bank Transfer' : 'UPI',
-        date: (window.DateUtils && typeof window.DateUtils.todayISO === 'function')
-          ? window.DateUtils.todayISO()
-          : (new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0')),
+        date: todayISO,
         notes: `Paid via Unified Dues Timeline (${item.type})`
       };
 
@@ -164,25 +259,13 @@
         window.state.transactions.unshift(newTx);
       }
 
-      // 2. Mark Reminder / Card paid (sync both paid & completed flags)
+      // 2. Mark Reminder paid (sync both paid & completed flags)
       if ((item.id && String(item.id).startsWith('rem_')) && item.raw) {
         item.raw.paid = true;
         item.raw.completed = true;
         item.raw.completedAt = new Date().toISOString();
         if (typeof window.put === 'function') await window.put('reminders', item.raw);
         if (typeof window.syncRemindersToNative === 'function') window.syncRemindersToNative();
-      } else if (item.type === 'Credit Card' && item.raw) {
-        if (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.payCardBill === 'function') {
-          await window.LM_CreditCardsService.payCardBill({
-            cardId: item.raw.id,
-            amount: item.amount,
-            paymentDate: (window.DateUtils && typeof window.DateUtils.todayISO === 'function')
-              ? window.DateUtils.todayISO()
-              : (new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0')),
-            accountId: 'Bank',
-            recordAsTransaction: false
-          });
-        }
       }
 
       if (typeof showToast === 'function') {
@@ -235,9 +318,9 @@
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:12px;">
-            <div style="font-size:14px;font-weight:700;color:var(--text,#f8fafc);">₹${Math.round(d.amount).toLocaleString('en-IN')}</div>
-            <button type="button" class="btn-submit" onclick="window.LM_UnifiedDues.settle('${_esc(d.id)}')" style="padding:5px 10px;font-size:11px;border-radius:8px;background:rgba(16,185,129,0.15);color:#10b981;border:1px solid rgba(16,185,129,0.3);cursor:pointer;font-weight:600;">
-              Pay Now
+            <div style="font-size:14px;font-weight:700;color:var(--text,#f8fafc);">${d.amount > 0 ? '₹' + Math.round(d.amount).toLocaleString('en-IN') : (d.type === 'Card Statement' ? 'Cycle Close' : '₹0')}</div>
+            <button type="button" class="btn-submit" onclick="window.LM_UnifiedDues.settle('${_esc(d.id)}')" style="padding:5px 10px;font-size:11px;border-radius:8px;background:${d.type === 'Card Statement' ? 'rgba(56,189,248,0.15)' : 'rgba(16,185,129,0.15)'};color:${d.type === 'Card Statement' ? '#38bdf8' : '#10b981'};border:1px solid ${d.type === 'Card Statement' ? 'rgba(56,189,248,0.3)' : 'rgba(16,185,129,0.3)'};cursor:pointer;font-weight:600;">
+              ${d.type === 'Card Statement' ? 'Confirm Bill' : 'Pay Now'}
             </button>
           </div>
         </div>
