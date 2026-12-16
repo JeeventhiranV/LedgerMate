@@ -51,6 +51,10 @@
   ];
 
   function toggleTheme() {
+    if (typeof window.toggleTheme === 'function') {
+      window.toggleTheme();
+      return;
+    }
     var cur = document.documentElement.getAttribute('data-theme') || 'dark';
     var next = cur === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
@@ -279,7 +283,7 @@
           icon: '💳',
           ico: 'credit-card',
           group: 'CARDS',
-          action: () => { if (typeof showPage === 'function') showPage('cards'); }
+          action: () => { if (typeof showPage === 'function') showPage('credit-cards'); }
         });
       });
     }
@@ -299,7 +303,10 @@
           icon: '📝',
           ico: 'note',
           group: 'NOTES',
-          action: () => { if (typeof window.openNotesModal === 'function') window.openNotesModal(n.id); }
+          action: () => {
+            if (typeof window.showNotesModal === 'function') window.showNotesModal(n.id);
+            else if (typeof window.openNotesModal === 'function') window.openNotesModal(n.id);
+          }
         });
       });
     }
@@ -361,16 +368,15 @@
       var items = getSuggestions(query);
       if (_selectedIdx >= items.length) _selectedIdx = 0;
 
+      const _escCmd = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       if (!items.length) {
         listEl.innerHTML = `
           <div style="padding: 24px 16px; text-align: center; color: var(--text-3, #64748b); font-size: 13px;">
-            No matching commands or records found for "${query}"
+            No matching commands or records found for "${_escCmd(query)}"
           </div>
         `;
         return;
       }
-
-      const _escCmd = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       const _renderCmdIcon = (item) => {
         if (item.ico && window.LM_Icons && typeof window.LM_Icons.badge === 'function') {
           return window.LM_Icons.badge(item.ico, { size: 15 });
@@ -414,6 +420,11 @@
 
     input.oninput = () => { _selectedIdx = 0; updateList(); };
     input.onkeydown = function (e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+        return;
+      }
       var items = getSuggestions(input.value);
       if (!items.length) return;
 
@@ -435,6 +446,11 @@
         close();
       }
     };
+
+    var _prevFocused = null;
+    function openWithFocus() {
+      _prevFocused = document.activeElement;
+    }
 
     el.onclick = function (e) {
       if (e.target === el) close();

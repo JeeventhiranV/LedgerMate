@@ -111,10 +111,13 @@
     var invested = 0;
     var weightedAvgBuyPrice = 0;
     var realizedPL = 0;
+    var realizedSTCG = 0;
+    var realizedLTCG = 0;
     var totalBoughtQty = 0;
     var totalSoldQty = 0;
     var totalBrokerage = 0;
     var totalTaxes = 0;
+    var fifoLots = []; // Statutory FIFO lot queue [{ dateMs, qty, unitCost }]
 
     txList.forEach(function (tx) {
       var txType = (tx.transaction_type || tx.type || 'BUY').toUpperCase();
@@ -123,37 +126,56 @@
       var brokerage = Math.max(0, Number(tx.brokerage) || 0);
       var taxes = Math.max(0, Number(tx.taxes) || 0);
       var charges = brokerage + taxes;
+      var txDateMs = new Date(tx.transaction_date || tx.created_at || 0).getTime() || Date.now();
 
       totalBrokerage += brokerage;
       totalTaxes += taxes;
 
-      if (txType === 'BUY') {
-        var grossCost = txQty * txPrice;
-        var totalCost = grossCost + charges;
-        var newQty = qty + txQty;
-        var newInvested = invested + totalCost;
-
-        weightedAvgBuyPrice = newQty > 0 ? (newInvested / newQty) : 0;
-        qty = newQty;
-        invested = newInvested;
+      if (txType === 'BUY' && txQty > 0) {
+        var totalCost = (txQty * txPrice) + charges;
+        var unitCost = totalCost / txQty;
+        fifoLots.push({ dateMs: txDateMs, qty: txQty, unitCost: unitCost });
+        qty += txQty;
+        invested += totalCost;
         totalBoughtQty += txQty;
-      } else if (txType === 'SELL') {
+      } else if (txType === 'SELL' && txQty > 0) {
         var effectiveSellQty = Math.min(qty, txQty);
-        var grossRevenue = effectiveSellQty * txPrice;
-        var costBasisOfSold = effectiveSellQty * weightedAvgBuyPrice;
-        var txGain = grossRevenue - costBasisOfSold - charges;
+        var remToConsume = effectiveSellQty;
+        var fifoCostOfSold = 0;
+        var sellChargesPerShare = effectiveSellQty > 0 ? (charges / effectiveSellQty) : 0;
 
+        while (remToConsume > 1e-8 && fifoLots.length > 0) {
+          var lot = fifoLots[0];
+          var take = Math.min(lot.qty, remToConsume);
+          var lotCost = take * lot.unitCost;
+          var lotRev = (take * txPrice) - (take * sellChargesPerShare);
+          var lotGain = lotRev - lotCost;
+          var holdDays = Math.max(0, Math.floor((txDateMs - lot.dateMs) / 86400000));
+          if (holdDays >= 365) realizedLTCG += lotGain;
+          else realizedSTCG += lotGain;
+
+          fifoCostOfSold += lotCost;
+          lot.qty -= take;
+          remToConsume -= take;
+          if (lot.qty <= 1e-8) fifoLots.shift();
+        }
+
+        var grossRevenue = effectiveSellQty * txPrice;
+        var txGain = grossRevenue - fifoCostOfSold - charges;
         realizedPL += txGain;
         qty = Math.max(0, qty - effectiveSellQty);
-        invested = qty > 0 ? (qty * weightedAvgBuyPrice) : 0;
+        invested = fifoLots.reduce(function (s, l) { return s + (l.qty * l.unitCost); }, 0);
         totalSoldQty += effectiveSellQty;
       }
+      weightedAvgBuyPrice = qty > 0 ? (invested / qty) : 0;
     });
 
     qty = round4(qty);
     invested = round2(invested);
     weightedAvgBuyPrice = round2(weightedAvgBuyPrice);
     realizedPL = round2(realizedPL);
+    realizedSTCG = round2(realizedSTCG);
+    realizedLTCG = round2(realizedLTCG);
 
     // Current Market Price evaluation
     var currentPrice = null;
@@ -219,6 +241,8 @@
       unrealizedProfitPercent: unrealizedPLPct,
       realizedPL: realizedPL,
       realizedProfit: realizedPL,
+      realizedSTCG: realizedSTCG,
+      realizedLTCG: realizedLTCG,
       totalPL: totalPL,
       totalBoughtQty: round4(totalBoughtQty),
       totalSoldQty: round4(totalSoldQty),

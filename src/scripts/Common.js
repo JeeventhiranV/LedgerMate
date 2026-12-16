@@ -573,15 +573,73 @@ function bindUI(){
   const fabAddTx = document.getElementById('fabAddTx');
   if (fabAddTx) fabAddTx.onclick = () => openAddTransactionModal();
 
-  // Global keyboard shortcuts
+  // Global keyboard shortcuts (guards contenteditable + modifiers; supports Ctrl+Z Undo & ? Guide)
+  window.LM_UndoStack = window.LM_UndoStack || {
+    _undo: [],
+    _redo: [],
+    push(entry) {
+      if (!entry || typeof entry.undo !== 'function') return;
+      this._undo.push(entry);
+      if (this._undo.length > 20) this._undo.shift();
+      this._redo = [];
+    },
+    async undo() {
+      const cmd = this._undo.pop();
+      if (!cmd) {
+        if (typeof showToast === 'function') showToast('Nothing to undo', 'info', 1600);
+        return false;
+      }
+      await cmd.undo();
+      if (typeof cmd.redo === 'function') this._redo.push(cmd);
+      if (typeof showToast === 'function') showToast('↩️ Undid: ' + (cmd.label || 'last action'), 'info', 2200);
+      return true;
+    },
+    async redo() {
+      const cmd = this._redo.pop();
+      if (!cmd || typeof cmd.redo !== 'function') return false;
+      await cmd.redo();
+      this._undo.push(cmd);
+      if (typeof showToast === 'function') showToast('↪️ Redid: ' + (cmd.label || 'action'), 'info', 2200);
+      return true;
+    }
+  };
+
+  window.LM_showShortcutGuide = function () {
+    showSimpleModal('⌨️ Keyboard Shortcuts', `
+      <div style="display:grid;gap:8px;font-size:13px;">
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span>Command Palette / Search</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--surface);">⌘K / Ctrl+K</kbd></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span>Add Transaction</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--surface);">N</kbd></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span>Filter Transactions / Search</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--surface);">/ or F</kbd></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span>Dashboard · Transactions · Modules</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--surface);">D · T · M</kbd></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span>Privacy Mask Toggle</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--surface);">Shift+P</kbd></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;"><span>Undo / Redo</span><kbd style="padding:2px 8px;border-radius:6px;background:var(--surface);">Ctrl+Z / Ctrl+Y</kbd></div>
+      </div>
+    `);
+  };
+
   document.addEventListener('keydown', (e) => {
-    const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const active = document.activeElement;
+    const tag = active?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || active?.isContentEditable) return;
+
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      window.LM_UndoStack.undo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+      e.preventDefault();
+      window.LM_UndoStack.redo();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openAddTransactionModal(); }
-    if (e.key === '/' || e.key === 'f') { e.preventDefault(); document.getElementById('searchTx')?.focus(); }
+    if (e.key === 'f' || (e.key === '/' && !window.openSearch)) { e.preventDefault(); document.getElementById('searchTx')?.focus(); }
     if (e.key === 'd') { e.preventDefault(); showPage('dashboard'); }
     if (e.key === 't') { e.preventDefault(); showPage('transactions'); }
     if (e.key === 'm') { e.preventDefault(); showPage('modules'); }
+    if (e.key === '?') { e.preventDefault(); window.LM_showShortcutGuide(); }
   });
 
   const searchTx = document.getElementById('searchTx');
@@ -1885,52 +1943,63 @@ function enableNotifications() {
     });
   }
 }
-// Simple modal utility
+// Simple accessible modal utility (with Escape, ARIA dialog role & overscroll lock)
 function showSimpleModal(title, html) {
   const modals = document.getElementById('modals');
+  if (!modals) return;
+
+  const escClose = () => {
+    modals.innerHTML = '';
+    document.removeEventListener('keydown', onKey);
+    window.LM_ScrollGuard?.sync?.();
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') escClose();
+  };
+  document.addEventListener('keydown', onKey);
 
   modals.innerHTML = `
-    <div style="
+    <div class="lm-subsheet-overlay" role="dialog" aria-modal="true" style="
       position: fixed;
       inset: 0;
-      z-index: 9999;
+      z-index: var(--lm-z-modal, 400);
+      overscroll-behavior: contain;
     ">
-
-      <!-- Overlay -->
-      <div 
+      <div
         style="
           position:absolute;
           inset:0;
-          background:rgba(0,0,0,0.6);
+          background:rgba(0,0,0,0.68);
+          backdrop-filter:blur(8px);
         "
-        onclick="document.getElementById('modals').innerHTML=''">
+        data-simple-backdrop="1">
       </div>
-
-      <!-- Modal -->
-      <div 
+      <div
         style="
           position: fixed !important;
           top: 50% !important;
           left: 50% !important;
           transform: translate(-50%, -50%) !important;
-          width: 90% !important;
+          width: 92% !important;
           max-width: 600px !important;
-          z-index: 10000 !important;
+          z-index: calc(var(--lm-z-modal, 400) + 1) !important;
+          overscroll-behavior: contain;
         "
-        class="glass rounded-2xl p-4 shadow-lg">
-
-        <div class="flex justify-between items-center mb-2">
-          <h3 class="font-semibold">${title}</h3>
-          <button onclick="document.getElementById('modals').innerHTML=''">&times;</button>
+        class="modal glass rounded-2xl p-4 shadow-lg">
+        <div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 class="modal-title">${title}</h3>
+          <button type="button" class="modal-close" aria-label="Close modal" data-simple-close="1">&times;</button>
         </div>
-
-        <div style="max-height:70vh; overflow:auto;">
+        <div class="modal-body" style="max-height:72vh; overflow:auto; overscroll-behavior:contain;">
           ${html}
         </div>
-
       </div>
     </div>
   `;
+  modals.querySelectorAll('[data-simple-backdrop], [data-simple-close]').forEach(el => {
+    el.addEventListener('click', escClose);
+  });
+  window.LM_ScrollGuard?.sync?.();
 }
 
 function closeSimpleModal() {
@@ -3596,9 +3665,9 @@ function openAddTransactionModal(prefill = {}) {
   // Currency FX live preview
   const _fxConvertToINR = (amt, cur) => {
     if (!cur || cur === 'INR' || !amt) return { inr: amt, rate: 1 };
-    if (window.LM_FXRateService && typeof window.LM_FXRateService.convert === 'function') {
+    if (window.LM_FX && typeof window.LM_FX.convert === 'function') {
       try {
-        const res = window.LM_FXRateService.convert(amt, cur, 'INR');
+        const res = window.LM_FX.convert(amt, cur, 'INR');
         const val = typeof res === 'number' ? res : Number(res?.converted || res?.amount || 0);
         if (val > 0) return { inr: Number(val.toFixed(2)), rate: Number((val / amt).toFixed(4)) };
       } catch (e) {}
@@ -3685,7 +3754,7 @@ function openAddTransactionModal(prefill = {}) {
           txObj.interlink = {
             sourceModule: 'credit_cards',
             sourceId: matchedCard.id,
-            refType: 'card_swipe',
+            refType: window.LM_InterlinkEngine?.REF_TYPES?.CARD_SWIPE || 'card_swipe_purchase',
             entityName: cardTitle,
             subDetails: { account: txObj.account },
             timestamp: new Date().toISOString()
@@ -5608,76 +5677,74 @@ function saveSettingsToStore() {
   if (window.state) state.settings = merged;
   settings = merged;
 }
-function clearAllData() {
+async function clearAllData() {
   if (!db) {
     console.error("Database not initialized.");
     return;
   }
   autoBackup();
-  if (confirm('This will permanently delete YOUR financial data. Are you sure?')) {
-    if (confirm('Last chance! This cannot be undone.')) {
-      const profileId = window.LM_Auth?.getCurrentUserId() || null;
-      const userDataStores = ['transactions','budgets','loans','reminders','savings',
-        'investments','recurringTransactions','audit_logs','auditLog',
-        'trips','trip_routes','credentials','notes','note_versions',
-        'note_attachments','note_folders','emi_loans','net_worth_snapshots',
-        'allocation_targets','sip_plan'];
+  const ok1 = window.LM_Dialog?.confirm
+    ? await window.LM_Dialog.confirm('This will permanently delete YOUR financial data on this account.', { title: 'Clear All Data', confirmText: 'Continue' })
+    : confirm('This will permanently delete YOUR financial data. Are you sure?');
+  if (!ok1) return;
+  const ok2 = window.LM_Dialog?.confirm
+    ? await window.LM_Dialog.confirm('Last chance! All local records and cloud tombstones will be erased. Proceed?', { title: 'Confirm Permanent Erase', confirmText: 'Erase Everything' })
+    : confirm('Last chance! This cannot be undone.');
+  if (!ok2) return;
 
-      if (profileId) {
-        /* Delete only current user's records */
-        userDataStores.forEach(storeName => {
-          if (!db.objectStoreNames.contains(storeName)) return;
-          const txn = db.transaction(storeName, 'readwrite');
-          const store = txn.objectStore(storeName);
-          const req = store.openCursor();
-          req.onsuccess = (e) => {
-            const cursor = e.target.result;
-            if (cursor) {
-              if (!cursor.value.profile || cursor.value.profile === profileId) {
-                cursor.delete();
-              }
-              cursor.continue();
+  const profileId = window.LM_Auth?.getCurrentUserId() || null;
+  const userDataStores = [
+    'transactions', 'budgets', 'loans', 'reminders', 'savings',
+    'investments', 'recurringTransactions', 'audit_logs', 'auditLog',
+    'trips', 'trip_routes', 'credentials', 'notes', 'note_versions',
+    'note_attachments', 'note_folders', 'emi_loans', 'net_worth_snapshots',
+    'allocation_targets', 'sip_plan', 'credit_cards', 'vehicles',
+    'receipt_attachments', 'businesses', 'business_transactions',
+    'stock_holdings', 'stock_portfolios', 'stock_transactions',
+    'category_rules_store', 'bill_splits_store', 'savings_goals',
+    'subscriptions', 'fd_rd', 'tx_templates', 'dashboard_config'
+  ];
+
+  if (profileId) {
+    /* Delete only current user's records & emit tombstones so cloud sync honors deletion */
+    userDataStores.forEach(storeName => {
+      if (!db.objectStoreNames.contains(storeName)) return;
+      const txn = db.transaction(storeName, 'readwrite');
+      const store = txn.objectStore(storeName);
+      const req = store.openCursor();
+      req.onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (cursor) {
+          const val = cursor.value;
+          if (!val?.profile || val.profile === profileId) {
+            if (val && val.id != null && window.LM_CloudSync?.addTombstone) {
+              window.LM_CloudSync.addTombstone(storeName, val.id);
             }
-          };
-        });
-        /* Clear user-scoped localStorage */
-        Object.keys(localStorage).filter(k => k.startsWith(`lm_u_${profileId}_`))
-          .forEach(k => localStorage.removeItem(k));
-      } else {
-        /* Fallback: clear all stores (single-user legacy mode) */
-        Array.from(db.objectStoreNames).forEach(storeName => {
-          const txn = db.transaction(storeName, 'readwrite');
-          txn.objectStore(storeName).clear();
-        });
-      }
-
-      /* Clear memory arrays */
-      state.transactions = [];
-      state.budgets = [];   
-      state.loans = [];
-      state.reminders = [];
-      state.users = [];
-      state.savings = [];
-      state.investments = []; 
-      state.notifications = [];
-      state.rewards = []; 
-      state.trips = [];
-      state.routes = [];
-      state.credentials = [];
-      state.audit_logs = [];
-      state.notes = [];
-      state.note_folders = [];
-      state.note_attachments = [];
-      state.note_versions = [];
-      state.emi_loans = [];
-      state.net_worth_snapshots = [];
-      state.allocation_targets = [];
-      state.sip_plan = [];
-      state.essentials_settings = {};
-      renderAll();
-      showToast('Your data cleared', 'success');
-    }
+            cursor.delete();
+          }
+          cursor.continue();
+        }
+      };
+    });
+    Object.keys(localStorage).filter(k => k.startsWith(`lm_u_${profileId}_`))
+      .forEach(k => localStorage.removeItem(k));
+  } else {
+    Array.from(db.objectStoreNames).forEach(storeName => {
+      const txn = db.transaction(storeName, 'readwrite');
+      txn.objectStore(storeName).clear();
+    });
   }
+
+  userDataStores.forEach(k => {
+    if (Array.isArray(state[k])) state[k] = [];
+  });
+  state.users = [];
+  state.notifications = [];
+  state.rewards = [];
+  state.routes = [];
+  state.essentials_settings = {};
+  renderAll();
+  showToast('Your data cleared', 'success');
 }
 // --- Recurring Transactions Engine (Exact schedule advancement, zero daily duplication) ---
 function _advanceRecurDateISO(dateStr, freq) {
@@ -5714,8 +5781,20 @@ function processRecurringTransactions() {
   const pendingQueue = [];
   let autoAddedTotal = 0;
 
-  (state.transactions || []).slice().forEach(t => {
+  const seenRecurringIds = new Set();
+  const recurringSources = [];
+  (state.transactions || []).forEach(t => {
     if (!t || !t.recurrence || !t.id || t.recurringOrigin) return;
+    seenRecurringIds.add(String(t.id));
+    recurringSources.push({ src: t, store: 'transactions' });
+  });
+  (state.recurringTransactions || []).forEach(rt => {
+    if (!rt || !rt.recurrence || !rt.id) return;
+    if (rt.originalTxId && seenRecurringIds.has(String(rt.originalTxId))) return;
+    recurringSources.push({ src: rt, store: 'recurringTransactions' });
+  });
+
+  recurringSources.forEach(({ src: t, store: srcStore }) => {
     const freq = String(t.recurrence).toLowerCase();
     if (freq === 'none' || !['daily', 'weekly', 'monthly', 'yearly'].includes(freq)) return;
 
@@ -5766,7 +5845,7 @@ function processRecurringTransactions() {
     }
 
     if (added > 0) {
-      put('transactions', t).catch(() => {});
+      put(srcStore, t).catch(() => {});
     }
   });
 
@@ -8562,8 +8641,8 @@ function checkLowBalanceAlert() {
     accounts.forEach(acct => {
       const bal = txs.reduce((sum, t) => {
         if (t.account !== acct) return sum;
-        return t.type === 'income' ? sum + parseFloat(t.amount || 0)
-             : t.type === 'expense' ? sum - parseFloat(t.amount || 0)
+        return (t.type === 'in' || t.type === 'income') ? sum + parseFloat(t.amount || 0)
+             : (t.type === 'out' || t.type === 'expense') ? sum - parseFloat(t.amount || 0)
              : sum;
       }, 0);
       if (bal < threshold) {
@@ -8588,7 +8667,7 @@ function checkSpendingAnomalyAlerts() {
 
     // Build per-category monthly totals (last 6 months)
     const catMonthly = {};
-    txs.filter(t => t.type === 'expense').forEach(t => {
+    txs.filter(t => t.type === 'out' || t.type === 'expense').forEach(t => {
       const m = (t.date || '').slice(0, 7);
       const cat = t.category || 'Uncategorized';
       if (!catMonthly[cat]) catMonthly[cat] = {};

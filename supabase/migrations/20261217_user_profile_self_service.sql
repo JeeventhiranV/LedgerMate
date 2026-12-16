@@ -71,20 +71,27 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  -- Remove cloud user data rows cleanly if tables exist
-  BEGIN
-    EXECUTE 'DELETE FROM public.user_data WHERE user_id = $1' USING v_uid;
-  EXCEPTION WHEN undefined_table THEN NULL;
-  END;
+  -- Remove cloud user data rows cleanly across LedgerMate Finance & Study Hub tables
+  BEGIN EXECUTE 'DELETE FROM public.ledger_data WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.user_scheduled_alerts WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.receipts_vault WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.stock_transactions WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.stock_holdings WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.stock_portfolios WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.push_subscriptions WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.study_progress WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.study_streak WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.study_goals WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.study_notes WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.study_reviews WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.study_workspace_state WHERE user_id = $1' USING v_uid; EXCEPTION WHEN undefined_table THEN NULL; END;
 
+  -- Remove user-owned Supabase Storage objects (receipts_vault / study-materials)
   BEGIN
-    EXECUTE 'DELETE FROM public.user_push_tokens WHERE user_id = $1' USING v_uid;
-  EXCEPTION WHEN undefined_table THEN NULL;
-  END;
-
-  BEGIN
-    EXECUTE 'DELETE FROM public.scheduled_notifications WHERE user_id = $1' USING v_uid;
-  EXCEPTION WHEN undefined_table THEN NULL;
+    DELETE FROM storage.objects
+    WHERE owner = v_uid
+       OR name LIKE (v_uid::text || '/%');
+  EXCEPTION WHEN undefined_table OR insufficient_privilege THEN NULL;
   END;
 
   DELETE FROM public.user_profiles WHERE id = v_uid;

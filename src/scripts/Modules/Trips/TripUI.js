@@ -5331,7 +5331,11 @@
     },
 
     _printStatementNow: function () {
+      document.body.classList.add('lm-printing-trip');
+      const cleanup = () => document.body.classList.remove('lm-printing-trip');
+      window.addEventListener('afterprint', cleanup, { once: true });
       window.print();
+      setTimeout(cleanup, 1200);
     },
 
     _downloadStatementPDF: async function (tripId, focusMode) {

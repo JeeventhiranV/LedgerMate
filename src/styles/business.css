@@ -1022,19 +1022,19 @@
    PRINT MEDIA QUERY FOR CLEAN INVOICE & STATEMENT EXPORTS
    ───────────────────────────────────────────────────────────── */
 @media print {
-  body * {
+  body.lm-printing-biz * {
     visibility: hidden;
   }
 
-  #bizInvoiceModal,
-  #bizInvoiceModal *,
-  #bizPartyModal,
-  #bizPartyModal * {
+  body.lm-printing-biz #bizInvoiceModal,
+  body.lm-printing-biz #bizInvoiceModal *,
+  body.lm-printing-biz #bizPartyModal,
+  body.lm-printing-biz #bizPartyModal * {
     visibility: visible;
   }
 
-  #bizInvoiceModal,
-  #bizPartyModal {
+  body.lm-printing-biz #bizInvoiceModal,
+  body.lm-printing-biz #bizPartyModal {
     position: absolute;
     inset: 0;
     background: #ffffff !important;
@@ -1044,7 +1044,7 @@
     overflow: visible !important;
   }
 
-  .biz-invoice-card {
+  body.lm-printing-biz .biz-invoice-card {
     box-shadow: none !important;
     max-width: 100% !important;
     width: 100% !important;
@@ -1052,9 +1052,9 @@
     color: #000000 !important;
   }
 
-  .biz-modal-close,
-  .biz-form-actions,
-  button {
+  body.lm-printing-biz .biz-modal-close,
+  body.lm-printing-biz .biz-form-actions,
+  body.lm-printing-biz button {
     display: none !important;
   }
 }

@@ -44,20 +44,19 @@
     simulationsCount = 1000
   }) {
     const years = Math.max(1, targetAge - currentAge);
-    const targetFIRECorpus = (annualExpenses * 25); // Standard 4% Safe Withdrawal Rule (25x expenses)
+    const todayFIRECorpus = annualExpenses * 25;
+    const futureTargetFIRECorpus = todayFIRECorpus * Math.pow(1 + inflationRate, years); // Inflation-adjusted FIRE target at retirement age
 
     const allPaths = []; // [simIndex][yearIndex]
 
     for (let sim = 0; sim < simulationsCount; sim++) {
       const path = [currentNetWorth];
       let balance = currentNetWorth;
-      let exp = annualExpenses;
 
       for (let y = 1; y <= years; y++) {
         // Sample random annual return from normal distribution
         const annualReturn = randomNormal(expectedReturnMean, expectedReturnStdDev);
         const annualSavings = monthlySavings * 12 * Math.pow(1 + inflationRate, y - 1);
-        exp = exp * (1 + inflationRate);
 
         // Growth = (balance + annualSavings) * (1 + annualReturn)
         balance = Math.max(0, (balance + annualSavings) * (1 + annualReturn));
@@ -81,7 +80,7 @@
     }
 
     const finalMedian = p50[p50.length - 1];
-    const fireSuccessCount = allPaths.filter(p => p[p.length - 1] >= targetFIRECorpus).length;
+    const fireSuccessCount = allPaths.filter(p => p[p.length - 1] >= futureTargetFIRECorpus).length;
     const fireProbability = Math.round((fireSuccessCount / simulationsCount) * 100);
 
     return {
@@ -89,7 +88,8 @@
       p10,
       p50,
       p90,
-      targetFIRECorpus: Math.round(targetFIRECorpus),
+      targetFIRECorpus: Math.round(todayFIRECorpus),
+      inflatedFIRECorpus: Math.round(futureTargetFIRECorpus),
       finalMedian,
       fireProbability,
       yearsToTarget: years

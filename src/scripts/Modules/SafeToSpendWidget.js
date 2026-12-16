@@ -31,8 +31,8 @@
 
     const _isCreditCardSpendTx = (t) => {
       if (!t || (t.type !== 'out' && t.type !== 'expense')) return false;
-      if (t.interlink && t.interlink.sourceModule === 'credit_cards' && t.interlink.refType === 'card_swipe') return true;
-      if (t.interlink && t.interlink.refType === 'card_bill') return false;
+      if (t.interlink && t.interlink.sourceModule === 'credit_cards' && (t.interlink.refType === 'card_swipe_purchase' || t.interlink.refType === 'card_swipe')) return true;
+      if (t.interlink && (t.interlink.refType === 'card_bill_payment' || t.interlink.refType === 'card_bill')) return false;
       const cat = String(t.category || '').toLowerCase();
       if (cat.includes('credit card payment') || cat === 'card bill') return false;
       const acc = String(t.account || '').toLowerCase().trim();

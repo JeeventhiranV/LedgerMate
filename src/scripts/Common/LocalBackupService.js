@@ -262,10 +262,17 @@
 
     return Promise.resolve().then(function () {
       return window.FinalJson();
-    }).then(function (jsonStr) {
+    }).then(async function (jsonStr) {
       if (!jsonStr) {
         _isBackingUp = false;
         return false;
+      }
+
+      if (window.LM_CloudSync?.isE2EEEnabled?.() && window.LM_CloudSync?.isE2EEUnlocked?.() && window.LM_MasterCrypto?.encryptText) {
+        try {
+          var enc = await window.LM_MasterCrypto.encryptText(jsonStr);
+          jsonStr = JSON.stringify(Object.assign({ _lmLocalBackupE2EE: true }, enc));
+        } catch (e) {}
       }
 
       var fileName = _formatBackupFileName();

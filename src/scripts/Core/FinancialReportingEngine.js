@@ -245,7 +245,9 @@
    */
   function generateCapitalGainsSchedule(options) {
     var state = getState();
-    var stocks = state.stocks || [];
+    var stocks = (typeof window !== 'undefined' && window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getHoldings === 'function')
+      ? window.LM_StockPortfolioService.getHoldings()
+      : (state.stocks || []);
     var investments = state.investments || [];
 
     var cg = null;
@@ -288,14 +290,23 @@
     var netOperatingCashFlow = operatingInflows - operatingOutflows;
 
     var investingOutflows = 0;
-    (state.stocks || []).forEach(function (s) {
-      if (s.buyPrice && s.quantity) investingOutflows += s.buyPrice * s.quantity;
+    var holdingsList = (typeof window !== 'undefined' && window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getHoldings === 'function')
+      ? window.LM_StockPortfolioService.getHoldings()
+      : (state.stocks || []);
+    holdingsList.forEach(function (s) {
+      investingOutflows += parseFloat(s.investedAmount || s.invested || ((s.buyPrice || 0) * (s.quantity || 0)) || 0);
     });
     var netInvestingCashFlow = -investingOutflows;
 
     var netFinancingCashFlow = 0;
+    (state.emi_loans || []).forEach(function (l) {
+      var emi = parseFloat(l.monthlyEmi || l.emi || 0);
+      var months = Array.isArray(l.emiHistory) && l.emiHistory.length ? l.emiHistory.length : 12;
+      netFinancingCashFlow -= (emi * months);
+    });
     (state.loans || []).forEach(function (l) {
-      var emi = parseFloat(l.emi || 0);
+      if (l.type === 'given') return;
+      var emi = parseFloat(l.emi || l.monthlyEmi || 0);
       netFinancingCashFlow -= (emi * 12);
     });
 
@@ -375,6 +386,19 @@
       csvContent += `"Tax on LTCG @ 12.5%",${cg.taxOnLTCG}\n`;
       csvContent += `"Total Estimated Capital Gains Tax",${cg.totalCapitalGainsTax}\n`;
       csvContent += `"Remaining Tax-Free Exemption Capacity",${cg.remainingTaxFreeHeadroom}\n`;
+    } else if (reportType === 'cf' || reportType === 'cash_flow') {
+      var cf = generateCashFlowReport(options);
+      csvContent = `LedgerMate - Statement of Cash Flows (Direct Method)\n`;
+      csvContent += `Period,${cf.fiscalPeriod}\n\n`;
+      csvContent += `Section,Line Item,Amount (INR)\n`;
+      csvContent += `Operating Activities,"Cash from Income",${cf.operatingActivities.cashFromIncome}\n`;
+      csvContent += `Operating Activities,"Cash Paid for Expenses",${-cf.operatingActivities.cashPaidForExpenses}\n`;
+      csvContent += `Operating Activities,"Net Operating Cash Flow",${cf.operatingActivities.netOperatingCashFlow}\n`;
+      csvContent += `Investing Activities,"Investments in Securities",${-cf.investingActivities.investmentsInSecurities}\n`;
+      csvContent += `Investing Activities,"Net Investing Cash Flow",${cf.investingActivities.netInvestingCashFlow}\n`;
+      csvContent += `Financing Activities,"Debt Service & Loan EMIs",${-cf.financingActivities.debtServiceAndLoanEMIs}\n`;
+      csvContent += `Financing Activities,"Net Financing Cash Flow",${cf.financingActivities.netFinancingCashFlow}\n`;
+      csvContent += `Summary,"Net Change in Cash",${cf.netChangeInCash}\n`;
     }
 
     // Trigger download in browser

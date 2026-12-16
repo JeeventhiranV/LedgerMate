@@ -5,12 +5,6 @@ import android.annotation.SuppressLint;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -18,7 +12,9 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.Signature;
 import android.content.res.ColorStateList;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -40,7 +36,11 @@ import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -51,6 +51,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.MimeTypeMap;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -58,6 +59,12 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.ByteArrayOutputStream;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -125,6 +132,11 @@ public class MainActivity extends AppCompatActivity {
     private File pendingInstallApk = null;
     private String pendingInstallCallbackId = null;
     private String pendingDeepLinkRoute = null;
+    private String pendingSharedDocumentJson = null;
+    private static final String THEME_PREFS = "lm_native_ui_prefs";
+    private static final String KEY_THEME_IS_DARK = "lm_native_theme_is_dark";
+    private static final String KEY_CRASH_LOG = "lm_native_last_crash";
+    private static final String KEYSTORE_ALIAS = "lm_biometric_vault_key_v1";
 
     private final ActivityResultLauncher<String> requestNotificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
@@ -347,6 +359,10 @@ public class MainActivity extends AppCompatActivity {
 
         createNotificationChannel();
         checkAndRequestNotificationPermission();
+        installCrashReporter();
+
+        boolean isDarkTheme = getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_THEME_IS_DARK, true);
+        applySystemBarTheme(isDarkTheme);
 
         // Initialize Background Reminder Services (WorkManager + Daily Alarm)
         try {
@@ -355,10 +371,11 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception ignored) {}
 
         FrameLayout rootContainer = new FrameLayout(this);
-        rootContainer.setBackgroundColor(Color.parseColor("#0A0F1A"));
+        int coldBg = Color.parseColor(isDarkTheme ? "#0A0F1A" : "#F8FAFC");
+        rootContainer.setBackgroundColor(coldBg);
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#0A0F1A"));
+        webView.setBackgroundColor(coldBg);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
@@ -370,7 +387,7 @@ public class MainActivity extends AppCompatActivity {
                 Color.parseColor("#38BDF8"),
                 Color.parseColor("#8B5CF6")
         );
-        swipeRefreshLayout.setProgressBackgroundColorSchemeColor(Color.parseColor("#111827"));
+        swipeRefreshLayout.setProgressBackgroundColorSchemeColor(Color.parseColor(isDarkTheme ? "#111827" : "#FFFFFF"));
         swipeRefreshLayout.addView(webView, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -515,6 +532,27 @@ public class MainActivity extends AppCompatActivity {
                             null
                     ));
                 }
+                if (pendingSharedDocumentJson != null && !pendingSharedDocumentJson.isEmpty() && url != null && url.contains("LedgerMate")) {
+                    final String docJson = pendingSharedDocumentJson;
+                    pendingSharedDocumentJson = null;
+                    view.postDelayed(() -> view.evaluateJavascript(
+                            "if (window.LM_handleSharedStatementFile) { window.LM_handleSharedStatementFile(" + docJson + "); }",
+                            null
+                    ), 450);
+                }
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && webView != null) {
+                    runOnUiThread(() -> {
+                        try {
+                            webView.reload();
+                        } catch (Exception ignored) {}
+                    });
+                    return true;
+                }
+                return super.onRenderProcessGone(view, detail);
             }
 
             @Override
@@ -936,8 +974,82 @@ public class MainActivity extends AppCompatActivity {
         return APP_URL + trimmed;
     }
 
+    private void installCrashReporter() {
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            try {
+                String stack = android.util.Log.getStackTraceString(e);
+                getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(KEY_CRASH_LOG, "[" + System.currentTimeMillis() + "] " + stack)
+                        .commit();
+            } catch (Throwable ignored) {}
+            if (prev != null) prev.uncaughtException(t, e);
+        });
+    }
+
+    private void handleSharedDocumentUri(Uri uri, String mimeHint) {
+        if (uri == null) return;
+        executorService.execute(() -> {
+            try {
+                String name = "shared_statement";
+                try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        String n = c.getString(0);
+                        if (n != null && !n.isEmpty()) name = n;
+                    }
+                } catch (Exception ignored) {}
+                String mime = (mimeHint != null && !mimeHint.isEmpty()) ? mimeHint : getContentResolver().getType(uri);
+                if (mime == null) mime = "application/pdf";
+
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int read;
+                long total = 0;
+                final long MAX_BYTES = 12L * 1024L * 1024L;
+                try (InputStream is = getContentResolver().openInputStream(uri)) {
+                    if (is == null) return;
+                    while ((read = is.read(buf)) != -1) {
+                        total += read;
+                        if (total > MAX_BYTES) return;
+                        bos.write(buf, 0, read);
+                    }
+                }
+                JSONObject payload = new JSONObject();
+                payload.put("name", name);
+                payload.put("mimeType", mime);
+                payload.put("base64", Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP));
+                final String jsonArg = payload.toString();
+
+                runOnUiThread(() -> {
+                    if (webView != null && webView.getUrl() != null && webView.getUrl().contains("LedgerMate")) {
+                        webView.evaluateJavascript("if (window.LM_handleSharedStatementFile) { window.LM_handleSharedStatementFile(" + jsonArg + "); }", null);
+                    } else {
+                        pendingSharedDocumentJson = jsonArg;
+                    }
+                });
+            } catch (Exception ignored) {}
+        });
+    }
+
     private void handleIntent(Intent intent) {
         if (intent == null) return;
+
+        // Handle Android Share-Sheet (ACTION_SEND) & Open-With (content:// / file://) PDF/CSV/XLSX/JSON files
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri streamUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (streamUri != null) {
+                handleSharedDocumentUri(streamUri, intent.getType());
+                return;
+            }
+        }
+        Uri data = intent.getData();
+        if (Intent.ACTION_VIEW.equals(action) && data != null &&
+                ("content".equalsIgnoreCase(data.getScheme()) || "file".equalsIgnoreCase(data.getScheme()))) {
+            handleSharedDocumentUri(data, intent.getType());
+            return;
+        }
 
         // Handle deep link / OAuth redirect URL from scheme or app link
         Uri data = intent.getData();
@@ -2232,11 +2344,17 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
 
-                    // Verify valid APK package archive with PackageManager
-                    PackageInfo archiveInfo = getPackageManager().getPackageArchiveInfo(tempApkFile.getAbsolutePath(), PackageManager.GET_META_DATA);
-                    if (archiveInfo == null) {
+                    // Verify valid APK package archive & signing certificate match
+                    int pkgFlags = PackageManager.GET_META_DATA;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        pkgFlags |= PackageManager.GET_SIGNING_CERTIFICATES;
+                    } else {
+                        pkgFlags |= PackageManager.GET_SIGNATURES;
+                    }
+                    PackageInfo archiveInfo = getPackageManager().getPackageArchiveInfo(tempApkFile.getAbsolutePath(), pkgFlags);
+                    if (archiveInfo == null || !hasMatchingSigningCertificate(archiveInfo)) {
                         if (tempApkFile.exists()) tempApkFile.delete();
-                        sendError(callbackId, "Downloaded file is corrupted or not a valid Android package. Please retry.");
+                        sendError(callbackId, "APK signature verification failed or archive corrupted. Update aborted.");
                         return;
                     }
 
@@ -2722,10 +2840,21 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public String getNativeCrashLog() {
+            return getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).getString(KEY_CRASH_LOG, "");
+        }
+
+        @JavascriptInterface
+        public void clearNativeCrashLog() {
+            getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).edit().remove(KEY_CRASH_LOG).apply();
+        }
+
+        @JavascriptInterface
         public void authenticateBiometrics(String title, String subtitle, String callbackId) {
             runOnUiThread(() -> {
                 try {
                     Executor executor = ContextCompat.getMainExecutor(MainActivity.this);
+                    final Cipher hwCipher = createBiometricCipher();
                     BiometricPrompt.AuthenticationCallback authCallback = new BiometricPrompt.AuthenticationCallback() {
                         @Override
                         public void onAuthenticationError(int errorCode, CharSequence errString) {
@@ -2746,6 +2875,7 @@ public class MainActivity extends AppCompatActivity {
                                 JSONObject resp = new JSONObject();
                                 resp.put("status", "success");
                                 resp.put("authenticated", true);
+                                resp.put("cryptoBacked", result.getCryptoObject() != null);
                                 returnToJs(callbackId, resp.toString());
                             } catch (Exception ignored) {}
                         }
@@ -2757,13 +2887,22 @@ public class MainActivity extends AppCompatActivity {
                     };
 
                     BiometricPrompt biometricPrompt = new BiometricPrompt(MainActivity.this, executor, authCallback);
-                    BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
-                            .setTitle((title != null && !title.isEmpty()) ? title : "LedgerMate Security")
-                            .setSubtitle((subtitle != null && !subtitle.isEmpty()) ? subtitle : "Verify your identity to unlock")
-                            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-                            .build();
-
-                    biometricPrompt.authenticate(promptInfo);
+                    if (hwCipher != null && BiometricManager.from(MainActivity.this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS) {
+                        BiometricPrompt.PromptInfo strongInfo = new BiometricPrompt.PromptInfo.Builder()
+                                .setTitle((title != null && !title.isEmpty()) ? title : "LedgerMate Security")
+                                .setSubtitle((subtitle != null && !subtitle.isEmpty()) ? subtitle : "Verify biometric key to unlock")
+                                .setNegativeButtonText("Use App PIN")
+                                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                                .build();
+                        biometricPrompt.authenticate(strongInfo, new BiometricPrompt.CryptoObject(hwCipher));
+                    } else {
+                        BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
+                                .setTitle((title != null && !title.isEmpty()) ? title : "LedgerMate Security")
+                                .setSubtitle((subtitle != null && !subtitle.isEmpty()) ? subtitle : "Verify your identity to unlock")
+                                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                                .build();
+                        biometricPrompt.authenticate(promptInfo);
+                    }
                 } catch (Exception e) {
                     sendError(callbackId, "Failed to launch biometrics: " + e.getMessage());
                 }
@@ -2794,9 +2933,60 @@ public class MainActivity extends AppCompatActivity {
         ));
     }
 
+    private boolean hasMatchingSigningCertificate(PackageInfo archiveInfo) {
+        try {
+            int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? PackageManager.GET_SIGNING_CERTIFICATES
+                    : PackageManager.GET_SIGNATURES;
+            PackageInfo curInfo = getPackageManager().getPackageInfo(getPackageName(), flags);
+            Signature[] curSigs = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && curInfo.signingInfo != null)
+                    ? curInfo.signingInfo.getApkContentsSigners()
+                    : curInfo.signatures;
+            Signature[] archSigs = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && archiveInfo.signingInfo != null)
+                    ? archiveInfo.signingInfo.getApkContentsSigners()
+                    : archiveInfo.signatures;
+            if (curSigs == null || archSigs == null || curSigs.length == 0 || archSigs.length == 0) return false;
+            byte[] curHash = MessageDigest.getInstance("SHA-256").digest(curSigs[0].toByteArray());
+            for (Signature s : archSigs) {
+                byte[] h = MessageDigest.getInstance("SHA-256").digest(s.toByteArray());
+                if (MessageDigest.isEqual(curHash, h)) return true;
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private Cipher createBiometricCipher() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null;
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            if (!ks.containsAlias(KEYSTORE_ALIAS)) {
+                KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                kg.init(new KeyGenParameterSpec.Builder(
+                        KEYSTORE_ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT
+                )
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setUserAuthenticationRequired(true)
+                        .build());
+                kg.generateKey();
+            }
+            SecretKey key = (SecretKey) ks.getKey(KEYSTORE_ALIAS, null);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, key);
+            return cipher;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private FrameLayout buildNativeSplashOverlay() {
+        boolean isDark = getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_THEME_IS_DARK, true);
         FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(Color.parseColor("#0A0F1A"));
+        overlay.setBackgroundColor(Color.parseColor(isDark ? "#0A0F1A" : "#F8FAFC"));
         overlay.setClickable(true);
         overlay.setFocusable(true);
 
@@ -2820,7 +3010,7 @@ public class MainActivity extends AppCompatActivity {
         titleView.setText("LedgerMate");
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
-        titleView.setTextColor(Color.parseColor("#F8FAFC"));
+        titleView.setTextColor(Color.parseColor(isDark ? "#F8FAFC" : "#0F172A"));
         titleView.setGravity(Gravity.CENTER);
         centerBox.addView(titleView);
 
@@ -2877,6 +3067,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void applySystemBarTheme(boolean isDark) {
         try {
+            getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_THEME_IS_DARK, isDark).apply();
             int barColor = isDark ? Color.parseColor("#0A0F1A") : Color.parseColor("#F8FAFC");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 getWindow().setStatusBarColor(barColor);

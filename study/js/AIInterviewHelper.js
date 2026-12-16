@@ -153,20 +153,49 @@
     if (metrics.wordCount < 40) deliveryScore -= 2;
     deliveryScore = Math.max(1, Math.min(10, Number(deliveryScore.toFixed(1))));
 
-    // Content score (0 to 10)
+    // Content score (0 to 10) + match against preset idealKeypoints when available
     var contentScore = 5;
-    if (metrics.wordCount >= 60) contentScore += 2;
-    if (starScore >= 75) contentScore += 2;
-    if (/\b(architecture|performance|database|distributed|thread|scale|metric|commit)\b/i.test(text)) contentScore += 1;
-    contentScore = Math.max(1, Math.min(10, contentScore));
+    if (metrics.wordCount >= 60) contentScore += 1.5;
+    if (starScore >= 75) contentScore += 1.5;
+    if (/\b(architecture|performance|database|distributed|thread|scale|metric|commit)\b/i.test(text)) contentScore += 0.5;
+
+    var qLow = String(question || '').toLowerCase();
+    var matchedPreset = INTERVIEW_PRESETS.find(function (p) {
+      return qLow && p.q.toLowerCase().indexOf(qLow.slice(0, Math.min(28, qLow.length))) !== -1;
+    });
+    var coveredConcepts = [];
+    var missedConcepts = [];
+    if (matchedPreset && Array.isArray(matchedPreset.idealKeypoints)) {
+      matchedPreset.idealKeypoints.forEach(function (kp) {
+        var words = kp.toLowerCase().split(/[\s\/\-]+/).filter(function (w) { return w.length > 2; });
+        var hit = words.some(function (w) { return text.indexOf(w) !== -1; });
+        if (hit) coveredConcepts.push(kp);
+        else missedConcepts.push(kp);
+      });
+      var ratio = matchedPreset.idealKeypoints.length > 0 ? (coveredConcepts.length / matchedPreset.idealKeypoints.length) : 0;
+      contentScore += Number((ratio * 2.5).toFixed(1));
+    } else if (metrics.wordCount >= 80) {
+      contentScore += 1;
+    }
+    contentScore = Math.max(1, Math.min(10, Number(contentScore.toFixed(1))));
 
     var overallScore = Number(((contentScore * 0.6) + (deliveryScore * 0.4)).toFixed(1));
+    var tips = [
+      metrics.fillerCount > 3 ? 'Reduce verbal crutches (' + Object.keys(metrics.fillersFound).join(', ') + ') by pausing silently between points.' : 'Clean verbal flow with minimal filler words.',
+      hasResult ? 'Good inclusion of measurable outcomes and business impact.' : 'Strengthen your Result section with quantifiable metrics (e.g. "% improvement", "ms latency reduction").',
+      metrics.pacingQuality === 'fast' ? 'Slow down slightly to emphasize architectural trade-offs.' : 'Delivery pacing was clear and conversational.'
+    ];
+    if (missedConcepts.length > 0) {
+      tips.unshift('Consider covering these key architectural concepts: ' + missedConcepts.join(', ') + '.');
+    }
 
     return {
       overallScore: overallScore,
       contentScore: contentScore,
       deliveryScore: deliveryScore,
       starCompletenessPct: starScore,
+      coveredConcepts: coveredConcepts,
+      missedConcepts: missedConcepts,
       metrics: metrics,
       breakdown: {
         situation: hasSituation,
@@ -174,11 +203,7 @@
         action: hasAction,
         result: hasResult
       },
-      tips: [
-        metrics.fillerCount > 3 ? 'Reduce verbal crutches (' + Object.keys(metrics.fillersFound).join(', ') + ') by pausing instead of speaking during pauses.' : 'Clean verbal flow with minimal filler words.',
-        hasResult ? 'Good inclusion of measurable outcomes and business impact.' : 'Strengthen your Result section with quantifiable metrics (e.g. "% improvement", "ms latency reduction").',
-        metrics.pacingQuality === 'fast' ? 'Slow down your delivery slightly to allow the interviewer to digest key architectural trade-offs.' : 'Delivery pacing was conversational and natural.'
-      ]
+      tips: tips
     };
   }
 
@@ -340,13 +365,32 @@
       paneAlgo.style.display = 'flex'; paneVoice.style.display = 'none';
     };
 
+    function _notifyCoach(msg, kind) {
+      if (window.LMToast && typeof window.LMToast.show === 'function') window.LMToast.show(msg, kind || 'info');
+      else if (typeof showToast === 'function') showToast(msg, kind || 'info');
+      else alert(msg);
+    }
+
+    function _saveInterviewSession(entry) {
+      try {
+        var key = 'study_ai_interview_history_v1';
+        var hist = JSON.parse(localStorage.getItem(key) || '[]') || [];
+        hist.unshift(Object.assign({ id: 'iv_' + Date.now(), ts: new Date().toISOString() }, entry));
+        if (hist.length > 50) hist = hist.slice(0, 50);
+        localStorage.setItem(key, JSON.stringify(hist));
+        if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+          window.StudySync.saveCloudKey(key, hist);
+        }
+      } catch (e) {}
+    }
+
     // API Key config
     document.getElementById('study-ai-key-btn').onclick = function () {
       var cur = localStorage.getItem('gemini_api_key') || '';
       var entered = prompt('Enter your Google Gemini 1.5 Flash API Key:', cur);
       if (entered !== null) {
         localStorage.setItem('gemini_api_key', entered.trim());
-        if (typeof showToast === 'function') showToast('Gemini API key updated!', 'success');
+        _notifyCoach('Gemini API key updated!', 'success');
       }
     };
 
@@ -526,11 +570,13 @@
       var t = transcriptInput.value.trim();
       var q = questionInput.value.trim();
       if (!t) {
-        alert('Please speak or type your answer first!');
+        _notifyCoach('Please speak or type your answer first!', 'warning');
         return;
       }
       var evalData = evaluateResponseOffline(q, t, secondsElapsed);
+      _saveInterviewSession({ mode: 'offline', question: q, transcript: t, durationSecs: secondsElapsed, score: evalData.overallScore, starPct: evalData.starCompletenessPct, wpm: evalData.metrics.wpm });
       renderOfflineCritique(evalData);
+      _notifyCoach('Interview scorecard saved to Study History', 'success');
     };
 
     // Gemini 1.5 Flash AI Evaluation Trigger
@@ -600,6 +646,7 @@ Please provide:
           </div>
           <div style="font-size:12.5px;color:#e8eaf6;line-height:1.65;">${formatted}</div>
         `;
+        _saveInterviewSession({ mode: 'gemini', question: q, transcript: t, durationSecs: secondsElapsed, wpm: metrics.wpm, fillerCount: metrics.fillerCount, feedbackPreview: String(reply).slice(0, 600) });
       } catch (err) {
         console.warn('[AIInterviewHelper] Gemini call failed, falling back to offline:', err);
         var fallback = evaluateResponseOffline(q, t, secondsElapsed);

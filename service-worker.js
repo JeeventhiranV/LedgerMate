@@ -265,7 +265,7 @@ self.addEventListener('activate', event => {
         /* Warm non-critical assets asynchronously after claim so boot bandwidth is never starved */
         setTimeout(() => {
           caches.open(CACHE_STATIC).then(async cache => {
-            const remaining = STATIC_ASSETS.filter(u => !CRITICAL_ASSETS.includes(u) && !u.endsWith('.apk') && !u.includes('pdf.worker'));
+            const remaining = STATIC_ASSETS.filter(u => !CRITICAL_ASSETS.includes(u) && !u.endsWith('.apk'));
             const CHUNK = 4;
             for (let i = 0; i < remaining.length; i += CHUNK) {
               const batch = remaining.slice(i, i + CHUNK);

@@ -323,6 +323,19 @@
 
       const sbUser = data.user;
 
+      /* ── Enforce MFA (AAL2) if user has verified 2FA enrolled ── */
+      if (_supabase.auth.mfa && typeof _supabase.auth.mfa.getAuthenticatorAssuranceLevel === 'function') {
+        try {
+          const aalRes = await _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (aalRes?.data && aalRes.data.nextLevel === 'aal2' && aalRes.data.currentLevel !== 'aal2') {
+            try { await _supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
+            throw new Error('Two-factor authentication (2FA) is enabled on this account. Please use the login screen to complete 2FA verification.');
+          }
+        } catch (aalErr) {
+          if (aalErr && /Two-factor/i.test(aalErr.message || '')) throw aalErr;
+        }
+      }
+
       /* ── Fetch actual profile (role + active status) ─────── */
       const { data: profile, error: profErr } = await _supabase
         .from('user_profiles')
@@ -365,9 +378,32 @@
 
       return session;
     } else {
-      /* ── Offline / Local fallback authentication ────────── */
-      const displayName = email.split('@')[0] || 'User';
-      const user = {
+      /* ── Offline / Local fallback authentication (verified against LM_UserStore) ────────── */
+      const users = (window.LM_UserStore && typeof window.LM_UserStore.getUsers === 'function')
+        ? window.LM_UserStore.getUsers()
+        : [];
+      const targetEmail = String(email || '').trim().toLowerCase();
+      const matched = users.find(u =>
+        (u.email && u.email.toLowerCase() === targetEmail) ||
+        (u.username && u.username.toLowerCase() === targetEmail)
+      );
+
+      if (matched) {
+        if (matched.active === false) {
+          throw new Error('Account is inactive.');
+        }
+        if (matched.passwordHash && matched.passwordSalt) {
+          const ok = await verifyPassword(password || '', matched.passwordHash, matched.passwordSalt);
+          if (!ok) throw new Error('Invalid email or password.');
+        } else {
+          throw new Error('Password verification unavailable offline for this cloud account.');
+        }
+      } else if (users.length > 0) {
+        throw new Error('Invalid email or password.');
+      }
+
+      const displayName = (matched && matched.displayName) || email.split('@')[0] || 'User';
+      const user = matched ? Object.assign({}, matched) : {
         id             : 'u_' + Math.random().toString(36).substring(2, 9),
         username       : email,
         displayName    : displayName.charAt(0).toUpperCase() + displayName.slice(1),
@@ -418,12 +454,16 @@
     /* Emit logout event before wiping state */
     if (window.LM_Bus) LM_Bus.emit('lm:auth:logout', { userId: session?.userId });
 
-    /* Wipe sensitive in-memory state */
+    /* Wipe sensitive in-memory state across ALL 30+ stores */
     if (window.state) {
       ['transactions','budgets','loans','reminders','savings','investments',
        'credentials','notes','note_folders','note_attachments','note_versions',
        'trips','routes','emi_loans','net_worth_snapshots','allocation_targets',
-       'sip_plan','audit_logs','savings_goals','subscriptions'].forEach(k => {
+       'sip_plan','audit_logs','auditLog','savings_goals','subscriptions',
+       'credit_cards','vehicles','receipt_attachments','businesses','business_transactions',
+       'stock_holdings','stock_portfolios','stock_transactions','category_rules_store',
+       'bill_splits_store','fd_rd','tx_templates','dashboard_config','recurringTransactions',
+       'study_notes','study_streak','study_progress','study_goals','study_reviews'].forEach(k => {
         if (Array.isArray(window.state[k])) window.state[k] = [];
       });
       window.state.essentials_settings = {};
@@ -640,7 +680,7 @@
       if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
         crypto.getRandomValues(arr);
       } else {
-        for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+        throw new Error('Secure random number generator unavailable for PIN hashing.');
       }
       salt = Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
     }
@@ -652,17 +692,35 @@
   }
 
   function setPin(pin, userId) {
-    localStorage.setItem(getPinKey(userId || getCurrentUserId()), hashPin(pin));
+    const uid = userId || getCurrentUserId();
+    localStorage.setItem(getPinKey(uid), hashPin(pin));
+    try {
+      localStorage.removeItem(userKey(uid, 'pin_fails'));
+      localStorage.removeItem(userKey(uid, 'pin_locked_until'));
+    } catch (e) {}
   }
 
   function removePin(userId) {
-    localStorage.removeItem(getPinKey(userId || getCurrentUserId()));
+    const uid = userId || getCurrentUserId();
+    localStorage.removeItem(getPinKey(uid));
+    try {
+      localStorage.removeItem(userKey(uid, 'pin_fails'));
+      localStorage.removeItem(userKey(uid, 'pin_locked_until'));
+    } catch (e) {}
+  }
+
+  function getPinLockoutRemainingMs(userId) {
+    const uid = userId || getCurrentUserId();
+    const until = Number(localStorage.getItem(userKey(uid, 'pin_locked_until')) || 0);
+    return until > Date.now() ? (until - Date.now()) : 0;
   }
 
   function verifyPin(pin, userId) {
     const uid = userId || getCurrentUserId();
+    if (getPinLockoutRemainingMs(uid) > 0) return false;
     const stored = localStorage.getItem(getPinKey(uid));
     if (!stored) return false;
+    let matched = false;
     if (stored.startsWith('pin_v2$')) {
       const parts = stored.split('$');
       if (parts.length !== 3) return false;
@@ -671,13 +729,29 @@
       for (let i = 0; i < Math.min(stored.length, expected.length); i++) {
         diff |= stored.charCodeAt(i) ^ expected.charCodeAt(i);
       }
-      return diff === 0;
-    }
-    // Transparent migration for legacy pin_ hashes
-    if (stored === _legacyHashPin(pin)) {
+      matched = (diff === 0);
+    } else if (stored === _legacyHashPin(pin)) {
+      // Transparent migration for legacy pin_ hashes
       setPin(pin, uid);
+      matched = true;
+    }
+
+    if (matched) {
+      try {
+        localStorage.removeItem(userKey(uid, 'pin_fails'));
+        localStorage.removeItem(userKey(uid, 'pin_locked_until'));
+      } catch (e) {}
       return true;
     }
+
+    try {
+      const fails = Number(localStorage.getItem(userKey(uid, 'pin_fails')) || 0) + 1;
+      localStorage.setItem(userKey(uid, 'pin_fails'), String(fails));
+      if (fails >= 5) {
+        const lockMs = fails >= 8 ? (5 * 60 * 1000) : (30 * 1000);
+        localStorage.setItem(userKey(uid, 'pin_locked_until'), String(Date.now() + lockMs));
+      }
+    } catch (e) {}
     return false;
   }
 
@@ -2080,6 +2154,7 @@
         const dbs = await window.indexedDB.databases();
         dbs.forEach(db => { if (db && db.name) window.indexedDB.deleteDatabase(db.name); });
       } else {
+        window.indexedDB?.deleteDatabase?.('ledgermate_db');
         window.indexedDB?.deleteDatabase?.('ledgermate_db_' + uid);
         window.indexedDB?.deleteDatabase?.('LedgerMateDB');
       }
@@ -2142,6 +2217,7 @@
     setPin,
     removePin,
     verifyPin,
+    getPinLockoutRemainingMs,
     isAppLockEnabled,
     setAppLockEnabled,
     isBiometricEnabled,

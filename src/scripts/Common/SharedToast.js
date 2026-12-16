@@ -166,6 +166,8 @@
     if (!c) {
       c = document.createElement('div');
       c.id = 'lm-toast-container';
+      c.setAttribute('role', 'status');
+      c.setAttribute('aria-live', 'polite');
       document.body.appendChild(c);
     }
     return c;
@@ -194,9 +196,14 @@
       cleanMsg = cleanMsg.slice(leadingEmojiMatch[0].length);
     }
 
+    var escMsg = function (s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    };
     toast.innerHTML = `
       <span class="lm-toast-icon">${icon}</span>
-      <span class="lm-toast-msg">${cleanMsg}</span>
+      <span class="lm-toast-msg">${escMsg(cleanMsg)}</span>
       <button class="lm-toast-close" aria-label="Dismiss">&times;</button>
     `;
 

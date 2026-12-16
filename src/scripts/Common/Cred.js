@@ -13,10 +13,21 @@
 
 /* -------------------- Helpers -------------------- */
 /* ================== GLOBAL STATE ================== */
-// 1️⃣ Vault Session
+// 1️⃣ Vault Session (auto-locks after 15 minutes of inactivity)
 const VaultSession = {
   masterPwd: null,
-  unlocked: false
+  unlocked: false,
+  _lockTimer: null,
+  touch() {
+    if (!this.unlocked) return;
+    if (this._lockTimer) clearTimeout(this._lockTimer);
+    this._lockTimer = setTimeout(() => {
+      this.masterPwd = null;
+      this.unlocked = false;
+      this._lockTimer = null;
+      if (typeof showToast === 'function') showToast('🔐 Credentials Vault auto-locked after inactivity.', 'info');
+    }, 15 * 60 * 1000);
+  }
 };
 
 // 2️⃣ Password Strength helpers
@@ -126,11 +137,20 @@ function copyToClipboard(txt) {
  
 
 function logAudit(refId, action, snapshot) {
+  VaultSession.touch();
+  const safeSnap = snapshot ? JSON.parse(JSON.stringify(snapshot)) : {};
+  if (Array.isArray(safeSnap.entries)) {
+    safeSnap.entries = safeSnap.entries.map(e => ({
+      entryId: e.entryId,
+      createdAt: e.createdAt,
+      hasEncryptedPassword: !!(e.password && e.password.cipher)
+    }));
+  }
   const log = {
     id: uid('audit'),
     refId,
     action,
-    snapshot: JSON.parse(JSON.stringify(snapshot)),
+    snapshot: safeSnap,
     date: nowISO1()
   };
   put('audit_logs', log);
@@ -477,6 +497,7 @@ async function askMasterPassword(title = '🔐 Master Password') {
       // ✅ Verified & cached for session
       VaultSession.masterPwd = candidate;
       VaultSession.unlocked = true;
+      VaultSession.touch();
 
       resolve(candidate);
     };

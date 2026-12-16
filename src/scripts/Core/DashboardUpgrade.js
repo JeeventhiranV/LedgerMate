@@ -253,14 +253,16 @@
         var txs = state.transactions;
         var curMonth = now.getMonth();
         var curYear = now.getFullYear();
+        var curYM = curYear + '-' + String(curMonth + 1).padStart(2, '0');
         var worstPct = 0;
         var worstCat = '';
 
         state.budgets.forEach(function (b) {
-          var bAmt = Number(b.amount) || 0;
+          if (b.month && String(b.month).slice(0, 7) !== curYM) return;
+          var bAmt = Number(b.limit ?? b.baseLimit ?? b.amount) || 0;
           if (bAmt <= 0) return;
           var spent = txs.reduce(function (sum, t) {
-            if (t.type !== 'out') return sum;
+            if (t.type !== 'out' && t.type !== 'expense') return sum;
             var d = new Date(t.date || t.createdAt);
             if (d.getMonth() === curMonth && d.getFullYear() === curYear && (t.category || '').toLowerCase() === (b.category || '').toLowerCase()) {
               return sum + (Number(t.amount) || 0);

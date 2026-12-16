@@ -96,12 +96,23 @@
     return sb.auth.getSession().then(function (r) {
       var uid = r && r.data && r.data.session && r.data.session.user.id;
       if (!uid) return;
-      return sb.from('user_profiles')
-        .update({ push_subscription: subJson })
-        .eq('id', uid)
-        .then(function (res) {
-          if (res.error) console.warn('[LMPush] persist error:', res.error.message);
-          else console.log('[LMPush] subscription saved to Supabase');
+      return sb.from('push_subscriptions')
+        .upsert({
+          user_id: uid,
+          endpoint: subJson.endpoint,
+          subscription: subJson,
+          device_label: (navigator.userAgent || '').slice(0, 80),
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id,endpoint' })
+        .catch(function () { return {}; })
+        .then(function () {
+          return sb.from('user_profiles')
+            .update({ push_subscription: subJson })
+            .eq('id', uid)
+            .then(function (res) {
+              if (res.error) console.warn('[LMPush] persist error:', res.error.message);
+              else console.log('[LMPush] subscription saved to Supabase');
+            });
         });
     }).catch(function () {});
   }

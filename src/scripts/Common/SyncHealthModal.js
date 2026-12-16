@@ -244,11 +244,23 @@
               <div style="font-size:10px;color:#94a3b8;">Local: ${esc(localVal)} · Cloud: ${esc(remoteVal)} · Kept: <strong>${esc(c.winner)}</strong></div>
             </div>
             <div style="display:flex;gap:5px;">
-              <button type="button" onclick="window.LM_SyncHealthModal.resolveConflict('${esc(c.store)}','${esc(c.id)}','local')" style="padding:4px 8px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#f8fafc;font-size:10px;cursor:pointer;">Keep Local</button>
-              <button type="button" onclick="window.LM_SyncHealthModal.resolveConflict('${esc(c.store)}','${esc(c.id)}','remote')" style="padding:4px 8px;border-radius:6px;border:1px solid #06b6d4;background:rgba(6,182,212,0.15);color:#38bdf8;font-size:10px;cursor:pointer;">Keep Cloud</button>
+              <button type="button" data-conflict-store="${esc(c.store)}" data-conflict-id="${esc(c.id)}" data-conflict-choice="local" style="padding:4px 8px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#f8fafc;font-size:10px;cursor:pointer;">Keep Local</button>
+              <button type="button" data-conflict-store="${esc(c.store)}" data-conflict-id="${esc(c.id)}" data-conflict-choice="remote" style="padding:4px 8px;border-radius:6px;border:1px solid #06b6d4;background:rgba(6,182,212,0.15);color:#38bdf8;font-size:10px;cursor:pointer;">Keep Cloud</button>
             </div>
           </div>`;
         }).join('');
+        if (!conflictListEl._lmConflictBound) {
+          conflictListEl._lmConflictBound = true;
+          conflictListEl.addEventListener('click', function (ev) {
+            const btn = ev.target && ev.target.closest('button[data-conflict-choice]');
+            if (!btn) return;
+            window.LM_SyncHealthModal.resolveConflict(
+              btn.getAttribute('data-conflict-store'),
+              btn.getAttribute('data-conflict-id'),
+              btn.getAttribute('data-conflict-choice')
+            );
+          });
+        }
       } else {
         conflictPanel.style.display = 'none';
       }

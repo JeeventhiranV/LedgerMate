@@ -51,22 +51,35 @@
       }
     }
 
-    // 2. Extract Total Amount (Looking for keywords: Total, Grand Total, Net Amount, Paid, INR, Rs, ₹)
-    const amountRegexes = [
-      /(?:total|grand\s*total|net\s*amount|amount\s*paid|paid\s*amount|balance\s*paid|final\s*total)[\s:=₹rs\.]*([\d]+(?:\.[\d]{1,2})?)/i,
-      /(?:₹|rs\.?|inr)\s*([\d]+(?:\.[\d]{1,2})?)/gi,
-      /(?:debited|paid|transfer(?:red)?\s*(?:of)?)\s*(?:₹|rs\.?|inr)?\s*([\d]+(?:\.[\d]{1,2})?)/i
-    ];
+    // 2. Extract Final Payable Total (rank Grand/Net/Total above Subtotal/Discount/Savings)
+    const labeledMatch = cleanText.match(/(?:grand\s*total|net\s*(?:amount|payable)|amount\s*paid|paid\s*amount|final\s*total|invoice\s*total)[\s:=₹rs\.]*([\d,]+(?:\.[\d]{1,2})?)/i);
+    if (labeledMatch && labeledMatch[1]) {
+      const val = parseFloat(labeledMatch[1].replace(/,/g, ''));
+      if (val > 0 && val < 500000) maxAmount = val;
+    }
 
-    for (const rgx of amountRegexes) {
-      const match = rgx.exec(cleanText);
-      if (match && match[1]) {
-        const val = parseFloat(match[1]);
-        if (val > 0 && val < 500000) {
-          maxAmount = val;
-          break;
+    if (!maxAmount) {
+      const totalLines = cleanText.split(/\r?\n/).filter(l => /\btotal\b/i.test(l) && !/\b(?:sub[\s\-]*total|discount|save|tax)\b/i.test(l));
+      for (const tl of totalLines.reverse()) {
+        const tm = tl.match(/([\d,]+(?:\.[\d]{1,2})?)\s*$/);
+        if (tm && tm[1]) {
+          const val = parseFloat(tm[1].replace(/,/g, ''));
+          if (val > 0 && val < 500000) { maxAmount = val; break; }
         }
       }
+    }
+
+    if (!maxAmount) {
+      const currencyRegex = /(?:₹|rs\.?|inr|debited|paid|transfer(?:red)?(?:\s+of)?)\s*[:=]?\s*([\d,]+(?:\.[\d]{1,2})?)/gi;
+      const candidates = [];
+      let m;
+      while ((m = currencyRegex.exec(cleanText)) !== null) {
+        const prefix = cleanText.slice(Math.max(0, m.index - 18), m.index).toLowerCase();
+        if (/(?:save|discount|cashback|off|gst|cgst|sgst|subtotal)\s*:?\s*$/.test(prefix)) continue;
+        const val = parseFloat(m[1].replace(/,/g, ''));
+        if (val > 0 && val < 500000) candidates.push(val);
+      }
+      if (candidates.length > 0) maxAmount = candidates[candidates.length - 1];
     }
 
     // Fallback: search for numbers with decimals

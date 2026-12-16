@@ -115,14 +115,30 @@
       }
     }
 
+    var e2eeActive = !!(window.LM_CloudSync?.isE2EEEnabled?.() && window.LM_CloudSync?.isE2EEUnlocked?.() && window.LM_MasterCrypto?.encryptText);
+    var uploadBlob = webpBlob;
+    var uploadMime = 'image/webp';
+    var uploadPath = storagePath;
+    if (e2eeActive && localDataUrl) {
+      try {
+        var encPayload = await window.LM_MasterCrypto.encryptText(localDataUrl);
+        uploadBlob = new Blob([JSON.stringify(encPayload)], { type: 'application/json' });
+        uploadMime = 'application/json';
+        uploadPath = `${uid}/${receiptId}.e2ee.json`;
+        storagePath = uploadPath;
+        record.storagePath = uploadPath;
+        record.isE2EE = true;
+      } catch (e) {}
+    }
+
     if (!isLocalOnly && typeof _supabase !== 'undefined' && _supabase?.storage && navigator.onLine) {
       try {
         var { error } = await _supabase.storage
           .from(BUCKET_NAME)
-          .upload(storagePath, webpBlob, { contentType: 'image/webp', upsert: true });
+          .upload(uploadPath, uploadBlob, { contentType: uploadMime, upsert: true });
         if (error) throw error;
 
-        var signed = await _supabase.storage.from(BUCKET_NAME).createSignedUrl(storagePath, SIGNED_TTL_SEC);
+        var signed = await _supabase.storage.from(BUCKET_NAME).createSignedUrl(uploadPath, SIGNED_TTL_SEC);
         if (signed?.data?.signedUrl) {
           record.signedUrl = signed.data.signedUrl;
           record.signedExpiresAt = Date.now() + SIGNED_TTL_SEC * 1000;
@@ -135,15 +151,15 @@
         await _supabase.from('receipts_vault').insert({
           user_id: uid,
           transaction_id: record.transactionId,
-          file_name: record.fileName,
-          file_url: record.signedUrl ? 'signed://' + storagePath : '',
-          storage_path: storagePath,
-          file_size: record.fileSize,
-          mime_type: record.mimeType,
-          merchant: record.merchant,
+          file_name: e2eeActive ? 'encrypted_receipt.e2ee.json' : record.fileName,
+          file_url: record.signedUrl ? 'signed://' + uploadPath : '',
+          storage_path: uploadPath,
+          file_size: uploadBlob.size,
+          mime_type: uploadMime,
+          merchant: e2eeActive ? '[Encrypted]' : record.merchant,
           amount: record.amount,
           receipt_date: record.receiptDate,
-          metadata: Object.assign({}, metadata, { privateSigned: true })
+          metadata: Object.assign({}, e2eeActive ? {} : metadata, { privateSigned: true, isE2EE: e2eeActive })
         });
       } catch (uploadErr) {
         console.warn('[ReceiptVault] Storage upload failed (cached locally offline):', uploadErr.message);

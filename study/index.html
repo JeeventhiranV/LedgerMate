@@ -1604,10 +1604,35 @@ function renderHeatmap(rawProgress) {
   var byDay = {};
   (rawProgress || []).forEach(function(row) {
     if (row.status_changed_at) {
-      var day = row.status_changed_at.split('T')[0];
+      var dt = new Date(row.status_changed_at);
+      var day = !isNaN(dt.getTime()) ? _localDateStr(dt) : row.status_changed_at.split('T')[0];
       byDay[day] = (byDay[day] || 0) + 1;
     }
   });
+
+  // Aggregate StudyTimer focus minutes, Quiz attempts, and SRS reviews
+  try {
+    var timerTotals = JSON.parse(localStorage.getItem('study_timer_daily_totals_v1') || '{}') || {};
+    Object.keys(timerTotals).forEach(function(dayKey) {
+      var mins = Math.floor(Number(timerTotals[dayKey] || 0) / 60);
+      if (mins >= 10) byDay[dayKey] = (byDay[dayKey] || 0) + Math.max(1, Math.floor(mins / 20));
+    });
+  } catch (e) {}
+  try {
+    var quizHist = JSON.parse(localStorage.getItem('lm_quiz_history_v1') || '[]') || [];
+    quizHist.forEach(function(q) {
+      if (!q || !q.date) return;
+      var qDt = new Date(q.date);
+      var qDay = !isNaN(qDt.getTime()) ? _localDateStr(qDt) : String(q.date).slice(0, 10);
+      byDay[qDay] = (byDay[qDay] || 0) + 2;
+    });
+  } catch (e) {}
+  try {
+    var srsHist = JSON.parse(localStorage.getItem('study_srs_history_v1') || '[]') || [];
+    srsHist.forEach(function(r) {
+      if (r && r.date) byDay[r.date] = (byDay[r.date] || 0) + 1;
+    });
+  } catch (e) {}
 
   var activeDays = 0;
   var html = days.map(function(day) {

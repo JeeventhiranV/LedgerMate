@@ -1408,7 +1408,7 @@
 
             <!-- Print button -->
             <div style="display:flex;justify-content:flex-end;gap:10px;">
-              <button onclick="window.print()" class="biz-btn" style="background:#0f172a;color:#fff;padding:9px 18px;font-size:12px;font-weight:700;">
+              <button onclick="document.body.classList.add('lm-printing-biz');window.addEventListener('afterprint',function _c(){document.body.classList.remove('lm-printing-biz');window.removeEventListener('afterprint',_c);});window.print();setTimeout(function(){document.body.classList.remove('lm-printing-biz');},1200);" class="biz-btn" style="background:#0f172a;color:#fff;padding:9px 18px;font-size:12px;font-weight:700;">
                 🖨️ Print / Save PDF
               </button>
               <button onclick="document.getElementById('bizInvoiceModal').remove()" class="biz-btn" style="background:#e2e8f0;color:#0f172a;padding:9px 18px;font-size:12px;">

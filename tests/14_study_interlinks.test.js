@@ -21,6 +21,7 @@ require(path.resolve(ROOT, 'study/js/StudySRS.js'));
 window.StudyPlaylists = require(path.resolve(ROOT, 'study/js/StudyPlaylists.js'));
 require(path.resolve(ROOT, 'study/js/StudySearchIndex.js'));
 require(path.resolve(ROOT, 'study/js/StudyFileViewer.js'));
+window.AIInterviewHelper = require(path.resolve(ROOT, 'study/js/AIInterviewHelper.js'));
 require(path.resolve(ROOT, 'study/js/pwa-push.js'));
 require(path.resolve(ROOT, 'study/js/StudyChrome.js'));
 
@@ -183,6 +184,21 @@ require(path.resolve(ROOT, 'study/js/StudyChrome.js'));
 
     const notifSrc = fs.readFileSync(path.join(ROOT, 'src/scripts/Common/Notifications.js'), 'utf8');
     assert(notifSrc.includes('lm_study_push_snapshot'), 'Notifications.js must bridge lm_study_push_snapshot');
+
+    // SRS Review Analytics & Keypoint Interview Evaluation
+    assert(typeof window.StudySRS.getReviewStats === 'function', 'StudySRS must expose getReviewStats()');
+    const srsStats = window.StudySRS.getReviewStats();
+    assert(typeof srsStats.retentionPct === 'number' && typeof srsStats.forecast7d === 'number', 'SRS analytics must track retentionPct & 7-day forecast');
+
+    const syncSrc = fs.readFileSync(path.join(ROOT, 'study/js/StudySync.js'), 'utf8');
+    assert(syncSrc.includes('study_srs_history_v1') && syncSrc.includes('study_ai_interview_history_v1') && syncSrc.includes('study_streak_freezes_v1'), 'StudySync CLOUD_KEYS must sync SRS history, AI interview history, and streak freeze tokens');
+
+    const aiEval = window.AIInterviewHelper.evaluateResponseOffline(
+      'How does Apache Kafka guarantee message ordering across distributed consumers?',
+      'Kafka ensures ordering within partitions using a partition key and a single consumer per partition in a consumer group with offset tracking and clean rebalancing. As a result we achieved 99.9% ordering.',
+      45
+    );
+    assert(Array.isArray(aiEval.coveredConcepts) && aiEval.coveredConcepts.length >= 3, 'AIInterviewHelper must evaluate technical idealKeypoints');
   });
 
   suite.summary();

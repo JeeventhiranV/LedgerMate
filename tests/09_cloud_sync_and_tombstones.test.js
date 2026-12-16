@@ -272,5 +272,50 @@ require(path.resolve(ROOT, 'src/scripts/CloudSync.js'));
     assert(!window.LM_CloudSync.getTombstones().some(t => t.store === 'trips' && t.id === 'trip_recreated_1'));
   });
 
+  await suite.it('CloudSync E2EE Fail-Closed & Checksum Digests: refuses plaintext fallback when locked and detects mid-array edits', async () => {
+    const nodeCrypto = require('crypto');
+    if (!global.crypto || !global.crypto.subtle) global.crypto = nodeCrypto.webcrypto;
+    require(path.resolve(ROOT, 'src/scripts/Auth/MasterCrypto.js'));
+
+    window.LM_Auth = { getCurrentUserId: () => 'user_e2ee_strict', getCurrentUser: () => ({ id: 'user_e2ee_strict' }) };
+    await window.LM_CloudSync.enableE2EE('MyStrongVault#99');
+    assert.strictEqual(window.LM_CloudSync.isE2EEEnabled(), true);
+    assert.strictEqual(window.LM_CloudSync.isE2EEUnlocked(), true);
+
+    // Wrong passphrase must fail verifier instead of returning true
+    window.LM_MasterCrypto.lockVault(true);
+    const badUnlock = await window.LM_CloudSync.unlockE2EE('WrongPassphrase!');
+    assert.strictEqual(badUnlock, false, 'Wrong passphrase must fail E2EE verifier check');
+
+    // Trying to compress/push while E2EE enabled & locked MUST throw E2EE_LOCKED (never downgrade to plaintext)
+    let lockedErr = null;
+    try {
+      await window.LM_CloudSync.compressPayload(JSON.stringify({ transactions: [{ id: 't1', amount: 100 }] }));
+    } catch (e) {
+      lockedErr = e;
+    }
+    assert(lockedErr && lockedErr.code === 'E2EE_LOCKED', 'compressPayload must fail closed with E2EE_LOCKED instead of leaking plaintext');
+
+    // Cleanup E2EE test state
+    window.LM_CloudSync.disableE2EE();
+
+    // Verify FNV-1a store digest detects middle-record edits even with identical length & timestamps
+    const d1 = window.LM_CloudSync.computePayloadDigests({
+      transactions: [
+        { id: '1', amount: 100, updatedAt: '2026-12-01T00:00:00Z' },
+        { id: '2', amount: 200, updatedAt: '2026-12-02T00:00:00Z' },
+        { id: '3', amount: 300, updatedAt: '2026-12-03T00:00:00Z' }
+      ]
+    });
+    const d2 = window.LM_CloudSync.computePayloadDigests({
+      transactions: [
+        { id: '1', amount: 100, updatedAt: '2026-12-01T00:00:00Z' },
+        { id: '2', amount: 999, updatedAt: '2026-12-02T00:00:00Z' },
+        { id: '3', amount: 300, updatedAt: '2026-12-03T00:00:00Z' }
+      ]
+    });
+    assert.notStrictEqual(d1.transactions, d2.transactions, 'Checksum digest must detect edits to middle array elements');
+  });
+
   suite.summary();
 })();

@@ -52,6 +52,25 @@
       }
     });
 
+    var cards = (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getAllCards === 'function')
+      ? window.LM_CreditCardsService.getAllCards()
+      : ((window.state && Array.isArray(window.state.credit_cards)) ? window.state.credit_cards : []);
+    cards.forEach(function (c, idx) {
+      if (!c || c.is_active === false) return;
+      var bal = parseFloat(c.current_due ?? c.outstandingBalance ?? c.totalDue) || 0;
+      if (bal > 0) {
+        var apr = parseFloat(c.apr ?? c.interestRate) || 36;
+        var minDue = parseFloat(c.minimum_due) || Math.max(500, Math.round(bal * 0.05));
+        debts.push({
+          id: 'cc_' + (c.id || idx),
+          name: ((c.bank_name ? c.bank_name + ' ' : '') + (c.card_name || c.name || 'Credit Card')).trim(),
+          balance: bal,
+          rate: apr,
+          minPayment: minDue
+        });
+      }
+    });
+
     if (!debts.length) {
       // Demo defaults
       return [
@@ -94,7 +113,15 @@
 
     while (list.some(d => d.balance > 0.5) && month < maxMonths) {
       month++;
-      var availableExtra = extraMonthlyPayment;
+
+      // Roll freed-up minimum payments from previously paid-off debts into this month's extra budget
+      var freedMinimums = 0;
+      list.forEach(function (d) {
+        if (d.paidOffMonth > 0 && d.paidOffMonth < month) {
+          freedMinimums += d.minPayment;
+        }
+      });
+      var availableExtra = Math.max(0, Number(extraMonthlyPayment || 0)) + freedMinimums;
 
       // 1. Apply monthly interest & pay minimums
       list.forEach(function (d) {
@@ -112,23 +139,18 @@
         }
       });
 
-      // 2. Apply extra payment to top prioritized active debt
-      var target = list.find(d => d.balance > 0);
-      if (target && availableExtra > 0) {
+      // 2. Waterfall extra payment + rolled-over minimums across prioritized active debts
+      for (var ti = 0; ti < list.length && availableExtra > 0.01; ti++) {
+        var target = list[ti];
+        if (!target || target.balance <= 0) continue;
         var extraPay = Math.min(target.balance, availableExtra);
         target.balance -= extraPay;
+        availableExtra -= extraPay;
         if (target.balance <= 0.5 && target.paidOffMonth === 0) {
           target.paidOffMonth = month;
           target.balance = 0;
         }
       }
-
-      // Roll freed-up minimum payments into snowball
-      list.forEach(function (d) {
-        if (d.paidOffMonth > 0 && d.paidOffMonth < month) {
-          availableExtra += d.minPayment;
-        }
-      });
     }
 
     return {

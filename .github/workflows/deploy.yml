@@ -63,7 +63,7 @@ jobs:
 
       - name: Install esbuild & Optimize Production Site Bundles
         run: |
-          npm install --no-save esbuild@0.24.2 || true
+          npm install --no-save esbuild@0.24.2
           PATH="$PWD/node_modules/.bin:$PATH" node .github/scripts/optimize_site.mjs _site
           rm -rf node_modules
 

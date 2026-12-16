@@ -443,7 +443,16 @@ function getTotalAssets() {
     .filter(l => l.type === 'given')
     .reduce((s, l) => s + getLoanFinancialDetails(l).totalBalance, 0);
 
-  return investments + givenOutstanding + stockVal;
+  // Liquid bank/cash balance (reusing getAccountSummaries if present)
+  let liquidCash = 0;
+  if (typeof getAccountSummaries === 'function') {
+    try {
+      const acctMap = getAccountSummaries();
+      liquidCash = Object.values(acctMap || {}).reduce((s, a) => s + toNum(a?.balance || 0), 0);
+    } catch (e) {}
+  }
+
+  return liquidCash + investments + givenOutstanding + stockVal;
 }
 
 function getTotalLiabilities() {
@@ -2510,6 +2519,12 @@ async function recordLoanRepaymentTransaction(loan, repayment) {
     category: loan.category || 'Loan Repayment',
     recurrence: '',
     note: `Loan repayment ${isGiven ? 'from' : 'to'} ${loan.person}${repayment.note ? `: ${repayment.note}` : ''}`,
+    interlink: {
+      sourceModule: 'loans',
+      sourceId: loan.id,
+      refType: window.LM_InterlinkEngine?.REF_TYPES?.LOAN_REPAYMENT || 'loan_repayment',
+      entityName: loan.person || 'Loan'
+    },
     createdAt: nowISO1()
   };
   if (typeof put === 'function') await put('transactions', tx);
@@ -4122,7 +4137,12 @@ window.openPayEmiModal = function (loanId) {
         category: 'EMI',
         recurrence: 'none',
         note: `EMI Payment: ${loan.name || 'Loan'} (Prin ${fmtINR(sp.principalComponent)}, Int ${fmtINR(sp.interestComponent)})`,
-        interlink: { sourceModule: 'loans', entityId: loan.id, entityName: loan.name || 'EMI Loan' },
+        interlink: {
+          sourceModule: 'loans',
+          sourceId: loan.id,
+          refType: window.LM_InterlinkEngine?.REF_TYPES?.LOAN_EMI || 'loan_emi_payment',
+          entityName: loan.name || 'EMI Loan'
+        },
         createdAt: new Date().toISOString()
       };
       await put('transactions', tx);

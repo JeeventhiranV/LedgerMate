@@ -168,12 +168,13 @@
 
       var link = tx.interlink;
       var sourceModule = link.sourceModule;
-      var sourceId = link.sourceId;
+      var sourceId = link.sourceId || link.entityId;
+      var rType = link.refType;
       var amount = Number(tx.amount) || 0;
 
       if (shouldRollbackSource) {
         try {
-          if (sourceModule === this.MODULES.CREDIT_CARDS && link.refType === this.REF_TYPES.CARD_BILL) {
+          if (sourceModule === this.MODULES.CREDIT_CARDS && (rType === this.REF_TYPES.CARD_BILL || rType === 'card_bill')) {
             // Restore credit card pending due
             if (window.LM_CreditCardsService) {
               var card = window.LM_CreditCardsService.getCardById(sourceId);
@@ -186,7 +187,7 @@
                 });
               }
             }
-          } else if (sourceModule === this.MODULES.CREDIT_CARDS && link.refType === this.REF_TYPES.CARD_SWIPE) {
+          } else if (sourceModule === this.MODULES.CREDIT_CARDS && (rType === this.REF_TYPES.CARD_SWIPE || rType === 'card_swipe')) {
             // Remove card purchase from current_due
             if (window.LM_CreditCardsService) {
               var cardSwiped = window.LM_CreditCardsService.getCardById(sourceId);
@@ -199,7 +200,7 @@
                 });
               }
             }
-          } else if (sourceModule === this.MODULES.LOANS && (link.refType === this.REF_TYPES.LOAN_EMI || link.refType === this.REF_TYPES.LOAN_REPAYMENT)) {
+          } else if (sourceModule === this.MODULES.LOANS && (rType === this.REF_TYPES.LOAN_EMI || rType === this.REF_TYPES.LOAN_REPAYMENT)) {
             // Restore loan remaining balance when an EMI or repayment transaction is reverted
             if (typeof state === 'object' && Array.isArray(state.emi_loans)) {
               var emiLoan = state.emi_loans.find(l => String(l.id) === String(sourceId));
@@ -246,22 +247,50 @@
     getConsolidatedBalanceSheet: function () {
       var txs = (typeof state === 'object' && Array.isArray(state.transactions)) ? state.transactions : [];
 
-      // 1. Liquid Capital (Cash, Bank Accounts)
+      // 1. Liquid Capital (Cash, Bank Accounts) honoring opening balances, asOfDate & excluding unpaid credit card swipes
       var liquidTotal = 0;
       var accountBreakdown = {};
       var accounts = state?.dropdowns?.accounts || ['Bank', 'Cash'];
-      accounts.forEach(acc => { accountBreakdown[acc] = 0; });
+      var accProfiles = (typeof state === 'object' && state.settings && state.settings.accountProfiles) ? state.settings.accountProfiles : {};
+      var cardTokens = new Set();
+      (typeof state === 'object' && Array.isArray(state.credit_cards) ? state.credit_cards : []).forEach(c => {
+        if (!c) return;
+        var cn = String(c.card_name || c.name || '').toLowerCase().trim();
+        var bn = String(c.bank_name || '').toLowerCase().trim();
+        if (cn) cardTokens.add(cn);
+        if (bn && cn) cardTokens.add((bn + ' ' + cn).trim());
+      });
+
+      accounts.forEach(acc => {
+        var openBal = Number(accProfiles[acc]?.openingBalance || 0) || 0;
+        accountBreakdown[acc] = openBal;
+        liquidTotal += openBal;
+      });
 
       txs.forEach(t => {
         if (!t || !t.amount) return;
         var amt = Number(t.amount) || 0;
         var acc = t.account || 'Bank';
-        if (accountBreakdown[acc] === undefined) accountBreakdown[acc] = 0;
+        var prof = accProfiles[acc];
+        if (prof && prof.asOfDate && t.date && String(t.date).slice(0, 10) < String(prof.asOfDate).slice(0, 10)) {
+          return;
+        }
+        var rType = t.interlink?.refType || '';
+        var accLow = String(acc).toLowerCase().trim();
+        var isCardSwipe = (rType === 'card_swipe_purchase' || rType === 'card_swipe') ||
+          ((t.type === 'out' || t.type === 'expense') && (accLow.includes('credit card') || cardTokens.has(accLow)));
+        if (isCardSwipe) return;
 
-        if (t.type === 'in') {
+        if (accountBreakdown[acc] === undefined) {
+          var initOpen = Number(prof?.openingBalance || 0) || 0;
+          accountBreakdown[acc] = initOpen;
+          liquidTotal += initOpen;
+        }
+
+        if (t.type === 'in' || t.type === 'income') {
           accountBreakdown[acc] += amt;
           liquidTotal += amt;
-        } else if (t.type === 'out') {
+        } else if (t.type === 'out' || t.type === 'expense') {
           accountBreakdown[acc] -= amt;
           liquidTotal -= amt;
         } else if (t.type === 'transfer' && t.toAccount) {
@@ -303,11 +332,17 @@
       // 3. Business Equity & Receivables
       var businessReceivables = 0;
       var businessPayables = 0;
-      if (window.LM_BusinessService && window.LM_BusinessService.getDashboardMetrics) {
+      if (window.LM_BusinessService && typeof window.LM_BusinessService.getMetrics === 'function') {
         try {
-          var bMetrics = window.LM_BusinessService.getDashboardMetrics();
-          businessReceivables = _round2(bMetrics.unpaidInvoicesTotal || bMetrics.totalReceivables || 0);
-          businessPayables = _round2(bMetrics.unpaidExpensesTotal || bMetrics.totalPayables || 0);
+          var bMetrics = window.LM_BusinessService.getMetrics();
+          businessReceivables = _round2(bMetrics.totalReceivables || bMetrics.unpaidInvoicesTotal || 0);
+          businessPayables = _round2(bMetrics.totalPayables || bMetrics.unpaidExpensesTotal || 0);
+        } catch (e) {}
+      } else if (window.LM_BusinessService && window.LM_BusinessService.getDashboardMetrics) {
+        try {
+          var bDashMetrics = window.LM_BusinessService.getDashboardMetrics();
+          businessReceivables = _round2(bDashMetrics.unpaidInvoicesTotal || bDashMetrics.totalReceivables || 0);
+          businessPayables = _round2(bDashMetrics.unpaidExpensesTotal || bDashMetrics.totalPayables || 0);
         } catch (e) {}
       }
 
@@ -325,8 +360,16 @@
       var loans = (typeof state === 'object' && Array.isArray(state.loans)) ? state.loans : [];
       loans.forEach(l => {
         if (l.type === 'taken' || !l.type) {
-          loanPrincipalRemaining += Number(l.remainingAmount || l.amount || 0);
+          if (typeof window.getLoanFinancialDetails === 'function') {
+            loanPrincipalRemaining += Number(window.getLoanFinancialDetails(l).totalBalance || 0);
+          } else {
+            loanPrincipalRemaining += Number(l.remainingAmount ?? l.amount ?? 0);
+          }
         }
+      });
+      var emiLoans = (typeof state === 'object' && Array.isArray(state.emi_loans)) ? state.emi_loans : [];
+      emiLoans.forEach(el => {
+        loanPrincipalRemaining += Number(el.outstanding ?? el.remainingAmount ?? 0);
       });
       loanPrincipalRemaining = _round2(loanPrincipalRemaining);
 

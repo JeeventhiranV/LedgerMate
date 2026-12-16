@@ -107,6 +107,8 @@ function renderDoughnut() {
 
   const backgroundColors = labels.map((_, i) => FINTECH_DOUGHNUT_PALETTE[i % FINTECH_DOUGHNUT_PALETTE.length]);
 
+  const computedRoot = (typeof getComputedStyle === 'function' && document.documentElement) ? getComputedStyle(document.documentElement) : null;
+  const surfaceBorder = (computedRoot && (computedRoot.getPropertyValue('--surface-card').trim() || computedRoot.getPropertyValue('--bg2').trim())) || '#0f172a';
   doughnutChart = new Chart(ctx, {
     type: "doughnut",
     data: {
@@ -116,7 +118,7 @@ function renderDoughnut() {
           data,
           backgroundColor: backgroundColors,
           borderWidth: 2,
-          borderColor: 'var(--surface-card, #0f172a)'
+          borderColor: surfaceBorder
         }
       ]
     },
@@ -131,7 +133,7 @@ function renderDoughnut() {
             boxWidth: 8,
             padding: 10,
             color: 'rgba(232, 234, 246, 0.75)',
-            font: { size: 10.5, family: 'Inter, sans-serif' }
+            font: { size: 10.5, family: 'Plus Jakarta Sans, Inter, sans-serif' }
           }
         },
         tooltip: {

@@ -2089,15 +2089,15 @@
 }
 
 @media print {
-  body * {
+  body.lm-printing-trip * {
     visibility: hidden;
   }
-  #tp_statementModalOverlay,
-  #tp_printable_statement_content,
-  #tp_printable_statement_content * {
+  body.lm-printing-trip #tp_statementModalOverlay,
+  body.lm-printing-trip #tp_printable_statement_content,
+  body.lm-printing-trip #tp_printable_statement_content * {
     visibility: visible;
   }
-  #tp_statementModalOverlay {
+  body.lm-printing-trip #tp_statementModalOverlay {
     position: absolute;
     left: 0;
     top: 0;
@@ -2110,7 +2110,7 @@
     color: #000000 !important;
     z-index: 9999999;
   }
-  .tp-statement-modal {
+  body.lm-printing-trip .tp-statement-modal {
     max-width: 100% !important;
     width: 100% !important;
     max-height: none !important;

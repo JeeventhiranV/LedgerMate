@@ -225,6 +225,10 @@
     closeSearch();
     if (page === 'notifications') {
       if (typeof toggleNotifPanel === 'function') toggleNotifPanel();
+    } else if (page === 'budgets') {
+      if (typeof window.showBudgetsModal === 'function') window.showBudgetsModal();
+    } else if (page === 'notes') {
+      if (typeof window.showNotesModal === 'function') window.showNotesModal();
     } else {
       if (typeof showPage === 'function') showPage(page);
     }

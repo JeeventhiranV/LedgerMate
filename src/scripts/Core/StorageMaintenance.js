@@ -42,6 +42,11 @@
           } else if (typeof global.del === 'function') {
             for (var k = 0; k < dropKeys.length; k++) await global.del(storeName, dropKeys[k]);
           }
+          if (global.LM_CloudSync && typeof global.LM_CloudSync.addTombstone === 'function') {
+            for (var t = 0; t < dropKeys.length; t++) {
+              global.LM_CloudSync.addTombstone(storeName, dropKeys[t]);
+            }
+          }
           removed += dropKeys.length;
         }
       } catch (e) {
@@ -91,6 +96,11 @@
           await global.LM_LedgerDB.delBatch('net_worth_snapshots', duplicates);
         } else if (typeof global.del === 'function') {
           for (var j = 0; j < duplicates.length; j++) await global.del('net_worth_snapshots', duplicates[j]);
+        }
+        if (global.LM_CloudSync && typeof global.LM_CloudSync.addTombstone === 'function') {
+          for (var d = 0; d < duplicates.length; d++) {
+            global.LM_CloudSync.addTombstone('net_worth_snapshots', duplicates[d]);
+          }
         }
         if (global.state && Array.isArray(global.state.net_worth_snapshots)) {
           var dropSet = new Set(duplicates.map(String));

@@ -1030,9 +1030,11 @@ async function saveCurrentNote() {
     state.notes[index] = currentNote;
   }
 
-  document.getElementById('noteSaveStatus').textContent = '✅ Saved';
+  const saveStatusEl = document.getElementById('noteSaveStatus');
+  if (saveStatusEl) saveStatusEl.textContent = '✅ Saved';
   setTimeout(() => {
-    document.getElementById('noteSaveStatus').textContent = '';
+    const el = document.getElementById('noteSaveStatus');
+    if (el) el.textContent = '';
   }, 10000);
 
   renderNotesList();
@@ -1954,7 +1956,9 @@ createNewNote = async function() {
 
 // Add CSS for mobile collapsible
 function addMobileCollapsibleStyles() {
+  if (document.getElementById('lmNotesMobileCss')) return;
   const style = document.createElement('style');
+  style.id = 'lmNotesMobileCss';
   style.textContent = `
     /* Mobile sidebar positioning */
     @media (max-width: 768px) {
@@ -1974,6 +1978,7 @@ function addMobileCollapsibleStyles() {
         border-right: 1px solid rgba(0, 0, 0, 0.1);
       }
       
+      [data-theme="dark"] .notes-sidebar,
       .dark .notes-sidebar {
         background: rgba(15, 23, 42, 0.98);
         border-right-color: rgba(255, 255, 255, 0.1);
@@ -2080,7 +2085,9 @@ renderNotesModal = function() {
   }, 200);
 };
 function addResponsiveNotesStyles() {
+  if (document.getElementById('lmNotesRespCss')) return;
   const style = document.createElement('style');
+  style.id = 'lmNotesRespCss';
   style.textContent = `
   
   /* Tablet */

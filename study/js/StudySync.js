@@ -119,8 +119,33 @@ var StudySync = (function () {
 
   function touchStreakToday() {
     try {
+      var today = _localDateISO();
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('study_last_completed_date', _localDateISO());
+        localStorage.setItem('study_last_completed_date', today);
+        var st = {};
+        try { st = JSON.parse(localStorage.getItem('prep_streak_v1') || '{}') || {}; } catch (e) {}
+        if (st.date === today) return;
+        var yest = _localDateISO(new Date(Date.now() - 86400000));
+        var twoDaysAgo = _localDateISO(new Date(Date.now() - 2 * 86400000));
+        var nextStreak = Number(st.streak || 0);
+        if (st.date === yest) {
+          nextStreak = Math.max(1, nextStreak + 1);
+        } else if (st.date === twoDaysAgo && Number(localStorage.getItem('study_streak_freezes_v1') || 0) > 0) {
+          // Consume 1 freeze token to protect missed single day
+          var left = Math.max(0, Number(localStorage.getItem('study_streak_freezes_v1') || 1) - 1);
+          localStorage.setItem('study_streak_freezes_v1', String(left));
+          nextStreak = Math.max(1, nextStreak + 1);
+        } else {
+          nextStreak = 1;
+        }
+        var nextLongest = Math.max(Number(st.longest || 0), nextStreak);
+        // Earn 1 freeze token every 7-day milestone (max 2 stored)
+        if (nextStreak > 0 && nextStreak % 7 === 0) {
+          var curFreezes = Number(localStorage.getItem('study_streak_freezes_v1') || 0);
+          if (curFreezes < 2) localStorage.setItem('study_streak_freezes_v1', String(curFreezes + 1));
+        }
+        localStorage.setItem('prep_streak_v1', JSON.stringify({ date: today, streak: nextStreak, longest: nextLongest }));
+        if (typeof _supabase !== 'undefined' && _supabase) saveStreak(today, nextStreak, nextLongest);
       }
     } catch (e) {}
   }
@@ -281,10 +306,13 @@ var StudySync = (function () {
   // ── Phase 2: Unified Cloud State Bag Sync (Zero Schema Migration) ─────
   var CLOUD_KEYS = [
     'study_srs_cards_v1',
+    'study_srs_history_v1',
     'study_mistake_vault_v1',
     'study_custom_playlists_v1',
     'study_interviews_v1',
+    'study_ai_interview_history_v1',
     'study_pdf_reading_state_v1',
+    'study_streak_freezes_v1',
     'sr_favorites_v1',
     'lm_module_status_v1',
     'lm_study_push_prefs',

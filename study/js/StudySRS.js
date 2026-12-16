@@ -10,6 +10,55 @@
   'use strict';
 
   var STORAGE_KEY = 'study_srs_cards_v1';
+  var HISTORY_KEY = 'study_srs_history_v1';
+
+  function _localDateISO(d) {
+    var dt = d ? new Date(d) : new Date();
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate());
+  }
+
+  function _getHistory() {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]') || []; }
+    catch (e) { return []; }
+  }
+
+  function _appendReviewLog(card, grade) {
+    try {
+      var hist = _getHistory();
+      hist.push({
+        id: card.id,
+        module: card.module || 'general',
+        grade: grade,
+        date: _localDateISO(),
+        ts: new Date().toISOString()
+      });
+      if (hist.length > 1000) hist = hist.slice(-1000);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(hist));
+      if (window.StudySync && typeof window.StudySync.saveCloudKey === 'function') {
+        window.StudySync.saveCloudKey(HISTORY_KEY, hist);
+      }
+    } catch (e) {}
+  }
+
+  function getReviewStats() {
+    var hist = _getHistory();
+    var cards = getCards();
+    var today = _localDateISO();
+    var total = hist.length;
+    var passed = hist.filter(function (h) { return Number(h.grade) >= 3; }).length;
+    var retentionPct = total > 0 ? Math.round((passed / total) * 100) : 100;
+    var lapses = hist.filter(function (h) { return Number(h.grade) === 1; }).length;
+    var reviewedToday = hist.filter(function (h) { return h.date === today; }).length;
+    var forecast7d = 0;
+    var d7 = new Date();
+    d7.setDate(d7.getDate() + 7);
+    var d7Str = _localDateISO(d7);
+    cards.forEach(function (c) {
+      if (!c.dueDate || (c.dueDate >= today && c.dueDate <= d7Str)) forecast7d++;
+    });
+    return { totalReviews: total, reviewedToday: reviewedToday, retentionPct: retentionPct, lapses: lapses, totalCards: cards.length, forecast7d: forecast7d };
+  }
 
   /*
    * SuperMemo-2 (SM-2) algorithm:
@@ -56,7 +105,7 @@
       ef: Number(ef.toFixed(2)),
       repetition: rep,
       interval: interval,
-      dueDate: nextDate.toISOString().slice(0, 10),
+      dueDate: _localDateISO(nextDate),
       lastReviewed: new Date().toISOString()
     };
   }
@@ -83,7 +132,7 @@
   }
 
   function getDueCards() {
-    var today = new Date().toISOString().slice(0, 10);
+    var today = _localDateISO();
     var cards = getCards();
     return cards.filter(c => !c.dueDate || c.dueDate <= today);
   }
@@ -105,11 +154,11 @@
     if (existing.length) return existing;
 
     var initial = [
-      { id: 'srs_1', module: 'java', question: 'What is the difference between Comparable and Comparator in Java?', answer: 'Comparable provides a single natural sorting order via compareTo(Object). Comparator provides multiple custom sorting sequences via compare(Object, Object) in a separate class or lambda.', ef: 2.5, repetition: 0, interval: 0, dueDate: new Date().toISOString().slice(0,10) },
-      { id: 'srs_2', module: 'dsa', question: 'How do you detect a cycle in a Linked List in O(1) space?', answer: "Use Floyd's Cycle-Finding Algorithm (Fast & Slow Pointers). Slow moves 1 step, Fast moves 2 steps. If they meet, a cycle exists.", ef: 2.5, repetition: 0, interval: 0, dueDate: new Date().toISOString().slice(0,10) },
-      { id: 'srs_3', module: 'react', question: 'What is the difference between useMemo and useCallback?', answer: 'useMemo returns a memoized VALUE (result of a function). useCallback returns a memoized CALLBACK FUNCTION instance across re-renders.', ef: 2.5, repetition: 0, interval: 0, dueDate: new Date().toISOString().slice(0,10) },
-      { id: 'srs_4', module: 'java', question: 'How does HashMap handle collisions internally in Java 8+?', answer: 'Uses separate chaining with LinkedLists. When bucket size exceeds 8 (TREEIFY_THRESHOLD) and capacity >= 64, the linked list converts into a Red-Black Balanced Binary Search Tree (O(log N) lookup).', ef: 2.5, repetition: 0, interval: 0, dueDate: new Date().toISOString().slice(0,10) },
-      { id: 'srs_5', module: 'systemdesign', question: 'Explain CAP theorem in distributed systems.', answer: 'A distributed system can guarantee at most 2 out of 3: Consistency (every read gets latest write), Availability (every request receives a non-error response), and Partition Tolerance (system continues functioning despite network drops).', ef: 2.5, repetition: 0, interval: 0, dueDate: new Date().toISOString().slice(0,10) }
+      { id: 'srs_1', module: 'java', question: 'What is the difference between Comparable and Comparator in Java?', answer: 'Comparable provides a single natural sorting order via compareTo(Object). Comparator provides multiple custom sorting sequences via compare(Object, Object) in a separate class or lambda.', ef: 2.5, repetition: 0, interval: 0, dueDate: _localDateISO() },
+      { id: 'srs_2', module: 'dsa', question: 'How do you detect a cycle in a Linked List in O(1) space?', answer: "Use Floyd's Cycle-Finding Algorithm (Fast & Slow Pointers). Slow moves 1 step, Fast moves 2 steps. If they meet, a cycle exists.", ef: 2.5, repetition: 0, interval: 0, dueDate: _localDateISO() },
+      { id: 'srs_3', module: 'react', question: 'What is the difference between useMemo and useCallback?', answer: 'useMemo returns a memoized VALUE (result of a function). useCallback returns a memoized CALLBACK FUNCTION instance across re-renders.', ef: 2.5, repetition: 0, interval: 0, dueDate: _localDateISO() },
+      { id: 'srs_4', module: 'java', question: 'How does HashMap handle collisions internally in Java 8+?', answer: 'Uses separate chaining with LinkedLists. When bucket size exceeds 8 (TREEIFY_THRESHOLD) and capacity >= 64, the linked list converts into a Red-Black Balanced Binary Search Tree (O(log N) lookup).', ef: 2.5, repetition: 0, interval: 0, dueDate: _localDateISO() },
+      { id: 'srs_5', module: 'systemdesign', question: 'Explain CAP theorem in distributed systems.', answer: 'A distributed system can guarantee at most 2 out of 3: Consistency (every read gets latest write), Availability (every request receives a non-error response), and Partition Tolerance (system continues functioning despite network drops).', ef: 2.5, repetition: 0, interval: 0, dueDate: _localDateISO() }
     ];
 
     saveCards(initial);
@@ -161,7 +210,7 @@
       ef: 2.5,
       repetition: 0,
       interval: 0,
-      dueDate: new Date().toISOString().slice(0, 10),
+      dueDate: _localDateISO(),
       createdAt: new Date().toISOString()
     };
     allCards.push(newCard);
@@ -222,6 +271,7 @@
         allCards.push(updated);
       }
       saveCards(allCards);
+      _appendReviewLog(card, grade);
 
       currentIdx++;
       isFlipped = false;
@@ -335,6 +385,7 @@
   window.StudySRS = {
     getDueCards: getDueCards,
     getCombinedDueCount: getCombinedDueCount,
+    getReviewStats: getReviewStats,
     getCards: getCards,
     addCard: addCard,
     showModal: showSRSModal,

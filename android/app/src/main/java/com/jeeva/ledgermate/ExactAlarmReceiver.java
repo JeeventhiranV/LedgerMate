@@ -53,6 +53,13 @@ public class ExactAlarmReceiver extends BroadcastReceiver {
                 if (completed.optBoolean(reminderId, false)) {
                     return;
                 }
+                JSONObject snoozed = NotificationScheduler.parseJsonObjectSafe(
+                        prefs.getString(NotificationScheduler.KEY_SNOOZED_UNTIL, "{}")
+                );
+                long snoozedUntil = snoozed.optLong(reminderId, 0L);
+                if (snoozedUntil > System.currentTimeMillis()) {
+                    return;
+                }
             }
 
             NotificationHelper.dispatch(

@@ -22,7 +22,8 @@
 
   function _today() {
     var d = new Date();
-    return d.toISOString().slice(0, 10);
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
 
   function _esc(s) {

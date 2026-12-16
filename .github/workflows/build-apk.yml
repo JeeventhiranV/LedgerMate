@@ -59,7 +59,8 @@ jobs:
           GITHUB_RUN_NUMBER: ${{ steps.build_ver.outputs.build_number }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          python3 .github/scripts/gen_config.py || true
+          python3 .github/scripts/gen_config.py
+          node tests/run_all_tests.js
           WWW_DIR="android/app/src/main/assets/www"
           rm -rf "$WWW_DIR"
           mkdir -p "$WWW_DIR"

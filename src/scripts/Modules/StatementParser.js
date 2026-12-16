@@ -10,25 +10,31 @@
 (function () {
   'use strict';
 
-  // Supported Date Formats normalizer
+  function _localDateISO(d) {
+    var dt = d instanceof Date ? d : new Date();
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    return dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate());
+  }
+
+  // Supported Date Formats normalizer (local calendar dates, zero UTC shift)
   function parseFlexibleDate(str) {
-    if (!str) return new Date().toISOString().slice(0, 10);
+    if (!str) return _localDateISO();
     str = String(str).trim();
 
     // Already YYYY-MM-DD
     if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
 
-    // DD/MM/YYYY or DD-MM-YYYY
-    var ddmmyyyy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
-    if (ddmmyyyy) {
-      var d = ddmmyyyy[1].padStart(2, '0');
-      var m = ddmmyyyy[2].padStart(2, '0');
-      var y = ddmmyyyy[3];
-      return `${y}-${m}-${d}`;
+    // DD/MM/YYYY or DD-MM-YYYY (with auto-swap if MM > 12)
+    var dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+    if (dmy) {
+      var p1 = Number(dmy[1]);
+      var p2 = Number(dmy[2]);
+      var y = dmy[3].length === 2 ? '20' + dmy[3] : dmy[3];
+      var dNum = p2 > 12 && p1 <= 12 ? p2 : p1;
+      var mNum = p2 > 12 && p1 <= 12 ? p1 : p2;
+      return `${y}-${String(mNum).padStart(2, '0')}-${String(dNum).padStart(2, '0')}`;
     }
 
-    // MM/DD/YYYY
-    var mmddyyyy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
     // DD-Mon-YYYY (e.g., 15-Aug-2024 or 15 Aug 2024)
     var months = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
     var ddmon = str.match(/^(\d{1,2})[\s\-]([A-Za-z]{3})[\s\-](\d{2,4})/);
@@ -39,13 +45,13 @@
       return `${yr}-${mon}-${day}`;
     }
 
-    // Fallback native Date parse
+    // Fallback native Date parse (local components)
     var parsed = new Date(str);
     if (!isNaN(parsed.getTime())) {
-      return parsed.toISOString().slice(0, 10);
+      return _localDateISO(parsed);
     }
 
-    return new Date().toISOString().slice(0, 10);
+    return _localDateISO();
   }
 
   // Safe HTML escaper for statement narrations
@@ -2800,6 +2806,28 @@
 
   if (typeof window !== 'undefined') {
     window.LM_StatementParser = StatementParser;
+    window.LM_handleSharedStatementFile = async function (payload) {
+      if (!payload || !payload.base64) return false;
+      try {
+        var bin = atob(payload.base64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        var fileName = String(payload.name || 'shared_statement.pdf');
+        var mime = String(payload.mimeType || 'application/pdf');
+        if (mime.includes('json') || /\.json$/i.test(fileName)) {
+          if (typeof showToast === 'function') showToast('Shared JSON received — open Profile > Restore to import backup.', 'info');
+          return true;
+        }
+        var res = await parseFileBuffer(bytes.buffer, fileName);
+        if (res && !res.error && typeof showImportModal === 'function') {
+          showImportModal(res, fileName);
+          return true;
+        }
+      } catch (e) {
+        if (typeof showToast === 'function') showToast('Could not open shared file: ' + (e.message || e), 'error');
+      }
+      return false;
+    };
   }
 
   if (typeof module !== 'undefined' && module.exports) {

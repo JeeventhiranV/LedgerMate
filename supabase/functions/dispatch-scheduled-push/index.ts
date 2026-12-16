@@ -29,6 +29,13 @@ function sanitizeRelativeUrl(url: unknown): string {
   return './?route=notifications';
 }
 
+function timingSafeEqualStr(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
@@ -38,23 +45,26 @@ Deno.serve(async (req: Request) => {
     const reqCron = req.headers.get('x-cron-secret') || '';
     const reqAuth = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
 
-    const authorized = (cronSecret && reqCron === cronSecret) || (serviceKey && reqAuth === serviceKey);
+    const authorized = timingSafeEqualStr(reqCron, cronSecret) || timingSafeEqualStr(reqAuth, serviceKey);
     if (!authorized) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: CORS });
     }
 
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey);
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+    const vapidSubject = Deno.env.get('VAPID_SUBJECT') || '';
+    const vapidPub = Deno.env.get('VAPID_PUBLIC_KEY') || '';
+    const vapidPriv = Deno.env.get('VAPID_PRIVATE_KEY') || '';
+    if (!supabaseUrl || !vapidSubject || !vapidPub || !vapidPriv) {
+      return new Response(JSON.stringify({ error: 'Server push environment not configured' }), { status: 500, headers: CORS });
+    }
 
-    webpush.setVapidDetails(
-      Deno.env.get('VAPID_SUBJECT')!,
-      Deno.env.get('VAPID_PUBLIC_KEY')!,
-      Deno.env.get('VAPID_PRIVATE_KEY')!,
-    );
+    const supabase = createClient(supabaseUrl, serviceKey);
+    webpush.setVapidDetails(vapidSubject, vapidPub, vapidPriv);
 
     const nowIso = new Date().toISOString();
     const { data: dueAlerts, error: fetchErr } = await supabase
       .from('user_scheduled_alerts')
-      .select('user_id, id, title, body, route_url, trigger_at')
+      .select('user_id, id, title, body, route_url, trigger_at, attempts')
       .eq('sent', false)
       .lte('trigger_at', nowIso)
       .limit(100);
@@ -68,42 +78,85 @@ Deno.serve(async (req: Request) => {
     }
 
     const userIds = Array.from(new Set(dueAlerts.map((a) => a.user_id)));
+    const subsByUser = new Map<string, webpush.PushSubscription[]>();
+
+    // Prefer multi-device push_subscriptions table when available, falling back cleanly
+    const multiRes = await supabase
+      .from('push_subscriptions')
+      .select('user_id, endpoint, subscription')
+      .in('user_id', userIds);
+    if (!multiRes.error && Array.isArray(multiRes.data)) {
+      multiRes.data.forEach((row) => {
+        if (!row.subscription) return;
+        const arr = subsByUser.get(row.user_id) || [];
+        arr.push(row.subscription);
+        subsByUser.set(row.user_id, arr);
+      });
+    }
+
     const { data: profiles } = await supabase
       .from('user_profiles')
       .select('id, push_subscription')
       .in('id', userIds)
       .not('push_subscription', 'is', null);
 
-    const subByUser = new Map<string, webpush.PushSubscription>();
     (profiles || []).forEach((p) => {
-      if (p.push_subscription) subByUser.set(p.id, p.push_subscription);
+      if (!p.push_subscription) return;
+      const arr = subsByUser.get(p.id) || [];
+      if (!arr.some((s) => s.endpoint === p.push_subscription.endpoint)) {
+        arr.push(p.push_subscription);
+      }
+      subsByUser.set(p.id, arr);
     });
 
     let dispatched = 0;
     for (const alert of dueAlerts) {
-      const sub = subByUser.get(alert.user_id);
-      if (sub) {
+      const subs = subsByUser.get(alert.user_id) || [];
+      const payload = JSON.stringify({
+        title: String(alert.title || 'LedgerMate Reminder').slice(0, 120),
+        body: String(alert.body || '').slice(0, 500),
+        icon: './assets/icons/icon-192.png',
+        badge: './assets/icons/icon-192.png',
+        tag: String(alert.id || 'lm-sched').slice(0, 64),
+        url: sanitizeRelativeUrl(alert.route_url),
+      });
+
+      let deliveredAny = false;
+      let lastErr = '';
+      for (const sub of subs) {
         try {
-          const payload = JSON.stringify({
-            title: String(alert.title || 'LedgerMate Reminder').slice(0, 120),
-            body: String(alert.body || '').slice(0, 500),
-            icon: './assets/icons/icon-192.png',
-            badge: './assets/icons/icon-192.png',
-            tag: String(alert.id || 'lm-sched').slice(0, 64),
-            url: sanitizeRelativeUrl(alert.route_url),
-          });
           await webpush.sendNotification(sub, payload);
+          deliveredAny = true;
           dispatched++;
-        } catch (pushErr) {
-          console.warn('[dispatch-scheduled-push] Failed push for', alert.id, pushErr);
+        } catch (pushErr: unknown) {
+          const status = Number((pushErr as { statusCode?: number })?.statusCode || 0);
+          lastErr = pushErr instanceof Error ? pushErr.message : String(pushErr);
+          // Prune permanently expired endpoints (HTTP 404 / 410 Gone)
+          if ((status === 404 || status === 410) && sub.endpoint) {
+            await supabase
+              .from('push_subscriptions')
+              .delete()
+              .eq('user_id', alert.user_id)
+              .eq('endpoint', sub.endpoint);
+          }
+          console.warn('[dispatch-scheduled-push] Failed push for', alert.id, lastErr);
         }
       }
 
-      await supabase
-        .from('user_scheduled_alerts')
-        .update({ sent: true, sent_at: nowIso })
-        .eq('user_id', alert.user_id)
-        .eq('id', alert.id);
+      const nextAttempts = Number(alert.attempts || 0) + 1;
+      if (deliveredAny || nextAttempts >= 5) {
+        await supabase
+          .from('user_scheduled_alerts')
+          .update({ sent: true, sent_at: nowIso, attempts: nextAttempts, last_error: deliveredAny ? '' : (lastErr || 'No active push subscription') })
+          .eq('user_id', alert.user_id)
+          .eq('id', alert.id);
+      } else {
+        await supabase
+          .from('user_scheduled_alerts')
+          .update({ attempts: nextAttempts, last_error: lastErr || 'No active push subscription' })
+          .eq('user_id', alert.user_id)
+          .eq('id', alert.id);
+      }
     }
 
     return new Response(JSON.stringify({ ok: true, dispatched }), { headers: CORS });

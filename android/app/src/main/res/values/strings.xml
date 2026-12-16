@@ -8,5 +8,7 @@
     <string name="shortcut_loans_long">Open Loans &amp; EMIs</string>
     <string name="shortcut_reminders_short">Reminders</string>
     <string name="shortcut_reminders_long">Open Reminders &amp; Alerts</string>
+    <string name="shortcut_study_short">Study Hub</string>
+    <string name="shortcut_study_long">Open Study Resources Hub</string>
     <string name="widget_description">Live upcoming Credit Card bills, Loan EMIs &amp; Reminders</string>
 </resources>

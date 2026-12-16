@@ -181,6 +181,25 @@
       return '<button class="lm-sankey-period-btn" data-period="' + k + '" style="padding:5px 12px;border-radius:20px;font-size:12px;cursor:pointer;transition:all 0.15s;' + activeStyle + '">' + periodLabels[k] + '</button>';
     }).join(' ');
 
+    var totalIn = Math.max(1, Number(data.totalIncome) || 1);
+    var srcEntries = Object.entries(data.incomeSources || {}).sort(function (a, b) { return b[1] - a[1]; });
+    var primaryLabel = srcEntries[0] ? srcEntries[0][0] : 'Primary Inflow';
+    var primaryAmt = srcEntries[0] ? srcEntries[0][1] : totalIn * 0.85;
+    var secondaryAmt = srcEntries.length > 1
+      ? srcEntries.slice(1).reduce(function (s, e) { return s + (Number(e[1]) || 0); }, 0)
+      : Math.max(0, totalIn - primaryAmt);
+    var secondaryLabel = srcEntries.length === 2 ? srcEntries[1][0] : 'Other Inflows';
+
+    var scaleWidth = function (val) {
+      return Math.max(4, Math.min(34, Math.round((Math.max(0, Number(val) || 0) / totalIn) * 44)));
+    };
+    var wIn1 = scaleWidth(primaryAmt);
+    var wIn2 = scaleWidth(secondaryAmt);
+    var wNeeds = scaleWidth(data.needsTotal || 0);
+    var wWants = scaleWidth(data.wantsTotal || 0);
+    var wSave = scaleWidth(data.netSavings || 0);
+    var escSvg = function (s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+
     container.innerHTML = `
       <div style="background:var(--card,#151922);border:1px solid var(--border,#262f45);border-radius:14px;padding:20px;color:var(--text,#e8eaf6);">
         <!-- Top Toolbar: Period Filtering & Export Options -->
@@ -213,7 +232,7 @@
           ${data.isEmpty ? '<span style="color:#f59e0b;font-size:11px;font-style:italic;">(Sample demonstration preview – log transactions to populate real figures)</span>' : ''}
         </div>
 
-        <svg viewBox="0 0 760 320" style="width:100%;height:auto;overflow:visible;font-family:Inter,sans-serif;">
+        <svg viewBox="0 0 760 320" style="width:100%;height:auto;overflow:visible;font-family:var(--lm-font-sans,sans-serif);">
           <defs>
             <linearGradient id="grad-in-mid" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stop-color="#10b981" stop-opacity="0.45"/>
@@ -233,32 +252,20 @@
             </linearGradient>
           </defs>
 
-          <!-- Paths / Ribbons -->
-          <!-- Income to Central Hub -->
-          <path id="flow-path-in1" d="M 120 70 C 220 70, 220 150, 320 150" fill="none" stroke="rgba(16, 185, 129, 0.2)" stroke-width="20" stroke-linecap="round"/>
-          <path d="M 120 70 C 220 70, 220 150, 320 150 L 320 170 C 220 170, 220 90, 120 90 Z" fill="url(#grad-in-mid)"/>
-          
-          <path id="flow-path-in2" d="M 120 180 C 220 180, 220 160, 320 160" fill="none" stroke="rgba(16, 185, 129, 0.2)" stroke-width="16" stroke-linecap="round"/>
-          <path d="M 120 180 C 220 180, 220 160, 320 160 L 320 175 C 220 175, 220 195, 120 195 Z" fill="url(#grad-in-mid)"/>
+          <!-- Paths / Proportional Ribbons -->
+          <path id="flow-path-in1" d="M 120 70 C 220 70, 220 150, 320 150" fill="none" stroke="rgba(16, 185, 129, 0.36)" stroke-width="${wIn1}" stroke-linecap="round"/>
+          <path id="flow-path-in2" d="M 120 180 C 220 180, 220 165, 320 165" fill="none" stroke="rgba(16, 185, 129, 0.28)" stroke-width="${wIn2}" stroke-linecap="round"/>
 
-          <!-- Central Hub to Needs -->
-          <path id="flow-path-needs" d="M 370 132 C 460 132, 460 72, 560 72" fill="none" stroke="rgba(245, 158, 11, 0.2)" stroke-width="22" stroke-linecap="round"/>
-          <path d="M 370 120 C 460 120, 460 60, 560 60 L 560 85 C 460 85, 460 145, 370 145 Z" fill="url(#grad-mid-needs)"/>
-          
-          <!-- Central Hub to Wants -->
-          <path id="flow-path-wants" d="M 370 160 C 460 160, 460 185, 560 185" fill="none" stroke="rgba(244, 63, 94, 0.2)" stroke-width="24" stroke-linecap="round"/>
-          <path d="M 370 145 C 460 145, 460 170, 560 170 L 560 200 C 460 200, 460 175, 370 175 Z" fill="url(#grad-mid-wants)"/>
-          
-          <!-- Central Hub to Savings -->
-          <path id="flow-path-save" d="M 370 187 C 460 187, 460 282, 560 282" fill="none" stroke="rgba(0, 212, 180, 0.2)" stroke-width="22" stroke-linecap="round"/>
-          <path d="M 370 175 C 460 175, 460 270, 560 270 L 560 295 C 460 295, 460 200, 370 200 Z" fill="url(#grad-mid-save)"/>
+          <path id="flow-path-needs" d="M 370 132 C 460 132, 460 72, 560 72" fill="none" stroke="rgba(245, 158, 11, 0.36)" stroke-width="${wNeeds}" stroke-linecap="round"/>
+          <path id="flow-path-wants" d="M 370 160 C 460 160, 460 185, 560 185" fill="none" stroke="rgba(244, 63, 94, 0.36)" stroke-width="${wWants}" stroke-linecap="round"/>
+          <path id="flow-path-save" d="M 370 187 C 460 187, 460 282, 560 282" fill="none" stroke="rgba(0, 212, 180, 0.38)" stroke-width="${wSave}" stroke-linecap="round"/>
 
           <!-- Glowing Energy Particle Streams -->
           <circle r="4" fill="#10b981" filter="drop-shadow(0 0 8px #10b981)">
             <animateMotion dur="2.2s" repeatCount="indefinite" path="M 120 70 C 220 70, 220 150, 320 150"/>
           </circle>
           <circle r="3.5" fill="#10b981" filter="drop-shadow(0 0 6px #10b981)">
-            <animateMotion dur="2.5s" repeatCount="indefinite" path="M 120 180 C 220 180, 220 160, 320 160"/>
+            <animateMotion dur="2.5s" repeatCount="indefinite" path="M 120 180 C 220 180, 220 165, 320 165"/>
           </circle>
           <circle r="4.5" fill="#f59e0b" filter="drop-shadow(0 0 8px #f59e0b)">
             <animateMotion dur="2.4s" repeatCount="indefinite" path="M 370 132 C 460 132, 460 72, 560 72"/>
@@ -272,14 +279,14 @@
 
           <!-- Level 1 Nodes: Inflow Sources -->
           <g transform="translate(10, 45)">
-            <rect width="110" height="50" rx="8" fill="#152620" stroke="#10b981" stroke-width="1.5"/>
-            <text x="10" y="22" font-size="11" font-weight="600" fill="#10b981">💼 Primary Inflow</text>
-            <text x="10" y="38" font-size="12" font-weight="700" fill="#ffffff">${fmt(data.totalIncome * 0.85)}</text>
+            <rect width="120" height="50" rx="8" fill="#152620" stroke="#10b981" stroke-width="1.5"/>
+            <text x="10" y="22" font-size="10.5" font-weight="600" fill="#10b981">${escSvg(primaryLabel.slice(0, 15))}</text>
+            <text x="10" y="38" font-size="12" font-weight="700" fill="#ffffff">${fmt(primaryAmt)}</text>
           </g>
           <g transform="translate(10, 155)">
-            <rect width="110" height="50" rx="8" fill="#152620" stroke="#10b981" stroke-width="1.5"/>
-            <text x="10" y="22" font-size="11" font-weight="600" fill="#10b981">📈 Secondary Inflow</text>
-            <text x="10" y="38" font-size="12" font-weight="700" fill="#ffffff">${fmt(data.totalIncome * 0.15)}</text>
+            <rect width="120" height="50" rx="8" fill="#152620" stroke="#10b981" stroke-width="1.5"/>
+            <text x="10" y="22" font-size="10.5" font-weight="600" fill="#10b981">${escSvg(secondaryLabel.slice(0, 15))}</text>
+            <text x="10" y="38" font-size="12" font-weight="700" fill="#ffffff">${fmt(secondaryAmt)}</text>
           </g>
 
           <!-- Level 2 Node: Total Flow Hub -->

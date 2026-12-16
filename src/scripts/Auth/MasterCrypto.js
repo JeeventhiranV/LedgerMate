@@ -49,17 +49,23 @@
     if (_autoLockTimer) clearTimeout(_autoLockTimer);
     if (_masterKey) {
       _autoLockTimer = setTimeout(function () {
-        lockVault();
+        lockVault(false);
         console.log('[MasterCrypto] 🔒 Vault automatically locked due to inactivity.');
       }, AUTO_LOCK_MS);
     }
   }
 
-  function lockVault() {
+  function lockVault(isManual) {
+    var wasUnlocked = !!_masterKey;
     _masterKey = null;
     if (_autoLockTimer) {
       clearTimeout(_autoLockTimer);
       _autoLockTimer = null;
+    }
+    if (wasUnlocked && typeof window !== 'undefined' && window.LM_Bus && typeof window.LM_Bus.emit === 'function') {
+      try {
+        window.LM_Bus.emit('lm:crypto:locked', { reason: isManual ? 'manual' : 'auto-lock' });
+      } catch (e) {}
     }
   }
 

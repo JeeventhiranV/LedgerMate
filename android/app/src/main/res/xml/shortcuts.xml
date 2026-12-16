@@ -47,4 +47,16 @@
             android:targetClass="com.jeeva.ledgermate.MainActivity"
             android:data="ledgermate://notifications" />
     </shortcut>
+    <shortcut
+        android:shortcutId="study_hub"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_ledgermate"
+        android:shortcutShortLabel="@string/shortcut_study_short"
+        android:shortcutLongLabel="@string/shortcut_study_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jeeva.ledgermate"
+            android:targetClass="com.jeeva.ledgermate.MainActivity"
+            android:data="ledgermate://app?target=study" />
+    </shortcut>
 </shortcuts>

@@ -318,6 +318,13 @@
 
     menu.appendChild(makeBtn('🔥', 'Mistake Vault', null, '', openMistakes));
     menu.appendChild(makeBtn('📑', 'Playlists & PDFs', null, '', openPlaylists));
+    menu.appendChild(makeBtn('🎤', 'AI Interview Coach', null, '', function () {
+      _loadScript('js/AIInterviewHelper.js').then(function () {
+        if (window.AIInterviewHelper && typeof window.AIInterviewHelper.showModal === 'function') {
+          window.AIInterviewHelper.showModal();
+        }
+      });
+    }));
     menu.appendChild(makeBtn('🧘', 'Zen Focus Mode', null, 'Alt+Z', openZen));
 
     var fab = document.createElement('button');

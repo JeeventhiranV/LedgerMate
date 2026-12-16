@@ -278,15 +278,18 @@
         });
       }
 
-      // Check for realized P&L records
-      if (s.realizedPnL !== undefined) {
+      // Check for statutory FIFO realized STCG/LTCG first, falling back cleanly
+      if (s.realizedSTCG !== undefined || s.realizedLTCG !== undefined) {
+        realizedSTCG += parseFloat(s.realizedSTCG || 0);
+        realizedLTCG += parseFloat(s.realizedLTCG || 0);
+      } else if (s.realizedPnL !== undefined) {
         var rPnl = parseFloat(s.realizedPnL || 0);
         if (isLongTerm) realizedLTCG += rPnl;
         else realizedSTCG += rPnl;
       }
     });
 
-    // Analyze mutual funds and other investments (elapsed holding period from startDate)
+    // Analyze mutual funds and other investments (asset-class statutory holding period)
     (investments || []).forEach(function (inv) {
       var invested = parseFloat(inv.principal || inv.amount || inv.invested || 0);
       var currentVal = parseFloat(inv.currentValue || invested);
@@ -296,7 +299,9 @@
         var sd = new Date(inv.startDate);
         if (!isNaN(sd.getTime())) elapsedDays = Math.max(0, Math.floor((Date.now() - sd.getTime()) / 86400000));
       }
-      var isLongTerm = inv.holdingType === 'LTCG' || elapsedDays >= 365;
+      var invType = String(inv.type || '').toUpperCase();
+      var reqDays = (invType === 'GOLD' || invType === 'REAL_ESTATE') ? 730 : 365;
+      var isLongTerm = inv.holdingType === 'LTCG' || (invType !== 'FD' && invType !== 'RD' && elapsedDays >= reqDays);
 
       if (pnl > 0) {
         if (isLongTerm) unrealizedLTCG += pnl;
@@ -664,7 +669,10 @@
       var content = document.getElementById('lm-tax-tab-content');
       if (!content) return;
 
-      var sched = getAdvanceTaxSchedule(annualIncome * 0.15, 0);
+      var taxSummary = calculateIncomeTax(annualIncome, deductions, { isSalaried: true });
+      var cgSummary = getCapitalGainsSummary(stocks, investments);
+      var computedLiability = Math.round((taxSummary.recommended?.finalTax || 0) + (cgSummary.realized?.totalTax || 0));
+      var sched = getAdvanceTaxSchedule(computedLiability, 0);
 
       content.innerHTML = `
         <div style="background:var(--bg2,#0d122b); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:16px;">

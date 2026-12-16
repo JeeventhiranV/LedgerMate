@@ -372,5 +372,51 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(respCss.includes('min-height: 0') && respCss.includes('overscroll-behavior: contain'), 'BankProfileModal & responsive sheets must contain overscroll and flex scroll bounds');
   });
 
+  // ── 16. Legendary Transformation: Broken Hooks, FIFO Lots, Print & Android Security ──
+  await suite.it('Legendary Audit Fixes: hooks, FIFO lots, DebtOptimizer rollover, FIRE parity, Print isolation & APK security', () => {
+    // Broken hooks fixed
+    const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
+    assert(!commonCode.includes('LM_FXRateService'), 'Common.js must call canonical LM_FX, not nonexistent LM_FXRateService');
+    assert(commonCode.includes('LM_UndoStack') && commonCode.includes('isContentEditable'), 'Common.js must provide LM_UndoStack and protect contenteditable inputs from hotkeys');
+
+    const interlinkCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/InterlinkEngine.js'), 'utf8');
+    assert(interlinkCode.includes('getMetrics'), 'InterlinkEngine must call BusinessService.getMetrics()');
+
+    const dashCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/DashboardUpgrade.js'), 'utf8');
+    assert(dashCode.includes('b.limit ?? b.baseLimit'), 'DashboardUpgrade must inspect b.limit/b.baseLimit for Budget Pulse');
+
+    // Statutory FIFO Lots in StockCalculations + Cash Flow CSV export
+    require(path.resolve(ROOT, 'src/scripts/Modules/Stocks/StockCalculations.js'));
+    const fifoRes = window.LM_StockCalculations.calculateHoldingMetrics([
+      { transaction_type: 'BUY', quantity: 10, price: 100, transaction_date: '2024-01-01' },
+      { transaction_type: 'BUY', quantity: 10, price: 200, transaction_date: '2026-10-01' },
+      { transaction_type: 'SELL', quantity: 12, price: 250, transaction_date: '2026-11-01' }
+    ], { price: 250 });
+    assert.strictEqual(fifoRes.quantity, 8);
+    assert(fifoRes.realizedLTCG === 1500 && fifoRes.realizedSTCG === 100, `FIFO lot split mismatch: LTCG=${fifoRes.realizedLTCG}, STCG=${fifoRes.realizedSTCG}`);
+
+    // DebtOptimizer rollover + MonteCarloFIRE inflation parity
+    require(path.resolve(ROOT, 'src/scripts/Modules/DebtOptimizer.js'));
+    const aval = window.LM_DebtOptimizer.simulatePayoff([
+      { id: 'd1', name: 'Small', balance: 5000, rate: 36, minPayment: 2000 },
+      { id: 'd2', name: 'Large', balance: 40000, rate: 12, minPayment: 2000 }
+    ], 1500, 'avalanche');
+    assert(aval.totalMonths < 14, 'DebtOptimizer must roll freed-up minimum payments across subsequent months');
+
+    require(path.resolve(ROOT, 'src/scripts/Modules/MonteCarloFIRE.js'));
+    const fireRes = window.LM_MonteCarloFIRE.runSimulation({ annualExpenses: 600000, currentAge: 30, targetAge: 40, inflationRate: 0.06, simulationsCount: 50 });
+    assert(fireRes.inflatedFIRECorpus > fireRes.targetFIRECorpus * 1.5, 'MonteCarloFIRE inflatedFIRECorpus must adjust for inflation over investment horizon');
+
+    // Print scoping & Android Share-Sheet / KeyStore security
+    const bizCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/business.css'), 'utf8');
+    const tripCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/trip-planner.css'), 'utf8');
+    assert(bizCss.includes('body.lm-printing-biz *') && tripCss.includes('body.lm-printing-trip *'), 'Print styles must be cleanly scoped so global browser print is never blanked');
+
+    const manifestXml = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+    const mainJava = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/MainActivity.java'), 'utf8');
+    assert(manifestXml.includes('android.intent.action.SEND') && mainJava.includes('handleSharedDocumentUri'), 'Android app must support Share-Sheet PDF/CSV imports');
+    assert(mainJava.includes('hasMatchingSigningCertificate') && mainJava.includes('createBiometricCipher') && mainJava.includes('onRenderProcessGone'), 'Android MainActivity must verify APK certs, support KeyStore biometrics, and handle WebView renderer crashes');
+  });
+
   suite.summary();
 })();
