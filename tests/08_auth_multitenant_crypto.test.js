@@ -281,5 +281,87 @@ require(path.resolve(ROOT, 'src/scripts/Auth/StorePatch.js'));
     localStorage.removeItem('lm_session');
   });
 
+  await suite.it('Google OAuth picture & Avatar Fallbacks: topbar chip, profile popup & letter-initial fallback', () => {
+    const fs = require('fs');
+    const googlePic = 'https://lh3.googleusercontent.com/a/test-google-photo=s96-c';
+    localStorage.setItem('lm_session', JSON.stringify({
+      userId: 'u_google_1',
+      username: 'jeeva@gmail.com',
+      displayName: 'Jeeva',
+      role: 'user',
+      loginAt: Date.now()
+    }));
+    localStorage.setItem('sb-test-auth-token', JSON.stringify({
+      user: {
+        id: 'u_google_1',
+        email: 'jeeva@gmail.com',
+        user_metadata: { full_name: 'Jeeva V', picture: googlePic }
+      }
+    }));
+
+    delete require.cache[require.resolve(path.resolve(ROOT, 'src/scripts/Auth/AuthManager.js'))];
+    require(path.resolve(ROOT, 'src/scripts/Auth/AuthManager.js'));
+
+    const hydrated = window.LM_Auth.getCurrentUser();
+    assert.strictEqual(hydrated.avatarUrl, googlePic, 'getCurrentUser must hydrate Google OAuth picture from sb-*-auth-token');
+
+    // DOM elements for topbar & profile popup
+    const chip = document.createElement('div'); chip.id = 'topbarUserChip';
+    const chipMenu = document.createElement('div'); chipMenu.id = 'topbarUserChipMenu';
+    document.body.appendChild(chip);
+    document.body.appendChild(chipMenu);
+
+    window.LM_Auth.updateUIForUser(hydrated);
+    const chipImg = (chip.children || []).find(c => c.tagName === 'IMG');
+    assert(chipImg && chipImg.src === googlePic, 'Topbar chip must render Google OAuth photo <img>');
+    assert.strictEqual(chipImg.referrerPolicy, 'no-referrer', 'Google avatar <img> must set no-referrer policy');
+
+    // Simulate broken image -> must gracefully fall back to letter initial
+    chipImg.onerror();
+    assert.strictEqual(chip.textContent, 'J', 'Broken image must fall back to user initial letter');
+
+    // Empty avatar -> must keep letter initial cleanly
+    chip.children = [];
+    window.LM_Auth.updateUIForUser({ displayName: 'Jeeva', username: 'jeeva@gmail.com', avatarUrl: '' });
+    assert.strictEqual(chip.textContent, 'J', 'Users without photo must show first letter initial');
+    assert.strictEqual((chip.children || []).length, 0, 'Users without photo must not render an <img> element');
+
+    // BankProfileModal preserves Google picture and renders it into #bpmAvatar
+    localStorage.setItem('study_user_meta', JSON.stringify({ displayName: 'Jeeva', email: 'jeeva@gmail.com', userId: 'u_google_1' }));
+    const mockModal = document.createElement('div'); mockModal.id = 'bankProfileModal';
+    const mockBpmAv = document.createElement('div'); mockBpmAv.id = 'bpmAvatar';
+    mockModal.appendChild(mockBpmAv);
+    document.body.appendChild(mockModal);
+
+    const prevRaf = global.requestAnimationFrame;
+    global.requestAnimationFrame = (fn) => setTimeout(fn, 0);
+    delete require.cache[require.resolve(path.resolve(ROOT, 'src/scripts/Common/BankProfileModal.js'))];
+    require(path.resolve(ROOT, 'src/scripts/Common/BankProfileModal.js'));
+    chip.children = [];
+    window.LM_ProfileModal.open();
+    const bpmImg = (mockBpmAv.children || []).find(c => c.tagName === 'IMG');
+    assert(bpmImg && bpmImg.src === googlePic, 'Profile popup #bpmAvatar must render Google OAuth photo <img>');
+    bpmImg.onerror();
+    assert.strictEqual(mockBpmAv.textContent, 'J', 'Profile popup #bpmAvatar must fall back to letter initial on image error');
+
+    // Verify BankProfileModal async refresh preserves avatarUrl & picture rather than wiping window._studyUser
+    const bpmSrc = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/BankProfileModal.js'), 'utf8');
+    assert(bpmSrc.includes('_resolveAvatarUrl(m,'), 'BankProfileModal.open must resolve m.avatar_url || m.picture instead of wiping window._studyUser');
+
+    // Verify login.html stores avatarUrl on sign-in / OAuth return
+    const loginHtml = fs.readFileSync(path.resolve(ROOT, 'login.html'), 'utf8');
+    assert(loginHtml.includes('meta.avatar_url || meta.picture'), 'login.html must persist meta.avatar_url || meta.picture into lm_session and study_user_meta');
+
+    window.LM_ProfileModal.close();
+    if (prevRaf === undefined) delete global.requestAnimationFrame;
+    else global.requestAnimationFrame = prevRaf;
+    mockModal.remove();
+    chip.remove();
+    chipMenu.remove();
+    localStorage.removeItem('lm_session');
+    localStorage.removeItem('study_user_meta');
+    localStorage.removeItem('sb-test-auth-token');
+  });
+
   suite.summary();
 })();

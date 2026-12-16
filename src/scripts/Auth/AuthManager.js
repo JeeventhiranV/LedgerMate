@@ -185,9 +185,31 @@
   /* ══════════════════════════════════════════════════════
      SESSION  (localStorage – survives refresh)
   ══════════════════════════════════════════════════════ */
+  function _hydrateAvatarFromSbToken(sess) {
+    if (!sess || sess.avatarUrl) return sess;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && ((k.indexOf('sb-') === 0 && k.indexOf('-auth-token') !== -1) || k === 'supabase.auth.token')) {
+          const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+          const u = parsed && (parsed.user || parsed.currentSession?.user || parsed.session?.user);
+          if (u && (!sess.userId || !u.id || u.id === sess.userId)) {
+            const url = _resolveCloudAvatarUrl(u.user_metadata || {}, null, '');
+            if (url) sess.avatarUrl = url;
+            if (!sess.avatarColor && u.user_metadata?.avatar_color) sess.avatarColor = u.user_metadata.avatar_color;
+            break;
+          }
+        }
+      }
+    } catch (e) {}
+    return sess;
+  }
+
   function getSession() {
-    try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); }
-    catch { return null; }
+    try {
+      const sess = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      return _hydrateAvatarFromSbToken(sess);
+    } catch { return null; }
   }
 
   function _sanitizeAvatarUrl(url) {
@@ -207,21 +229,43 @@
     return PROFILE_AVATAR_GRADIENTS[colorKey] || PROFILE_AVATAR_GRADIENTS.indigo;
   }
 
+  function _resolveCloudAvatarUrl(meta, dbProf, fallbackUrl) {
+    const dbUrl = _sanitizeAvatarUrl(dbProf && dbProf.avatar_url ? dbProf.avatar_url : '');
+    if (dbUrl) return dbUrl;
+    if (meta && meta.avatar_cleared === true && !meta.avatar_url) return '';
+    const metaUrl = _sanitizeAvatarUrl((meta && (meta.avatar_url || meta.picture)) || '');
+    if (metaUrl) return metaUrl;
+    return _sanitizeAvatarUrl(fallbackUrl || '');
+  }
+
+  function _setAvatarBg(el, val) {
+    if (!el || !el.style) return;
+    if (typeof el.style.setProperty === 'function') el.style.setProperty('background', val, 'important');
+    else el.style.background = val;
+  }
+
   function _applyAvatarToEl(el, user, initial) {
     if (!el) return;
     const safeUrl = _sanitizeAvatarUrl(user?.avatarUrl || '');
     const bg = getAvatarGradient(user?.avatarColor);
+    const letter = initial || ((user?.displayName || user?.username || 'U').charAt(0).toUpperCase());
+    if (el.style) el.style.overflow = 'hidden';
     if (safeUrl) {
       el.textContent = '';
       const img = document.createElement('img');
       img.src = safeUrl;
       img.alt = (user?.displayName || 'User') + ' avatar';
+      img.referrerPolicy = 'no-referrer';
       img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;';
+      img.onerror = function () {
+        el.textContent = letter;
+        _setAvatarBg(el, bg);
+      };
       el.appendChild(img);
-      el.style.background = 'transparent';
+      _setAvatarBg(el, 'transparent');
     } else {
-      el.textContent = initial;
-      el.style.background = bg;
+      el.textContent = letter;
+      _setAvatarBg(el, bg);
     }
   }
 
@@ -353,14 +397,21 @@
         throw new Error('Your account is pending approval by an administrator.');
       }
 
+      const sbMeta = sbUser.user_metadata || {};
       const user = {
-        id             : sbUser.id,
-        username       : sbUser.email,
-        displayName    : profile.display_name || sbUser.email.split('@')[0],
-        role           : profile.role || 'user',
-        email          : sbUser.email,
-        active         : profile.active,
-        allowedModules : profile.allowed_modules || []
+        id                : sbUser.id,
+        username          : sbUser.email,
+        displayName       : profile.display_name || sbMeta.display_name || sbMeta.full_name || sbMeta.name || sbUser.email.split('@')[0],
+        role              : profile.role || 'user',
+        email             : sbUser.email,
+        active            : profile.active,
+        allowedModules    : profile.allowed_modules || [],
+        phone             : sbMeta.phone || '',
+        bio               : sbMeta.bio || '',
+        avatarColor       : sbMeta.avatar_color || 'indigo',
+        avatarUrl         : _resolveCloudAvatarUrl(sbMeta, profile, ''),
+        preferredCurrency : sbMeta.preferred_currency || '',
+        fyStartMonth      : sbMeta.fy_start_month || null
       };
 
       const session = setSession(user);
@@ -1627,10 +1678,11 @@
                   return;
                 } else if (profile && profile.active) {
                   const meta = sbSession.user.user_metadata || {};
+                  const resolvedAvatar = _resolveCloudAvatarUrl(meta, profile, cachedSession.avatarUrl);
                   const refreshedUser = {
                     id                : sbSession.user.id,
                     username          : sbSession.user.email,
-                    displayName       : profile.display_name || meta.display_name || meta.full_name || sbSession.user.email.split('@')[0],
+                    displayName       : profile.display_name || meta.display_name || meta.full_name || meta.name || sbSession.user.email.split('@')[0],
                     role              : profile.role || 'user',
                     email             : sbSession.user.email,
                     active            : profile.active,
@@ -1638,7 +1690,7 @@
                     phone             : meta.phone !== undefined ? meta.phone : undefined,
                     bio               : meta.bio !== undefined ? meta.bio : undefined,
                     avatarColor       : meta.avatar_color || undefined,
-                    avatarUrl         : meta.avatar_url !== undefined ? meta.avatar_url : undefined,
+                    avatarUrl         : resolvedAvatar,
                     preferredCurrency : meta.preferred_currency || undefined,
                     fyStartMonth      : meta.fy_start_month || undefined
                   };
@@ -1724,7 +1776,7 @@
             phone             : meta.phone || '',
             bio               : meta.bio || '',
             avatarColor       : meta.avatar_color || 'indigo',
-            avatarUrl         : meta.avatar_url || '',
+            avatarUrl         : _resolveCloudAvatarUrl(meta, profile, ''),
             preferredCurrency : meta.preferred_currency || '',
             fyStartMonth      : meta.fy_start_month || null
           };
@@ -1827,12 +1879,12 @@
     const details = {
       userId            : sbUser?.id || uid,
       email             : sbUser?.email || sess.username || localUser?.email || '',
-      displayName       : dbProf?.display_name || meta.display_name || meta.full_name || sess.displayName || localUser?.displayName || 'User',
+      displayName       : dbProf?.display_name || meta.display_name || meta.full_name || meta.name || sess.displayName || localUser?.displayName || 'User',
       role              : dbProf?.role || sess.role || localUser?.role || 'user',
       phone             : dbProf?.phone ?? meta.phone ?? sess.phone ?? '',
       bio               : dbProf?.bio ?? meta.bio ?? sess.bio ?? '',
       avatarColor       : dbProf?.avatar_color || meta.avatar_color || sess.avatarColor || 'indigo',
-      avatarUrl         : _sanitizeAvatarUrl(dbProf?.avatar_url || meta.avatar_url || sess.avatarUrl || ''),
+      avatarUrl         : _resolveCloudAvatarUrl(meta, dbProf, sess.avatarUrl),
       preferredCurrency : dbProf?.preferred_currency || meta.preferred_currency || sess.preferredCurrency || window.state?.settings?.currency || 'INR',
       fyStartMonth      : Number(dbProf?.fy_start_month || meta.fy_start_month || sess.fyStartMonth || window.state?.settings?.fyStartMonth || 4),
       providers,
@@ -1894,7 +1946,8 @@
         phone,
         bio,
         avatar_color: avatarColor,
-        avatar_url: nextAvatarUrl
+        avatar_url: nextAvatarUrl,
+        avatar_cleared: nextAvatarUrl === ''
       };
       if (preferredCurrency) authMeta.preferred_currency = preferredCurrency;
       if (fyStartMonth) authMeta.fy_start_month = fyStartMonth;

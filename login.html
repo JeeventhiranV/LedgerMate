@@ -1459,7 +1459,7 @@ body {
     var sb = getSupabaseClient();
     if (!sb) { redirect(); return; }
     try {
-      var r = await _withTimeout(sb.from('user_profiles').select('active,role').eq('id', userId).single(), 5000);
+      var r = await _withTimeout(sb.from('user_profiles').select('active,role,display_name').eq('id', userId).single(), 5000);
       if (r && r.__timedOut) {
         throw new Error('Account verification timed out.');
       }
@@ -1477,14 +1477,21 @@ body {
       if (sess && sess.user) {
         var em = sess.user.email || '';
         var meta = sess.user.user_metadata || {};
-        var rawName = meta.full_name || meta.name || (em ? em.split('@')[0] : 'User');
+        var rawName = prof.display_name || meta.display_name || meta.full_name || meta.name || (em ? em.split('@')[0] : 'User');
         var disp = rawName ? (rawName.charAt(0).toUpperCase() + rawName.slice(1)) : 'User';
+        var rawAv = (meta.avatar_cleared === true && !meta.avatar_url) ? '' : String(meta.avatar_url || meta.picture || '').trim();
+        var cleanAv = (/^data:image\/(webp|png|jpeg|jpg);base64,[A-Za-z0-9+/=]+$/.test(rawAv) && rawAv.length <= 250000) || (/^https:\/\/[^\s"'<>]+$/i.test(rawAv) && rawAv.length <= 500) ? rawAv : '';
+        var avColor = meta.avatar_color || 'indigo';
         localStorage.setItem('study_user_meta', JSON.stringify({
           displayName: disp,
           username: em,
           email: em,
           role: prof.role || 'user',
-          userId: sess.user.id
+          userId: sess.user.id,
+          phone: meta.phone || '',
+          bio: meta.bio || '',
+          avatarColor: avColor,
+          avatarUrl: cleanAv
         }));
         localStorage.setItem('lm_session', JSON.stringify({
           userId: sess.user.id,
@@ -1492,6 +1499,12 @@ body {
           displayName: disp,
           role: prof.role || 'user',
           email: em,
+          phone: meta.phone || '',
+          bio: meta.bio || '',
+          avatarColor: avColor,
+          avatarUrl: cleanAv,
+          preferredCurrency: meta.preferred_currency || '',
+          fyStartMonth: meta.fy_start_month || null,
           loginAt: Date.now()
         }));
       }

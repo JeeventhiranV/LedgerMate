@@ -117,21 +117,63 @@
     return '';
   }
 
+  function _resolveAvatarUrl(meta, directUrl) {
+    if (directUrl) {
+      const cleanDirect = _sanitizeAvatarUrl(directUrl);
+      if (cleanDirect) return cleanDirect;
+    }
+    const m = meta && typeof meta === 'object' ? meta : {};
+    if (m.avatar_cleared === true && !m.avatar_url) return '';
+    return _sanitizeAvatarUrl(m.avatar_url || m.picture || '');
+  }
+
+  function _readSupabaseTokenUser() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && ((k.indexOf('sb-') === 0 && k.indexOf('-auth-token') !== -1) || k.indexOf('auth-token') !== -1 || k === 'supabase.auth.token')) {
+          const item = localStorage.getItem(k);
+          if (item) {
+            const parsed = JSON.parse(item);
+            const userObj = parsed.user || (parsed.currentSession && parsed.currentSession.user) || (parsed.session && parsed.session.user);
+            if (userObj && (userObj.email || userObj.id)) {
+              return userObj;
+            }
+          }
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function _setAvatarBg(el, val) {
+    if (!el || !el.style) return;
+    if (typeof el.style.setProperty === 'function') el.style.setProperty('background', val, 'important');
+    else el.style.background = val;
+  }
+
   function _applyAvatarVisual(el, user, initial) {
     if (!el) return;
     const url = _sanitizeAvatarUrl(user?.avatarUrl || '');
     const bg = AVATAR_THEMES[user?.avatarColor] || AVATAR_THEMES.indigo;
+    const letter = initial || ((user?.displayName || user?.username || 'A').charAt(0).toUpperCase());
+    if (el.style) el.style.overflow = 'hidden';
     if (url) {
       el.textContent = '';
       const img = document.createElement('img');
       img.src = url;
       img.alt = (user?.displayName || 'User') + ' avatar';
+      img.referrerPolicy = 'no-referrer';
       img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;';
+      img.onerror = function () {
+        el.textContent = letter;
+        _setAvatarBg(el, bg);
+      };
       el.appendChild(img);
-      el.style.background = 'transparent';
+      _setAvatarBg(el, 'transparent');
     } else {
-      el.textContent = initial;
-      el.style.background = bg;
+      el.textContent = letter;
+      _setAvatarBg(el, bg);
     }
   }
 
@@ -269,7 +311,7 @@
   }
 
   function ensureStyles() {
-    if (document.getElementById('bpmInjectedStyles')) return;
+    if (document.getElementById('bpmInjectedStyles') || !document.head) return;
     var link = document.createElement('link');
     link.id = 'bpmInjectedStyles';
     link.rel = 'stylesheet';
@@ -320,23 +362,9 @@
       } catch (e) {}
     }
     // 5. Scan all Supabase tokens in localStorage
-    if (!bestUser) {
-      try {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && ((k.indexOf('sb-') === 0 && k.indexOf('-auth-token') !== -1) || k.indexOf('auth-token') !== -1 || k === 'supabase.auth.token')) {
-            const item = localStorage.getItem(k);
-            if (item) {
-              const parsed = JSON.parse(item);
-              const userObj = parsed.user || (parsed.currentSession && parsed.currentSession.user) || (parsed.session && parsed.session.user);
-              if (userObj && (userObj.email || userObj.id)) {
-                bestUser = userObj;
-                break;
-              }
-            }
-          }
-        }
-      } catch (e) {}
+    const sbTokenUser = _readSupabaseTokenUser();
+    if (!bestUser && sbTokenUser) {
+      bestUser = sbTokenUser;
     }
     // 6. DOM Extraction Fallback
     if (!bestUser) {
@@ -358,9 +386,10 @@
       } catch (e) {}
     }
 
+    const sbMeta = (sbTokenUser && sbTokenUser.user_metadata) || {};
     const em = (bestUser && (bestUser.email || bestUser.username)) || '';
-    const meta = (bestUser && (bestUser.user_metadata || bestUser.meta)) || {};
-    const rawName = (bestUser && (bestUser.displayName || bestUser.name || meta.full_name || meta.name)) || (em ? em.split('@')[0] : 'User');
+    const meta = (bestUser && (bestUser.user_metadata || bestUser.meta)) || sbMeta;
+    const rawName = (bestUser && (bestUser.displayName || bestUser.name || meta.display_name || meta.full_name || meta.name)) || (em ? em.split('@')[0] : 'User');
     const disp = rawName ? (rawName.charAt(0).toUpperCase() + rawName.slice(1)) : 'User';
 
     // Robust Role Detection: prioritize admin if ANY source has admin
@@ -379,18 +408,21 @@
       } catch(e) {}
     }
 
+    const mergedMeta = Object.assign({}, sbMeta, meta);
+    const resolvedAv = _resolveAvatarUrl(mergedMeta, bestUser && bestUser.avatarUrl);
+
     return {
       displayName: disp,
       username: em || disp,
       email: em || 'user@ledgermate.local',
       role: detectedRole,
       userId: (bestUser && (bestUser.userId || bestUser.id)) || 'default',
-      phone: (bestUser && bestUser.phone) || meta.phone || '',
-      bio: (bestUser && bestUser.bio) || meta.bio || '',
-      avatarColor: (bestUser && bestUser.avatarColor) || meta.avatar_color || 'indigo',
-      avatarUrl: _sanitizeAvatarUrl((bestUser && bestUser.avatarUrl) || meta.avatar_url || ''),
-      preferredCurrency: (bestUser && bestUser.preferredCurrency) || meta.preferred_currency || (window.state?.settings?.currency || 'INR'),
-      fyStartMonth: Number((bestUser && bestUser.fyStartMonth) || meta.fy_start_month || (window.state?.settings?.fyStartMonth || 4)),
+      phone: (bestUser && bestUser.phone) || mergedMeta.phone || '',
+      bio: (bestUser && bestUser.bio) || mergedMeta.bio || '',
+      avatarColor: (bestUser && bestUser.avatarColor) || mergedMeta.avatar_color || 'indigo',
+      avatarUrl: resolvedAv,
+      preferredCurrency: (bestUser && bestUser.preferredCurrency) || mergedMeta.preferred_currency || (window.state?.settings?.currency || 'INR'),
+      fyStartMonth: Number((bestUser && bestUser.fyStartMonth) || mergedMeta.fy_start_month || (window.state?.settings?.fyStartMonth || 4)),
       createdAt: (bestUser && (bestUser.createdAt || bestUser.created_at)) || null
     };
   }
@@ -1042,9 +1074,7 @@
             var u = s.user;
             var em = u.email || '';
             var m = u.user_metadata || {};
-            var n = m.full_name || m.name || (em ? em.split('@')[0] : 'User');
-            var disp = n ? (n.charAt(0).toUpperCase() + n.slice(1)) : 'User';
-            
+            var dbProf = null;
             var userRole = (window._studyProfile && window._studyProfile.role) || (window._studyUser && window._studyUser.role) || m.role || 'user';
             
             try {
@@ -1056,12 +1086,22 @@
 
             if (typeof _supabase.from === 'function') {
               try {
-                var profRes = await _supabase.from('user_profiles').select('role,active').eq('id', u.id).maybeSingle();
-                if (profRes && profRes.data && profRes.data.role) {
-                  userRole = profRes.data.role;
+                var profRes = await _supabase.from('user_profiles').select('*').eq('id', u.id).maybeSingle();
+                if (profRes && profRes.data) {
+                  dbProf = profRes.data;
+                  if (dbProf.role) userRole = dbProf.role;
                 }
               } catch(e) {}
             }
+
+            var n = (dbProf && dbProf.display_name) || m.display_name || m.full_name || m.name || (em ? em.split('@')[0] : 'User');
+            var disp = n ? (n.charAt(0).toUpperCase() + n.slice(1)) : 'User';
+            var resolvedAv = (dbProf && dbProf.avatar_url)
+              ? _sanitizeAvatarUrl(dbProf.avatar_url)
+              : _resolveAvatarUrl(m, (window._studyUser && window._studyUser.avatarUrl) || '');
+            var avColor = (dbProf && dbProf.avatar_color) || m.avatar_color || (window._studyUser && window._studyUser.avatarColor) || 'indigo';
+            var phone = (dbProf && dbProf.phone !== undefined ? dbProf.phone : m.phone) || (window._studyUser && window._studyUser.phone) || '';
+            var bio = (dbProf && dbProf.bio !== undefined ? dbProf.bio : m.bio) || (window._studyUser && window._studyUser.bio) || '';
 
             if (window._studyProfile) {
               window._studyProfile.role = userRole;
@@ -1069,18 +1109,29 @@
               window._studyProfile = { role: userRole };
             }
 
-            window._studyUser = {
+            window._studyUser = Object.assign({}, window._studyUser || {}, {
               displayName: disp,
               username: em,
               email: em,
               role: userRole,
-              userId: u.id
-            };
+              userId: u.id,
+              phone: phone,
+              bio: bio,
+              avatarColor: avColor,
+              avatarUrl: resolvedAv
+            });
             try { localStorage.setItem('study_user_meta', JSON.stringify(window._studyUser)); } catch(e){}
             try {
               var currLm = JSON.parse(localStorage.getItem('lm_session') || '{}');
-              currLm.role = userRole;
-              localStorage.setItem('lm_session', JSON.stringify(currLm));
+              if (currLm && typeof currLm === 'object') {
+                currLm.role = userRole;
+                currLm.displayName = disp;
+                currLm.phone = phone;
+                currLm.bio = bio;
+                currLm.avatarColor = avColor;
+                currLm.avatarUrl = resolvedAv;
+                localStorage.setItem('lm_session', JSON.stringify(currLm));
+              }
             } catch(e) {}
 
             renderProfileDetails();
