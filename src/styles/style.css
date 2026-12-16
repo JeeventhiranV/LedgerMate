@@ -7445,3 +7445,28 @@ html.lm-native-apk .selectable {
   animation: lmNativePageIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Global scroll & pull-to-refresh containment for all pages and modals */
+html, body {
+  overscroll-behavior-y: contain;
+}
+html.lm-native-apk body {
+  overscroll-behavior: none;
+}
+body.bpm-modal-open,
+body.lm-modal-open,
+body.sfv-modal-open,
+body.sidebar-open {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+.modal,
+.modal-box,
+.modal-body,
+.modal-overlay,
+.drawer-body,
+.admin-content,
+#sidebar {
+  overscroll-behavior: contain;
+}
+
+

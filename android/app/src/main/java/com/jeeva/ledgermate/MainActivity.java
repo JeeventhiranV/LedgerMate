@@ -115,6 +115,8 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout nativeSplashOverlay;
     private boolean splashDismissed = false;
     private volatile boolean useBundledOfflineShell = false;
+    private volatile boolean modalOrPopupOpen = false;
+    private volatile boolean touchInsideScrollable = false;
     private Boolean cachedHasBundledIndex = null;
     private long lastBackPressMs = 0L;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -373,7 +375,11 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
-        swipeRefreshLayout.setOnChildScrollUpCallback((parent, child) -> webView != null && webView.getScrollY() > 2);
+        swipeRefreshLayout.setOnChildScrollUpCallback((parent, child) ->
+                modalOrPopupOpen
+                        || touchInsideScrollable
+                        || (webView != null && webView.getScrollY() > 2)
+        );
         swipeRefreshLayout.setOnRefreshListener(() -> {
             if (webView != null) {
                 webView.evaluateJavascript(
@@ -493,6 +499,12 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                modalOrPopupOpen = false;
+                touchInsideScrollable = false;
+                if (swipeRefreshLayout != null) {
+                    swipeRefreshLayout.setEnabled(true);
+                    if (swipeRefreshLayout.isRefreshing()) swipeRefreshLayout.setRefreshing(false);
+                }
                 CookieManager.getInstance().flush();
                 mainHandler.postDelayed(MainActivity.this::dismissNativeSplash, 1600);
                 if (pendingDeepLinkRoute != null && !pendingDeepLinkRoute.isEmpty() && url != null && url.contains("LedgerMate")) {
@@ -1896,6 +1908,24 @@ public class MainActivity extends AppCompatActivity {
                     swipeRefreshLayout.setRefreshing(false);
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void setPullRefreshLocked(boolean locked) {
+            modalOrPopupOpen = locked;
+            mainHandler.post(() -> {
+                if (swipeRefreshLayout != null) {
+                    if (locked && swipeRefreshLayout.isRefreshing()) {
+                        swipeRefreshLayout.setRefreshing(false);
+                    }
+                    swipeRefreshLayout.setEnabled(!locked);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setTouchInScrollableContainer(boolean inScrollable) {
+            touchInsideScrollable = inScrollable;
         }
 
         @JavascriptInterface

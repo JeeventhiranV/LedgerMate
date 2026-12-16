@@ -3833,9 +3833,11 @@ body.privacy-mode [data-amount]:active {
   display: flex;
   flex-direction: column;
   max-height: 88vh;
+  max-height: 88dvh;
   transform: translateY(100%);
   transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
   overflow: hidden;
+  overscroll-behavior: contain;
   z-index: 2;
   box-sizing: border-box;
 }
@@ -4050,11 +4052,47 @@ body.privacy-mode [data-amount]:active {
 
 .bank-profile-body {
   padding: 14px 18px 24px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.bank-profile-overlay,
+.lm-subsheet-overlay,
+.modal-overlay,
+.inv-modal-overlay,
+.cd-modal-overlay,
+.modal,
+.modal-box,
+.modal-body,
+.drawer-body,
+.admin-content,
+.inv-modal-box,
+.tp-modal-box,
+.notes-modal-panel,
+.cd-modal-box,
+.cc-modal,
+.lm-prepay-card,
+.hf-modal,
+#sidebar,
+.bnav-sheet {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.bpm-modal-open,
+body.lm-modal-open,
+body.sfv-modal-open,
+body.sidebar-open {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
 }
 
 /* Status Matrix */

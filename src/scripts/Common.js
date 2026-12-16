@@ -11556,8 +11556,21 @@ window.LM_attachCardPhysics = function() {
 window.LM_initBottomSheetGestures = function() {
   document.addEventListener('touchstart', e => {
     if (window.innerWidth > 768) return;
+    if (e.target && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
     const modalBox = e.target.closest('.modal-box, .modal-content, .bnav-sheet');
     if (!modalBox) return;
+
+    function _hasScrolledAncestor() {
+      let node = e.target;
+      while (node && node !== document.body) {
+        if (node.scrollTop > 1) return true;
+        if (node === modalBox) break;
+        node = node.parentElement;
+      }
+      return modalBox.scrollTop > 1;
+    }
+
+    if (_hasScrolledAncestor()) return;
 
     let startY = e.touches[0].clientY;
     let currentY = startY;
@@ -11567,7 +11580,7 @@ window.LM_initBottomSheetGestures = function() {
       currentY = moveEvent.touches[0].clientY;
       const deltaY = currentY - startY;
 
-      if (deltaY > 10 && modalBox.scrollTop <= 0) {
+      if (deltaY > 14 && !_hasScrolledAncestor()) {
         isDragging = true;
         modalBox.closest('.modal, .modal-overlay')?.classList.add('bottom-sheet-dragging');
         modalBox.style.transform = `translateY(${deltaY}px)`;

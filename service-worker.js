@@ -91,6 +91,7 @@ const STATIC_ASSETS = [
   './src/scripts/Core/DashboardUpgrade.js',
   './src/scripts/Core/LedgerDB.js',
   './src/scripts/Core/QRCode.js',
+  './src/scripts/Common/ModalScrollGuard.js',
   './src/scripts/Common/ModalController.js',
   './src/scripts/Auth/AuthManager.js',
   './src/scripts/Auth/UserStore.js',

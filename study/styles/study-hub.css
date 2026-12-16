@@ -1380,5 +1380,29 @@ a.activity-item:hover{background:rgba(255,255,255,.04)}
   transform-origin: bottom center;
 }
 
+/* Scroll containment & overlay lock across Study Hub modals, drawers, and inner lists */
+html, body {
+  overscroll-behavior-y: contain;
+}
+body.bpm-modal-open,
+body.lm-modal-open,
+body.sfv-modal-open {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+.hub-drawer,
+.hub-drawer-body,
+.cd-modal-overlay,
+.cd-modal-body,
+.study-admin-drawer,
+.sad-body,
+.nsm-overlay,
+.nsm-body,
+.activity-list {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+
 
 

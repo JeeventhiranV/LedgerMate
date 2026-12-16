@@ -191,15 +191,28 @@
     };
   }
 
+  function _syncNativeOverlayLock(locked) {
+    try {
+      if (window.LM_ScrollGuard && typeof window.LM_ScrollGuard.sync === 'function') {
+        window.LM_ScrollGuard.sync();
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.setPullRefreshLocked === 'function') {
+        window.AndroidBridge.setPullRefreshLocked(!!locked);
+      }
+    } catch (e) {}
+  }
+
   function _openSubSheet(id, title, subtitle, innerHtml) {
     var prev = document.getElementById(id);
     if (prev) prev.remove();
     var t = _getSubTheme();
     var overlay = document.createElement('div');
     overlay.id = id;
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(4,8,18,0.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:16px;box-sizing:border-box;animation:bpmFadeIn 0.18s ease forwards;';
+    overlay.className = 'lm-subsheet-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(4,8,18,0.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:16px;box-sizing:border-box;overscroll-behavior:contain;animation:bpmFadeIn 0.18s ease forwards;';
     overlay.innerHTML = `
-      <div style="background:${t.cardBg};border:1px solid ${t.cardBorder};border-radius:22px;width:100%;max-width:480px;max-height:90vh;overflow-y:auto;padding:22px;box-shadow:0 25px 60px rgba(0,0,0,0.55);color:${t.textColor};position:relative;box-sizing:border-box;">
+      <div style="background:${t.cardBg};border:1px solid ${t.cardBorder};border-radius:22px;width:100%;max-width:480px;max-height:90vh;max-height:90dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:22px;box-shadow:0 25px 60px rgba(0,0,0,0.55);color:${t.textColor};position:relative;box-sizing:border-box;">
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px;">
           <div>
             <h3 style="margin:0;font-size:17px;font-weight:800;letter-spacing:-0.01em;">${_esc(title)}</h3>
@@ -211,10 +224,12 @@
       </div>
     `;
     document.body.appendChild(overlay);
+    _syncNativeOverlayLock(true);
     overlay.addEventListener('click', function (e) {
       if (e.target === overlay || e.target.closest('[data-close-sub="1"]')) {
         try { window.LM_Haptic?.impactLight?.(); } catch (err) {}
         overlay.remove();
+        _syncNativeOverlayLock(false);
         BankProfileModal.open();
       }
     });
@@ -1016,6 +1031,7 @@
       requestAnimationFrame(() => {
         _modalEl.classList.add('open');
         document.body.classList.add('bpm-modal-open');
+        _syncNativeOverlayLock(true);
       });
 
       // Async live refresh from Supabase if available
@@ -1079,6 +1095,7 @@
       if (!_modalEl) return;
       _modalEl.classList.remove('open');
       document.body.classList.remove('bpm-modal-open');
+      _syncNativeOverlayLock(false);
       setTimeout(() => {
         if (_modalEl) _modalEl.style.display = 'none';
       }, 300);
@@ -2066,7 +2083,11 @@
 
     var overlay = document.createElement('div');
     overlay.id = 'lmMfaSetupModal';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(4,8,18,0.85);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:16px;box-sizing:border-box;animation:bpmFadeIn 0.2s ease forwards;';
+    overlay.className = 'lm-subsheet-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(4,8,18,0.85);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:16px;box-sizing:border-box;overscroll-behavior:contain;animation:bpmFadeIn 0.2s ease forwards;';
+    _syncNativeOverlayLock(true);
 
     var currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
     var isDark = currentTheme !== 'light';
@@ -2141,7 +2162,7 @@
 
     // Not enrolled -> Start enrollment
     overlay.innerHTML = `
-      <div style="background:${cardBg};border:1px solid ${cardBorder};border-radius:24px;width:100%;max-width:460px;padding:24px;box-shadow:0 25px 60px rgba(0,0,0,0.6);color:${textColor};position:relative;box-sizing:border-box;max-height:90vh;overflow-y:auto;">
+      <div style="background:${cardBg};border:1px solid ${cardBorder};border-radius:24px;width:100%;max-width:460px;padding:24px;box-shadow:0 25px 60px rgba(0,0,0,0.6);color:${textColor};position:relative;box-sizing:border-box;max-height:90vh;max-height:90dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;">
         <button id="closeMfaModalBtn" style="position:absolute;top:16px;right:16px;background:none;border:none;color:${subtextColor};font-size:20px;cursor:pointer;padding:4px 8px;">✕</button>
 
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px;">

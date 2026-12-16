@@ -340,5 +340,37 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(indexHtml.includes('user.displayName'), 'Dashboard greeting must personalize with user.displayName');
   });
 
+  // ── 15. Modal & Page Scroll Containment + Android SwipeRefresh Guard ───
+  await suite.it('ModalScrollGuard & Pull-to-Refresh Isolation: protects modals, drawers & inner scrollables on Android/Web', () => {
+    require(path.resolve(ROOT, 'src/scripts/Common/ModalScrollGuard.js'));
+    assert(window.LM_ScrollGuard && typeof window.LM_ScrollGuard.sync === 'function', 'LM_ScrollGuard must export sync()');
+    assert(typeof window.LM_ScrollGuard.hasOpenOverlay === 'function', 'LM_ScrollGuard must export hasOpenOverlay()');
+
+    // Verify native bridge integration when body has modal lock class
+    let lockedCalls = [];
+    window.AndroidBridge = { setPullRefreshLocked: (v) => lockedCalls.push(!!v), setTouchInScrollableContainer: () => {} };
+    document.body.classList.add('bpm-modal-open');
+    assert.strictEqual(window.LM_ScrollGuard.hasOpenOverlay(), true, 'Must detect bpm-modal-open as active overlay');
+    window.LM_ScrollGuard.sync();
+    assert.strictEqual(lockedCalls[lockedCalls.length - 1], true, 'Opening overlay must lock Android SwipeRefresh');
+
+    document.body.classList.remove('bpm-modal-open');
+    assert.strictEqual(window.LM_ScrollGuard.hasOpenOverlay(), false, 'Closing overlay must clear overlay lock');
+    window.LM_ScrollGuard.sync();
+    assert.strictEqual(lockedCalls[lockedCalls.length - 1], false, 'Closing overlay must restore Android SwipeRefresh');
+    delete window.AndroidBridge;
+
+    const mainActivityJava = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/MainActivity.java'), 'utf8');
+    assert(
+      mainActivityJava.includes('setPullRefreshLocked') &&
+      mainActivityJava.includes('setTouchInScrollableContainer') &&
+      mainActivityJava.includes('modalOrPopupOpen'),
+      'MainActivity.java SwipeRefreshLayout must respect modalOrPopupOpen & touchInsideScrollable flags'
+    );
+
+    const respCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/responsive-upgrades.css'), 'utf8');
+    assert(respCss.includes('min-height: 0') && respCss.includes('overscroll-behavior: contain'), 'BankProfileModal & responsive sheets must contain overscroll and flex scroll bounds');
+  });
+
   suite.summary();
 })();
