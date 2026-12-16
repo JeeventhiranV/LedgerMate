@@ -64,6 +64,163 @@
 
   let _modalEl = null;
 
+  const AVATAR_THEMES = {
+    indigo  : 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
+    emerald : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+    ocean   : 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)',
+    amber   : 'linear-gradient(135deg, #f59e0b 0%, #ea580c 100%)',
+    rose    : 'linear-gradient(135deg, #f43f5e 0%, #db2777 100%)',
+    violet  : 'linear-gradient(135deg, #8b5cf6 0%, #c026d3 100%)',
+    teal    : 'linear-gradient(135deg, #14b8a6 0%, #0284c7 100%)',
+    slate   : 'linear-gradient(135deg, #475569 0%, #1e293b 100%)'
+  };
+
+  function _esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function _notify(msg, type) {
+    if (typeof window.showToast === 'function') {
+      window.showToast(msg, type || 'info');
+    } else if (window.LMToast && typeof window.LMToast.show === 'function') {
+      window.LMToast.show(msg, type || 'info');
+    } else if (window.LM_Dialog && typeof window.LM_Dialog.alert === 'function') {
+      window.LM_Dialog.alert(msg);
+    } else {
+      alert(msg);
+    }
+  }
+
+  async function _confirmDialog(msg, opts) {
+    if (window.LM_Dialog && typeof window.LM_Dialog.confirm === 'function') {
+      return !!(await window.LM_Dialog.confirm(msg, opts || {}));
+    }
+    return !!confirm(msg);
+  }
+
+  function _getSupabaseClient() {
+    if (typeof _supabase !== 'undefined' && _supabase && _supabase.auth) return _supabase;
+    if (window._supabase && window._supabase.auth) return window._supabase;
+    return null;
+  }
+
+  function _sanitizeAvatarUrl(url) {
+    if (typeof url !== 'string') return '';
+    const t = url.trim();
+    if (/^data:image\/(webp|png|jpeg|jpg);base64,[A-Za-z0-9+/=]+$/.test(t) && t.length <= 250000) return t;
+    if (/^https:\/\/[^\s"'<>]+$/i.test(t) && t.length <= 500) return t;
+    return '';
+  }
+
+  function _applyAvatarVisual(el, user, initial) {
+    if (!el) return;
+    const url = _sanitizeAvatarUrl(user?.avatarUrl || '');
+    const bg = AVATAR_THEMES[user?.avatarColor] || AVATAR_THEMES.indigo;
+    if (url) {
+      el.textContent = '';
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = (user?.displayName || 'User') + ' avatar';
+      img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;';
+      el.appendChild(img);
+      el.style.background = 'transparent';
+    } else {
+      el.textContent = initial;
+      el.style.background = bg;
+    }
+  }
+
+  function _compressAvatarFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+        reject(new Error('Please select a PNG, JPEG, or WebP image.'));
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function (ev) {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var size = 256;
+            var canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            var ctx = canvas.getContext('2d');
+            var minSide = Math.min(img.width, img.height);
+            var sx = Math.max(0, (img.width - minSide) / 2);
+            var sy = Math.max(0, (img.height - minSide) / 2);
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+            var dataUrl = canvas.toDataURL('image/webp', 0.82);
+            if (!dataUrl || dataUrl.indexOf('data:image/webp') !== 0) {
+              dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+            }
+            if (dataUrl.length > 240000) {
+              dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+            }
+            resolve(dataUrl);
+          } catch (err) {
+            reject(err);
+          }
+        };
+        img.onerror = function () { reject(new Error('Could not decode selected image.')); };
+        img.src = ev.target.result;
+      };
+      reader.onerror = function () { reject(new Error('Failed to read image file.')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function _getSubTheme() {
+    var currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+    var isDark = currentTheme !== 'light';
+    return {
+      isDark: isDark,
+      cardBg: isDark ? '#141a29' : '#ffffff',
+      cardBorder: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)',
+      panelBg: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc',
+      panelBorder: isDark ? 'rgba(255,255,255,0.08)' : '#e2e8f0',
+      textColor: isDark ? '#f8fafc' : '#0f172a',
+      subtextColor: isDark ? '#94a3b8' : '#64748b',
+      inputBg: isDark ? 'rgba(255,255,255,0.06)' : '#ffffff',
+      inputBorder: isDark ? 'rgba(255,255,255,0.16)' : '#cbd5e1'
+    };
+  }
+
+  function _openSubSheet(id, title, subtitle, innerHtml) {
+    var prev = document.getElementById(id);
+    if (prev) prev.remove();
+    var t = _getSubTheme();
+    var overlay = document.createElement('div');
+    overlay.id = id;
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(4,8,18,0.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:16px;box-sizing:border-box;animation:bpmFadeIn 0.18s ease forwards;';
+    overlay.innerHTML = `
+      <div style="background:${t.cardBg};border:1px solid ${t.cardBorder};border-radius:22px;width:100%;max-width:480px;max-height:90vh;overflow-y:auto;padding:22px;box-shadow:0 25px 60px rgba(0,0,0,0.55);color:${t.textColor};position:relative;box-sizing:border-box;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px;">
+          <div>
+            <h3 style="margin:0;font-size:17px;font-weight:800;letter-spacing:-0.01em;">${_esc(title)}</h3>
+            ${subtitle ? `<div style="font-size:12px;color:${t.subtextColor};margin-top:2px;">${_esc(subtitle)}</div>` : ''}
+          </div>
+          <button type="button" data-close-sub="1" style="width:32px;height:32px;border-radius:10px;background:${t.panelBg};border:1px solid ${t.panelBorder};color:${t.subtextColor};font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;">✕</button>
+        </div>
+        ${innerHtml}
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay || e.target.closest('[data-close-sub="1"]')) {
+        try { window.LM_Haptic?.impactLight?.(); } catch (err) {}
+        overlay.remove();
+        BankProfileModal.open();
+      }
+    });
+    return { overlay: overlay, theme: t };
+  }
+
   function isStudyContext() {
     var path = (typeof window !== 'undefined' && window.location && window.location.pathname) ? window.location.pathname.toLowerCase() : '';
     if (path.indexOf('/study') !== -1 || path.indexOf('study/index.html') !== -1) return true;
@@ -212,7 +369,14 @@
       username: em || disp,
       email: em || 'user@ledgermate.local',
       role: detectedRole,
-      userId: (bestUser && (bestUser.userId || bestUser.id)) || 'default'
+      userId: (bestUser && (bestUser.userId || bestUser.id)) || 'default',
+      phone: (bestUser && bestUser.phone) || meta.phone || '',
+      bio: (bestUser && bestUser.bio) || meta.bio || '',
+      avatarColor: (bestUser && bestUser.avatarColor) || meta.avatar_color || 'indigo',
+      avatarUrl: _sanitizeAvatarUrl((bestUser && bestUser.avatarUrl) || meta.avatar_url || ''),
+      preferredCurrency: (bestUser && bestUser.preferredCurrency) || meta.preferred_currency || (window.state?.settings?.currency || 'INR'),
+      fyStartMonth: Number((bestUser && bestUser.fyStartMonth) || meta.fy_start_month || (window.state?.settings?.fyStartMonth || 4)),
+      createdAt: (bestUser && (bestUser.createdAt || bestUser.created_at)) || null
     };
   }
 
@@ -305,9 +469,17 @@
                 <span class="bank-profile-email" id="bpmEmail">user@example.com</span>
                 <span class="bank-profile-copy-btn" id="bpmCopyIcon">📋</span>
               </div>
+              <div class="bpm-bio-line" id="bpmBioLine" style="display:none;"></div>
+              <div class="bpm-meta-badges" id="bpmMetaBadges"></div>
             </div>
           </div>
-          <button class="bank-profile-close-btn" onclick="window.LM_ProfileModal.close()" title="Close">✕</button>
+          <div class="bpm-header-actions">
+            <button type="button" class="bpm-edit-chip" onclick="window.LM_ProfileModal.openEditProfileModal()" title="Edit profile & avatar">
+              <span>${window.LM_Icons?.badge ? window.LM_Icons.badge('edit', { size: 12 }) : '✏️'}</span>
+              <span>Edit</span>
+            </button>
+            <button class="bank-profile-close-btn" onclick="window.LM_ProfileModal.close()" title="Close">✕</button>
+          </div>
         </div>
 
         <div class="bank-profile-body">
@@ -352,6 +524,28 @@
 
           <!-- ── Action Groups ── -->
           <div class="bpm-section-group">
+            <div class="bpm-group-title">PROFILE &amp; ACCOUNT</div>
+
+            <button class="bpm-action-row" onclick="window.LM_ProfileModal.openEditProfileModal()">
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('user', { size: 15, tone: 'indigo' }) : '👤'}</span>
+              <div class="bpm-row-text">
+                <div class="bpm-row-title">Edit Profile &amp; Avatar</div>
+                <div class="bpm-row-desc" id="bpmProfileSubDesc">Update display name, phone, bio &amp; profile avatar</div>
+              </div>
+              <span class="bpm-row-arrow">›</span>
+            </button>
+
+            <button class="bpm-action-row" onclick="window.LM_ProfileModal.openAccountSecurityModal()">
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('key', { size: 15, tone: 'amber' }) : '🔑'}</span>
+              <div class="bpm-row-text">
+                <div class="bpm-row-title">Password, Email &amp; Active Sessions</div>
+                <div class="bpm-row-desc" id="bpmAcctSecDesc">Change password, switch email &amp; revoke other devices</div>
+              </div>
+              <span class="bpm-row-arrow">›</span>
+            </button>
+          </div>
+
+          <div class="bpm-section-group">
             <div class="bpm-group-title">SECURITY &amp; VAULT ACCESS</div>
             
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.openMfaModal()">
@@ -380,6 +574,17 @@
               </div>
               <span class="bpm-row-arrow">›</span>
             </button>
+
+            ${!isStudy ? `
+            <button class="bpm-action-row" onclick="window.LM_ProfileModal.openE2EEModal()">
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('shield-check', { size: 15, tone: 'teal' }) : '🛡️'}</span>
+              <div class="bpm-row-text">
+                <div class="bpm-row-title">Cloud Zero-Knowledge Encryption</div>
+                <div class="bpm-row-desc" id="bpmE2eeDesc">Client-side AES-256-GCM cloud sync passphrase</div>
+              </div>
+              <span class="bpm-badge" id="bpmE2eeBadge">Off</span>
+            </button>
+            ` : ''}
           </div>
 
           <div class="bpm-section-group">
@@ -501,7 +706,7 @@
             </button>
           </div>
 
-          <!-- ── Sign Out ── -->
+          <!-- ── Sign Out & Danger Zone ── -->
           <div class="bpm-section-group bpm-danger-group">
             <button class="bpm-action-row bpm-signout-btn" onclick="window.LM_ProfileModal.signOut()">
               <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('log-out', { size: 15 }) : '🚪'}</span>
@@ -510,6 +715,15 @@
                 <div class="bpm-row-desc">Securely lock session &amp; sign out</div>
               </div>
               <span class="bpm-row-arrow" style="color:var(--rose,#f43f5e);">→</span>
+            </button>
+
+            <button class="bpm-action-row bpm-signout-btn" onclick="window.LM_ProfileModal.openDeleteAccountModal()">
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('trash', { size: 15, tone: 'rose' }) : '⚠️'}</span>
+              <div class="bpm-row-text">
+                <div class="bpm-row-title" style="color:var(--rose,#f43f5e);">Delete Account &amp; Data</div>
+                <div class="bpm-row-desc">Permanently erase cloud &amp; local account data</div>
+              </div>
+              <span class="bpm-row-arrow" style="color:var(--rose,#f43f5e);">›</span>
             </button>
           </div>
 
@@ -536,26 +750,59 @@
       ? window.LM_CloudSync.isOfflineMode()
       : (localStorage.getItem('lm_sync_mode') === 'offline'));
 
-    // Avatar initial
+    // Avatar initial / photo / theme gradient
     const initial = (user.displayName || user.username || 'A').charAt(0).toUpperCase();
     const av = document.getElementById('bpmAvatar');
-    if (av) av.textContent = initial;
+    _applyAvatarVisual(av, user, initial);
 
     // Synchronize all topbar & sidebar avatars across current page
     try {
       const allAvatars = document.querySelectorAll('#studyUserAvatar, #topbarUserChip, #topbarUserChipMenu, .topbar-user-avatar, .agf-avatar');
       allAvatars.forEach(function(el) {
-        if (el) el.textContent = initial;
+        _applyAvatarVisual(el, user, initial);
       });
+      const topName = document.getElementById('topbarUserName');
+      if (topName) topName.textContent = user.displayName || user.username || 'User';
       const agfName = document.querySelector('.agf-name');
       if (agfName) agfName.textContent = user.displayName || user.username || 'User';
       const agfEmail = document.querySelector('.agf-email');
       if (agfEmail) agfEmail.textContent = user.username || user.email || 'user@ledgermate.local';
+      if (isStudy) {
+        const heroEl = document.getElementById('heroTitle');
+        if (heroEl && user.displayName) {
+          const hr = new Date().getHours();
+          const gr = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+          heroEl.textContent = gr + ', ' + user.displayName + '!';
+        }
+      } else if (typeof window.setGreeting === 'function') {
+        window.setGreeting();
+      }
     } catch(e) {}
 
-    // Display Name
+    // Display Name, Bio & Metadata badges
     const nameEl = document.getElementById('bpmDisplayName');
     if (nameEl) nameEl.textContent = user.displayName || user.username || 'Account Holder';
+
+    const bioEl = document.getElementById('bpmBioLine');
+    if (bioEl) {
+      const bioParts = [user.bio, user.phone].filter(Boolean);
+      bioEl.textContent = bioParts.join(' · ');
+      bioEl.style.display = bioParts.length ? '-webkit-box' : 'none';
+    }
+
+    const badgesEl = document.getElementById('bpmMetaBadges');
+    if (badgesEl) {
+      const badgeHtml = [];
+      if (user.email && user.email !== 'user@ledgermate.local') {
+        badgeHtml.push('<span class="bpm-meta-badge verified">✓ Verified</span>');
+      }
+      const syncStatusTxt = localStorage.getItem('lm_sync_mode') === 'offline' ? 'Local Vault' : 'Cloud Connected';
+      badgeHtml.push('<span class="bpm-meta-badge">' + _esc(syncStatusTxt) + '</span>');
+      if (user.preferredCurrency && !isStudy) {
+        badgeHtml.push('<span class="bpm-meta-badge">' + _esc(user.preferredCurrency) + '</span>');
+      }
+      badgesEl.innerHTML = badgeHtml.join('');
+    }
 
     // Role Pill
     const rolePill = document.getElementById('bpmRolePill');
@@ -715,22 +962,48 @@
     }
 
     // MFA / 2FA status check from Supabase
-    if (typeof _supabase !== 'undefined' && _supabase?.auth?.mfa) {
-      _supabase.auth.mfa.listFactors().then(function (res) {
+    const sbClient = _getSupabaseClient();
+    if (sbClient && sbClient.auth?.mfa) {
+      sbClient.auth.mfa.listFactors().then(function (res) {
         var factors = res && res.data;
         var hasVerifiedTotp = factors && factors.totp && factors.totp.some(function (f) { return f.status === 'verified'; });
         var mfaBadge = document.getElementById('bpmMfaBadge');
         var mfaDesc = document.getElementById('bpmMfaDesc');
         if (mfaBadge) {
-          mfaBadge.textContent = hasVerifiedTotp ? 'Active 🛡️' : 'Set Up';
+          mfaBadge.textContent = hasVerifiedTotp ? 'Active' : 'Set Up';
           mfaBadge.style.color = hasVerifiedTotp ? 'var(--teal,#00d4b4)' : 'var(--blue,#3b82f6)';
         }
         if (mfaDesc) {
           mfaDesc.textContent = hasVerifiedTotp 
-            ? 'Microsoft Authenticator · 2FA Active' 
+            ? 'Authenticator App · 2FA Active' 
             : 'Add Microsoft / Google Authenticator (TOTP)';
         }
       }).catch(function () {});
+    }
+
+    // Cloud E2EE badge status
+    const e2eeBadge = document.getElementById('bpmE2eeBadge');
+    const e2eeDesc = document.getElementById('bpmE2eeDesc');
+    if (e2eeBadge) {
+      var e2eeOn = false;
+      var e2eeUnlocked = false;
+      try {
+        if (window.LM_CloudSync && typeof window.LM_CloudSync.isE2EEEnabled === 'function') {
+          e2eeOn = window.LM_CloudSync.isE2EEEnabled();
+          e2eeUnlocked = window.LM_CloudSync.isE2EEUnlocked ? window.LM_CloudSync.isE2EEUnlocked() : false;
+        } else {
+          e2eeOn = localStorage.getItem('lm_e2ee_enabled') === '1' || localStorage.getItem('lm_e2ee_enabled') === 'true';
+        }
+      } catch (e) {}
+      if (e2eeOn) {
+        e2eeBadge.textContent = e2eeUnlocked ? 'Unlocked' : 'Locked';
+        e2eeBadge.style.color = e2eeUnlocked ? 'var(--teal,#00d4b4)' : 'var(--gold,#f59e0b)';
+        if (e2eeDesc) e2eeDesc.textContent = e2eeUnlocked ? 'Active · Cloud payload encrypted before upload' : 'Enabled · Passphrase needed to unlock vault';
+      } else {
+        e2eeBadge.textContent = 'Off';
+        e2eeBadge.style.color = 'var(--text-3)';
+        if (e2eeDesc) e2eeDesc.textContent = 'Optional client-side AES-256-GCM cloud passphrase';
+      }
     }
   }
 
@@ -1194,19 +1467,28 @@
       });
     },
 
-    signOut: function () {
+    signOut: async function () {
       BankProfileModal.close();
-      if (confirm('Sign out of your account?')) {
+      var confirmed = await _confirmDialog('Sign out of your account on this device?', {
+        title: 'Sign Out',
+        confirmText: 'Sign Out',
+        cancelText: 'Stay Signed In'
+      });
+      if (confirmed) {
+        if (!isStudyContext() && window.LM_Auth && typeof window.LM_Auth.logout === 'function') {
+          window.LM_Auth.logout();
+          return;
+        }
         localStorage.removeItem('lm_session');
-        if (typeof _supabase !== 'undefined' && _supabase && _supabase.auth) {
-          _supabase.auth.signOut().finally(function () {
+        localStorage.removeItem('study_user_meta');
+        var sb = _getSupabaseClient();
+        if (sb && sb.auth) {
+          sb.auth.signOut().finally(function () {
             var target = isStudyContext()
               ? (window.location.pathname.indexOf('/prep/') !== -1 ? '../login.html?action=logout&app=study' : './login.html?action=logout&app=study')
               : './login.html?action=logout';
             window.location.href = target;
           });
-        } else if (window.LM_Auth && typeof window.LM_Auth.logout === 'function') {
-          window.LM_Auth.logout();
         } else {
           var target = isStudyContext()
             ? (window.location.pathname.indexOf('/prep/') !== -1 ? '../login.html?action=logout&app=study' : './login.html?action=logout&app=study')
@@ -1214,6 +1496,541 @@
           window.location.href = target;
         }
       }
+    },
+
+    openEditProfileModal: async function () {
+      BankProfileModal.close();
+      try { window.LM_Haptic?.impactLight?.(); } catch (e) {}
+      var details = (window.LM_Auth && typeof window.LM_Auth.getProfileDetails === 'function')
+        ? await window.LM_Auth.getProfileDetails()
+        : getUserData();
+
+      var isStudy = isStudyContext();
+      var selectedColor = details.avatarColor && AVATAR_THEMES[details.avatarColor] ? details.avatarColor : 'indigo';
+      var currentAvatarUrl = _sanitizeAvatarUrl(details.avatarUrl || '');
+      var initial = (details.displayName || details.email || 'U').charAt(0).toUpperCase();
+
+      var swatchButtons = Object.keys(AVATAR_THEMES).map(function (key) {
+        return '<button type="button" class="bpm-swatch-btn' + (key === selectedColor ? ' active' : '') + '" data-avatar-color="' + key + '" style="background:' + AVATAR_THEMES[key] + ';" title="' + _esc(key) + '"></button>';
+      }).join('');
+
+      var t = _getSubTheme();
+      var bodyHtml = `
+        <div style="display:flex;align-items:center;gap:14px;padding:12px;border-radius:14px;background:${t.panelBg};border:1px solid ${t.panelBorder};margin-bottom:14px;">
+          <div id="epAvatarPreview" style="width:58px;height:58px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#fff;overflow:hidden;flex-shrink:0;background:${AVATAR_THEMES[selectedColor]};"></div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">Profile Photo or Gradient Theme</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <label style="padding:6px 11px;border-radius:9px;background:rgba(99,102,241,0.16);border:1px solid rgba(99,102,241,0.35);color:${t.isDark ? '#c7d2fe' : '#4338ca'};font-size:11.5px;font-weight:700;cursor:pointer;">
+                Upload Photo
+                <input id="epAvatarFile" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;"/>
+              </label>
+              <button type="button" id="epClearAvatarBtn" style="padding:6px 10px;border-radius:9px;background:transparent;border:1px solid ${t.inputBorder};color:${t.subtextColor};font-size:11.5px;font-weight:600;cursor:pointer;${currentAvatarUrl ? '' : 'display:none;'}">Remove Photo</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <div style="font-size:11.5px;font-weight:700;color:${t.subtextColor};margin-bottom:6px;">AVATAR COLOR</div>
+          <div class="bpm-swatch-grid">${swatchButtons}</div>
+        </div>
+
+        <form id="epProfileForm" style="display:flex;flex-direction:column;gap:12px;">
+          <div>
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Display Name *</label>
+            <input id="epDisplayName" type="text" required maxlength="80" value="${_esc(details.displayName || '')}" placeholder="Your name" style="width:100%;height:42px;padding:0 12px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13.5px;box-sizing:border-box;outline:none;"/>
+          </div>
+
+          <div>
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Phone Number <span style="font-weight:500;color:${t.subtextColor};">(optional)</span></label>
+            <input id="epPhone" type="tel" maxlength="24" value="${_esc(details.phone || '')}" placeholder="+91 98765 43210" style="width:100%;height:42px;padding:0 12px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13.5px;box-sizing:border-box;outline:none;"/>
+          </div>
+
+          <div>
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Bio / Personal Note</label>
+            <textarea id="epBio" rows="2" maxlength="240" placeholder="Role, financial target, or study goal..." style="width:100%;padding:10px 12px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13px;box-sizing:border-box;resize:vertical;outline:none;font-family:inherit;">${_esc(details.bio || '')}</textarea>
+          </div>
+
+          ${!isStudy ? `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Primary Currency</label>
+              <select id="epCurrency" style="width:100%;height:40px;padding:0 10px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13px;box-sizing:border-box;">
+                ${['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(function (c) {
+                  return '<option value="' + c + '"' + ((details.preferredCurrency || 'INR') === c ? ' selected' : '') + '>' + c + '</option>';
+                }).join('')}
+              </select>
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">FY Start Month</label>
+              <select id="epFyStart" style="width:100%;height:40px;padding:0 10px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13px;box-sizing:border-box;">
+                <option value="4"${Number(details.fyStartMonth) === 4 ? ' selected' : ''}>April (India FY)</option>
+                <option value="1"${Number(details.fyStartMonth) === 1 ? ' selected' : ''}>January (Calendar)</option>
+                <option value="7"${Number(details.fyStartMonth) === 7 ? ' selected' : ''}>July</option>
+                <option value="10"${Number(details.fyStartMonth) === 10 ? ' selected' : ''}>October</option>
+              </select>
+            </div>
+          </div>
+          ` : ''}
+
+          <div id="epErrorBox" style="display:none;padding:9px 12px;border-radius:10px;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:#fb7185;font-size:12px;"></div>
+
+          <button id="epSaveBtn" type="submit" style="width:100%;height:44px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#3b82f6);border:none;color:#fff;font-size:14px;font-weight:700;cursor:pointer;margin-top:4px;">Save Profile Changes</button>
+        </form>
+      `;
+
+      var sheet = _openSubSheet('lmEditProfileModal', 'Edit Profile & Avatar', details.email || '', bodyHtml);
+      var ov = sheet.overlay;
+      var preview = ov.querySelector('#epAvatarPreview');
+      var clearBtn = ov.querySelector('#epClearAvatarBtn');
+      var errBox = ov.querySelector('#epErrorBox');
+
+      function refreshPreview() {
+        _applyAvatarVisual(preview, { displayName: ov.querySelector('#epDisplayName')?.value || details.displayName, avatarColor: selectedColor, avatarUrl: currentAvatarUrl }, initial);
+        if (clearBtn) clearBtn.style.display = currentAvatarUrl ? 'inline-block' : 'none';
+      }
+      refreshPreview();
+
+      ov.querySelectorAll('.bpm-swatch-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectedColor = btn.getAttribute('data-avatar-color');
+          ov.querySelectorAll('.bpm-swatch-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          refreshPreview();
+        });
+      });
+
+      var fileInp = ov.querySelector('#epAvatarFile');
+      if (fileInp) {
+        fileInp.addEventListener('change', async function (e) {
+          var file = e.target.files && e.target.files[0];
+          if (!file) return;
+          try {
+            currentAvatarUrl = await _compressAvatarFile(file);
+            refreshPreview();
+            _notify('Photo prepared! Click Save Profile Changes to apply.', 'info');
+          } catch (err) {
+            if (errBox) { errBox.textContent = err.message; errBox.style.display = 'block'; }
+          }
+        });
+      }
+
+      if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+          currentAvatarUrl = '';
+          refreshPreview();
+        });
+      }
+
+      ov.querySelector('#epProfileForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (errBox) errBox.style.display = 'none';
+        var btn = ov.querySelector('#epSaveBtn');
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
+
+        try {
+          var payload = {
+            displayName: ov.querySelector('#epDisplayName').value.trim(),
+            phone: ov.querySelector('#epPhone').value.trim(),
+            bio: ov.querySelector('#epBio').value.trim(),
+            avatarColor: selectedColor,
+            avatarUrl: currentAvatarUrl
+          };
+          if (!isStudy) {
+            payload.preferredCurrency = ov.querySelector('#epCurrency')?.value || 'INR';
+            payload.fyStartMonth = Number(ov.querySelector('#epFyStart')?.value || 4);
+          }
+
+          if (window.LM_Auth && typeof window.LM_Auth.updateProfile === 'function') {
+            await window.LM_Auth.updateProfile(payload);
+          } else {
+            // Study Hub standalone fallback
+            var sb = _getSupabaseClient();
+            if (sb && sb.auth) {
+              var up = await sb.auth.updateUser({
+                data: {
+                  full_name: payload.displayName,
+                  display_name: payload.displayName,
+                  phone: payload.phone,
+                  bio: payload.bio,
+                  avatar_color: payload.avatarColor,
+                  avatar_url: payload.avatarUrl
+                }
+              });
+              if (up && up.error) throw up.error;
+            }
+            var sm = {};
+            try { sm = JSON.parse(localStorage.getItem('study_user_meta') || '{}'); } catch (ex) {}
+            Object.assign(sm, payload);
+            localStorage.setItem('study_user_meta', JSON.stringify(sm));
+            if (window._studyUser) Object.assign(window._studyUser, payload);
+            var sess = {};
+            try { sess = JSON.parse(localStorage.getItem('lm_session') || '{}'); } catch (ex) {}
+            if (sess && sess.userId) {
+              Object.assign(sess, payload);
+              localStorage.setItem('lm_session', JSON.stringify(sess));
+            }
+          }
+
+          try { window.LM_Haptic?.notificationSuccess?.(); } catch (err) {}
+          ov.remove();
+          _notify('Profile updated across LedgerMate!', 'success');
+          BankProfileModal.open();
+        } catch (err) {
+          try { window.LM_Haptic?.notificationError?.(); } catch (e2) {}
+          if (errBox) { errBox.textContent = err.message || 'Could not update profile.'; errBox.style.display = 'block'; }
+          btn.disabled = false;
+          btn.textContent = 'Save Profile Changes';
+        }
+      });
+    },
+
+    openAccountSecurityModal: async function () {
+      BankProfileModal.close();
+      try { window.LM_Haptic?.impactLight?.(); } catch (e) {}
+      var details = (window.LM_Auth && typeof window.LM_Auth.getProfileDetails === 'function')
+        ? await window.LM_Auth.getProfileDetails()
+        : getUserData();
+
+      var activity = (window.LM_Auth && typeof window.LM_Auth.getSecurityActivity === 'function')
+        ? window.LM_Auth.getSecurityActivity(20)
+        : { logs: [], device: { isApk: isNativeAndroid(), online: navigator.onLine !== false } };
+
+      var t = _getSubTheme();
+      var hasEmail = details.hasEmailProvider !== false;
+      var hasGoogle = !!details.hasGoogleProvider;
+
+      var actHtml = (activity.logs && activity.logs.length)
+        ? activity.logs.map(function (l) {
+            var dt = l.timestamp ? new Date(l.timestamp).toLocaleString() : '';
+            return '<div class="bpm-activity-item"><div style="display:flex;justify-content:space-between;gap:8px;"><strong>' + _esc(l.action) + '</strong><span style="font-size:10.5px;color:' + t.subtextColor + ';">' + _esc(dt) + '</span></div><div style="color:' + t.subtextColor + ';font-size:11.5px;">' + _esc(l.detail || '') + '</div></div>';
+          }).join('')
+        : '<div style="font-size:12px;color:' + t.subtextColor + ';padding:14px;text-align:center;">No recent account security events recorded yet.</div>';
+
+      var bodyHtml = `
+        <div class="bpm-tab-bar">
+          <button type="button" class="bpm-tab-btn active" data-sec-tab="password">Password</button>
+          <button type="button" class="bpm-tab-btn" data-sec-tab="email">Email &amp; Linked</button>
+          <button type="button" class="bpm-tab-btn" data-sec-tab="sessions">Sessions &amp; Log</button>
+        </div>
+
+        <div data-sec-pane="password">
+          <form id="secPwForm" style="display:flex;flex-direction:column;gap:11px;">
+            ${!hasEmail ? `<div style="padding:10px 12px;border-radius:10px;background:rgba(14,165,233,0.12);border:1px solid rgba(14,165,233,0.28);font-size:12px;line-height:1.4;">You signed in with Google. Setting a backup password lets you also sign in via Email + Password.</div>` : `
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Current Password *</label>
+              <input id="secCurrPw" type="password" required autocomplete="current-password" placeholder="Enter current password" style="width:100%;height:42px;padding:0 12px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13.5px;box-sizing:border-box;"/>
+            </div>
+            `}
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">${hasEmail ? 'New Password' : 'Backup Password'} *</label>
+              <input id="secNewPw" type="password" required minlength="8" autocomplete="new-password" placeholder="Minimum 8 chars (letter + number/symbol)" style="width:100%;height:42px;padding:0 12px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13.5px;box-sizing:border-box;"/>
+              <div class="bpm-pw-meter"><div id="secPwMeterFill" class="bpm-pw-meter-fill"></div></div>
+              <div id="secPwMeterLabel" style="font-size:11px;color:${t.subtextColor};margin-top:4px;">Strength: Enter at least 8 characters</div>
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Confirm Password *</label>
+              <input id="secConfPw" type="password" required minlength="8" autocomplete="new-password" placeholder="Re-enter new password" style="width:100%;height:42px;padding:0 12px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13.5px;box-sizing:border-box;"/>
+            </div>
+            <div id="secPwErr" style="display:none;padding:9px 12px;border-radius:10px;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:#fb7185;font-size:12px;"></div>
+            <button id="secPwBtn" type="submit" style="width:100%;height:42px;border-radius:11px;background:linear-gradient(135deg,#6366f1,#3b82f6);border:none;color:#fff;font-size:13.5px;font-weight:700;cursor:pointer;">${hasEmail ? 'Update Password' : 'Set Backup Password'}</button>
+          </form>
+        </div>
+
+        <div data-sec-pane="email" style="display:none;">
+          <div style="padding:12px;border-radius:12px;background:${t.panelBg};border:1px solid ${t.panelBorder};margin-bottom:14px;">
+            <div style="font-size:11px;font-weight:700;color:${t.subtextColor};margin-bottom:6px;">CONNECTED SIGN-IN METHODS</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <span class="bpm-meta-badge ${hasEmail ? 'verified' : ''}">Email/Password: ${hasEmail ? 'Active' : 'Not Set'}</span>
+              <span class="bpm-meta-badge ${hasGoogle ? 'verified' : ''}">Google OAuth: ${hasGoogle ? 'Linked' : 'Unlinked'}</span>
+            </div>
+          </div>
+          <form id="secEmailForm" style="display:flex;flex-direction:column;gap:11px;">
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Current Email</label>
+              <input type="email" disabled value="${_esc(details.email || '')}" style="width:100%;height:40px;padding:0 12px;border-radius:11px;background:${t.panelBg};border:1px solid ${t.panelBorder};color:${t.subtextColor};font-size:13px;box-sizing:border-box;"/>
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">New Email Address *</label>
+              <input id="secNewEmail" type="email" required placeholder="name@domain.com" style="width:100%;height:42px;padding:0 12px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13.5px;box-sizing:border-box;"/>
+            </div>
+            <div id="secEmailMsg" style="display:none;padding:9px 12px;border-radius:10px;font-size:12px;"></div>
+            <button id="secEmailBtn" type="submit" style="width:100%;height:42px;border-radius:11px;background:linear-gradient(135deg,#0ea5e9,#2563eb);border:none;color:#fff;font-size:13.5px;font-weight:700;cursor:pointer;">Send Verification Link</button>
+          </form>
+        </div>
+
+        <div data-sec-pane="sessions" style="display:none;">
+          <div style="padding:12px;border-radius:12px;background:${t.panelBg};border:1px solid ${t.panelBorder};margin-bottom:14px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+              <div>
+                <div style="font-size:13px;font-weight:700;">Current Device</div>
+                <div style="font-size:11.5px;color:${t.subtextColor};">${activity.device.isApk ? 'Android Native App' : 'Web Browser Session'} · ${activity.device.online ? 'Online' : 'Offline'}</div>
+              </div>
+              <span class="bpm-meta-badge verified">Active Now</span>
+            </div>
+            <button id="secRevokeOthersBtn" type="button" style="width:100%;height:38px;border-radius:10px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);color:#f59e0b;font-size:12.5px;font-weight:700;cursor:pointer;">Sign Out All Other Devices</button>
+          </div>
+
+          <div style="font-size:11.5px;font-weight:700;color:${t.subtextColor};margin-bottom:8px;">RECENT SECURITY &amp; PROFILE ACTIVITY</div>
+          <div class="bpm-activity-list">${actHtml}</div>
+        </div>
+      `;
+
+      var sheet = _openSubSheet('lmAcctSecModal', 'Password, Email & Sessions', details.email || '', bodyHtml);
+      var ov = sheet.overlay;
+
+      // Tab switcher
+      ov.querySelectorAll('.bpm-tab-btn').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var target = tab.getAttribute('data-sec-tab');
+          ov.querySelectorAll('.bpm-tab-btn').forEach(function (b) { b.classList.toggle('active', b === tab); });
+          ov.querySelectorAll('[data-sec-pane]').forEach(function (p) {
+            p.style.display = p.getAttribute('data-sec-pane') === target ? 'block' : 'none';
+          });
+        });
+      });
+
+      // Live password meter
+      var pwInp = ov.querySelector('#secNewPw');
+      var fill = ov.querySelector('#secPwMeterFill');
+      var lbl = ov.querySelector('#secPwMeterLabel');
+      if (pwInp && fill && lbl) {
+        pwInp.addEventListener('input', function () {
+          var v = pwInp.value || '';
+          var check = window.LM_Auth?.validatePasswordStrength
+            ? window.LM_Auth.validatePasswordStrength(v)
+            : { valid: v.length >= 8, score: Math.min(5, Math.ceil(v.length / 3)), label: v.length >= 10 ? 'Strong' : (v.length >= 8 ? 'Good' : 'Too Short') };
+          var pct = Math.min(100, Math.max(8, (check.score || 1) * 20));
+          var col = check.score >= 4 ? '#10b981' : (check.score >= 3 ? '#3b82f6' : (check.score >= 2 ? '#f59e0b' : '#f43f5e'));
+          fill.style.width = v ? pct + '%' : '0%';
+          fill.style.background = col;
+          lbl.textContent = v ? ('Strength: ' + check.label + (check.message ? ' — ' + check.message : '')) : 'Strength: Enter at least 8 characters';
+          lbl.style.color = v ? col : t.subtextColor;
+        });
+      }
+
+      // Password form submit
+      ov.querySelector('#secPwForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var errEl = ov.querySelector('#secPwErr');
+        errEl.style.display = 'none';
+        var curr = ov.querySelector('#secCurrPw')?.value || '';
+        var next = ov.querySelector('#secNewPw').value;
+        var conf = ov.querySelector('#secConfPw').value;
+        if (next !== conf) {
+          errEl.textContent = 'New password and confirmation do not match.';
+          errEl.style.display = 'block';
+          return;
+        }
+        var btn = ov.querySelector('#secPwBtn');
+        btn.disabled = true;
+        btn.textContent = 'Updating…';
+        try {
+          if (window.LM_Auth && typeof window.LM_Auth.changePassword === 'function') {
+            await window.LM_Auth.changePassword({ currentPassword: curr, newPassword: next });
+          } else {
+            var sb = _getSupabaseClient();
+            if (!sb || !sb.auth) throw new Error('Cloud session required.');
+            var res = await sb.auth.updateUser({ password: next });
+            if (res && res.error) throw res.error;
+          }
+          try { window.LM_Haptic?.notificationSuccess?.(); } catch (err) {}
+          ov.remove();
+          _notify('Password updated successfully!', 'success');
+          BankProfileModal.open();
+        } catch (err) {
+          errEl.textContent = err.message || 'Could not update password.';
+          errEl.style.display = 'block';
+          btn.disabled = false;
+          btn.textContent = hasEmail ? 'Update Password' : 'Set Backup Password';
+        }
+      });
+
+      // Email change form submit
+      ov.querySelector('#secEmailForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var msgEl = ov.querySelector('#secEmailMsg');
+        msgEl.style.display = 'none';
+        var nextEmail = ov.querySelector('#secNewEmail').value.trim();
+        var btn = ov.querySelector('#secEmailBtn');
+        btn.disabled = true;
+        btn.textContent = 'Sending…';
+        try {
+          var out;
+          if (window.LM_Auth && typeof window.LM_Auth.requestEmailChange === 'function') {
+            out = await window.LM_Auth.requestEmailChange(nextEmail);
+          } else {
+            var sb = _getSupabaseClient();
+            if (!sb || !sb.auth) throw new Error('Cloud session required.');
+            var r = await sb.auth.updateUser({ email: nextEmail });
+            if (r && r.error) throw r.error;
+            out = { message: 'Confirmation links sent to confirm switching to ' + nextEmail };
+          }
+          msgEl.textContent = out.message;
+          msgEl.style.cssText = 'display:block;padding:9px 12px;border-radius:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#34d399;font-size:12px;';
+          _notify('Confirmation email dispatched.', 'success');
+        } catch (err) {
+          msgEl.textContent = err.message || 'Email change failed.';
+          msgEl.style.cssText = 'display:block;padding:9px 12px;border-radius:10px;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:#fb7185;font-size:12px;';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Send Verification Link';
+        }
+      });
+
+      // Revoke other devices
+      ov.querySelector('#secRevokeOthersBtn').addEventListener('click', async function () {
+        var btn = this;
+        btn.disabled = true;
+        btn.textContent = 'Signing out other sessions…';
+        try {
+          if (window.LM_Auth && typeof window.LM_Auth.signOutOtherDevices === 'function') {
+            await window.LM_Auth.signOutOtherDevices();
+          } else {
+            var sb = _getSupabaseClient();
+            if (!sb || !sb.auth) throw new Error('Cloud session required.');
+            var r = await sb.auth.signOut({ scope: 'others' });
+            if (r && r.error) throw r.error;
+          }
+          _notify('All other devices signed out.', 'success');
+        } catch (err) {
+          _notify(err.message || 'Could not revoke other sessions.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Sign Out All Other Devices';
+        }
+      });
+    },
+
+    openE2EEModal: function () {
+      BankProfileModal.close();
+      try { window.LM_Haptic?.impactLight?.(); } catch (e) {}
+      var t = _getSubTheme();
+      var cs = window.LM_CloudSync;
+      var enabled = cs?.isE2EEEnabled ? cs.isE2EEEnabled() : (localStorage.getItem('lm_e2ee_enabled') === '1');
+      var unlocked = cs?.isE2EEUnlocked ? cs.isE2EEUnlocked() : false;
+
+      var bodyHtml = `
+        <div style="padding:13px;border-radius:13px;background:${t.panelBg};border:1px solid ${t.panelBorder};margin-bottom:14px;font-size:12.5px;line-height:1.45;">
+          <strong>Status:</strong> ${enabled ? (unlocked ? '<span style="color:#10b981;">Active &amp; Unlocked</span>' : '<span style="color:#f59e0b;">Enabled (Locked on this device)</span>') : '<span style="color:' + t.subtextColor + ';">Disabled (Standard Cloud TLS Sync)</span>'}
+          <div style="font-size:11.5px;color:${t.subtextColor};margin-top:4px;">When enabled, LedgerMate encrypts your synced ledger with PBKDF2 + AES-256-GCM before leaving your device. Keep your passphrase safe — it cannot be recovered.</div>
+        </div>
+        <form id="bpmE2eeForm" style="display:flex;flex-direction:column;gap:11px;">
+          <div>
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">${enabled && !unlocked ? 'Enter E2EE Passphrase to Unlock' : (enabled ? 'Passphrase Configured' : 'Create E2EE Passphrase')}</label>
+            <input id="bpmE2eePass" type="password" minlength="6" placeholder="Minimum 6 characters" ${enabled && unlocked ? 'disabled' : 'required'} style="width:100%;height:42px;padding:0 12px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13.5px;box-sizing:border-box;"/>
+          </div>
+          <div id="bpmE2eeErr" style="display:none;padding:9px 12px;border-radius:10px;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:#fb7185;font-size:12px;"></div>
+          ${(!enabled || !unlocked) ? `<button type="submit" style="width:100%;height:42px;border-radius:11px;background:linear-gradient(135deg,#00d4b4,#10b981);border:none;color:#042f2c;font-size:13.5px;font-weight:800;cursor:pointer;">${enabled ? 'Unlock Cloud E2EE' : 'Enable Cloud E2EE Encryption'}</button>` : ''}
+          ${enabled ? `<button type="button" id="bpmE2eeDisableBtn" style="width:100%;height:40px;border-radius:11px;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:#f43f5e;font-size:13px;font-weight:700;cursor:pointer;">Disable Cloud E2EE</button>` : ''}
+        </form>
+      `;
+
+      var sheet = _openSubSheet('lmE2eeModal', 'Cloud Zero-Knowledge Encryption', 'AES-256-GCM Sync Protection', bodyHtml);
+      var ov = sheet.overlay;
+      var errEl = ov.querySelector('#bpmE2eeErr');
+
+      ov.querySelector('#bpmE2eeForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        errEl.style.display = 'none';
+        var pass = ov.querySelector('#bpmE2eePass')?.value || '';
+        try {
+          if (!cs) throw new Error('CloudSync module is not ready yet.');
+          if (enabled && !unlocked) {
+            await cs.unlockE2EE(pass);
+            _notify('Cloud E2EE unlocked!', 'success');
+          } else {
+            await cs.enableE2EE(pass);
+            _notify('Zero-Knowledge Cloud E2EE enabled!', 'success');
+          }
+          ov.remove();
+          BankProfileModal.open();
+        } catch (err) {
+          errEl.textContent = err.message || 'E2EE operation failed.';
+          errEl.style.display = 'block';
+        }
+      });
+
+      var disBtn = ov.querySelector('#bpmE2eeDisableBtn');
+      if (disBtn) {
+        disBtn.addEventListener('click', async function () {
+          var ok = await _confirmDialog('Disable Cloud E2EE? Your future cloud syncs will use standard server encryption.', { title: 'Disable E2EE', confirmText: 'Disable' });
+          if (!ok) return;
+          try {
+            if (cs?.disableE2EE) await cs.disableE2EE();
+            ov.remove();
+            _notify('Cloud E2EE disabled.', 'info');
+            BankProfileModal.open();
+          } catch (err) {
+            errEl.textContent = err.message || 'Could not disable E2EE.';
+            errEl.style.display = 'block';
+          }
+        });
+      }
+    },
+
+    openDeleteAccountModal: async function () {
+      BankProfileModal.close();
+      try { window.LM_Haptic?.notificationWarning?.(); } catch (e) {}
+      var details = (window.LM_Auth && typeof window.LM_Auth.getProfileDetails === 'function')
+        ? await window.LM_Auth.getProfileDetails()
+        : getUserData();
+      var hasEmail = details.hasEmailProvider !== false;
+      var t = _getSubTheme();
+
+      var bodyHtml = `
+        <div style="padding:12px 14px;border-radius:12px;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:${t.isDark ? '#fda4af' : '#be123c'};font-size:12.5px;line-height:1.5;margin-bottom:14px;">
+          <strong>Warning: This action is permanent.</strong> Your account profile, cloud vault backups, and local device records will be permanently erased. Export a backup JSON first if you wish to keep a copy.
+        </div>
+        <form id="bpmDeleteAcctForm" style="display:flex;flex-direction:column;gap:12px;">
+          ${hasEmail ? `
+          <div>
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Confirm Current Password *</label>
+            <input id="delAcctPw" type="password" required placeholder="Current password" style="width:100%;height:42px;padding:0 12px;border-radius:11px;background:${t.inputBg};border:1px solid ${t.inputBorder};color:${t.textColor};font-size:13.5px;box-sizing:border-box;"/>
+          </div>
+          ` : ''}
+          <div>
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Type <strong>DELETE</strong> to confirm *</label>
+            <input id="delAcctPhrase" type="text" required placeholder="DELETE" autocomplete="off" style="width:100%;height:42px;padding:0 12px;border-radius:11px;background:${t.inputBg};border:1px solid rgba(244,63,94,0.45);color:${t.textColor};font-size:13.5px;font-weight:700;letter-spacing:1px;box-sizing:border-box;"/>
+          </div>
+          <div id="delAcctErr" style="display:none;padding:9px 12px;border-radius:10px;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:#fb7185;font-size:12px;"></div>
+          <button id="delAcctSubmitBtn" type="submit" style="width:100%;height:44px;border-radius:12px;background:#e11d48;border:none;color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">Permanently Delete My Account</button>
+        </form>
+      `;
+
+      var sheet = _openSubSheet('lmDeleteAcctModal', 'Delete Account & Data', details.email || '', bodyHtml);
+      var ov = sheet.overlay;
+
+      ov.querySelector('#bpmDeleteAcctForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var errEl = ov.querySelector('#delAcctErr');
+        errEl.style.display = 'none';
+        var phrase = ov.querySelector('#delAcctPhrase').value.trim();
+        var pw = ov.querySelector('#delAcctPw')?.value || '';
+        var btn = ov.querySelector('#delAcctSubmitBtn');
+        btn.disabled = true;
+        btn.textContent = 'Deleting Account…';
+        try {
+          if (window.LM_Auth && typeof window.LM_Auth.deleteMyAccount === 'function') {
+            await window.LM_Auth.deleteMyAccount({ confirmPhrase: phrase, currentPassword: pw });
+          } else {
+            if (phrase.toUpperCase() !== 'DELETE') throw new Error('Type DELETE to confirm.');
+            var sb = _getSupabaseClient();
+            if (sb && sb.rpc) {
+              var r = await sb.rpc('delete_own_account');
+              if (r && r.error) throw new Error(r.error.message);
+            }
+            localStorage.removeItem('lm_session');
+            localStorage.removeItem('study_user_meta');
+            window.location.replace('./login.html?action=logout&msg=deleted');
+          }
+        } catch (err) {
+          errEl.textContent = err.message || 'Account deletion failed.';
+          errEl.style.display = 'block';
+          btn.disabled = false;
+          btn.textContent = 'Permanently Delete My Account';
+        }
+      });
     }
   };
 
@@ -1236,7 +2053,7 @@
       if (typeof window.showToast === 'function') {
         window.showToast('Could not load Help & Feedback module.', 'error');
       } else {
-        alert('Could not load Help & Feedback module.');
+        _notify('Could not load Help & Feedback module.', 'error');
       }
     };
     document.head.appendChild(s);
@@ -1298,7 +2115,11 @@
         BankProfileModal.open();
       };
       overlay.querySelector('#disableMfaBtn').onclick = async function () {
-        if (!confirm('Are you sure you want to disable 2FA? You will no longer be asked for an authenticator code when signing in.')) return;
+        var mfaOk = await _confirmDialog('Are you sure you want to disable 2FA? You will no longer be asked for an authenticator code when signing in.', {
+          title: 'Disable Two-Factor Authentication',
+          confirmText: 'Disable 2FA'
+        });
+        if (!mfaOk) return;
         this.disabled = true;
         this.textContent = 'Disabling…';
         try {
@@ -1306,12 +2127,11 @@
           if (unRes.error) throw unRes.error;
           try { window.LM_Haptic?.notificationSuccess?.(); } catch (e) {}
           overlay.remove();
-          if (typeof window.showToast === 'function') window.showToast('2FA disabled successfully.', 'info');
-          else if (window.LMToast) window.LMToast.show('2FA disabled successfully.', 'info');
+          _notify('2FA disabled successfully.', 'info');
           BankProfileModal.open();
         } catch (e) {
           try { window.LM_Haptic?.notificationError?.(); } catch (err) {}
-          alert('Could not disable 2FA: ' + e.message);
+          _notify('Could not disable 2FA: ' + e.message, 'error');
           this.disabled = false;
           this.textContent = 'Disable Two-Factor Authentication';
         }
@@ -1413,7 +2233,7 @@
         var code = (codeInp.value || '').trim();
         if (!code || code.length < 6) {
           try { window.LM_Haptic?.notificationWarning?.(); } catch (e) {}
-          alert('Please enter the 6-digit code shown in Microsoft Authenticator.');
+          _notify('Please enter the 6-digit code shown in Microsoft Authenticator.', 'warning');
           return;
         }
         actBtn.disabled = true;
@@ -1430,12 +2250,11 @@
           // Success!
           try { window.LM_Haptic?.notificationSuccess?.(); } catch (e) {}
           overlay.remove();
-          if (typeof window.showToast === 'function') window.showToast('🛡️ Microsoft Authenticator 2FA Activated!', 'success');
-          else if (window.LMToast) window.LMToast.show('🛡️ Microsoft Authenticator 2FA Activated!', 'success');
+          _notify('Microsoft Authenticator 2FA Activated!', 'success');
           BankProfileModal.open();
         } catch (e) {
           try { window.LM_Haptic?.notificationError?.(); } catch (err) {}
-          alert('Verification failed: ' + (e.message || 'Invalid code. Check Microsoft Authenticator clock time.'));
+          _notify('Verification failed: ' + (e.message || 'Invalid code. Check authenticator clock time.'), 'error');
           actBtn.disabled = false;
           actBtn.textContent = 'Verify & Activate 2FA →';
         }
@@ -1486,6 +2305,9 @@
     });
     window.LM_Bus.on('lm:privacy:changed', function () {
       if (_modalEl && _modalEl.classList.contains('open')) renderProfileDetails();
+    });
+    window.LM_Bus.on('lm:auth:profile-updated', function () {
+      renderProfileDetails();
     });
   }
 

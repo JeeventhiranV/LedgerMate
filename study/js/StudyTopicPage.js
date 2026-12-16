@@ -106,9 +106,20 @@
     var av = document.getElementById('studyUserAvatar');
     if (!av) return;
     try {
-      var sess = JSON.parse(localStorage.getItem('lm_session') || '{}');
+      var sm = JSON.parse(localStorage.getItem('study_user_meta') || 'null');
+      var sess = sm || JSON.parse(localStorage.getItem('lm_session') || '{}');
       var name = sess.displayName || sess.name || (sess.username ? sess.username.split('@')[0] : '') || (sess.user && sess.user.email ? sess.user.email.split('@')[0] : 'U');
-      av.textContent = (name || 'U').charAt(0).toUpperCase();
+      if (sess.avatarUrl && /^(data:image\/|https:\/\/)/i.test(sess.avatarUrl)) {
+        av.textContent = '';
+        var img = document.createElement('img');
+        img.src = sess.avatarUrl;
+        img.alt = (name || 'User') + ' avatar';
+        img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;';
+        av.appendChild(img);
+        av.style.background = 'transparent';
+      } else {
+        av.textContent = (name || 'U').charAt(0).toUpperCase();
+      }
     } catch (e) {
       av.textContent = 'U';
     }

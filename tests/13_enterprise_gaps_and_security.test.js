@@ -324,5 +324,21 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(mainActivityJava.includes('SwipeRefreshLayout') && mainActivityJava.includes('notifyAppReady') && mainActivityJava.includes('serveBundledAssetIfAvailable'), 'MainActivity.java must implement native splash overlay, SwipeRefreshLayout & bundled offline fallback');
   });
 
+  // ── 14. Self-Service Profile & Account Security Management Audit ─────────
+  await suite.it('Self-Service Profile & Security: Migration SQL, AuthManager APIs & BankProfileModal Cockpit', () => {
+    const migrationSql = fs.readFileSync(path.resolve(ROOT, 'supabase/migrations/20261217_user_profile_self_service.sql'), 'utf8');
+    assert(migrationSql.includes('ADD COLUMN IF NOT EXISTS phone') && migrationSql.includes('avatar_url'), 'Profile migration must add self-service columns idempotently');
+    assert(migrationSql.includes('user_profiles_update_own'), 'Profile migration must ensure own-row update RLS policy');
+    assert(migrationSql.includes('delete_own_account') && migrationSql.includes('auth.uid()'), 'Profile migration must define auth.uid()-scoped delete_own_account RPC');
+
+    const modalCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/BankProfileModal.js'), 'utf8');
+    assert(modalCode.includes('openEditProfileModal') && modalCode.includes('openAccountSecurityModal') && modalCode.includes('openE2EEModal') && modalCode.includes('openDeleteAccountModal'), 'BankProfileModal must provide Edit Profile, Password/Email/Sessions, E2EE, and Delete Account views');
+    assert(modalCode.includes('_esc(') && modalCode.includes('_compressAvatarFile'), 'BankProfileModal must XSS-escape profile values and compress uploaded avatars to WebP');
+    assert(modalCode.includes('lm:auth:profile-updated'), 'BankProfileModal must subscribe to lm:auth:profile-updated');
+
+    const indexHtml = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
+    assert(indexHtml.includes('user.displayName'), 'Dashboard greeting must personalize with user.displayName');
+  });
+
   suite.summary();
 })();

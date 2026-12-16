@@ -13,6 +13,16 @@
   /* ── Storage keys ─────────────────────────────────────── */
   const SESSION_KEY   = 'lm_session';
   const LAST_PAGE_KEY = 'lm_lastPage';
+  const PROFILE_AVATAR_GRADIENTS = {
+    indigo  : 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
+    emerald : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+    ocean   : 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)',
+    amber   : 'linear-gradient(135deg, #f59e0b 0%, #ea580c 100%)',
+    rose    : 'linear-gradient(135deg, #f43f5e 0%, #db2777 100%)',
+    violet  : 'linear-gradient(135deg, #8b5cf6 0%, #c026d3 100%)',
+    teal    : 'linear-gradient(135deg, #14b8a6 0%, #0284c7 100%)',
+    slate   : 'linear-gradient(135deg, #475569 0%, #1e293b 100%)'
+  };
   let _cloudSessionValid = null; /* null = unchecked, true = verified, false = expired/missing */
   let _isLoggingOut = false;
   let _refreshSessionPromise = null;
@@ -180,16 +190,72 @@
     catch { return null; }
   }
 
+  function _sanitizeAvatarUrl(url) {
+    if (typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed) return '';
+    if (/^data:image\/(webp|png|jpeg|jpg);base64,[A-Za-z0-9+/=]+$/.test(trimmed) && trimmed.length <= 250000) {
+      return trimmed;
+    }
+    if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed) && trimmed.length <= 500) {
+      return trimmed;
+    }
+    return '';
+  }
+
+  function getAvatarGradient(colorKey) {
+    return PROFILE_AVATAR_GRADIENTS[colorKey] || PROFILE_AVATAR_GRADIENTS.indigo;
+  }
+
+  function _applyAvatarToEl(el, user, initial) {
+    if (!el) return;
+    const safeUrl = _sanitizeAvatarUrl(user?.avatarUrl || '');
+    const bg = getAvatarGradient(user?.avatarColor);
+    if (safeUrl) {
+      el.textContent = '';
+      const img = document.createElement('img');
+      img.src = safeUrl;
+      img.alt = (user?.displayName || 'User') + ' avatar';
+      img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;';
+      el.appendChild(img);
+      el.style.background = 'transparent';
+    } else {
+      el.textContent = initial;
+      el.style.background = bg;
+    }
+  }
+
   function setSession(user) {
+    const prev = getSession() || {};
     const session = {
-      userId         : user.id,
-      username       : user.username,
-      displayName    : user.displayName || user.username,
-      role           : user.role,
-      allowedModules : user.allowedModules || [],
-      loginAt        : Date.now()
+      userId            : user.id || user.userId || prev.userId,
+      username          : user.username || prev.username,
+      displayName       : user.displayName || user.username || prev.displayName || 'User',
+      role              : user.role || prev.role || 'user',
+      allowedModules    : user.allowedModules || prev.allowedModules || [],
+      phone             : user.phone !== undefined ? String(user.phone || '').slice(0, 24) : (prev.phone || ''),
+      bio               : user.bio !== undefined ? String(user.bio || '').slice(0, 240) : (prev.bio || ''),
+      avatarColor       : PROFILE_AVATAR_GRADIENTS[user.avatarColor] ? user.avatarColor : (prev.avatarColor && PROFILE_AVATAR_GRADIENTS[prev.avatarColor] ? prev.avatarColor : 'indigo'),
+      avatarUrl         : user.avatarUrl !== undefined ? _sanitizeAvatarUrl(user.avatarUrl) : _sanitizeAvatarUrl(prev.avatarUrl || ''),
+      preferredCurrency : user.preferredCurrency !== undefined ? String(user.preferredCurrency || '') : (prev.preferredCurrency || ''),
+      fyStartMonth      : user.fyStartMonth !== undefined ? Number(user.fyStartMonth) || null : (prev.fyStartMonth || null),
+      loginAt           : user.loginAt || prev.loginAt || Date.now()
     };
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    try {
+      const studyMetaRaw = localStorage.getItem('study_user_meta');
+      if (studyMetaRaw) {
+        const studyMeta = JSON.parse(studyMetaRaw);
+        if (studyMeta && typeof studyMeta === 'object') {
+          studyMeta.displayName = session.displayName;
+          studyMeta.avatarColor = session.avatarColor;
+          studyMeta.avatarUrl = session.avatarUrl;
+          studyMeta.phone = session.phone;
+          studyMeta.bio = session.bio;
+          localStorage.setItem('study_user_meta', JSON.stringify(studyMeta));
+        }
+      }
+    } catch (e) {}
     try { localStorage.setItem('lm_keep_signed_in', '1'); } catch (e) {}
     try { window.AndroidBridge?.flushCookies?.(); } catch (e) {}
     return session;
@@ -390,11 +456,11 @@
     if (sub) sub.textContent = user.displayName || user.username;
 
     /* Topbar user chip */
-    const initial = (user.displayName || user.username).charAt(0).toUpperCase();
+    const initial = (user.displayName || user.username || 'U').charAt(0).toUpperCase();
     const chip = document.getElementById('topbarUserChip');
-    if (chip) chip.textContent = initial;
+    _applyAvatarToEl(chip, user, initial);
     const chipMenu = document.getElementById('topbarUserChipMenu');
-    if (chipMenu) chipMenu.textContent = initial;
+    _applyAvatarToEl(chipMenu, user, initial);
     const name = document.getElementById('topbarUserName');
     if (name) name.textContent = user.displayName || user.username;
     const roleTag = document.getElementById('topbarUserRole');
@@ -402,6 +468,11 @@
       roleTag.textContent = user.role === 'admin' ? '⭐ Admin' : '👤 User';
       roleTag.style.color  = user.role === 'admin' ? 'var(--gold)' : 'var(--text-3)';
     }
+
+    /* Refresh Dashboard personalized greeting cleanly */
+    try {
+      if (typeof window.setGreeting === 'function') window.setGreeting();
+    } catch (e) {}
 
     /* Admin section visibility */
     const adminSec = document.getElementById('adminSidebarSection');
@@ -1481,14 +1552,21 @@
                   window.location.replace(_resolveAppPageUrl('login.html?action=logout&msg=pending'));
                   return;
                 } else if (profile && profile.active) {
+                  const meta = sbSession.user.user_metadata || {};
                   const refreshedUser = {
-                    id             : sbSession.user.id,
-                    username       : sbSession.user.email,
-                    displayName    : profile.display_name || sbSession.user.email.split('@')[0],
-                    role           : profile.role || 'user',
-                    email          : sbSession.user.email,
-                    active         : profile.active,
-                    allowedModules : profile.allowed_modules || []
+                    id                : sbSession.user.id,
+                    username          : sbSession.user.email,
+                    displayName       : profile.display_name || meta.display_name || meta.full_name || sbSession.user.email.split('@')[0],
+                    role              : profile.role || 'user',
+                    email             : sbSession.user.email,
+                    active            : profile.active,
+                    allowedModules    : profile.allowed_modules || [],
+                    phone             : meta.phone !== undefined ? meta.phone : undefined,
+                    bio               : meta.bio !== undefined ? meta.bio : undefined,
+                    avatarColor       : meta.avatar_color || undefined,
+                    avatarUrl         : meta.avatar_url !== undefined ? meta.avatar_url : undefined,
+                    preferredCurrency : meta.preferred_currency || undefined,
+                    fyStartMonth      : meta.fy_start_month || undefined
                   };
                   const newSess = setSession(refreshedUser);
                   updateUIForUser(newSess);
@@ -1559,15 +1637,22 @@
           window.location.replace(_resolveAppPageUrl('login.html?action=logout&msg=noprofile'));
           _bindLoginForm();
         } else {
-          const fallbackName = sbUser.user_metadata?.full_name || sbUser.user_metadata?.name || (sbUser.email ? sbUser.email.split('@')[0] : 'User');
+          const meta = sbUser.user_metadata || {};
+          const fallbackName = meta.display_name || meta.full_name || meta.name || (sbUser.email ? sbUser.email.split('@')[0] : 'User');
           const user = {
-            id             : sbUser.id,
-            username       : sbUser.email,
-            displayName    : (profile && profile.display_name) || fallbackName,
-            role           : (profile && profile.role) || 'user',
-            email          : sbUser.email,
-            active         : profile ? profile.active : true,
-            allowedModules : (profile && profile.allowed_modules) || []
+            id                : sbUser.id,
+            username          : sbUser.email,
+            displayName       : (profile && profile.display_name) || fallbackName,
+            role              : (profile && profile.role) || 'user',
+            email             : sbUser.email,
+            active            : profile ? profile.active : true,
+            allowedModules    : (profile && profile.allowed_modules) || [],
+            phone             : meta.phone || '',
+            bio               : meta.bio || '',
+            avatarColor       : meta.avatar_color || 'indigo',
+            avatarUrl         : meta.avatar_url || '',
+            preferredCurrency : meta.preferred_currency || '',
+            fyStartMonth      : meta.fy_start_month || null
           };
           const session = setSession(user);
           _setCloudSessionValid(true, { userId: user.id });
@@ -1627,6 +1712,397 @@
   }
 
   /* ══════════════════════════════════════════════════════
+     SELF-SERVICE PROFILE & ACCOUNT SECURITY APIS
+  ══════════════════════════════════════════════════════ */
+  async function getProfileDetails() {
+    const sess = getSession() || {};
+    const uid = sess.userId || getCurrentUserId();
+    const localUser = window.LM_UserStore?.getUser?.(uid) || null;
+    const sb = _getSupabase();
+    let sbUser = null;
+    let dbProf = null;
+
+    if (sb && sb.auth) {
+      try {
+        const res = await _withTimeout(sb.auth.getUser(), 3500);
+        if (res && !res.__timedOut && res.data && res.data.user) {
+          sbUser = res.data.user;
+        }
+      } catch (e) {}
+
+      if (sbUser && sbUser.id) {
+        try {
+          const baseRes = await _withTimeout(
+            sb.from('user_profiles').select('*').eq('id', sbUser.id).single(),
+            3500
+          );
+          if (baseRes && !baseRes.__timedOut && baseRes.data) {
+            dbProf = baseRes.data;
+          }
+        } catch (e) {}
+      }
+    }
+
+    const meta = (sbUser && sbUser.user_metadata) || {};
+    const providers = Array.isArray(sbUser?.app_metadata?.providers)
+      ? sbUser.app_metadata.providers
+      : (Array.isArray(sbUser?.identities) ? sbUser.identities.map(i => i.provider).filter(Boolean) : []);
+    const hasEmailProvider = providers.includes('email') || (!!localUser && !sbUser);
+    const hasGoogleProvider = providers.includes('google');
+
+    const details = {
+      userId            : sbUser?.id || uid,
+      email             : sbUser?.email || sess.username || localUser?.email || '',
+      displayName       : dbProf?.display_name || meta.display_name || meta.full_name || sess.displayName || localUser?.displayName || 'User',
+      role              : dbProf?.role || sess.role || localUser?.role || 'user',
+      phone             : dbProf?.phone ?? meta.phone ?? sess.phone ?? '',
+      bio               : dbProf?.bio ?? meta.bio ?? sess.bio ?? '',
+      avatarColor       : dbProf?.avatar_color || meta.avatar_color || sess.avatarColor || 'indigo',
+      avatarUrl         : _sanitizeAvatarUrl(dbProf?.avatar_url || meta.avatar_url || sess.avatarUrl || ''),
+      preferredCurrency : dbProf?.preferred_currency || meta.preferred_currency || sess.preferredCurrency || window.state?.settings?.currency || 'INR',
+      fyStartMonth      : Number(dbProf?.fy_start_month || meta.fy_start_month || sess.fyStartMonth || window.state?.settings?.fyStartMonth || 4),
+      providers,
+      hasEmailProvider,
+      hasGoogleProvider,
+      emailConfirmedAt  : sbUser?.email_confirmed_at || null,
+      createdAt         : sbUser?.created_at || dbProf?.created_at || localUser?.createdAt || null,
+      lastSignInAt      : sbUser?.last_sign_in_at || (sess.loginAt ? new Date(sess.loginAt).toISOString() : null),
+      cloudConnected    : !!(sbUser && sbUser.id)
+    };
+
+    if (sess.userId) {
+      setSession(Object.assign({}, sess, {
+        id: sess.userId,
+        displayName: details.displayName,
+        phone: details.phone,
+        bio: details.bio,
+        avatarColor: details.avatarColor,
+        avatarUrl: details.avatarUrl,
+        preferredCurrency: details.preferredCurrency,
+        fyStartMonth: details.fyStartMonth
+      }));
+    }
+
+    return details;
+  }
+
+  async function updateProfile(patch) {
+    const data = patch && typeof patch === 'object' ? patch : {};
+    const displayName = String(data.displayName || '').trim().slice(0, 80);
+    if (!displayName) {
+      throw new Error('Display name cannot be empty.');
+    }
+    const phone = String(data.phone || '').trim().slice(0, 24);
+    const bio = String(data.bio || '').trim().slice(0, 240);
+    const avatarColor = PROFILE_AVATAR_GRADIENTS[data.avatarColor] ? data.avatarColor : 'indigo';
+    const rawAvatarUrl = data.avatarUrl !== undefined ? String(data.avatarUrl || '') : undefined;
+    const avatarUrl = rawAvatarUrl !== undefined ? _sanitizeAvatarUrl(rawAvatarUrl) : undefined;
+    if (rawAvatarUrl && rawAvatarUrl.trim() && !avatarUrl) {
+      throw new Error('Avatar image must be a valid HTTPS link or compressed image under 180 KB.');
+    }
+
+    const preferredCurrency = data.preferredCurrency ? String(data.preferredCurrency).trim().slice(0, 8) : undefined;
+    const fyStartMonth = data.fyStartMonth !== undefined ? Number(data.fyStartMonth) : undefined;
+    if (fyStartMonth !== undefined && (!Number.isInteger(fyStartMonth) || fyStartMonth < 1 || fyStartMonth > 12)) {
+      throw new Error('Financial year start month must be between 1 and 12.');
+    }
+
+    const sess = getSession() || {};
+    const uid = sess.userId || getCurrentUserId();
+    const nextAvatarUrl = avatarUrl !== undefined ? avatarUrl : _sanitizeAvatarUrl(sess.avatarUrl || '');
+    const sb = _getSupabase();
+    let cloudSaved = false;
+
+    if (sb && sb.auth) {
+      const authMeta = {
+        full_name: displayName,
+        display_name: displayName,
+        phone,
+        bio,
+        avatar_color: avatarColor,
+        avatar_url: nextAvatarUrl
+      };
+      if (preferredCurrency) authMeta.preferred_currency = preferredCurrency;
+      if (fyStartMonth) authMeta.fy_start_month = fyStartMonth;
+
+      const sbSessRes = await ensureValidCloudSession(false).catch(() => ({ valid: false }));
+      if (sbSessRes && sbSessRes.valid && sbSessRes.userId) {
+        const upAuth = await _withTimeout(sb.auth.updateUser({ data: authMeta }), 6000);
+        if (upAuth && upAuth.__timedOut) {
+          throw new Error('Request timed out while saving profile to cloud.');
+        }
+        if (upAuth && upAuth.error) {
+          throw new Error(upAuth.error.message || 'Failed to update cloud profile.');
+        }
+
+        const profPayload = {
+          display_name: displayName,
+          phone,
+          bio,
+          avatar_color: avatarColor,
+          avatar_url: nextAvatarUrl,
+          updated_at: new Date().toISOString()
+        };
+        if (preferredCurrency) profPayload.preferred_currency = preferredCurrency;
+        if (fyStartMonth) profPayload.fy_start_month = fyStartMonth;
+
+        try {
+          const profUp = await _withTimeout(
+            sb.from('user_profiles').update(profPayload).eq('id', sbSessRes.userId),
+            5000
+          );
+          // Graceful fallback when SQL migration columns haven't been run in Supabase yet
+          if (profUp && profUp.error && /column|schema cache/i.test(profUp.error.message || '')) {
+            await _withTimeout(
+              sb.from('user_profiles').update({
+                display_name: displayName,
+                updated_at: new Date().toISOString()
+              }).eq('id', sbSessRes.userId),
+              4000
+            );
+          }
+          cloudSaved = true;
+        } catch (e) {}
+      }
+    }
+
+    if (window.LM_UserStore?.getUser?.(uid)) {
+      window.LM_UserStore.updateUser(uid, {
+        displayName,
+        phone,
+        bio,
+        avatarColor,
+        avatarUrl: nextAvatarUrl
+      });
+    }
+
+    // Sync regional preferences cleanly if ledger state is loaded
+    if ((preferredCurrency || fyStartMonth) && window.state && window.state.settings) {
+      if (preferredCurrency) window.state.settings.currency = preferredCurrency;
+      if (fyStartMonth) window.state.settings.fyStartMonth = fyStartMonth;
+      try {
+        if (typeof window.put === 'function') {
+          await window.put('settings', Object.assign({ id: 'main' }, window.state.settings));
+        }
+      } catch (e) {}
+    }
+
+    const updatedSession = setSession(Object.assign({}, sess, {
+      id: uid,
+      displayName,
+      phone,
+      bio,
+      avatarColor,
+      avatarUrl: nextAvatarUrl,
+      preferredCurrency: preferredCurrency || sess.preferredCurrency,
+      fyStartMonth: fyStartMonth || sess.fyStartMonth
+    }));
+
+    updateUIForUser(updatedSession);
+    window.LM_UserStore?.logActivity?.(uid, 'profile_updated', `Updated profile (${displayName})`);
+    try { window.LM_Bus?.emit?.('lm:auth:profile-updated', updatedSession); } catch (e) {}
+
+    return Object.assign({ ok: true, cloudSaved }, updatedSession);
+  }
+
+  function _validatePasswordStrength(password) {
+    const pw = String(password || '');
+    if (pw.length < 8) {
+      return { valid: false, score: 1, label: 'Too Short', message: 'Password must be at least 8 characters long.' };
+    }
+    let score = 1;
+    if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+    if (/\d/.test(pw)) score++;
+    if (/[^A-Za-z0-9]/.test(pw)) score++;
+    if (pw.length >= 12) score++;
+    if (!/[A-Za-z]/.test(pw) || (!/\d/.test(pw) && !/[^A-Za-z0-9]/.test(pw))) {
+      return {
+        valid: false,
+        score,
+        label: 'Weak',
+        message: 'Include at least 1 letter and 1 number or symbol.'
+      };
+    }
+    const label = score >= 4 ? 'Strong' : (score >= 3 ? 'Good' : 'Fair');
+    return { valid: true, score, label, message: '' };
+  }
+
+  async function changePassword({ currentPassword, newPassword }) {
+    const check = _validatePasswordStrength(newPassword);
+    if (!check.valid) throw new Error(check.message);
+
+    const details = await getProfileDetails();
+    const uid = details.userId;
+    const sb = _getSupabase();
+
+    if (sb && sb.auth && details.cloudConnected) {
+      if (details.hasEmailProvider) {
+        if (!currentPassword) {
+          throw new Error('Please enter your current password to verify your identity.');
+        }
+        const verifyRes = await _withTimeout(
+          sb.auth.signInWithPassword({ email: details.email, password: currentPassword }),
+          6000
+        );
+        if (verifyRes && verifyRes.__timedOut) {
+          throw new Error('Verification timed out. Check your connection and try again.');
+        }
+        if (verifyRes && verifyRes.error) {
+          throw new Error('Current password is incorrect.');
+        }
+      }
+      if (currentPassword && currentPassword === newPassword) {
+        throw new Error('New password must be different from your current password.');
+      }
+
+      const upRes = await _withTimeout(sb.auth.updateUser({ password: newPassword }), 6000);
+      if (upRes && upRes.__timedOut) {
+        throw new Error('Password update timed out. Please retry.');
+      }
+      if (upRes && upRes.error) {
+        throw new Error(upRes.error.message || 'Could not update password.');
+      }
+    } else {
+      const localUser = window.LM_UserStore?.getUser?.(uid);
+      if (!localUser) {
+        throw new Error('Cloud session required to change password. Please connect online or re-sign in.');
+      }
+      if (localUser.passwordHash && localUser.passwordSalt) {
+        if (!currentPassword) throw new Error('Please enter your current password.');
+        const ok = await verifyPassword(currentPassword, localUser.passwordHash, localUser.passwordSalt);
+        if (!ok) throw new Error('Current password is incorrect.');
+      }
+    }
+
+    // Keep local offline user store hash in sync when present
+    if (window.LM_UserStore?.getUser?.(uid)) {
+      await window.LM_UserStore.resetPassword(uid, newPassword);
+    }
+
+    window.LM_UserStore?.logActivity?.(uid, 'password_changed', 'Account password updated');
+    try { window.LM_Bus?.emit?.('lm:auth:password-changed', { userId: uid }); } catch (e) {}
+    return { ok: true };
+  }
+
+  async function requestEmailChange(newEmail) {
+    const email = String(newEmail || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error('Please enter a valid email address.');
+    }
+    const sb = _getSupabase();
+    const sessCheck = await ensureValidCloudSession(false).catch(() => ({ valid: false }));
+    if (!sb || !sessCheck || !sessCheck.valid) {
+      throw new Error('An active cloud login is required to change your email address.');
+    }
+
+    const res = await _withTimeout(sb.auth.updateUser({ email }), 6000);
+    if (res && res.__timedOut) {
+      throw new Error('Email change request timed out.');
+    }
+    if (res && res.error) {
+      throw new Error(res.error.message || 'Could not initiate email change.');
+    }
+
+    window.LM_UserStore?.logActivity?.(sessCheck.userId, 'email_change_requested', `Confirmation sent to ${email}`);
+    return {
+      ok: true,
+      message: `Verification links sent. Confirm via email to complete switching to ${email}.`
+    };
+  }
+
+  async function signOutOtherDevices() {
+    const sb = _getSupabase();
+    const uid = getCurrentUserId();
+    if (!sb || !sb.auth) {
+      throw new Error('Cloud session is not connected on this device.');
+    }
+    const res = await _withTimeout(sb.auth.signOut({ scope: 'others' }), 5000);
+    if (res && res.__timedOut) {
+      throw new Error('Request timed out while revoking other sessions.');
+    }
+    if (res && res.error) {
+      throw new Error(res.error.message || 'Failed to sign out other devices.');
+    }
+    window.LM_UserStore?.logActivity?.(uid, 'signout_other_devices', 'Signed out all other active sessions');
+    return { ok: true };
+  }
+
+  function getSecurityActivity(limit) {
+    const uid = getCurrentUserId();
+    const logs = (window.LM_UserStore?.getActivityLogs?.(uid) || []).slice(0, limit || 25);
+    return {
+      logs,
+      device: {
+        isApk: _isMobileOrApk(),
+        platform: (typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || 'Unknown',
+        online: typeof navigator === 'undefined' ? true : navigator.onLine !== false
+      }
+    };
+  }
+
+  async function deleteMyAccount({ confirmPhrase, currentPassword }) {
+    if (String(confirmPhrase || '').trim().toUpperCase() !== 'DELETE') {
+      throw new Error('Please type DELETE to confirm permanent account deletion.');
+    }
+    const details = await getProfileDetails();
+    const uid = details.userId;
+    const sb = _getSupabase();
+
+    if (sb && sb.auth && details.cloudConnected) {
+      if (details.hasEmailProvider) {
+        if (!currentPassword) {
+          throw new Error('Please enter your current password to authorize account deletion.');
+        }
+        const ver = await _withTimeout(
+          sb.auth.signInWithPassword({ email: details.email, password: currentPassword }),
+          6000
+        );
+        if (!ver || ver.__timedOut || ver.error) {
+          throw new Error('Password verification failed. Account was not deleted.');
+        }
+      }
+
+      const rpcRes = await _withTimeout(sb.rpc('delete_own_account'), 8000);
+      if (rpcRes && rpcRes.__timedOut) {
+        throw new Error('Account deletion timed out.');
+      }
+      if (rpcRes && rpcRes.error) {
+        if (/does not exist|function|not found/i.test(rpcRes.error.message || '')) {
+          throw new Error('Database delete_own_account() RPC is not installed yet. Run supabase/migrations/20261217_user_profile_self_service.sql in Supabase SQL Editor first.');
+        }
+        throw new Error(rpcRes.error.message || 'Failed to delete cloud account.');
+      }
+    }
+
+    // Wipe local IndexedDB databases & scoped user keys cleanly
+    try {
+      if (window.indexedDB && typeof window.indexedDB.databases === 'function') {
+        const dbs = await window.indexedDB.databases();
+        dbs.forEach(db => { if (db && db.name) window.indexedDB.deleteDatabase(db.name); });
+      } else {
+        window.indexedDB?.deleteDatabase?.('ledgermate_db_' + uid);
+        window.indexedDB?.deleteDatabase?.('LedgerMateDB');
+      }
+    } catch (e) {}
+
+    try {
+      const prefix = `lm_u_${uid}_`;
+      Object.keys(localStorage).forEach(k => {
+        if (k.startsWith(prefix)) localStorage.removeItem(k);
+      });
+      if (window.LM_UserStore?.getUser?.(uid) && window.LM_UserStore?.saveUsers) {
+        const remaining = (window.LM_UserStore.getUsers() || []).filter(u => u.id !== uid);
+        window.LM_UserStore.saveUsers(remaining);
+      }
+    } catch (e) {}
+
+    clearSession();
+    _purgeSupabaseStorage();
+    window.location.replace(_resolveAppPageUrl('login.html?action=logout&msg=deleted'));
+    return { ok: true };
+  }
+
+  /* ══════════════════════════════════════════════════════
      PUBLIC API
   ══════════════════════════════════════════════════════ */
   window.LM_Auth = {
@@ -1644,6 +2120,16 @@
     showLoginScreen,
     hideLoginScreen,
     updateUIForUser,
+    PROFILE_AVATAR_GRADIENTS,
+    getAvatarGradient,
+    getProfileDetails,
+    updateProfile,
+    validatePasswordStrength: _validatePasswordStrength,
+    changePassword,
+    requestEmailChange,
+    signOutOtherDevices,
+    getSecurityActivity,
+    deleteMyAccount,
     hashPassword,
     verifyPassword,
     userKey,

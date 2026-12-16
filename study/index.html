@@ -2034,28 +2034,42 @@ function renderQuizHistoryDashboard() {
   });
 }
 
-  // Greet with user name
+  // Greet with user name & profile avatar
   _supabase.auth.getSession().then(function(r) {
-    var email = r.data && r.data.session ? r.data.session.user.email : '';
+    var s = r.data && r.data.session;
+    var u = s && s.user;
+    var email = u ? (u.email || '') : '';
     if (email) {
-      var namePart = email.split('@')[0];
+      var meta = u.user_metadata || {};
+      var namePart = meta.display_name || meta.full_name || meta.name || email.split('@')[0];
       var displayName = namePart.charAt(0).toUpperCase() + namePart.slice(1);
       var h = new Date().getHours();
       var greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
       var heroEl = document.getElementById('heroTitle');
       if (heroEl) heroEl.textContent = greet + ', ' + displayName + '!';
-      
-      var avEl = document.getElementById('studyUserAvatar');
-      if (avEl) avEl.textContent = displayName.charAt(0).toUpperCase();
 
       window._studyUser = {
         displayName: displayName,
         username: email,
         email: email,
         role: (window._studyProfile && window._studyProfile.role) || 'user',
-        userId: r.data.session.user.id
+        userId: u.id,
+        phone: meta.phone || '',
+        bio: meta.bio || '',
+        avatarColor: meta.avatar_color || 'indigo',
+        avatarUrl: meta.avatar_url || ''
       };
       try { localStorage.setItem('study_user_meta', JSON.stringify(window._studyUser)); } catch(e){}
+
+      var avEl = document.getElementById('studyUserAvatar');
+      if (avEl) {
+        if (meta.avatar_url && /^(data:image\/|https:\/\/)/i.test(meta.avatar_url)) {
+          avEl.innerHTML = '<img src="' + meta.avatar_url.replace(/"/g, '&quot;') + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;"/>';
+          avEl.style.background = 'transparent';
+        } else {
+          avEl.textContent = displayName.charAt(0).toUpperCase();
+        }
+      }
     }
   }).catch(function(){});
 
@@ -2838,14 +2852,31 @@ function _doNotesSearch(q) {
 (function () {
   'use strict';
 
-  /* ── Sync Avatar initial ─────────────────────────────── */
+  /* ── Sync Avatar initial / image ─────────────────────── */
   function _syncUserAvatar() {
     var av = document.getElementById('studyUserAvatar');
     if (!av) return;
     try {
-      var sess = JSON.parse(localStorage.getItem('lm_session') || '{}');
+      var sm = JSON.parse(localStorage.getItem('study_user_meta') || 'null');
+      var sess = sm || JSON.parse(localStorage.getItem('lm_session') || '{}');
       var name = sess.displayName || sess.name || (sess.username ? sess.username.split('@')[0] : '') || (sess.user && sess.user.email ? sess.user.email.split('@')[0] : 'U');
-      av.textContent = (name || 'U').charAt(0).toUpperCase();
+      if (sess.avatarUrl && /^(data:image\/|https:\/\/)/i.test(sess.avatarUrl)) {
+        av.textContent = '';
+        var img = document.createElement('img');
+        img.src = sess.avatarUrl;
+        img.alt = (name || 'User') + ' avatar';
+        img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;';
+        av.appendChild(img);
+        av.style.background = 'transparent';
+      } else {
+        av.textContent = (name || 'U').charAt(0).toUpperCase();
+      }
+      var heroEl = document.getElementById('heroTitle');
+      if (heroEl && sess.displayName) {
+        var h = new Date().getHours();
+        var greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+        heroEl.textContent = greet + ', ' + sess.displayName + '!';
+      }
     } catch (e) {
       av.textContent = 'U';
     }

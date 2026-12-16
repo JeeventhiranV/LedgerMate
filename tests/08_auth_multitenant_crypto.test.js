@@ -225,5 +225,61 @@ require(path.resolve(ROOT, 'src/scripts/Auth/StorePatch.js'));
     else window.AndroidBridge = prevBridge;
   });
 
+  await suite.it('AuthManager Self-Service Profile: updateProfile validation, avatar sanitization, password strength & deleteMyAccount guards', async () => {
+    // Prepare mock local session & UserStore
+    const sessObj = { userId: 'u_prof_1', username: 'jeeva@example.com', displayName: 'Jeeva', role: 'user', loginAt: Date.now() };
+    localStorage.setItem('lm_session', JSON.stringify(sessObj));
+    require(path.resolve(ROOT, 'src/scripts/Auth/UserStore.js'));
+    window.LM_UserStore.saveUsers([{ id: 'u_prof_1', username: 'jeeva@example.com', displayName: 'Jeeva', role: 'user', active: true }]);
+
+    delete require.cache[require.resolve(path.resolve(ROOT, 'src/scripts/Auth/AuthManager.js'))];
+    require(path.resolve(ROOT, 'src/scripts/Auth/AuthManager.js'));
+
+    // Password strength rules
+    assert.strictEqual(window.LM_Auth.validatePasswordStrength('short').valid, false);
+    assert.strictEqual(window.LM_Auth.validatePasswordStrength('onlyletters').valid, false);
+    const strong = window.LM_Auth.validatePasswordStrength('LedgerMate#2026');
+    assert.strictEqual(strong.valid, true);
+    assert(strong.score >= 4, 'Complex password must score Strong');
+
+    // Empty displayName rejected
+    let rejectedEmpty = false;
+    try { await window.LM_Auth.updateProfile({ displayName: '   ' }); } catch (e) { rejectedEmpty = true; }
+    assert.strictEqual(rejectedEmpty, true, 'Empty display name must throw');
+
+    // Disallowed javascript: avatar URL rejected
+    let rejectedBadAvatar = false;
+    try { await window.LM_Auth.updateProfile({ displayName: 'Jeeva', avatarUrl: 'javascript:alert(1)' }); } catch (e) { rejectedBadAvatar = true; }
+    assert.strictEqual(rejectedBadAvatar, true, 'Unsafe avatar URL scheme must be rejected');
+
+    // Valid profile update persists cleanly into session & UserStore
+    const updated = await window.LM_Auth.updateProfile({
+      displayName: 'Jeeva V',
+      phone: '+91 98765 00001',
+      bio: 'Architecting wealth',
+      avatarColor: 'emerald',
+      preferredCurrency: 'USD',
+      fyStartMonth: 1
+    });
+    assert.strictEqual(updated.displayName, 'Jeeva V');
+    assert.strictEqual(updated.avatarColor, 'emerald');
+    const savedSess = JSON.parse(localStorage.getItem('lm_session'));
+    assert.strictEqual(savedSess.displayName, 'Jeeva V');
+    assert.strictEqual(savedSess.phone, '+91 98765 00001');
+    assert.strictEqual(savedSess.avatarColor, 'emerald');
+
+    // Email validation
+    let badEmailThrew = false;
+    try { await window.LM_Auth.requestEmailChange('not-an-email'); } catch (e) { badEmailThrew = true; }
+    assert.strictEqual(badEmailThrew, true, 'Invalid email must throw');
+
+    // Delete account requires exact DELETE confirmation phrase
+    let delGuard = false;
+    try { await window.LM_Auth.deleteMyAccount({ confirmPhrase: 'WRONG' }); } catch (e) { delGuard = true; }
+    assert.strictEqual(delGuard, true, 'deleteMyAccount must reject wrong confirmation phrase');
+
+    localStorage.removeItem('lm_session');
+  });
+
   suite.summary();
 })();
