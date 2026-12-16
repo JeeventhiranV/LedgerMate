@@ -221,6 +221,25 @@
 .lm-ico-color {
   filter: drop-shadow(0 1.5px 4px var(--ico-glow, rgba(0, 212, 180, 0.28)));
 }
+.lm-ico-duotone {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.dash-action-icon svg,
+.dash-telem-icon svg,
+.bpm-matrix-icon svg,
+.bpm-row-icon svg,
+.bnav-icon svg,
+.srch-item-icon svg {
+  display: block;
+}
+.dash-telem-icon,
+.dash-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 
 @keyframes lmAnimRing {
   0%, 100% { transform: rotate(0deg); }

@@ -209,5 +209,21 @@ require(path.resolve(ROOT, 'src/scripts/Auth/StorePatch.js'));
     }
   });
 
+  await suite.it('AuthManager: disables inactivity auto-logout on Mobile/APK and preserves local session on offline SIGNED_OUT', () => {
+    const fs = require('fs');
+    const authCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Auth/AuthManager.js'), 'utf8');
+    assert(authCode.includes('_isMobileOrApk') && authCode.includes('if (_isMobileOrApk()) return null;'), 'AuthManager must suppress inactivity logout on mobile/APK');
+    assert(authCode.includes('if (_isLoggingOut && isLoggedIn()) logout();'), 'AuthManager must not wipe local session on unsolicited Supabase SIGNED_OUT');
+    assert(authCode.includes('ensureValidCloudSession(false).catch'), 'AuthManager must attempt silent cloud session recovery on reconnect/resume');
+
+    const prevBridge = window.AndroidBridge;
+    window.AndroidBridge = { isNativeApp: () => true };
+    delete require.cache[require.resolve(path.resolve(ROOT, 'src/scripts/Auth/AuthManager.js'))];
+    require(path.resolve(ROOT, 'src/scripts/Auth/AuthManager.js'));
+    assert.strictEqual(window.LM_Auth.isMobileOrApk(), true, 'isMobileOrApk must detect native AndroidBridge');
+    if (prevBridge === undefined) delete window.AndroidBridge;
+    else window.AndroidBridge = prevBridge;
+  });
+
   suite.summary();
 })();

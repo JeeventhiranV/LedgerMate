@@ -11,42 +11,73 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.media.MediaScannerConnection;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
+import android.os.ParcelFileDescriptor;
+import android.os.PowerManager;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.Settings;
-import android.content.ContentValues;
-import android.media.MediaScannerConnection;
-import android.os.ParcelFileDescriptor;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
+import android.webkit.MimeTypeMap;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
-import android.view.WindowManager;
-import androidx.biometric.BiometricManager;
-import androidx.biometric.BiometricPrompt;
-import java.util.concurrent.Executor;
-
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.documentfile.provider.DocumentFile;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
@@ -55,21 +86,21 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
-import android.webkit.MimeTypeMap;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import android.os.PowerManager;
-import android.provider.Settings;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -80,6 +111,13 @@ public class MainActivity extends AppCompatActivity {
     private static final String NOTIF_CHANNEL_NAME = "LedgerMate Bill Dues & Reminders";
 
     private WebView webView;
+    private SwipeRefreshLayout swipeRefreshLayout;
+    private FrameLayout nativeSplashOverlay;
+    private boolean splashDismissed = false;
+    private volatile boolean useBundledOfflineShell = false;
+    private Boolean cachedHasBundledIndex = null;
+    private long lastBackPressMs = 0L;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ValueCallback<Uri[]> filePathCallback;
     private final ExecutorService executorService = Executors.newFixedThreadPool(4);
     private File pendingInstallApk = null;
@@ -314,8 +352,56 @@ public class MainActivity extends AppCompatActivity {
             AlarmReceiver.scheduleDailyReminderAlarm(this);
         } catch (Exception ignored) {}
 
+        FrameLayout rootContainer = new FrameLayout(this);
+        rootContainer.setBackgroundColor(Color.parseColor("#0A0F1A"));
+
         webView = new WebView(this);
-        setContentView(webView);
+        webView.setBackgroundColor(Color.parseColor("#0A0F1A"));
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setHapticFeedbackEnabled(false);
+
+        swipeRefreshLayout = new SwipeRefreshLayout(this);
+        swipeRefreshLayout.setColorSchemeColors(
+                Color.parseColor("#10B981"),
+                Color.parseColor("#38BDF8"),
+                Color.parseColor("#8B5CF6")
+        );
+        swipeRefreshLayout.setProgressBackgroundColorSchemeColor(Color.parseColor("#111827"));
+        swipeRefreshLayout.addView(webView, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        swipeRefreshLayout.setOnChildScrollUpCallback((parent, child) -> webView != null && webView.getScrollY() > 2);
+        swipeRefreshLayout.setOnRefreshListener(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "if(window.LM_triggerNativePullRefresh){window.LM_triggerNativePullRefresh();}else{window.AndroidBridge?.setPullRefreshComplete?.();}",
+                        null
+                );
+            }
+            mainHandler.postDelayed(() -> {
+                if (swipeRefreshLayout != null && swipeRefreshLayout.isRefreshing()) {
+                    swipeRefreshLayout.setRefreshing(false);
+                }
+            }, 4500);
+        });
+
+        rootContainer.addView(swipeRefreshLayout, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        nativeSplashOverlay = buildNativeSplashOverlay();
+        rootContainer.addView(nativeSplashOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(rootContainer);
+
+        // Failsafe splash dismissal in case slow network stalls JS bootstrap
+        mainHandler.postDelayed(this::dismissNativeSplash, 6000);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -392,9 +478,23 @@ public class MainActivity extends AppCompatActivity {
             }
 
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && request != null && request.getUrl() != null) {
+                    if (useBundledOfflineShell || !isNetworkAvailable()) {
+                        WebResourceResponse localResp = serveBundledAssetIfAvailable(request.getUrl().toString());
+                        if (localResp != null) {
+                            return localResp;
+                        }
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 CookieManager.getInstance().flush();
+                mainHandler.postDelayed(MainActivity.this::dismissNativeSplash, 1600);
                 if (pendingDeepLinkRoute != null && !pendingDeepLinkRoute.isEmpty() && url != null && url.contains("LedgerMate")) {
                     final String routeToOpen = pendingDeepLinkRoute;
                     pendingDeepLinkRoute = null;
@@ -411,7 +511,13 @@ public class MainActivity extends AppCompatActivity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && request != null && request.isForMainFrame()) {
                     String failingUrl = request.getUrl() != null ? request.getUrl().toString() : APP_URL;
                     if (!failingUrl.startsWith("data:") && !failingUrl.startsWith("about:")) {
-                        renderOfflineFallbackPage(view, failingUrl);
+                        if (!useBundledOfflineShell && hasBundledIndex()) {
+                            useBundledOfflineShell = true;
+                            view.post(() -> view.loadUrl(failingUrl));
+                        } else {
+                            dismissNativeSplash();
+                            renderOfflineFallbackPage(view, failingUrl);
+                        }
                     }
                 }
             }
@@ -691,11 +797,34 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack();
-                } else {
+                if (webView == null) {
                     finish();
+                    return;
                 }
+                webView.evaluateJavascript(
+                        "(function(){return window.LM_handleAndroidBack ? window.LM_handleAndroidBack() : 'native';})()",
+                        result -> {
+                            String trimmed = result != null ? result.replace("\"", "").trim() : "native";
+                            if ("handled".equals(trimmed)) {
+                                return;
+                            }
+                            if ("exit".equals(trimmed)) {
+                                long now = System.currentTimeMillis();
+                                if (now - lastBackPressMs < 2000L) {
+                                    finish();
+                                } else {
+                                    lastBackPressMs = now;
+                                    Toast.makeText(MainActivity.this, "Press back again to exit", Toast.LENGTH_SHORT).show();
+                                }
+                                return;
+                            }
+                            if (webView.canGoBack()) {
+                                webView.goBack();
+                            } else {
+                                finish();
+                            }
+                        }
+                );
             }
         });
 
@@ -1756,6 +1885,32 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void notifyAppReady() {
+            mainHandler.post(MainActivity.this::dismissNativeSplash);
+        }
+
+        @JavascriptInterface
+        public void setPullRefreshComplete() {
+            mainHandler.post(() -> {
+                if (swipeRefreshLayout != null && swipeRefreshLayout.isRefreshing()) {
+                    swipeRefreshLayout.setRefreshing(false);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void flushCookies() {
+            try {
+                CookieManager.getInstance().flush();
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public void setSystemBarTheme(boolean isDark) {
+            mainHandler.post(() -> applySystemBarTheme(isDark));
+        }
+
+        @JavascriptInterface
         public boolean isNativeMarketSupported() {
             return true;
         }
@@ -2603,10 +2758,193 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private int dpToPx(int dp) {
+        return Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, dp, getResources().getDisplayMetrics()
+        ));
+    }
+
+    private FrameLayout buildNativeSplashOverlay() {
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(Color.parseColor("#0A0F1A"));
+        overlay.setClickable(true);
+        overlay.setFocusable(true);
+
+        LinearLayout centerBox = new LinearLayout(this);
+        centerBox.setOrientation(LinearLayout.VERTICAL);
+        centerBox.setGravity(Gravity.CENTER);
+
+        ImageView logoView = new ImageView(this);
+        try {
+            Drawable appIcon = getPackageManager().getApplicationIcon(getApplicationInfo());
+            logoView.setImageDrawable(appIcon);
+        } catch (Exception ignored) {
+            logoView.setImageResource(R.mipmap.ic_launcher);
+        }
+        int logoSize = dpToPx(76);
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(logoSize, logoSize);
+        logoParams.bottomMargin = dpToPx(18);
+        centerBox.addView(logoView, logoParams);
+
+        TextView titleView = new TextView(this);
+        titleView.setText("LedgerMate");
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextColor(Color.parseColor("#F8FAFC"));
+        titleView.setGravity(Gravity.CENTER);
+        centerBox.addView(titleView);
+
+        TextView subPill = new TextView(this);
+        subPill.setText("SECURE FINANCE OS");
+        subPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        subPill.setTypeface(Typeface.DEFAULT_BOLD);
+        subPill.setTextColor(Color.parseColor("#10B981"));
+        subPill.setPadding(dpToPx(12), dpToPx(4), dpToPx(12), dpToPx(4));
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(Color.parseColor("#1810B981"));
+        pillBg.setCornerRadius(dpToPx(20));
+        pillBg.setStroke(dpToPx(1), Color.parseColor("#4410B981"));
+        subPill.setBackground(pillBg);
+        LinearLayout.LayoutParams pillParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        pillParams.topMargin = dpToPx(8);
+        pillParams.bottomMargin = dpToPx(24);
+        centerBox.addView(subPill, pillParams);
+
+        ProgressBar spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            spinner.setIndeterminateTintList(ColorStateList.valueOf(Color.parseColor("#10B981")));
+        }
+        int spinSize = dpToPx(28);
+        centerBox.addView(spinner, new LinearLayout.LayoutParams(spinSize, spinSize));
+
+        FrameLayout.LayoutParams boxParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+        );
+        overlay.addView(centerBox, boxParams);
+        return overlay;
+    }
+
+    private void dismissNativeSplash() {
+        if (splashDismissed || nativeSplashOverlay == null) return;
+        splashDismissed = true;
+        nativeSplashOverlay.animate()
+                .alpha(0f)
+                .scaleX(1.03f)
+                .scaleY(1.03f)
+                .setDuration(240)
+                .withEndAction(() -> {
+                    if (nativeSplashOverlay != null) {
+                        nativeSplashOverlay.setVisibility(View.GONE);
+                    }
+                })
+                .start();
+    }
+
+    private void applySystemBarTheme(boolean isDark) {
+        try {
+            int barColor = isDark ? Color.parseColor("#0A0F1A") : Color.parseColor("#F8FAFC");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                getWindow().setStatusBarColor(barColor);
+                getWindow().setNavigationBarColor(barColor);
+            }
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(!isDark);
+                controller.setAppearanceLightNavigationBars(!isDark);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private boolean isNetworkAvailable() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network nw = cm.getActiveNetwork();
+                if (nw == null) return false;
+                NetworkCapabilities caps = cm.getNetworkCapabilities(nw);
+                return caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+            } else {
+                NetworkInfo info = cm.getActiveNetworkInfo();
+                return info != null && info.isConnected();
+            }
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private boolean hasBundledIndex() {
+        if (cachedHasBundledIndex != null) return cachedHasBundledIndex;
+        try (InputStream is = getAssets().open("www/index.html")) {
+            cachedHasBundledIndex = true;
+        } catch (Exception e) {
+            cachedHasBundledIndex = false;
+        }
+        return cachedHasBundledIndex;
+    }
+
+    private WebResourceResponse serveBundledAssetIfAvailable(String rawUrl) {
+        if (rawUrl == null || !rawUrl.startsWith(APP_URL)) return null;
+        try {
+            Uri uri = Uri.parse(rawUrl);
+            String path = uri.getPath();
+            if (path == null) return null;
+            String prefix = "/LedgerMate/";
+            int idx = path.indexOf(prefix);
+            String rel = idx >= 0 ? path.substring(idx + prefix.length()) : "";
+            if (rel.isEmpty() || rel.endsWith("/")) rel = rel + "index.html";
+            if (rel.contains("..")) return null;
+
+            InputStream is = getAssets().open("www/" + rel);
+            String mime = guessAssetMimeType(rel);
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-cache");
+            return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, is);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String guessAssetMimeType(String path) {
+        String lower = path.toLowerCase();
+        if (lower.endsWith(".html")) return "text/html";
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".json") || lower.endsWith(".webmanifest")) return "application/json";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".ico")) return "image/x-icon";
+        if (lower.endsWith(".woff2")) return "font/woff2";
+        if (lower.endsWith(".woff")) return "font/woff";
+        return "application/octet-stream";
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();
         try {
+            mainHandler.removeCallbacksAndMessages(null);
             executorService.shutdown();
         } catch (Exception ignored) {}
     }

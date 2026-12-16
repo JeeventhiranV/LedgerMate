@@ -314,7 +314,7 @@
           <!-- ── Micro Status Matrix ── -->
           <div class="bank-profile-matrix">
             <div class="bpm-matrix-card" onclick="window.LM_ProfileModal.toggleSyncMode()" style="cursor:pointer;" title="${isStudy ? 'Pure Cloud Synced Database' : 'Tap to toggle Cloud Sync / Offline Mode'}">
-              <div class="bpm-matrix-icon" id="bpmSyncIcon">☁️</div>
+              <div class="bpm-matrix-icon" id="bpmSyncIcon">${window.LM_Icons?.badge ? window.LM_Icons.badge('cloud', { size: 16 }) : '☁️'}</div>
               <div class="bpm-matrix-info">
                 <div class="bpm-matrix-label" id="bpmSyncLabel">Cloud Sync</div>
                 <div class="bpm-matrix-val" id="bpmSyncStatus">Connected</div>
@@ -326,7 +326,7 @@
             </div>
 
             <div class="bpm-matrix-card" id="bpmCard2" onclick="window.LM_ProfileModal.handleCard2Click()" style="cursor:pointer;" title="${isStudy ? 'Current Active Daily Study Streak' : 'Tap to toggle amount privacy (mask balances)'}">
-              <div class="bpm-matrix-icon" id="bpmPrivacyIcon">${isStudy ? '🔥' : (isPrivacy ? '🙈' : '👁️')}</div>
+              <div class="bpm-matrix-icon" id="bpmPrivacyIcon">${window.LM_Icons?.badge ? window.LM_Icons.badge(isStudy ? 'flame' : 'eye', { size: 16 }) : (isStudy ? '🔥' : (isPrivacy ? '🙈' : '👁️'))}</div>
               <div class="bpm-matrix-info">
                 <div class="bpm-matrix-label" id="bpmCard2Label">${isStudy ? 'Study Streak' : 'Amount Privacy'}</div>
                 <div class="bpm-matrix-val" id="bpmPrivacyStatus">${isStudy ? '0 Days' : (isPrivacy ? 'Masked' : 'Visible')}</div>
@@ -338,7 +338,7 @@
             </div>
 
             <div class="bpm-matrix-card" onclick="window.LM_ProfileModal.toggleVaultLock()" style="cursor:pointer;" title="Tap to toggle Vault Lock PIN protection">
-              <div class="bpm-matrix-icon" id="bpmLockIcon">🔒</div>
+              <div class="bpm-matrix-icon" id="bpmLockIcon">${window.LM_Icons?.badge ? window.LM_Icons.badge('lock', { size: 16 }) : '🔒'}</div>
               <div class="bpm-matrix-info">
                 <div class="bpm-matrix-label">Vault Lock</div>
                 <div class="bpm-matrix-val" id="bpmLockStatus">Protected</div>
@@ -355,7 +355,7 @@
             <div class="bpm-group-title">SECURITY &amp; VAULT ACCESS</div>
             
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.openMfaModal()">
-              <span class="bpm-row-icon">📱</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('smartphone', { size: 15 }) : '📱'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">Two-Factor Authentication (2FA / MFA)</div>
                 <div class="bpm-row-desc" id="bpmMfaDesc">Microsoft / Google Authenticator (TOTP)</div>
@@ -364,7 +364,7 @@
             </button>
 
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.openSecurity()">
-              <span class="bpm-row-icon">🛡️</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('shield-check', { size: 15 }) : '🛡️'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">App Security &amp; Biometrics (Optional)</div>
                 <div class="bpm-row-desc">Enable optional PIN code, fingerprint unlock &amp; lock timeout</div>
@@ -373,7 +373,7 @@
             </button>
 
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.openCredentials()">
-              <span class="bpm-row-icon">🔐</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('lock', { size: 15 }) : '🔐'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">Encrypted Credentials Vault</div>
                 <div class="bpm-row-desc">Zero-knowledge password &amp; secret manager</div>
@@ -387,7 +387,7 @@
 
             <!-- ON/OFF Theme Interface Row -->
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.toggleTheme()">
-              <span class="bpm-row-icon" id="bpmThemeIcon">🌙</span>
+              <span class="bpm-row-icon" id="bpmThemeIcon">${window.LM_Icons?.badge ? window.LM_Icons.badge('sun-moon', { size: 15 }) : '🌙'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">Theme Interface</div>
                 <div class="bpm-row-desc" id="bpmThemeDesc">Dark Palette · High Contrast</div>
@@ -404,7 +404,7 @@
             <div class="bpm-group-title">SYSTEM &amp; ADMINISTRATION</div>
 
             <button class="bpm-action-row" id="bpmAdminBtn" onclick="window.LM_ProfileModal.openAdmin()">
-              <span class="bpm-row-icon">👑</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('award', { size: 15 }) : '👑'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">Admin Command Center</div>
                 <div class="bpm-row-desc">User approvals, access control &amp; system settings</div>
@@ -419,7 +419,7 @@
             <div class="bpm-group-title">CLOUD SYNC &amp; UPDATES</div>
 
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.triggerStudyCloudSync()">
-              <span class="bpm-row-icon">☁️</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('cloud', { size: 15 }) : '☁️'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">Study Cloud Database Sync</div>
                 <div class="bpm-row-desc" id="bpmStudySyncDesc">538+ question progress synced to Supabase</div>
@@ -428,7 +428,7 @@
             </button>
 
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.checkUpdates()">
-              <span class="bpm-row-icon" id="bpmUpdateIcon">🔄</span>
+              <span class="bpm-row-icon" id="bpmUpdateIcon">${window.LM_Icons?.badge ? window.LM_Icons.badge('refresh-cw', { size: 15 }) : '🔄'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">App Version &amp; Updates</div>
                 <div class="bpm-row-desc" id="bpmVersionDesc">Version v1.0.0</div>
@@ -442,7 +442,7 @@
             <div class="bpm-group-title">DATA BACKUP &amp; STORAGE</div>
 
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.manageLocalBackup()">
-              <span class="bpm-row-icon">💾</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('package', { size: 15 }) : '💾'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">Auto Backup &amp; Storage</div>
                 <div class="bpm-row-desc" id="bpmLocalBackupDesc">Automated snapshots · 30-day retention &amp; 100 max cap</div>
@@ -451,7 +451,7 @@
             </button>
 
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.checkUpdates()">
-              <span class="bpm-row-icon">🔄</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('refresh-cw', { size: 15 }) : '🔄'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">App Version &amp; Updates</div>
                 <div class="bpm-row-desc" id="bpmFinanceVersionDesc">Version v1.0.0</div>
@@ -460,7 +460,7 @@
             </button>
 
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.exportBackup()">
-              <span class="bpm-row-icon">📤</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('upload', { size: 15 }) : '📤'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">Export Vault Backup</div>
                 <div class="bpm-row-desc">Download complete JSON/CSV financial records</div>
@@ -469,7 +469,7 @@
             </button>
 
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.importBackup()">
-              <span class="bpm-row-icon">📥</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('download', { size: 15 }) : '📥'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">Restore / Import Data</div>
                 <div class="bpm-row-desc">Import financial backup files into vault</div>
@@ -483,7 +483,7 @@
             <div class="bpm-group-title">HELP, FAQ &amp; FEEDBACK</div>
 
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.openFAQ()">
-              <span class="bpm-row-icon">❓</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('help-circle', { size: 15 }) : '❓'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">Knowledge Base &amp; FAQ</div>
                 <div class="bpm-row-desc">Module guides: Transactions, Loans, Wealth, Stocks, Gold &amp; more</div>
@@ -492,7 +492,7 @@
             </button>
 
             <button class="bpm-action-row" onclick="window.LM_ProfileModal.openFeedback()">
-              <span class="bpm-row-icon">💬</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('message-square', { size: 15 }) : '💬'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title">Reviews, Suggestions &amp; Complaints</div>
                 <div class="bpm-row-desc">Share feedback, report issues &amp; discuss with community</div>
@@ -504,7 +504,7 @@
           <!-- ── Sign Out ── -->
           <div class="bpm-section-group bpm-danger-group">
             <button class="bpm-action-row bpm-signout-btn" onclick="window.LM_ProfileModal.signOut()">
-              <span class="bpm-row-icon">🚪</span>
+              <span class="bpm-row-icon">${window.LM_Icons?.badge ? window.LM_Icons.badge('log-out', { size: 15 }) : '🚪'}</span>
               <div class="bpm-row-text">
                 <div class="bpm-row-title" style="color:var(--rose,#f43f5e);">Sign Out of Vault</div>
                 <div class="bpm-row-desc">Securely lock session &amp; sign out</div>
@@ -571,7 +571,10 @@
 
     // Matrix status
     const syncIcon = document.getElementById('bpmSyncIcon');
-    if (syncIcon) syncIcon.textContent = isOffline ? '💾' : '☁️';
+    if (syncIcon) {
+      if (window.LM_Icons?.badge) syncIcon.innerHTML = window.LM_Icons.badge(isOffline ? 'package' : 'cloud', { size: 16 });
+      else syncIcon.textContent = isOffline ? '💾' : '☁️';
+    }
 
     const syncLabel = document.getElementById('bpmSyncLabel');
     if (syncLabel) syncLabel.textContent = isOffline ? 'Offline Mode' : 'Cloud Sync';
@@ -610,13 +613,19 @@
       } catch(e) {}
       if (card2Label) card2Label.textContent = 'Study Streak';
       if (card2Val) card2Val.textContent = streak + (streak === 1 ? ' Day' : ' Days');
-      if (card2Icon) card2Icon.textContent = '🔥';
+      if (card2Icon) {
+        if (window.LM_Icons?.badge) card2Icon.innerHTML = window.LM_Icons.badge('flame', { size: 16 });
+        else card2Icon.textContent = '🔥';
+      }
       if (card2Switch) card2Switch.classList.toggle('active', streak > 0);
       if (card2SwitchText) card2SwitchText.textContent = streak > 0 ? 'Active' : 'Inactive';
     } else {
       if (card2Label) card2Label.textContent = 'Amount Privacy';
       if (card2Val) card2Val.textContent = isPrivacy ? 'Masked' : 'Visible';
-      if (card2Icon) card2Icon.textContent = isPrivacy ? '🙈' : '👁️';
+      if (card2Icon) {
+        if (window.LM_Icons?.badge) card2Icon.innerHTML = window.LM_Icons.badge(isPrivacy ? 'lock' : 'eye', { size: 16, tone: isPrivacy ? 'amber' : 'violet' });
+        else card2Icon.textContent = isPrivacy ? '🙈' : '👁️';
+      }
       if (card2Switch) card2Switch.classList.toggle('active', isPrivacy);
       if (card2SwitchText) card2SwitchText.textContent = isPrivacy ? 'ON' : 'OFF';
     }
@@ -626,7 +635,10 @@
     if (lockStatus) lockStatus.textContent = isLock ? 'Protected' : 'Off';
 
     const lockIcon = document.getElementById('bpmLockIcon');
-    if (lockIcon) lockIcon.textContent = isLock ? '🔒' : '🔓';
+    if (lockIcon) {
+      if (window.LM_Icons?.badge) lockIcon.innerHTML = window.LM_Icons.badge(isLock ? 'shield-check' : 'lock', { size: 16, tone: isLock ? 'emerald' : 'amber' });
+      else lockIcon.textContent = isLock ? '🔒' : '🔓';
+    }
 
     const lockSwitch = document.getElementById('bpmLockSwitch');
     const lockSwitchText = document.getElementById('bpmLockSwitchText');
@@ -648,7 +660,10 @@
     }
 
     const themeIcon = document.getElementById('bpmThemeIcon');
-    if (themeIcon) themeIcon.textContent = isDark ? '🌙' : '☀️';
+    if (themeIcon) {
+      if (window.LM_Icons?.badge) themeIcon.innerHTML = window.LM_Icons.badge('sun-moon', { size: 15, tone: isDark ? 'indigo' : 'amber' });
+      else themeIcon.textContent = isDark ? '🌙' : '☀️';
+    }
 
     const themeDesc = document.getElementById('bpmThemeDesc');
     if (themeDesc) {

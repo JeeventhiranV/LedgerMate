@@ -17,6 +17,24 @@
   let _isLoggingOut = false;
   let _refreshSessionPromise = null;
 
+  function _isMobileOrApk() {
+    try {
+      if (typeof window !== 'undefined' && window.AndroidBridge &&
+          typeof window.AndroidBridge.isNativeApp === 'function' &&
+          window.AndroidBridge.isNativeApp()) {
+        return true;
+      }
+      if (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) {
+        return true;
+      }
+      if (typeof window !== 'undefined' && window.matchMedia &&
+          window.matchMedia('(max-width: 900px) and (pointer: coarse)').matches) {
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   function _purgeSupabaseStorage() {
     try {
       [window.localStorage, window.sessionStorage].forEach(store => {
@@ -172,6 +190,8 @@
       loginAt        : Date.now()
     };
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    try { localStorage.setItem('lm_keep_signed_in', '1'); } catch (e) {}
+    try { window.AndroidBridge?.flushCookies?.(); } catch (e) {}
     return session;
   }
 
@@ -1338,16 +1358,18 @@
   }
 
   /* ══════════════════════════════════════════════════════
-     SESSION INACTIVITY TIMEOUT (30 min)
+     SESSION INACTIVITY TIMEOUT (Disabled on Mobile / APK; opt-in on Desktop)
   ══════════════════════════════════════════════════════ */
-  const INACTIVITY_MS_DEFAULT = 30 * 60 * 1000;
+  const INACTIVITY_MS_DEFAULT = null; // Never auto-logout unexpectedly unless explicitly configured
   let _inactivityTimer = null;
 
   function getInactivityMs() {
-    if (window._LM_InactivityOverride === null) return null; // never timeout
+    // Persistent session guarantee on Mobile & Android APK: never auto-logout
+    if (_isMobileOrApk()) return null;
+    if (window._LM_InactivityOverride === null) return null;
     if (window._LM_InactivityOverride > 0) return window._LM_InactivityOverride;
     const mins = window.state?.settings?.sessionTimeoutMins;
-    if (mins === 0 || mins === null) return null;
+    if (mins === 0 || mins === null || mins === undefined) return INACTIVITY_MS_DEFAULT;
     return (mins > 0 ? mins * 60 * 1000 : INACTIVITY_MS_DEFAULT);
   }
 
@@ -1357,9 +1379,19 @@
     const ms = getInactivityMs();
     if (!ms) return; // timeout disabled
     _inactivityTimer = setTimeout(() => {
-      if (isLoggedIn()) {
-        alert('You have been logged out due to inactivity.');
-        logout();
+      if (isLoggedIn() && !_isMobileOrApk()) {
+        if (window.LM_Dialog?.confirm) {
+          window.LM_Dialog.confirm('Your desktop session timed out due to inactivity. Lock app instead or sign out?', {
+            title: 'Session Idle',
+            confirmText: 'Stay Signed In',
+            cancelText: 'Sign Out'
+          }).then((stay) => {
+            if (stay) resetInactivityTimer();
+            else logout();
+          });
+        } else {
+          logout();
+        }
       }
     }, ms);
   }
@@ -1442,14 +1474,13 @@
                 const profErr = profRes.error;
                 if (profErr && profErr.code !== 'PGRST116' && !profile) {
                   console.warn('[Auth] Background profile validation transient error (keeping session):', profErr.message || profErr);
-                } else if (!profile || !profile.active) {
+                } else if (profile && profile.active === false) {
                   try { await _withTimeout(sbBg.auth.signOut({ scope: 'local' }), 1500); } catch (e) {}
                   clearSession();
                   _purgeSupabaseStorage();
-                  var _msgCode   = profile ? 'pending' : 'noprofile';
-                  window.location.replace(_resolveAppPageUrl('login.html?action=logout&msg=' + _msgCode));
+                  window.location.replace(_resolveAppPageUrl('login.html?action=logout&msg=pending'));
                   return;
-                } else {
+                } else if (profile && profile.active) {
                   const refreshedUser = {
                     id             : sbSession.user.id,
                     username       : sbSession.user.email,
@@ -1493,6 +1524,7 @@
       if (sbSession) {
         const sbUser = sbSession.user;
         let profile = null;
+        let profTimedOutOrErr = false;
         try {
           const profRes = await _withTimeout(
             sbCold
@@ -1502,26 +1534,40 @@
               .single(),
             4000
           );
-          if (profRes && !profRes.__timedOut) profile = profRes.data;
-        } catch {}
+          if (profRes && profRes.__timedOut) {
+            profTimedOutOrErr = true;
+          } else if (profRes) {
+            if (profRes.error && profRes.error.code !== 'PGRST116' && !profRes.data) profTimedOutOrErr = true;
+            profile = profRes.data;
+          }
+        } catch {
+          profTimedOutOrErr = true;
+        }
 
-        if (!profile || !profile.active) {
+        if (profile && profile.active === false) {
           if (sbCold && sbCold.auth) {
             try { await _withTimeout(sbCold.auth.signOut({ scope: 'local' }), 1500); } catch (e) {}
           }
           clearSession();
-          var _msgCode   = profile ? 'pending' : 'noprofile';
-          window.location.replace(_resolveAppPageUrl('login.html?action=logout&msg=' + _msgCode));
+          window.location.replace(_resolveAppPageUrl('login.html?action=logout&msg=pending'));
+          _bindLoginForm();
+        } else if (!profile && !profTimedOutOrErr) {
+          if (sbCold && sbCold.auth) {
+            try { await _withTimeout(sbCold.auth.signOut({ scope: 'local' }), 1500); } catch (e) {}
+          }
+          clearSession();
+          window.location.replace(_resolveAppPageUrl('login.html?action=logout&msg=noprofile'));
           _bindLoginForm();
         } else {
+          const fallbackName = sbUser.user_metadata?.full_name || sbUser.user_metadata?.name || (sbUser.email ? sbUser.email.split('@')[0] : 'User');
           const user = {
             id             : sbUser.id,
             username       : sbUser.email,
-            displayName    : profile.display_name || sbUser.email.split('@')[0],
-            role           : profile.role || 'user',
+            displayName    : (profile && profile.display_name) || fallbackName,
+            role           : (profile && profile.role) || 'user',
             email          : sbUser.email,
-            active         : profile.active,
-            allowedModules : profile.allowed_modules || []
+            active         : profile ? profile.active : true,
+            allowedModules : (profile && profile.allowed_modules) || []
           };
           const session = setSession(user);
           _setCloudSessionValid(true, { userId: user.id });
@@ -1550,16 +1596,32 @@
       }
     }
 
-    /* ── Cross-tab sign-out & token sync ─────────────────── */
+    /* ── Cross-tab sign-out & token sync (never auto-logout local session on transient token drop) ── */
     if (typeof _supabase !== 'undefined' && _supabase?.auth) {
       _supabase.auth.onAuthStateChange(function (event, sess) {
         if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && sess && sess.user) {
           _setCloudSessionValid(true, { userId: sess.user.id });
+          try { window.AndroidBridge?.flushCookies?.(); } catch (e) {}
         }
         if (event === 'SIGNED_OUT') {
-          _setCloudSessionValid(false, { reason: 'signed-out' });
-          if (isLoggedIn()) logout();
+          _setCloudSessionValid(false, { reason: 'auth-required' });
+          // Only perform full wipe/redirect if the user explicitly initiated Sign Out
+          if (_isLoggingOut && isLoggedIn()) logout();
         }
+      });
+    }
+
+    /* ── Silent Cloud Token Recovery on Mobile Resume / Reconnect ── */
+    if (!window._lmCloudResumeRecoveryBound) {
+      window._lmCloudResumeRecoveryBound = true;
+      const _attemptSilentCloudRecovery = () => {
+        if (_isLoggingOut || !isLoggedIn() || _cloudSessionValid !== false) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        ensureValidCloudSession(false).catch(() => {});
+      };
+      window.addEventListener('online', _attemptSilentCloudRecovery);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') _attemptSilentCloudRecovery();
       });
     }
   }
@@ -1572,6 +1634,7 @@
     login,
     logout,
     isLoggedIn,
+    isMobileOrApk: _isMobileOrApk,
     isCloudSessionValid,
     ensureValidCloudSession,
     purgeSupabaseStorage: _purgeSupabaseStorage,

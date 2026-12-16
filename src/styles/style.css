@@ -7371,7 +7371,77 @@ footer span { color: var(--teal); font-weight: 600; }
 .tx-actions button.splitTx:hover { color: #a78bfa; border-color: #a78bfa; }
 .tx-actions button.delTx:hover { color: var(--rose); border-color: var(--rose); }
 
+/* ── Native APK Shell Overrides (Eliminate Web Browser Artifacts) ── */
+html.lm-native-apk,
+html.lm-native-apk body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+html.lm-native-apk #lmPageLoader,
+html.lm-native-apk #pageLoadBar,
+html.lm-native-apk #scrollProgressBar,
+html.lm-native-apk .pwa-install-trigger,
+html.lm-native-apk #pwaInstallBtn,
+html.lm-native-apk .srch-kbd,
+html.lm-native-apk .sidebar-footer {
+  display: none !important;
+}
+html.lm-native-apk button,
+html.lm-native-apk a,
+html.lm-native-apk nav,
+html.lm-native-apk header,
+html.lm-native-apk .kpi-card,
+html.lm-native-apk .tx-card,
+html.lm-native-apk .mod-card,
+html.lm-native-apk .cc-card-item,
+html.lm-native-apk .bnav-item,
+html.lm-native-apk .dash-action-btn,
+html.lm-native-apk .dash-telem-item {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+html.lm-native-apk input,
+html.lm-native-apk textarea,
+html.lm-native-apk select,
+html.lm-native-apk [contenteditable="true"],
+html.lm-native-apk .selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}
 
-
-
+/* ── App-Grade Shimmer Skeletons & Native Page Transitions ── */
+@keyframes lmShimmerWave {
+  0% { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+.lm-skeleton {
+  background: linear-gradient(90deg, rgba(255,255,255,0.04) 20%, rgba(255,255,255,0.11) 50%, rgba(255,255,255,0.04) 80%);
+  background-size: 200% 100%;
+  animation: lmShimmerWave 1.35s ease-in-out infinite;
+  border-radius: 10px;
+}
+[data-theme="light"] .lm-skeleton {
+  background: linear-gradient(90deg, rgba(15,23,42,0.05) 20%, rgba(15,23,42,0.11) 50%, rgba(15,23,42,0.05) 80%);
+  background-size: 200% 100%;
+}
+.lm-skel-card {
+  height: 92px;
+  border-radius: 14px;
+  border: 1px solid var(--border, rgba(255,255,255,0.07));
+}
+.lm-skel-row {
+  height: 54px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(255,255,255,0.06));
+}
+@keyframes lmNativePageIn {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.page-enter {
+  animation: lmNativePageIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
 

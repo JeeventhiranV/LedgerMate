@@ -5491,6 +5491,7 @@ function onKpiRangeChange(e) {
   /* Apply immediately to both html and body */
   document.documentElement.setAttribute('data-theme', newTheme);
   document.body.setAttribute('data-theme', newTheme);
+  try { window.AndroidBridge?.setSystemBarTheme?.(newTheme === 'dark'); } catch (e) {}
 
   /* Keep BOTH settings objects in sync (module-level + state) */
   settings.theme = newTheme;

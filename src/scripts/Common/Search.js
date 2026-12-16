@@ -3,70 +3,70 @@
 
   const STORES = [
     {
-      key: 'transactions', icon: '💳', label: 'Transactions', page: 'transactions',
+      key: 'transactions', icon: '💳', ico: 'transactions', label: 'Transactions', page: 'transactions',
       maxResults: 6,
       match: (r, q) => hit(r, q, ['category','note','type','payee','description','tag']),
       title: r => r.payee || r.description || r.category || r.type || 'Transaction',
       sub:   r => `₹${fmt(r.amount)} · ${r.category || ''} · ${r.date || ''}`,
     },
     {
-      key: 'budgets', icon: '📊', label: 'Budgets', page: 'budgets',
+      key: 'budgets', icon: '📊', ico: 'pie-chart', label: 'Budgets', page: 'budgets',
       maxResults: 4,
       match: (r, q) => hit(r, q, ['category','name','label']),
       title: r => r.category || r.name || r.label || 'Budget',
       sub:   r => `Limit ₹${fmt(r.limit || r.amount)} · ${r.period || 'monthly'}`,
     },
     {
-      key: 'loans', icon: '🏦', label: 'Loans', page: 'loans',
+      key: 'loans', icon: '🏦', ico: 'landmark', label: 'Loans', page: 'loans',
       maxResults: 4,
       match: (r, q) => hit(r, q, ['name','lender','purpose','type','bank']),
       title: r => r.name || r.lender || r.bank || 'Loan',
       sub:   r => `₹${fmt(r.principal || r.amount || r.totalAmount)} · ${r.lender || ''}`,
     },
     {
-      key: 'goals', icon: '🎯', label: 'Savings Goals', page: 'savings-goals',
+      key: 'goals', icon: '🎯', ico: 'target', label: 'Savings Goals', page: 'savings-goals',
       maxResults: 4,
       match: (r, q) => hit(r, q, ['name','description','category','label']),
       title: r => r.name || r.label || 'Goal',
       sub:   r => `₹${fmt(r.saved || r.current || 0)} / ₹${fmt(r.target || r.amount || 0)}`,
     },
     {
-      key: 'reminders', icon: '🔔', label: 'Reminders', page: 'notifications',
+      key: 'reminders', icon: '🔔', ico: 'bell', label: 'Reminders', page: 'notifications',
       maxResults: 4,
       match: (r, q) => hit(r, q, ['title','note','tag','category']),
       title: r => r.title || 'Reminder',
       sub:   r => `${r.dueDate || 'No date'} · ${r.priority || 'medium'}`,
     },
     {
-      key: 'notes', icon: '📝', label: 'Notes', page: 'notes',
+      key: 'notes', icon: '📝', ico: 'note', label: 'Notes', page: 'notes',
       maxResults: 4,
       match: (r, q) => hit(r, q, ['title','content','body','text','preview']),
       title: r => r.title || 'Note',
       sub:   r => ((r.content || r.body || r.text || r.preview || '').slice(0, 70)) || '',
     },
     {
-      key: 'subscriptions', icon: '🔄', label: 'Subscriptions', page: 'subscriptions',
+      key: 'subscriptions', icon: '🔄', ico: 'repeat', label: 'Subscriptions', page: 'subscriptions',
       maxResults: 4,
       match: (r, q) => hit(r, q, ['name','category','vendor','service']),
       title: r => r.name || r.vendor || r.service || 'Subscription',
       sub:   r => `₹${fmt(r.amount)} / ${r.cycle || r.frequency || 'month'}`,
     },
     {
-      key: 'investments', icon: '📈', label: 'Investments', page: 'investments',
+      key: 'investments', icon: '📈', ico: 'trending-up', label: 'Investments', page: 'investments',
       maxResults: 4,
       match: (r, q) => hit(r, q, ['name','type','broker','symbol','scheme']),
       title: r => r.name || r.symbol || r.scheme || 'Investment',
       sub:   r => `${r.type || ''} · ₹${fmt(r.currentValue || r.invested || r.amount || 0)}`,
     },
     {
-      key: 'fd_rd', icon: '🏛️', label: 'FD / RD', page: 'investments',
+      key: 'fd_rd', icon: '🏛️', ico: 'shield', label: 'FD / RD', page: 'investments',
       maxResults: 3,
       match: (r, q) => hit(r, q, ['bankName','label','type','bank']),
       title: r => r.label || r.bankName || r.bank || 'FD/RD',
       sub:   r => `₹${fmt(r.principal || r.amount || 0)} · ${r.bankName || r.bank || ''}`,
     },
     {
-      key: 'tx_templates', icon: '📋', label: 'Templates', page: 'templates',
+      key: 'tx_templates', icon: '📋', ico: 'template', label: 'Templates', page: 'templates',
       maxResults: 3,
       match: (r, q) => hit(r, q, ['name','category','note','description']),
       title: r => r.name || 'Template',
@@ -171,15 +171,18 @@
     _activeIdx = -1;
 
     let idx = 0;
-    res.innerHTML = groups.map(({ store, hits }) => `
+    res.innerHTML = groups.map(({ store, hits }) => {
+      const grpIco = window.LM_Icons?.svg ? window.LM_Icons.svg(store.ico, { size: 13 }) : store.icon;
+      const itemIco = window.LM_Icons?.badge ? window.LM_Icons.badge(store.ico, { size: 15 }) : store.icon;
+      return `
       <div class="srch-group">
-        <div class="srch-group-label">${store.icon} ${store.label} <span class="srch-group-count">${hits.length}</span></div>
+        <div class="srch-group-label">${grpIco} ${store.label} <span class="srch-group-count">${hits.length}</span></div>
         ${hits.map(r => {
           const i = idx++;
           const title = store.title(r) || '';
           const sub   = store.sub(r)   || '';
           return `<div class="srch-item" data-idx="${i}" data-page="${store.page}">
-            <div class="srch-item-icon">${store.icon}</div>
+            <div class="srch-item-icon">${itemIco}</div>
             <div class="srch-item-body">
               <div class="srch-item-title">${hl(title, q)}</div>
               ${sub ? `<div class="srch-item-sub">${sub}</div>` : ''}
@@ -187,8 +190,8 @@
             <span class="srch-item-badge">${store.label}</span>
           </div>`;
         }).join('')}
-      </div>`
-    ).join('');
+      </div>`;
+    }).join('');
 
     res.querySelectorAll('.srch-item').forEach(el => {
       el.addEventListener('click', () => selectItem(el.dataset.page));

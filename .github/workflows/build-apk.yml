@@ -51,6 +51,25 @@ jobs:
       - name: 🐘 Setup Gradle
         uses: gradle/actions/setup-gradle@v3
 
+      - name: 📦 Bundle Offline-First Web Shell Into Android Assets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON: ${{ secrets.SUPABASE_ANON }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          GITHUB_RUN_NUMBER: ${{ steps.build_ver.outputs.build_number }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 .github/scripts/gen_config.py || true
+          WWW_DIR="android/app/src/main/assets/www"
+          rm -rf "$WWW_DIR"
+          mkdir -p "$WWW_DIR"
+          for item in index.html login.html manifest.json service-worker.js favicon.ico src assets study auth; do
+            if [ -e "$item" ]; then
+              cp -r "$item" "$WWW_DIR/"
+            fi
+          done
+          rm -f "$WWW_DIR/auth/"*.sql
+
       - name: 🔨 Build APKs with Gradle Wrapper
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

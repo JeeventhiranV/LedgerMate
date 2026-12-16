@@ -3,10 +3,10 @@
 ════════════════════════════════════════════════════════════ */
 
 const DD_META = {
-  accounts:    { label: 'Accounts',           icon: '🏦', color: 'var(--blue)' },
-  categories:  { label: 'Categories',         icon: '📂', color: 'var(--violet)' },
-  persons:     { label: 'Persons (Loans)',     icon: '👤', color: 'var(--teal)' },
-  recurrences: { label: 'Recurrence Types',   icon: '🔁', color: 'var(--gold)' }
+  accounts:    { label: 'Accounts',           icon: '🏦', ico: 'landmark', color: 'var(--blue)' },
+  categories:  { label: 'Categories',         icon: '📂', ico: 'tag',      color: 'var(--violet)' },
+  persons:     { label: 'Persons (Loans)',     icon: '👤', ico: 'users',    color: 'var(--teal)' },
+  recurrences: { label: 'Recurrence Types',   icon: '🔁', ico: 'repeat',   color: 'var(--gold)' }
 };
 
 function renderDropdownManager() {
@@ -43,8 +43,8 @@ function renderDropdownManager() {
                         title="${isDefault ? 'Remove default' : 'Set as default'}">
                   ${isDefault ? '⭐' : '☆'}
                 </button>
-                <button class="dd-btn dd-edit" data-key="${arrKey}" data-idx="${idx}" title="Rename">✏️</button>
-                <button class="dd-btn dd-del dd-del-btn" data-key="${arrKey}" data-idx="${idx}" title="Delete">🗑️</button>
+                <button class="dd-btn dd-edit" data-key="${arrKey}" data-idx="${idx}" title="Rename">${window.LM_Icons?.svg ? window.LM_Icons.svg('pencil', { size: 13 }) : '✏️'}</button>
+                <button class="dd-btn dd-del dd-del-btn" data-key="${arrKey}" data-idx="${idx}" title="Delete">${window.LM_Icons?.svg ? window.LM_Icons.svg('trash', { size: 13 }) : '🗑️'}</button>
               </div>
             </div>`;
         }).join('')
@@ -53,7 +53,7 @@ function renderDropdownManager() {
     return `
       <div class="dd-section">
         <div class="dd-section-header">
-          <span class="dd-section-icon" style="background:${meta.color}20;color:${meta.color};">${meta.icon}</span>
+          <span class="dd-section-icon" style="background:${meta.color}20;color:${meta.color};">${window.LM_Icons?.svg ? window.LM_Icons.svg(meta.ico, { size: 15 }) : meta.icon}</span>
           <span class="dd-section-label">${meta.label}</span>
           <span class="dd-section-count">${items.length}</span>
         </div>

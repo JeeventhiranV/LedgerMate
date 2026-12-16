@@ -193,6 +193,10 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(typeof window.LM_Icons.hydrate === 'function', 'LM_Icons.hydrate must be exported');
     const brandSvg = window.LM_Icons.svg('brand', { size: 24 });
     assert(brandSvg.includes('<svg') && brandSvg.includes('lmBrandGrad'), 'Brand SVG must render valid gradient SVG');
+    ['dashboard', 'transactions', 'credit-card', 'loans', 'scan', 'dice', 'chevron-right', 'more'].forEach(ico => {
+      const s = window.LM_Icons.svg(ico, { size: 18 });
+      assert(s.includes('<svg') && s.includes('lm-ico-duotone') && !s.includes('lm-ico-emoji'), `${ico} must render multi-tone color SVG vector rather than raw Unicode emoji`);
+    });
     const badgeHtml = window.LM_Icons.badge('credit-card', { size: 16 });
     assert(badgeHtml.includes('lm-ico-badge') && badgeHtml.includes('lm-tone-') && badgeHtml.includes('lm-anim-'), 'LM_Icons.badge must apply tone and animation classes');
 
@@ -313,6 +317,11 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(indexHtml.includes('id="bnav-more"') && indexHtml.includes('data-lm-icon="menu"'), 'Bottom nav More tab must use staggered menu drawer icon');
     const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
     assert(commonCode.includes('isInvertedGivenDisbursement'), 'Common.js must heal historical inverted loan disbursement transactions on load');
+
+    assert(indexHtml.includes('lm-native-apk') && indexHtml.includes('LM_handleAndroidBack') && indexHtml.includes('LM_triggerNativePullRefresh'), 'index.html must expose native APK back-stack, pull-refresh & class hooks');
+    assert(indexHtml.includes('lm-skel-card'), 'index.html must include initial skeleton placeholders');
+    const mainActivityJava = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/MainActivity.java'), 'utf8');
+    assert(mainActivityJava.includes('SwipeRefreshLayout') && mainActivityJava.includes('notifyAppReady') && mainActivityJava.includes('serveBundledAssetIfAvailable'), 'MainActivity.java must implement native splash overlay, SwipeRefreshLayout & bundled offline fallback');
   });
 
   suite.summary();

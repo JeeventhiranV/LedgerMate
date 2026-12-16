@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
-<script>(function(){try{var k=['ledgerMate_theme','prep_theme','sr_theme','dsa_theme','ql_theme','react_prep_theme','theme'];for(var i=0;i<k.length;i++){var t=localStorage.getItem(k[i]);if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);break;}}}catch(e){}})();</script>
+<script>(function(){try{var k=['ledgerMate_theme','prep_theme','sr_theme','dsa_theme','ql_theme','react_prep_theme','theme'];for(var i=0;i<k.length;i++){var t=localStorage.getItem(k[i]);if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);break;}}if(window.AndroidBridge&&typeof window.AndroidBridge.isNativeApp==='function'&&window.AndroidBridge.isNativeApp()){document.documentElement.classList.add('lm-native-apk');window.AndroidBridge.setSystemBarTheme&&window.AndroidBridge.setSystemBarTheme(document.documentElement.getAttribute('data-theme')!=='light');}}catch(e){}})();</script>
+<style>html.lm-native-apk #lmPageLoader{display:none!important;}html.lm-native-apk body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;}</style>
 <title>LedgerMate · Secure Gateway</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -1278,6 +1279,7 @@ body {
         if (l && l.parentNode) l.parentNode.removeChild(l);
       }, 550);
     }
+    try { window.AndroidBridge && window.AndroidBridge.notifyAppReady && window.AndroidBridge.notifyAppReady(); } catch (e) {}
   }
 
   function selectApp(key) {
@@ -1494,9 +1496,8 @@ body {
         }));
       }
     } catch (e) {
-      showMsg('signinMsg', 'Unable to verify account status. Please check your connection and try again.', 'error');
-      try { await _supabase.auth.signOut({ scope: 'local' }); } catch (_) {}
-      _purgeAuthStorage();
+      // Offline / flaky network check: preserve valid local session if already signed in
+      showMsg('signinMsg', 'Unable to verify account online right now. Please check your connection.', 'error');
       setLoading(document.getElementById('signinBtn'), false, BTN_SIGNIN_HTML);
       _dismissLoader();
       return;
@@ -1689,7 +1690,14 @@ body {
             await checkProfileAndRedirect(sess.user.id);
             return;
           } else {
-            _purgeAuthStorage();
+            // Keep lm_session intact for offline APK continuity; only prompt re-auth if no cached session exists
+            try {
+              var existingCached = JSON.parse(localStorage.getItem('lm_session') || 'null');
+              if (existingCached && existingCached.userId && !_isLogout) {
+                redirect();
+                return;
+              }
+            } catch (e) {}
           }
         }
       } catch (e) {}
