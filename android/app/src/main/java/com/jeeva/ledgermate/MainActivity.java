@@ -1052,7 +1052,6 @@ public class MainActivity extends AppCompatActivity {
         }
 
         // Handle deep link / OAuth redirect URL from scheme or app link
-        Uri data = intent.getData();
         if (data != null) {
             String dataUrl = data.toString();
             boolean isOAuthRedirect = dataUrl.contains("access_token=")
