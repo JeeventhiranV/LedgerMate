@@ -4052,112 +4052,84 @@ async function fullImportJSONText(txt, source = "Unknown"){
       console.warn('[LM] Warning during clearAllStores:', clearErr);
     }
 
-    /* 2. Isolated helper for list stores: item failure never aborts other items or stores */
+    /* 2. Isolated parallel helper for list stores: preserves StorePatch hooks while batching writes */
     const safePutList = async (storeName, list) => {
       if (!Array.isArray(list) || list.length === 0) return 0;
+      const valid = list.filter(item => item && typeof item === 'object');
+      if (!valid.length) return 0;
       let count = 0;
-      for (const item of list) {
-        if (!item || typeof item !== 'object') continue;
-        try {
-          await put(storeName, item);
-          count++;
-        } catch (itemErr) {
-          console.warn(`[LM] Failed importing record into ${storeName}:`, itemErr, item);
-        }
+      const CHUNK = 100;
+      for (let i = 0; i < valid.length; i += CHUNK) {
+        const res = await Promise.allSettled(valid.slice(i, i + CHUNK).map(item => put(storeName, item)));
+        res.forEach((r, idx) => {
+          if (r.status === 'fulfilled') count++;
+          else console.warn(`[LM] Failed importing record into ${storeName}:`, r.reason, valid[i + idx]);
+        });
       }
       return count;
     };
 
-    /* 3. Core transactions, budgets, loans, and reminders */
-    try { await safePutList('transactions', data.transactions); } catch (e) { console.warn('[LM] Error importing transactions:', e); }
-    try { await safePutList('budgets', data.budgets); } catch (e) { console.warn('[LM] Error importing budgets:', e); }
-    try { await safePutList('loans', data.loans); } catch (e) { console.warn('[LM] Error importing loans:', e); }
-    try { await safePutList('reminders', data.reminders); } catch (e) { console.warn('[LM] Error importing reminders:', e); }
-    try { await safePutList('users', data.users); } catch (e) { console.warn('[LM] Error importing users:', e); }
-    try { await safePutList('savings', data.savings); } catch (e) { console.warn('[LM] Error importing savings:', e); }
-    try { await safePutList('investments', data.investments); } catch (e) { console.warn('[LM] Error importing investments:', e); }
-    try { await safePutList('recurringTransactions', data.recurringTransactions); } catch (e) { console.warn('[LM] Error importing recurringTransactions:', e); }
+    /* 3-6, 8-10b. Core & Domain Stores imported concurrently */
+    const routesList = Array.isArray(data.routes) ? data.routes : (Array.isArray(data.trip_routes) ? data.trip_routes : []);
+    const storeJobs = [
+      ['transactions', data.transactions],
+      ['budgets', data.budgets],
+      ['loans', data.loans],
+      ['reminders', data.reminders],
+      ['users', data.users],
+      ['savings', data.savings],
+      ['investments', data.investments],
+      ['recurringTransactions', data.recurringTransactions],
+      ['trips', data.trips],
+      ['trip_routes', routesList],
+      ['credentials', data.credentials],
+      ['notes', data.notes],
+      ['note_folders', data.note_folders],
+      ['note_attachments', data.note_attachments],
+      ['note_versions', data.note_versions],
+      ['audit_logs', data.audit_logs || data.auditLog],
+      ['emi_loans', data.emi_loans],
+      ['net_worth_snapshots', data.net_worth_snapshots],
+      ['allocation_targets', data.allocation_targets],
+      ['sip_plan', data.sip_plan],
+      ['savings_goals', data.savings_goals],
+      ['subscriptions', data.subscriptions],
+      ['fd_rd', data.fd_rd],
+      ['tx_templates', data.tx_templates],
+      ['credit_cards', data.credit_cards],
+      ['vehicles', data.vehicles],
+      ['receipt_attachments', data.receipt_attachments],
+      ['businesses', data.businesses],
+      ['business_transactions', data.business_transactions]
+    ];
 
-    /* 4. Trips, routes, and credentials */
-    try { await safePutList('trips', data.trips); } catch (e) { console.warn('[LM] Error importing trips:', e); }
-    try {
-      const routesList = Array.isArray(data.routes) ? data.routes : (Array.isArray(data.trip_routes) ? data.trip_routes : []);
-      await safePutList('trip_routes', routesList);
-    } catch (e) { console.warn('[LM] Error importing trip_routes:', e); }
-    try { await safePutList('credentials', data.credentials); } catch (e) { console.warn('[LM] Error importing credentials:', e); }
-
-    /* 5. Notes, attachments, versions, and folders */
-    try { await safePutList('notes', data.notes); } catch (e) { console.warn('[LM] Error importing notes:', e); }
-    try { await safePutList('note_folders', data.note_folders); } catch (e) { console.warn('[LM] Error importing note_folders:', e); }
-    try { await safePutList('note_attachments', data.note_attachments); } catch (e) { console.warn('[LM] Error importing note_attachments:', e); }
-    try { await safePutList('note_versions', data.note_versions); } catch (e) { console.warn('[LM] Error importing note_versions:', e); }
-    try { await safePutList('audit_logs', data.audit_logs || data.auditLog); } catch (e) { console.warn('[LM] Error importing audit_logs:', e); }
-
-    /* 6. Wealth snapshots, EMI, SIP, goals & subscriptions */
-    try { await safePutList('emi_loans', data.emi_loans); } catch (e) { console.warn('[LM] Error importing emi_loans:', e); }
-    try { await safePutList('net_worth_snapshots', data.net_worth_snapshots); } catch (e) { console.warn('[LM] Error importing net_worth_snapshots:', e); }
-    try { await safePutList('allocation_targets', data.allocation_targets); } catch (e) { console.warn('[LM] Error importing allocation_targets:', e); }
-    try { await safePutList('sip_plan', data.sip_plan); } catch (e) { console.warn('[LM] Error importing sip_plan:', e); }
-    try { await safePutList('savings_goals', data.savings_goals); } catch (e) { console.warn('[LM] Error importing savings_goals:', e); }
-    try { await safePutList('subscriptions', data.subscriptions); } catch (e) { console.warn('[LM] Error importing subscriptions:', e); }
-    try { await safePutList('fd_rd', data.fd_rd); } catch (e) { console.warn('[LM] Error importing fd_rd:', e); }
-    try { await safePutList('tx_templates', data.tx_templates); } catch (e) { console.warn('[LM] Error importing tx_templates:', e); }
-
-    /* 7. Singleton & configuration stores */
+    const singletonJobs = [];
     if (data.dropdowns && typeof data.dropdowns === 'object') {
-      try { await put('dropdowns', data.dropdowns); } catch (e) { console.warn('[LM] Error importing dropdowns:', e); }
+      singletonJobs.push(put('dropdowns', data.dropdowns).catch(e => console.warn('[LM] Error importing dropdowns:', e)));
     }
     if (data.settings && typeof data.settings === 'object') {
-      try { await put('settings', { key: 'meta', value: data.settings }); } catch (e) { console.warn('[LM] Error importing settings:', e); }
+      singletonJobs.push(put('settings', { key: 'meta', value: data.settings }).catch(e => console.warn('[LM] Error importing settings:', e)));
     }
     if (data.dashboard_config && typeof data.dashboard_config === 'object') {
-      try { await put('dashboard_config', data.dashboard_config); } catch (e) { console.warn('[LM] Error importing dashboard_config:', e); }
+      singletonJobs.push(put('dashboard_config', data.dashboard_config).catch(e => console.warn('[LM] Error importing dashboard_config:', e)));
     }
     if (data.essentials_settings && typeof data.essentials_settings === 'object') {
-      try {
-        for (const [key, value] of Object.entries(data.essentials_settings)) {
-          await put('essentials_settings', { key, value });
-        }
-      } catch (e) { console.warn('[LM] Error importing essentials_settings:', e); }
+      for (const [key, value] of Object.entries(data.essentials_settings)) {
+        singletonJobs.push(put('essentials_settings', { key, value }).catch(e => console.warn('[LM] Error importing essentials_settings:', e)));
+      }
     }
 
-    /* 8. Credit Cards & Service Hook */
-    if (Array.isArray(data.credit_cards)) {
-      try {
-        await safePutList('credit_cards', data.credit_cards);
-        if (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.importData === 'function') {
-          await window.LM_CreditCardsService.importData(data.credit_cards);
-        }
-      } catch (e) { console.warn('[LM] Error importing credit cards:', e); }
-    }
+    await Promise.allSettled([
+      ...storeJobs.map(([name, rows]) => safePutList(name, rows).catch(e => console.warn(`[LM] Error importing ${name}:`, e))),
+      ...singletonJobs
+    ]);
 
-    /* 9. Vehicles & Service History with Service Hook */
-    if (Array.isArray(data.vehicles)) {
-      try {
-        await safePutList('vehicles', data.vehicles);
-        if (window.LM_VehicleService && typeof window.LM_VehicleService.importData === 'function') {
-          await window.LM_VehicleService.importData(data.vehicles);
-        }
-      } catch (e) { console.warn('[LM] Error importing vehicles:', e); }
+    /* Service Hooks hydrated after stores finish */
+    if (Array.isArray(data.credit_cards) && window.LM_CreditCardsService && typeof window.LM_CreditCardsService.importData === 'function') {
+      try { await window.LM_CreditCardsService.importData(data.credit_cards); } catch (e) { console.warn('[LM] Error hydrating credit cards:', e); }
     }
-
-    /* 10. Receipt Attachments Offline Cache */
-    if (Array.isArray(data.receipt_attachments)) {
-      try {
-        await safePutList('receipt_attachments', data.receipt_attachments);
-      } catch (e) { console.warn('[LM] Error importing receipt attachments:', e); }
-    }
-
-    /* 10b. Business Hub & Transactions with Service Hook */
-    if (Array.isArray(data.businesses)) {
-      try {
-        await safePutList('businesses', data.businesses);
-      } catch (e) { console.warn('[LM] Error importing businesses:', e); }
-    }
-    if (Array.isArray(data.business_transactions)) {
-      try {
-        await safePutList('business_transactions', data.business_transactions);
-      } catch (e) { console.warn('[LM] Error importing business transactions:', e); }
+    if (Array.isArray(data.vehicles) && window.LM_VehicleService && typeof window.LM_VehicleService.importData === 'function') {
+      try { await window.LM_VehicleService.importData(data.vehicles); } catch (e) { console.warn('[LM] Error hydrating vehicles:', e); }
     }
     if (window.LM_BusinessService && typeof window.LM_BusinessService.importData === 'function') {
       try {
@@ -5309,9 +5281,18 @@ function openE2eeUnlockModal(detail) {
   const submitBtn = document.getElementById('e2eeUnlockSubmitBtn');
   setTimeout(() => inputEl?.focus(), 40);
 
-  const close = () => overlay.remove();
-  document.getElementById('e2eeUnlockCloseBtn').onclick = close;
-  document.getElementById('e2eeUnlockLaterBtn').onclick = close;
+  const close = () => {
+    overlay.remove();
+    try { window.LM_ScrollGuard?.sync?.(); } catch (e) {}
+  };
+  const snoozeAndClose = () => {
+    window._lmE2eeModalSnoozedUntil = Date.now() + (30 * 60 * 1000);
+    close();
+    try { window.showToast?.('🔐 Cloud E2EE sync paused — tap Cloud Sync in Profile anytime to unlock.', 'info'); } catch (e) {}
+  };
+  document.getElementById('e2eeUnlockCloseBtn').onclick = snoozeAndClose;
+  document.getElementById('e2eeUnlockLaterBtn').onclick = snoozeAndClose;
+  try { window.LM_ScrollGuard?.sync?.(); } catch (e) {}
 
   const doUnlock = async () => {
     const pass = (inputEl?.value || '').trim();
@@ -5326,6 +5307,7 @@ function openE2eeUnlockModal(detail) {
     try {
       const ok = await window.LM_CloudSync?.unlockE2EE?.(pass, detail?.salt || detail?.e2ee_salt);
       if (!ok) throw new Error('Passphrase incorrect or vault key derivation failed.');
+      window._lmE2eeModalSnoozedUntil = 0;
       await window.LM_CloudSync?.load?.({ force: true });
       if (typeof window.LM_refreshAllUIAfterSync === 'function') await window.LM_refreshAllUIAfterSync();
       close();
@@ -5340,7 +5322,7 @@ function openE2eeUnlockModal(detail) {
   submitBtn.onclick = doUnlock;
   inputEl?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); doUnlock(); }
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    if (e.key === 'Escape') { e.preventDefault(); snoozeAndClose(); }
   });
 }
 window.openE2eeUnlockModal = openE2eeUnlockModal;
@@ -5348,6 +5330,9 @@ window.openE2eeUnlockModal = openE2eeUnlockModal;
 if (typeof window !== 'undefined' && window.LM_Bus && !window._lmE2eeBusWired) {
   window._lmE2eeBusWired = true;
   window.LM_Bus.on('lm:sync:e2ee-locked', (detail) => {
+    if (detail && !detail.manual && window._lmE2eeModalSnoozedUntil && Date.now() < window._lmE2eeModalSnoozedUntil) {
+      return;
+    }
     openE2eeUnlockModal(detail || {});
   });
 }

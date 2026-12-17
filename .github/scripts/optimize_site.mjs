@@ -144,4 +144,38 @@ const outBytes = ['app.bundle.min.css', 'core.bundle.min.js', 'app.bundle.min.js
   .map(f => fs.existsSync(path.join(distDir, f)) ? fs.statSync(path.join(distDir, f)).size : 0)
   .reduce((a, b) => a + b, 0);
 
-console.log(`✅ Optimized _site bundle (${esbuildBin ? 'esbuild --minify' : 'concatenated'}): ${(rawBytes / 1024).toFixed(1)} KB -> ${(outBytes / 1024).toFixed(1)} KB across 3 bundles`);
+// 3. Optional --prune: remove unbundled src/scripts & src/styles copies that are NOT referenced elsewhere
+let prunedCount = 0;
+let prunedBytes = 0;
+if (process.argv.includes('--prune')) {
+  const otherContents = [];
+  const collectRefs = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (ent.name === 'vendor' || ent.name === 'dist') continue;
+        collectRefs(full);
+      } else if (/\.(html|js)$/i.test(ent.name) && full !== indexPath) {
+        try { otherContents.push(fs.readFileSync(full, 'utf8')); } catch (_) {}
+      }
+    }
+  };
+  collectRefs(siteDir);
+  const allRefsText = otherContents.join('\n');
+
+  for (const rel of [...bundledCssPaths, ...headRes.bundled, ...bodyRes.bundled]) {
+    const cleanRel = rel.replace(/^\.\//, '');
+    const fileName = path.basename(cleanRel);
+    // Keep if any other HTML/JS file references this path or filename dynamically
+    if (allRefsText.includes(cleanRel) || allRefsText.includes(fileName)) continue;
+    const abs = path.join(siteDir, cleanRel);
+    if (fs.existsSync(abs)) {
+      prunedBytes += fs.statSync(abs).size;
+      fs.unlinkSync(abs);
+      prunedCount++;
+    }
+  }
+}
+
+console.log(`✅ Optimized _site bundle (${esbuildBin ? 'esbuild --minify' : 'concatenated'}): ${(rawBytes / 1024).toFixed(1)} KB -> ${(outBytes / 1024).toFixed(1)} KB across 3 bundles${prunedCount ? ` (pruned ${prunedCount} redundant files, saved ${(prunedBytes / 1024).toFixed(1)} KB)` : ''}`);

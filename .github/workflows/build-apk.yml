@@ -73,7 +73,7 @@ jobs:
           # Strip heavy static Study PDFs (~47 MB) from APK; GitHub Pages serves them on-demand without bloating APK
           rm -rf "$WWW_DIR/study/resources"
           rm -f "$WWW_DIR/auth/"*.sql
-          PATH="$PWD/node_modules/.bin:$PATH" node .github/scripts/optimize_site.mjs "$WWW_DIR"
+          PATH="$PWD/node_modules/.bin:$PATH" node .github/scripts/optimize_site.mjs "$WWW_DIR" --prune
           # Minify remaining standalone JS/CSS in assets/www cleanly via esbuild (keeping vendor bundles untouched)
           node -e '
             const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");

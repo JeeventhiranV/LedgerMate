@@ -466,6 +466,15 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
 
     const appGradle = fs.readFileSync(path.resolve(ROOT, 'android/app/build.gradle'), 'utf8');
     assert(appGradle.includes('resourceConfigurations') && appGradle.includes('packaging {'), 'build.gradle must filter unused locales and strip redundant META-INF packaging files');
+
+    // Study PDF offline cache, parallel restore, E2EE snooze & APK --prune
+    const sfvCode = fs.readFileSync(path.resolve(ROOT, 'study/js/StudyFileViewer.js'), 'utf8');
+    assert(sfvCode.includes('toggleOfflinePdfCache') && sfvCode.includes('lm-study-pdfs-v1'), 'StudyFileViewer must support on-demand CacheStorage PDF offline saving');
+    const swCode = fs.readFileSync(path.resolve(ROOT, 'service-worker.js'), 'utf8');
+    assert(swCode.includes('CACHE_STUDY_PDFS') && swCode.includes("k !== CACHE_STUDY_PDFS"), 'Service worker must preserve Study PDF offline cache across SW updates');
+    assert(commonCode.includes('_lmE2eeModalSnoozedUntil') && commonCode.includes('...storeJobs.map'), 'Common.js must snooze dismissed E2EE prompts and restore stores in parallel batches');
+    const optCode = fs.readFileSync(path.resolve(ROOT, '.github/scripts/optimize_site.mjs'), 'utf8');
+    assert(optCode.includes('--prune') && apkWorkflow.includes('--prune'), 'optimize_site.mjs and build-apk.yml must prune redundant unbundled src copies inside APK');
   });
 
   suite.summary();

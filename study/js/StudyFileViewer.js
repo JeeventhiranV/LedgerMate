@@ -226,6 +226,52 @@
     if (window.LMToast) window.LMToast.show('⬇️ Starting download...');
   }
 
+  var STUDY_PDF_CACHE = 'lm-study-pdfs-v1';
+  function _resolvePdfCacheUrl(url) {
+    try {
+      return new URL(String(url || ''), window.location.href).href;
+    } catch (e) {
+      return String(url || '');
+    }
+  }
+  async function isPdfCachedOffline(url) {
+    if (!url || typeof caches === 'undefined') return false;
+    try {
+      var cache = await caches.open(STUDY_PDF_CACHE);
+      var hit = await cache.match(_resolvePdfCacheUrl(url), { ignoreSearch: true });
+      return !!hit;
+    } catch (e) { return false; }
+  }
+  async function toggleOfflinePdfCache(url) {
+    var btn = document.getElementById('sfvOfflineSaveBtn');
+    if (!url || typeof caches === 'undefined') {
+      if (window.LMToast) window.LMToast.show('Offline storage unavailable in this browser.', 'warning');
+      return false;
+    }
+    var targetUrl = _resolvePdfCacheUrl(url);
+    try {
+      var cache = await caches.open(STUDY_PDF_CACHE);
+      var existing = await cache.match(targetUrl, { ignoreSearch: true });
+      if (existing) {
+        await cache.delete(targetUrl, { ignoreSearch: true });
+        if (btn) { btn.innerHTML = '<span>📥 Save Offline</span>'; btn.dataset.cached = '0'; }
+        if (window.LMToast) window.LMToast.show('Removed PDF from offline storage');
+        return false;
+      }
+      if (btn) btn.innerHTML = '<span>⏳ Saving...</span>';
+      var res = await fetch(targetUrl);
+      if (!res || !res.ok) throw new Error('Network error (' + (res ? res.status : 'offline') + ')');
+      await cache.put(targetUrl, res.clone());
+      if (btn) { btn.innerHTML = '<span>✅ Saved Offline</span>'; btn.dataset.cached = '1'; }
+      if (window.LMToast) window.LMToast.show('✅ PDF saved for offline study!');
+      return true;
+    } catch (e) {
+      if (btn) btn.innerHTML = '<span>📥 Save Offline</span>';
+      if (window.LMToast) window.LMToast.show('Could not save PDF offline: ' + (e.message || e), 'error');
+      return false;
+    }
+  }
+
   // ── 5. MAIN OPEN ENTRY POINT ────────────────────────────────────────────────
   /**
    * @param {Object} opts
@@ -298,6 +344,11 @@
           <div class="sfv-topbar-actions" id="sfvHeaderActions">
             <!-- Dynamic Controls inserted by renderer -->
             ${url ? `
+              ${type === 'pdf' && typeof caches !== 'undefined' ? `
+              <button class="sfv-btn" id="sfvOfflineSaveBtn" data-cached="0" title="Save PDF inside Offline Cache" onclick="window.StudyFileViewer.toggleOfflinePdfCache('${_esc(url)}')">
+                <span>📥 Save Offline</span>
+              </button>
+              ` : ''}
               <button class="sfv-btn sfv-btn-native" id="sfvNativeAppBtn" title="Open in Device Reader / App" onclick="window.StudyFileViewer.openInNativeApp('${_esc(url)}', '${_esc(opts.title)}')">
                 <span class="sfv-btn-icon">📱</span>
                 <span class="sfv-btn-text">Open in App</span>
@@ -434,14 +485,36 @@
       </div>
     `;
 
-    // Load PDF via PDF.js
+    // Sync offline badge state & load PDF via CacheStorage first (if saved offline), else URL
+    isPdfCachedOffline(url).then(function (isSaved) {
+      var btn = document.getElementById('sfvOfflineSaveBtn');
+      if (btn) {
+        btn.innerHTML = isSaved ? '<span>✅ Saved Offline</span>' : '<span>📥 Save Offline</span>';
+        btn.dataset.cached = isSaved ? '1' : '0';
+      }
+    }).catch(function () {});
+
     ensurePdfJsLoaded()
-      .then(function (pdfjsLib) {
+      .then(async function (pdfjsLib) {
         var docOpts = { url: url, withCredentials: false };
         if (_pdfJsUsingCdn) {
           docOpts.cMapUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/';
           docOpts.cMapPacked = true;
         }
+        try {
+          if (typeof caches !== 'undefined') {
+            var c = await caches.open(STUDY_PDF_CACHE);
+            var cachedRes = await c.match(_resolvePdfCacheUrl(url), { ignoreSearch: true });
+            if (cachedRes) {
+              var ab = await cachedRes.arrayBuffer();
+              docOpts = { data: new Uint8Array(ab) };
+              if (_pdfJsUsingCdn) {
+                docOpts.cMapUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/';
+                docOpts.cMapPacked = true;
+              }
+            }
+          }
+        } catch (e) {}
         var loadingTask = pdfjsLib.getDocument(docOpts);
 
         return loadingTask.promise;
@@ -1008,6 +1081,8 @@
     openInNativeApp: openInNativeApp,
     openInGoogleDocs: openInGoogleDocs,
     downloadFile: downloadFile,
+    isPdfCachedOffline: isPdfCachedOffline,
+    toggleOfflinePdfCache: toggleOfflinePdfCache,
     embedGoogleDocs: embedGoogleDocs,
     toggleFullscreen: toggleFullscreen,
     prevPage: prevPage,

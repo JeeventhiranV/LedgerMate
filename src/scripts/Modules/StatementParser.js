@@ -465,13 +465,11 @@
     }
 
     var deletedCount = 0;
-    for (var id of idsToDelete) {
-      try {
-        if (typeof window !== 'undefined' && typeof window.del === 'function') {
-          await window.del('transactions', id);
-          deletedCount++;
-        }
-      } catch (e) {}
+    if (typeof window !== 'undefined' && typeof window.del === 'function' && idsToDelete.size > 0) {
+      var delResults = await Promise.allSettled(Array.from(idsToDelete).map(function (id) {
+        return window.del('transactions', id);
+      }));
+      deletedCount = delResults.filter(function (r) { return r.status === 'fulfilled'; }).length;
     }
 
     if (typeof window !== 'undefined' && window.state && Array.isArray(window.state.transactions)) {

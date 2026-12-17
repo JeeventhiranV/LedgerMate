@@ -209,10 +209,36 @@ function connectWs(wsUrl) {
     if (!swStates.includes('activated')) {
       throw new Error('Service Worker failed to reach activated state: ' + JSON.stringify(swStates));
     }
+
+    // 3. Mobile viewport layout & Profile modal icon/avatar verification
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, 3000);
+    await new Promise(r => setTimeout(r, 300));
+    const uiCheck = await cdp('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(function(){
+        var overflow = document.documentElement.scrollWidth - window.innerWidth;
+        var chip = document.getElementById('topbarUserChip');
+        if (window.LM_ProfileModal && typeof window.LM_ProfileModal.open === 'function') {
+          window.LM_ProfileModal.open();
+        }
+        var modal = document.getElementById('bankProfileModal');
+        var bpmAv = document.getElementById('bpmAvatar');
+        var rowSvgs = modal ? modal.querySelectorAll('.bpm-row-icon svg').length : 0;
+        if (window.LM_ProfileModal && typeof window.LM_ProfileModal.close === 'function') {
+          window.LM_ProfileModal.close();
+        }
+        return { overflow: overflow, hasChip: !!chip, hasBpmAvatar: !!bpmAv, rowSvgs: rowSvgs };
+      })()`
+    }, 3000);
+    const uiVal = uiCheck?.result?.result?.value;
+    if (!uiVal || uiVal.overflow > 2 || !uiVal.hasChip || !uiVal.hasBpmAvatar || uiVal.rowSvgs < 5) {
+      throw new Error('Mobile layout / Profile modal smoke check failed: ' + JSON.stringify(uiVal));
+    }
+
     if (exceptions.length > 0) {
       throw new Error('Uncaught browser exceptions during CI smoke boot: ' + exceptions.join(' | '));
     }
-    console.log('✅ Smoke 2 Passed (Authenticated dashboard + SW activated, 0 exceptions):', JSON.stringify({ ...authBoot, swStates }));
+    console.log('✅ Smoke 2 & 3 Passed (Authenticated dashboard, SW activated, mobile UI & Profile icons, 0 exceptions):', JSON.stringify({ ...authBoot, swStates, uiVal }));
   } finally {
     ws.close();
     chrome.kill();

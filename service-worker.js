@@ -10,6 +10,7 @@
  */
 const CACHE_VERSION = 'lm-v2.55.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
+const CACHE_STUDY_PDFS = 'lm-study-pdfs-v1';
 
 /* Critical shell & auth assets pre-cached synchronously during install (< 400ms) */
 const CRITICAL_ASSETS = [
@@ -254,7 +255,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(
         keys
-          .filter(k => k.startsWith('lm-') && k !== CACHE_STATIC)
+          .filter(k => k.startsWith('lm-') && k !== CACHE_STATIC && k !== CACHE_STUDY_PDFS)
           .map(k => {
             console.log('[SW] Deleting old cache:', k);
             return caches.delete(k);
@@ -378,6 +379,18 @@ self.addEventListener('fetch', event => {
   }
 
   /* Vendor Libs & Static Media → Cache-First */
+  if (/\.pdf(\?|$)/i.test(url.pathname)) {
+    event.respondWith(
+      caches.open(CACHE_STUDY_PDFS).then(pdfCache =>
+        pdfCache.match(event.request, { ignoreSearch: true }).then(hit => {
+          if (hit) return hit;
+          return fetch(event.request);
+        })
+      ).catch(() => fetch(event.request))
+    );
+    return;
+  }
+
   const isVendorOrMedia = /\.(png|jpg|jpeg|svg|ico|webp|gif|woff|woff2|ttf|eot)$/i.test(url.pathname) ||
                           url.pathname.includes('/assets/vendor/');
 
