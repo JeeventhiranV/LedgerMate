@@ -227,14 +227,23 @@
   window.LM_lsSet    = lsSet;
   window.LM_lsRemove = lsRemove;
 
-  /* ── Claim unassigned or guest records into an authenticated profile (batched single-tx per store) ── */
-  window.LM_claimUnassignedRecords = async function claimUnassigned(targetProfile) {
+  /* ── Claim unassigned or guest records into an authenticated profile (parallel batched per store) ── */
+  window.LM_claimUnassignedRecords = async function claimUnassigned(targetProfile, options) {
     if (!targetProfile || targetProfile === 'default' || targetProfile === 'guest') return 0;
     if (!window.db) return 0;
+    const claimMarkerKey = `lm_u_${targetProfile}_claimed_v1`;
+    const forceScan = !!(options && options.force);
+    try {
+      if (!forceScan && localStorage.getItem(claimMarkerKey) === '1') {
+        return 0;
+      }
+    } catch (e) {}
+
     let claimed = 0;
     const nowIso = new Date().toISOString();
-    for (const store of USER_DATA_STORES) {
-      if (!window.db.objectStoreNames.contains(store)) continue;
+    const activeStores = USER_DATA_STORES.filter(store => window.db.objectStoreNames.contains(store));
+
+    await Promise.all(activeStores.map(async (store) => {
       try {
         const records = await _origGetAll(store);
         const toUpdate = [];
@@ -254,7 +263,9 @@
       } catch (e) {
         console.warn('[StorePatch] Error claiming records in ' + store + ':', e);
       }
-    }
+    }));
+
+    try { localStorage.setItem(claimMarkerKey, '1'); } catch (e) {}
     return claimed;
   };
 

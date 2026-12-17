@@ -180,9 +180,7 @@
         }
       } else {
         if (_portfolios && _portfolios.length > 0) {
-          for (var p of _portfolios) {
-            await _withTimeout(sb.from('stock_portfolios').upsert({ ...p, user_id: _userId }), 3000);
-          }
+          await _withTimeout(sb.from('stock_portfolios').upsert(_portfolios.map(p => ({ ...p, user_id: _userId }))), 4000);
         } else {
           var newPort = {
             id: generateUUID(),
@@ -206,17 +204,13 @@
       if (holdRes && !holdRes.__timedOut && holdRes.data && holdRes.data.length > 0) {
         _holdings = holdRes.data;
       } else if (_holdings && _holdings.length > 0) {
-        for (var h of _holdings) {
-          await _withTimeout(sb.from('stock_holdings').upsert({ ...h, user_id: _userId }, { onConflict: 'portfolio_id,symbol,exchange' }), 3000);
-        }
+        await _withTimeout(sb.from('stock_holdings').upsert(_holdings.map(h => ({ ...h, user_id: _userId })), { onConflict: 'portfolio_id,symbol,exchange' }), 4000);
       }
 
       if (txRes && !txRes.__timedOut && txRes.data && txRes.data.length > 0) {
         _transactions = txRes.data;
       } else if (_transactions && _transactions.length > 0) {
-        for (var tx of _transactions) {
-          await _withTimeout(sb.from('stock_transactions').upsert({ ...tx, user_id: _userId }), 3000);
-        }
+        await _withTimeout(sb.from('stock_transactions').upsert(_transactions.map(tx => ({ ...tx, user_id: _userId }))), 4000);
       }
 
       saveLocalData();

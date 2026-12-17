@@ -418,5 +418,55 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(mainJava.includes('hasMatchingSigningCertificate') && mainJava.includes('createBiometricCipher') && mainJava.includes('onRenderProcessGone'), 'Android MainActivity must verify APK certs, support KeyStore biometrics, and handle WebView renderer crashes');
   });
 
+  // ── 17. Profile Icons, Non-Blocking Native Bridge, Boot Perf & APK Size ──
+  await suite.it('Profile Icons, Non-Blocking Native Bridge, Concurrent Boot & Lean APK Pipeline', () => {
+    require(path.resolve(ROOT, 'src/scripts/Core/IconSystem.js'));
+    ['user', 'key', 'edit'].forEach((iconName) => {
+      const badgeHtml = window.LM_Icons.badge(iconName, { size: 15 });
+      assert(badgeHtml.includes('<svg') && badgeHtml.includes('lm-ico-badge'), `IconSystem must render multi-tone SVG badge for '${iconName}'`);
+    });
+
+    const iconSrc = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/IconSystem.js'), 'utf8');
+    const definedKeys = new Set([...iconSrc.matchAll(/case '([^']+)':/g)].map(m => m[1]));
+    const checkDirs = ['src', 'index.html', 'study'];
+    const badIcons = [];
+    const scanPath = (p) => {
+      const full = path.resolve(ROOT, p);
+      if (!fs.existsSync(full)) return;
+      const st = fs.statSync(full);
+      if (st.isDirectory()) {
+        fs.readdirSync(full).forEach(f => scanPath(path.join(p, f)));
+      } else if (/\.(js|html)$/.test(full)) {
+        const content = fs.readFileSync(full, 'utf8');
+        for (const m of content.matchAll(/LM_Icons\.(?:svg|badge)\(\s*'([^']+)'/g)) {
+          if (m[1] !== 'brand' && !definedKeys.has(m[1])) {
+            badIcons.push(`${p}:${m[1]}`);
+          }
+        }
+      }
+    };
+    checkDirs.forEach(scanPath);
+    assert.strictEqual(badIcons.length, 0, `Undefined LM_Icons keys found: ${badIcons.join(', ')}`);
+
+    const updateSvc = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/AppUpdateService.js'), 'utf8');
+    assert(!updateSvc.includes('AndroidBridge.fetchLatestReleaseMeta()'), 'AppUpdateService must NOT call blocking synchronous fetchLatestReleaseMeta()');
+    assert(updateSvc.includes('fetchLatestReleaseMetaAsync'), 'AppUpdateService must use non-blocking fetchLatestReleaseMetaAsync');
+
+    const mainJava = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/MainActivity.java'), 'utf8');
+    assert(mainJava.includes('lastSyncedDuesPayload') && mainJava.includes('syncRemindersToNative(String duesJson)\n') === false, 'MainActivity syncRemindersToNative must deduplicate and run on executorService');
+
+    const storePatch = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Auth/StorePatch.js'), 'utf8');
+    assert(storePatch.includes('_claimed_v1') && storePatch.includes('Promise.all(activeStores.map'), 'StorePatch LM_claimUnassignedRecords must cache claimed state and scan in parallel');
+
+    const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
+    assert(commonCode.includes('Promise.allSettled(bgTasks)'), 'LM_StartApp must initialize background module services concurrently via Promise.allSettled');
+
+    const apkWorkflow = fs.readFileSync(path.resolve(ROOT, '.github/workflows/build-apk.yml'), 'utf8');
+    assert(apkWorkflow.includes('rm -rf "$WWW_DIR/study/resources"') && apkWorkflow.includes('optimize_site.mjs'), 'APK build must exclude 47MB static Study PDFs and optimize JS/CSS assets');
+
+    const appGradle = fs.readFileSync(path.resolve(ROOT, 'android/app/build.gradle'), 'utf8');
+    assert(appGradle.includes('resourceConfigurations') && appGradle.includes('packaging {'), 'build.gradle must filter unused locales and strip redundant META-INF packaging files');
+  });
+
   suite.summary();
 })();

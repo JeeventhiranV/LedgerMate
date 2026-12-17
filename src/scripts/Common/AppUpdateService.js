@@ -15,6 +15,7 @@
   let _activeModal = null;
   let _lastCheckedTime = 0;
   const DISMISS_COOLDOWN_MS = 4 * 60 * 60 * 1000; // 4 hours snooze on 'Remind Later'
+  const BG_CHECK_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes between automatic background checks
 
   function isNativeAndroid() {
     if (typeof window === 'undefined' || !window.AndroidBridge) return false;
@@ -139,35 +140,35 @@
 
     const candidateUrls = [
       primaryUrl,
-      '/version.json',
-      '../version.json',
-      'version.json',
-      '../../version.json'
+      'https://jeeventhiranv.github.io/LedgerMate/version.json',
+      'https://github.com/JeeventhiranV/LedgerMate/releases/download/latest/version.json'
     ];
-    if (typeof window !== 'undefined' && window.location && window.location.origin) {
-      candidateUrls.push(window.location.origin + '/version.json');
-      candidateUrls.push(window.location.origin + '/LedgerMate/version.json');
-      candidateUrls.push(window.location.origin + '/study/version.json');
-    }
-    candidateUrls.push('https://jeeventhiranv.github.io/LedgerMate/version.json');
-    candidateUrls.push('https://raw.githubusercontent.com/JeeventhiranV/LedgerMate/main/version.json');
-    candidateUrls.push('https://github.com/JeeventhiranV/LedgerMate/releases/download/latest/version.json');
 
     const uniqueUrls = Array.from(new Set(candidateUrls));
     const results = [];
     const cacheBuster = `_t=${Date.now()}&_r=${Math.random().toString(36).slice(2, 8)}`;
 
-    // 1. Concurrently fetch all version.json endpoints
+    async function _timedFetch(targetUrl, fetchOpts, timeoutMs) {
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, timeoutMs || 4500) : null;
+      try {
+        return await fetch(targetUrl, ctrl ? Object.assign({}, fetchOpts, { signal: ctrl.signal }) : fetchOpts);
+      } finally {
+        if (tid) clearTimeout(tid);
+      }
+    }
+
+    // 1. Concurrently fetch compact version.json endpoints (timeout-bounded)
     const versionJsonPromises = uniqueUrls.map(async (u) => {
       try {
         const sep = u.includes('?') ? '&' : '?';
-        const res = await fetch(`${u}${sep}${cacheBuster}`, {
+        const res = await _timedFetch(`${u}${sep}${cacheBuster}`, {
           cache: 'no-store',
           headers: {
             'Cache-Control': 'no-cache, no-store, must-revalidate',
             'Pragma': 'no-cache'
           }
-        });
+        }, 4500);
         if (res.ok) {
           const data = await res.json();
           if (data && (typeof data.apkVersionCode !== 'undefined' || typeof data.version !== 'undefined' || typeof data.versionCode !== 'undefined')) {
@@ -185,17 +186,17 @@
       return null;
     });
 
-    // 2. Concurrently fetch GitHub Releases API
+    // 2. Concurrently fetch GitHub Releases API (timeout-bounded)
     const ghReleasePromise = (async () => {
       try {
         const ghUrl = `https://api.github.com/repos/JeeventhiranV/LedgerMate/releases/latest?${cacheBuster}`;
-        const res = await fetch(ghUrl, {
+        const res = await _timedFetch(ghUrl, {
           cache: 'no-store',
           headers: {
             'Accept': 'application/vnd.github.v3+json',
             'Cache-Control': 'no-cache, no-store, must-revalidate'
           }
-        });
+        }, 4500);
         if (res.ok) {
           const release = await res.json();
           if (release) {
@@ -242,28 +243,41 @@
       return null;
     })();
 
-    // 3. Concurrently fetch directly via Android Native Bridge (bypasses browser CORS & redirects)
-    const nativeBridgePromise = (async () => {
+    // 3. Non-blocking Android Native Bridge fetch (never invoke blocking sync fetchLatestReleaseMeta on JS thread)
+    const nativeBridgePromise = new Promise((resolve) => {
       try {
-        if (isNativeAndroid() && typeof window.AndroidBridge.fetchLatestReleaseMeta === 'function') {
-          const raw = window.AndroidBridge.fetchLatestReleaseMeta();
-          if (raw && typeof raw === 'string') {
-            const data = JSON.parse(raw);
-            if (data && (typeof data.apkVersionCode !== 'undefined' || typeof data.versionCode !== 'undefined')) {
-              const code = Number(data.apkVersionCode || data.versionCode || (data.apkVersionName && data.apkVersionName.split('.').pop()) || 0);
-              return {
-                ...data,
-                apkVersionCode: code,
-                apkVersionName: data.apkVersionName || (code > 0 ? `1.0.${code}` : (data.version || '1.0.0')),
-                apkDownloadUrl: data.apkDownloadUrl || 'https://github.com/JeeventhiranV/LedgerMate/releases/download/latest/app-release.apk',
-                sourceUrl: 'android-native-bridge'
-              };
-            }
-          }
+        if (isNativeAndroid() && typeof window.AndroidBridge.fetchLatestReleaseMetaAsync === 'function') {
+          const cbId = 'cb_meta_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+          window.LM_NativeBridgeCallbacks = window.LM_NativeBridgeCallbacks || {};
+          const tid = setTimeout(() => {
+            delete window.LM_NativeBridgeCallbacks[cbId];
+            resolve(null);
+          }, 5000);
+          window.LM_NativeBridgeCallbacks[cbId] = function (data) {
+            clearTimeout(tid);
+            delete window.LM_NativeBridgeCallbacks[cbId];
+            try {
+              const parsed = (typeof data === 'string') ? JSON.parse(data) : data;
+              if (parsed && parsed.status !== 'error' && (typeof parsed.apkVersionCode !== 'undefined' || typeof parsed.versionCode !== 'undefined')) {
+                const code = Number(parsed.apkVersionCode || parsed.versionCode || (parsed.apkVersionName && parsed.apkVersionName.split('.').pop()) || 0);
+                resolve({
+                  ...parsed,
+                  apkVersionCode: code,
+                  apkVersionName: parsed.apkVersionName || (code > 0 ? `1.0.${code}` : (parsed.version || '1.0.0')),
+                  apkDownloadUrl: parsed.apkDownloadUrl || 'https://github.com/JeeventhiranV/LedgerMate/releases/download/latest/app-release.apk',
+                  sourceUrl: 'android-native-bridge'
+                });
+                return;
+              }
+            } catch (e) {}
+            resolve(null);
+          };
+          window.AndroidBridge.fetchLatestReleaseMetaAsync(cbId);
+          return;
         }
       } catch (e) {}
-      return null;
-    })();
+      resolve(null);
+    });
 
     const allSettled = await Promise.allSettled([...versionJsonPromises, ghReleasePromise, nativeBridgePromise]);
     for (const settled of allSettled) {
@@ -892,7 +906,7 @@
 
     if (_checking) return;
     const now = Date.now();
-    if (!manual && now - _lastCheckedTime < 30000) return; // rate limit background checks to 30s
+    if (!manual && now - _lastCheckedTime < BG_CHECK_COOLDOWN_MS) return; // rate limit background checks to 15 min
 
     _checking = true;
     _lastCheckedTime = now;
@@ -996,26 +1010,32 @@
     checkForUpdates(false);
   }
 
-  // Initial badge setup & deferred single mobile update check
+  function _scheduleIdleUpdateCheck(delayMs) {
+    if (!isNativeAndroid()) return;
+    setTimeout(() => {
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(() => triggerBackgroundUpdateCheck(), { timeout: 3000 });
+      } else {
+        triggerBackgroundUpdateCheck();
+      }
+    }, delayMs);
+  }
+
+  // Initial badge setup & deferred single mobile update check after interactive paint
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       updateSidebarVersionBadge(false);
-      setTimeout(triggerBackgroundUpdateCheck, 5000);
+      _scheduleIdleUpdateCheck(8000);
     });
   } else {
     updateSidebarVersionBadge(false);
-    setTimeout(triggerBackgroundUpdateCheck, 5000);
+    _scheduleIdleUpdateCheck(8000);
   }
 
-  // Check on app foreground/visibility change (mobile only)
+  // Check on app foreground/visibility change (mobile only; cooldown prevents churn)
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && isNativeAndroid()) {
-      setTimeout(triggerBackgroundUpdateCheck, 1500);
-    }
-  });
-  window.addEventListener('focus', () => {
-    if (isNativeAndroid()) {
-      setTimeout(triggerBackgroundUpdateCheck, 1500);
+      _scheduleIdleUpdateCheck(3000);
     }
   });
 

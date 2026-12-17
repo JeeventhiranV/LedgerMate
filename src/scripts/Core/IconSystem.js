@@ -198,9 +198,19 @@
         return '<rect x="3" y="4" width="18" height="4" rx="1.6" fill="' + bg + '" stroke="' + a + '" stroke-width="1.6"/>' +
                '<path d="M4.5 12h15M4.5 17.5h10.5" stroke="' + b + '" stroke-width="2" stroke-linecap="round"/>';
 
+      case 'edit':
       case 'pencil':
         return '<path d="M15.8 3.8l4.4 4.4L8.5 19.8H4v-4.4L15.8 3.8z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
                '<path d="M13.5 6.2l4.3 4.3" stroke="' + b + '" stroke-width="1.7"/>';
+
+      case 'user':
+        return '<circle cx="12" cy="8.2" r="3.8" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
+               '<path d="M4.8 20c0-3.5 3.2-5.6 7.2-5.6s7.2 2.1 7.2 5.6" fill="' + bg + '" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>';
+
+      case 'key':
+        return '<circle cx="8.2" cy="14.2" r="4.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
+               '<circle cx="8.2" cy="14.2" r="1.4" fill="#fbbf24"/>' +
+               '<path d="M11.6 11.4L19.5 4.5M16.4 7.2l2.3 2.3M18.6 5.3l2 2" stroke="' + b + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'scissors':
         return '<circle cx="6.5" cy="7" r="2.6" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
@@ -456,6 +466,9 @@
     'more':             { tone: 'blue',    anim: 'grid' },
     'menu':             { tone: 'teal',    anim: 'slide' },
     'pencil':           { tone: 'amber',   anim: 'slide' },
+    'edit':             { tone: 'cyan',    anim: 'slide' },
+    'user':             { tone: 'indigo',  anim: 'float' },
+    'key':              { tone: 'amber',   anim: 'spark' },
     'scissors':         { tone: 'violet',  anim: 'slide' },
     'trash':            { tone: 'rose',    anim: 'warn' },
     'settings':         { tone: 'blue',    anim: 'gear' },

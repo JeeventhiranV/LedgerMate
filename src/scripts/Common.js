@@ -2036,8 +2036,7 @@ function _doRenderAll(){
   try { window.LM_TransactionService?.invalidateIndex?.(); } catch (e) {}
   renderDropdowns();
   checkBudgetAlerts();
-  //renderNotifications();
-  processRecurringTransactions();
+  try { if (typeof window._renderRecurringQueueBanner === 'function') window._renderRecurringQueueBanner(); } catch (e) {}
 
   const curPage = window.LM_getActivePage ? window.LM_getActivePage() : 'dashboard';
 
@@ -6746,9 +6745,9 @@ window.LM_StartApp = async function LM_StartApp() {
       window.LM_updateTopbarSyncButton();
     }
 
-    // 5. Non-blocking Background Services (SWR CloudSync, Stocks, Credit Cards, Schedulers)
+    // 5. Non-blocking Background Services (Concurrent Init + SWR CloudSync + Deferred Schedulers)
     setTimeout(async () => {
-      // Auto-claim any unassigned or guest records into authenticated profile
+      // Auto-claim any unassigned or guest records into authenticated profile (fast cached check)
       const curUid = window.LM_Auth?.getCurrentUserId();
       if (curUid && curUid !== 'default' && curUid !== 'guest' && typeof window.LM_claimUnassignedRecords === 'function') {
         try {
@@ -6763,8 +6762,7 @@ window.LM_StartApp = async function LM_StartApp() {
         } catch (e) {}
       }
 
-      // Always initialize auto-save / event listeners regardless of current syncMode or online state,
-      // so toggling Offline -> Cloud or regaining connectivity immediately activates sync.
+      // Initialize auto-save / event listeners immediately
       if (window.LM_CloudSync && typeof window.LM_CloudSync.startAutoSave === 'function') {
         try {
           window.LM_CloudSync.startAutoSave(60000);
@@ -6777,79 +6775,80 @@ window.LM_StartApp = async function LM_StartApp() {
         ? window.LM_CloudSync.getSyncMode()
         : (localStorage.getItem('lm_sync_mode') || 'cloud');
 
-      // Stale-While-Revalidate Cloud Sync Check & Pending Offline Flush (ensure valid JWT before hitting Supabase)
+      // Run independent domain service initializations + CloudSync concurrently without serial blocking
+      const bgTasks = [];
+
       if (syncMode === 'cloud' && window.LM_CloudSync && (typeof navigator === 'undefined' || navigator.onLine)) {
-        try {
-          if (window.LM_Auth && typeof window.LM_Auth.ensureValidCloudSession === 'function') {
-            await window.LM_Auth.ensureValidCloudSession(false);
+        bgTasks.push((async () => {
+          try {
+            if (window.LM_Auth && typeof window.LM_Auth.ensureValidCloudSession === 'function') {
+              await window.LM_Auth.ensureValidCloudSession(false);
+            }
+            if (typeof window.LM_CloudSync.syncBidirectional === 'function') {
+              await window.LM_CloudSync.syncBidirectional({ forcePull: false });
+            } else if (typeof window.LM_CloudSync.checkAndSyncBackground === 'function') {
+              await window.LM_CloudSync.checkAndSyncBackground();
+            }
+          } catch (e) {
+            console.warn('[LM] Background cloud sync check error:', e);
           }
-          if (typeof window.LM_CloudSync.syncBidirectional === 'function') {
-            await window.LM_CloudSync.syncBidirectional({ forcePull: false });
-          } else if (typeof window.LM_CloudSync.checkAndSyncBackground === 'function') {
-            await window.LM_CloudSync.checkAndSyncBackground();
-          }
-        } catch (e) {
-          console.warn('[LM] Background cloud sync check error:', e);
-        }
+        })());
       }
 
-      /* ── Initialize Stock Portfolio Service in background ── */
       if (window.LM_StockPortfolioService) {
-        try {
-          const uid = window.LM_Auth?.getCurrentUserId?.() || 'guest';
-          await window.LM_StockPortfolioService.init(uid);
-        } catch (e) {
+        bgTasks.push(window.LM_StockPortfolioService.init(curUid || 'guest').catch(e => {
           console.warn('[LM] StockPortfolioService auto-init error:', e);
-        }
+        }));
       }
-
-      /* ── Initialize Credit Cards Service in background ──── */
       if (window.LM_CreditCardsService) {
-        try {
-          await window.LM_CreditCardsService.init();
-        } catch (e) {
+        bgTasks.push(window.LM_CreditCardsService.init().catch(e => {
           console.warn('[LM] CreditCardsService auto-init error:', e);
-        }
+        }));
       }
-
-      /* ── Initialize Vehicle Tracking Service in background ── */
       if (window.LM_VehicleService) {
-        try {
-          await window.LM_VehicleService.init();
-        } catch (e) {
+        bgTasks.push(window.LM_VehicleService.init().catch(e => {
           console.warn('[LM] VehicleService auto-init error:', e);
-        }
+        }));
       }
-
-      /* ── Initialize Business Hub Service in background ── */
       if (window.LM_BusinessService) {
-        try {
-          await window.LM_BusinessService.init();
-        } catch (e) {
+        bgTasks.push(window.LM_BusinessService.init().catch(e => {
           console.warn('[LM] BusinessService auto-init error:', e);
-        }
+        }));
       }
 
-      // Background schedulers & alert checks
-      try {
-        startBackupSchedule();
-        processRecurringTransactions();
-        setInterval(processRecurringTransactions, 60 * 60 * 1000);
-        autoNetWorthSnapshot();
-        checkLowBalanceAlert();
-        checkSpendingAnomalyAlerts();
-        checkBudgetRollover();
-        schedulePushNotifications();
+      await Promise.allSettled(bgTasks);
 
-        if (window.LM_LocalBackup) {
-          window.LM_LocalBackup.startAutoBackup(10 * 60 * 1000);
-        }
+      // Defer non-urgent background schedulers & alert checks cleanly after services settle
+      const _runSchedulers = () => {
+        try {
+          startBackupSchedule();
+          processRecurringTransactions();
+          if (!window._lmRecurIntervalSet) {
+            window._lmRecurIntervalSet = true;
+            setInterval(processRecurringTransactions, 60 * 60 * 1000);
+          }
+          autoNetWorthSnapshot();
+          checkLowBalanceAlert();
+          checkSpendingAnomalyAlerts();
+          checkBudgetRollover();
+          schedulePushNotifications();
 
-        if (typeof window.checkAllNotifications === 'function') {
-          window.checkAllNotifications();
+          if (window.LM_LocalBackup) {
+            window.LM_LocalBackup.startAutoBackup(10 * 60 * 1000);
+          }
+
+          if (typeof window.checkAllNotifications === 'function') {
+            window.checkAllNotifications();
+          }
+        } catch (schErr) {
+          console.warn('[LM] Background scheduler error:', schErr);
         }
-      } catch (schErr) {
-        console.warn('[LM] Background scheduler error:', schErr);
+      };
+
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(_runSchedulers, { timeout: 1200 });
+      } else {
+        setTimeout(_runSchedulers, 100);
       }
     }, 150);
 

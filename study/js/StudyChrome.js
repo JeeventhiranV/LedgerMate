@@ -390,6 +390,7 @@
 
   function init() {
     _ensureToastFallback();
+    _loadScript('../src/scripts/Core/IconSystem.js');
     _loadScript('../src/scripts/Common/ModalScrollGuard.js');
     _mountDock();
     updateBadges();

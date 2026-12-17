@@ -1964,11 +1964,18 @@
     };
   }
 
+  let _lastNativeSyncJson = '';
   function syncRemindersToNative() {
     try {
       const payload = buildNativeSyncPayload();
+      const serialized = JSON.stringify(payload);
+      if (serialized === _lastNativeSyncJson) {
+        renderNativeHealthBanner();
+        return;
+      }
+      _lastNativeSyncJson = serialized;
       if (window.AndroidBridge && typeof window.AndroidBridge.syncRemindersToNative === 'function') {
-        window.AndroidBridge.syncRemindersToNative(JSON.stringify(payload));
+        window.AndroidBridge.syncRemindersToNative(serialized);
       } else if (window.LMPush && typeof window.LMPush.syncScheduledReminders === 'function') {
         window.LMPush.syncScheduledReminders(payload.reminders);
       }

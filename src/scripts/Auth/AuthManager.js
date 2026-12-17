@@ -424,7 +424,7 @@
         await window.LM_StartApp();
       }
       if (typeof window.LM_claimUnassignedRecords === 'function') {
-        window.LM_claimUnassignedRecords(user.id).catch(() => {});
+        window.LM_claimUnassignedRecords(user.id, { force: true }).catch(() => {});
       }
 
       return session;
@@ -474,7 +474,7 @@
         await window.LM_StartApp();
       }
       if (typeof window.LM_claimUnassignedRecords === 'function') {
-        window.LM_claimUnassignedRecords(user.id).catch(() => {});
+        window.LM_claimUnassignedRecords(user.id, { force: true }).catch(() => {});
       }
 
       return session;

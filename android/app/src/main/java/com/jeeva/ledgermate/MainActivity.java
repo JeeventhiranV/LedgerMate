@@ -133,6 +133,7 @@ public class MainActivity extends AppCompatActivity {
     private String pendingInstallCallbackId = null;
     private String pendingDeepLinkRoute = null;
     private String pendingSharedDocumentJson = null;
+    private volatile String lastSyncedDuesPayload = null;
     private static final String THEME_PREFS = "lm_native_ui_prefs";
     private static final String KEY_THEME_IS_DARK = "lm_native_theme_is_dark";
     private static final String KEY_CRASH_LOG = "lm_native_last_crash";
@@ -522,7 +523,11 @@ public class MainActivity extends AppCompatActivity {
                     swipeRefreshLayout.setEnabled(true);
                     if (swipeRefreshLayout.isRefreshing()) swipeRefreshLayout.setRefreshing(false);
                 }
-                CookieManager.getInstance().flush();
+                executorService.execute(() -> {
+                    try {
+                        CookieManager.getInstance().flush();
+                    } catch (Exception ignored) {}
+                });
                 mainHandler.postDelayed(MainActivity.this::dismissNativeSplash, 1600);
                 if (pendingDeepLinkRoute != null && !pendingDeepLinkRoute.isEmpty() && url != null && url.contains("LedgerMate")) {
                     final String routeToOpen = pendingDeepLinkRoute;
@@ -1874,11 +1879,15 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void syncRemindersToNative(String duesJson) {
             if (duesJson == null || duesJson.isEmpty()) return;
-            try {
-                SharedPreferences prefs = getSharedPreferences(BackgroundReminderWorker.PREFS_NAME, Context.MODE_PRIVATE);
-                prefs.edit().putString(BackgroundReminderWorker.KEY_DUES_PAYLOAD, duesJson).apply();
-                NotificationScheduler.rescheduleAll(MainActivity.this);
-            } catch (Exception ignored) {}
+            executorService.execute(() -> {
+                try {
+                    if (duesJson.equals(lastSyncedDuesPayload)) return;
+                    lastSyncedDuesPayload = duesJson;
+                    SharedPreferences prefs = getSharedPreferences(BackgroundReminderWorker.PREFS_NAME, Context.MODE_PRIVATE);
+                    prefs.edit().putString(BackgroundReminderWorker.KEY_DUES_PAYLOAD, duesJson).apply();
+                    NotificationScheduler.rescheduleAll(MainActivity.this);
+                } catch (Exception ignored) {}
+            });
         }
 
         @JavascriptInterface
@@ -2041,9 +2050,11 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void flushCookies() {
-            try {
-                CookieManager.getInstance().flush();
-            } catch (Exception ignored) {}
+            executorService.execute(() -> {
+                try {
+                    CookieManager.getInstance().flush();
+                } catch (Exception ignored) {}
+            });
         }
 
         @JavascriptInterface

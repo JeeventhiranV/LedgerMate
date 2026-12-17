@@ -15,6 +15,7 @@ android {
         targetSdk 34
         versionCode buildNum.toInteger()
         versionName verName
+        resourceConfigurations += ["en"]
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -55,6 +56,18 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging {
+        resources {
+            excludes += [
+                'META-INF/*.kotlin_module',
+                'META-INF/LICENSE*',
+                'META-INF/NOTICE*',
+                'META-INF/DEPENDENCIES',
+                'DebugProbesKt.bin',
+                'kotlin/**'
+            ]
+        }
     }
 }
 
