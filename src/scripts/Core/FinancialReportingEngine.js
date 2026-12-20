@@ -333,6 +333,73 @@
   }
 
   /**
+   * 5. Accountant / CA Tax Pack Aggregator
+   * Combines Balance Sheet, P&L, FIFO Capital Gains, Cash Flows, Business GST, & 26AS TDS.
+   */
+  function generateCAPackReport(options) {
+    var st = (typeof window !== 'undefined' && window.state) ? window.state : {};
+    var bs = generateBalanceSheetReport(options);
+    var pnl = generateProfitAndLossReport(options);
+    var cg = generateCapitalGainsSchedule(options);
+    var cf = generateCashFlowReport(options);
+
+    var bizTxs = Array.isArray(st.businessTransactions) ? st.businessTransactions : [];
+    var gstCollected = 0;
+    var gstInputCredit = 0;
+    var bizTurnover = 0;
+    bizTxs.forEach(function (bt) {
+      if (!bt || bt.deleted) return;
+      var amt = Number(bt.amount || 0);
+      var gst = Number(bt.gstAmount || bt.gst || 0);
+      if (bt.type === 'in' || bt.type === 'sale' || bt.type === 'credit') {
+        bizTurnover += amt;
+        gstCollected += gst;
+      } else {
+        gstInputCredit += gst;
+      }
+    });
+
+    var txList = Array.isArray(st.transactions) ? st.transactions : [];
+    var tdsTotal = 0;
+    var tdsEntries = 0;
+    txList.forEach(function (t) {
+      if (!t || t.deleted) return;
+      if (t.meta && Number(t.meta.tdsAmount || 0) > 0) {
+        tdsTotal += Number(t.meta.tdsAmount || 0);
+        tdsEntries++;
+      } else if (/26as|tds/i.test(String(t.note || '') + ' ' + String(t.category || '')) && t.type === 'out') {
+        tdsTotal += Number(t.amount || 0);
+        tdsEntries++;
+      }
+    });
+
+    var activeEmis = Array.isArray(st.emiLoans) ? st.emiLoans.filter(function (e) { return e && !e.deleted && !e.closed; }).length : 0;
+    var personalLoans = Array.isArray(st.loans) ? st.loans.filter(function (l) { return l && !l.deleted; }).length : 0;
+
+    return {
+      reportTitle: 'Accountant / CA Annual Tax & Compliance Pack',
+      generatedAt: new Date().toISOString().slice(0, 10),
+      fiscalYear: pnl.fiscalYear,
+      balanceSheet: bs,
+      profitAndLoss: pnl,
+      capitalGains: cg,
+      cashFlow: cf,
+      businessGst: {
+        turnover: Math.round(bizTurnover * 100) / 100,
+        gstCollected: Math.round(gstCollected * 100) / 100,
+        gstInputCredit: Math.round(gstInputCredit * 100) / 100,
+        netGstLiability: Math.round((gstCollected - gstInputCredit) * 100) / 100
+      },
+      taxAndDebt: {
+        tdsEntries: tdsEntries,
+        totalTdsRecorded: Math.round(tdsTotal * 100) / 100,
+        activeEmiLoans: activeEmis,
+        personalLoansCount: personalLoans
+      }
+    };
+  }
+
+  /**
    * RFC-4180 CSV Exporter
    */
   function exportReportToCSV(reportType, options) {
@@ -373,7 +440,7 @@
       csvContent += `Total Expenses,,${pnl.totalExpenses}\n\n`;
       csvContent += `Net Profit / Surplus,,${pnl.netProfit}\n`;
       csvContent += `Savings Rate (%),,${pnl.savingsRate}%\n`;
-    } else if (reportType === 'capital_gains') {
+    } else if (reportType === 'capital_gains' || reportType === 'cg') {
       var cg = generateCapitalGainsSchedule(options);
       csvContent = `LedgerMate - Schedule of Capital Gains (ITR Filing Ready)\n`;
       csvContent += `Statutory Reference,${cg.statutoryReference}\n\n`;
@@ -399,6 +466,27 @@
       csvContent += `Financing Activities,"Debt Service & Loan EMIs",${-cf.financingActivities.debtServiceAndLoanEMIs}\n`;
       csvContent += `Financing Activities,"Net Financing Cash Flow",${cf.financingActivities.netFinancingCashFlow}\n`;
       csvContent += `Summary,"Net Change in Cash",${cf.netChangeInCash}\n`;
+    } else if (reportType === 'ca_pack') {
+      var ca = generateCAPackReport(options);
+      csvContent = `LedgerMate - Accountant / CA Tax Pack (${ca.fiscalYear})\nGenerated,${ca.generatedAt}\n\n`;
+      csvContent += `Section,Metric,Amount (INR)\n`;
+      csvContent += `Balance Sheet,Total Assets,${ca.balanceSheet.assets.totalAssets}\n`;
+      csvContent += `Balance Sheet,Total Liabilities,${ca.balanceSheet.liabilities.totalLiabilities}\n`;
+      csvContent += `Balance Sheet,Net Worth (Equity),${ca.balanceSheet.equity.totalEquity}\n`;
+      csvContent += `P&L (${ca.fiscalYear}),Total Inflows / Revenue,${ca.profitAndLoss.totalRevenue}\n`;
+      csvContent += `P&L (${ca.fiscalYear}),Total Operating Expenses,${ca.profitAndLoss.totalExpenses}\n`;
+      csvContent += `P&L (${ca.fiscalYear}),Net Surplus,${ca.profitAndLoss.netProfit}\n`;
+      csvContent += `Schedule CG,Realized STCG (Sec 111A),${ca.capitalGains.realizedSTCG}\n`;
+      csvContent += `Schedule CG,Realized LTCG (Sec 112A),${ca.capitalGains.realizedLTCG}\n`;
+      csvContent += `Schedule CG,Estimated Capital Gains Tax,${ca.capitalGains.totalCapitalGainsTax}\n`;
+      csvContent += `Cash Flow,Net Operating Cash Flow,${ca.cashFlow.operatingActivities.netOperatingCashFlow}\n`;
+      csvContent += `Cash Flow,Net Change in Cash,${ca.cashFlow.netChangeInCash}\n`;
+      csvContent += `Business GST,Gross Business Turnover,${ca.businessGst.turnover}\n`;
+      csvContent += `Business GST,Output GST Collected,${ca.businessGst.gstCollected}\n`;
+      csvContent += `Business GST,Input Tax Credit,${ca.businessGst.gstInputCredit}\n`;
+      csvContent += `Business GST,Net GST Payable,${ca.businessGst.netGstLiability}\n`;
+      csvContent += `Tax & Debt,26AS / TDS Credits Recorded (${ca.taxAndDebt.tdsEntries} entries),${ca.taxAndDebt.totalTdsRecorded}\n`;
+      csvContent += `Tax & Debt,Active EMI Loans,${ca.taxAndDebt.activeEmiLoans}\n`;
     }
 
     // Trigger download in browser
@@ -452,6 +540,47 @@
           <tr style="font-weight:700;border-top:1px solid #cbd5e1;"><td style="padding:8px;">Total Liabilities &amp; Equity</td><td style="padding:8px;text-align:right;">${fmtMoney(bs.liabilities.totalLiabilities + bs.equity.totalEquity)}</td></tr>
         </table>
       `;
+    } else if (reportType === 'cg' || reportType === 'capital_gains') {
+      var cg = generateCapitalGainsSchedule();
+      title = 'Schedule Capital Gains (ITR)';
+      bodyHtml = `
+        <h2 style="font-size:18px;margin-bottom:4px;">${cg.reportTitle}</h2>
+        <div style="font-size:12px;color:#64748b;margin-bottom:16px;">${cg.statutoryReference}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
+          <tr style="background:#f1f5f9;font-weight:700;"><th style="padding:8px;text-align:left;">Component</th><th style="padding:8px;text-align:right;">Amount (₹)</th></tr>
+          <tr><td style="padding:6px 8px;">Realized STCG (Sec 111A)</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(cg.realizedSTCG)}</td></tr>
+          <tr><td style="padding:6px 8px;">STCG Tax @ 20%</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(cg.taxOnSTCG)}</td></tr>
+          <tr><td style="padding:6px 8px;">Realized LTCG (Sec 112A)</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(cg.realizedLTCG)}</td></tr>
+          <tr><td style="padding:6px 8px;">Taxable LTCG (after ₹1.25L exemption)</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(cg.taxableLTCG)}</td></tr>
+          <tr style="font-weight:700;background:#e2e8f0;"><td style="padding:10px 8px;">Total Estimated Capital Gains Tax</td><td style="padding:10px 8px;text-align:right;">${fmtMoney(cg.totalCapitalGainsTax)}</td></tr>
+        </table>`;
+    } else if (reportType === 'cf' || reportType === 'cash_flow') {
+      var cf = generateCashFlowReport();
+      title = 'Statement of Cash Flows';
+      bodyHtml = `
+        <h2 style="font-size:18px;margin-bottom:4px;">${cf.reportTitle}</h2>
+        <div style="font-size:12px;color:#64748b;margin-bottom:16px;">Period: ${cf.fiscalPeriod}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
+          <tr><td style="padding:6px 8px;">Net Operating Cash Flow</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(cf.operatingActivities.netOperatingCashFlow)}</td></tr>
+          <tr><td style="padding:6px 8px;">Net Investing Cash Flow</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(cf.investingActivities.netInvestingCashFlow)}</td></tr>
+          <tr><td style="padding:6px 8px;">Net Financing Cash Flow</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(cf.financingActivities.netFinancingCashFlow)}</td></tr>
+          <tr style="font-weight:700;background:#e2e8f0;"><td style="padding:10px 8px;">Net Change in Cash</td><td style="padding:10px 8px;text-align:right;">${fmtMoney(cf.netChangeInCash)}</td></tr>
+        </table>`;
+    } else if (reportType === 'ca_pack') {
+      var ca = generateCAPackReport();
+      title = 'CA Annual Tax & Compliance Pack';
+      bodyHtml = `
+        <h2 style="font-size:18px;margin-bottom:4px;">${ca.reportTitle}</h2>
+        <div style="font-size:12px;color:#64748b;margin-bottom:16px;">FY ${ca.fiscalYear} · As of ${ca.generatedAt}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
+          <tr style="background:#f1f5f9;"><th style="padding:8px;text-align:left;">Summary Item</th><th style="padding:8px;text-align:right;">Amount (₹)</th></tr>
+          <tr><td style="padding:6px 8px;">Net Worth (Total Assets − Liabilities)</td><td style="padding:6px 8px;text-align:right;font-weight:700;">${fmtMoney(ca.balanceSheet.equity.totalEquity)}</td></tr>
+          <tr><td style="padding:6px 8px;">Annual Revenue / Inflows</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(ca.profitAndLoss.totalRevenue)}</td></tr>
+          <tr><td style="padding:6px 8px;">Operating Expenses</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(ca.profitAndLoss.totalExpenses)}</td></tr>
+          <tr><td style="padding:6px 8px;">Estimated Capital Gains Tax (STCG + LTCG)</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(ca.capitalGains.totalCapitalGainsTax)}</td></tr>
+          <tr><td style="padding:6px 8px;">Business Turnover / Net GST Payable</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(ca.businessGst.turnover)} / ${fmtMoney(ca.businessGst.netGstLiability)}</td></tr>
+          <tr><td style="padding:6px 8px;">Form 26AS / TDS Credits (${ca.taxAndDebt.tdsEntries} entries)</td><td style="padding:6px 8px;text-align:right;">${fmtMoney(ca.taxAndDebt.totalTdsRecorded)}</td></tr>
+        </table>`;
     } else {
       var pnl = generateProfitAndLossReport();
       title = 'Profit & Loss Statement';
@@ -556,6 +685,7 @@
           <button class="lm-rep-tab" data-tab="pnl" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">P&amp;L Statement</button>
           <button class="lm-rep-tab" data-tab="cg" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">Capital Gains (ITR)</button>
           <button class="lm-rep-tab" data-tab="cf" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">Cash Flows</button>
+          <button class="lm-rep-tab" data-tab="ca_pack" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">📋 CA Tax Pack</button>
         </div>
 
         <div id="lm-rep-body" style="padding: 20px 22px; overflow-y: auto; flex: 1;"></div>
@@ -629,6 +759,29 @@
             <div style="border-top:1px solid var(--border); margin-top:8px; padding-top:8px; display:flex; justify-content:space-between; font-weight:700; font-size:14px;"><span>Net Change in Cash</span><span style="color:${cf.netChangeInCash >= 0 ? 'var(--emerald)' : 'var(--rose)'};">${fmtMoney(cf.netChangeInCash)}</span></div>
           </div>
         `;
+      } else if (tab === 'ca_pack') {
+        var ca = generateCAPackReport();
+        body.innerHTML = `
+          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px;">
+            <div style="background:var(--bg3,#111736); padding:14px; border-radius:10px; border:1px solid var(--border);">
+              <div style="font-size:12px; font-weight:700; color:var(--teal); margin-bottom:8px;">Position &amp; P&amp;L (${ca.fiscalYear})</div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Net Worth</span><b>${fmtMoney(ca.balanceSheet.equity.totalEquity)}</b></div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Total Inflows</span><b style="color:var(--emerald);">${fmtMoney(ca.profitAndLoss.totalRevenue)}</b></div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Net Savings</span><b>${fmtMoney(ca.profitAndLoss.netProfit)}</b></div>
+            </div>
+            <div style="background:var(--bg3,#111736); padding:14px; border-radius:10px; border:1px solid var(--border);">
+              <div style="font-size:12px; font-weight:700; color:#fbbf24; margin-bottom:8px;">ITR Capital Gains &amp; 26AS TDS</div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>STCG + LTCG Tax</span><b style="color:var(--rose);">${fmtMoney(ca.capitalGains.totalCapitalGainsTax)}</b></div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>26AS / TDS Credits (${ca.taxAndDebt.tdsEntries})</span><b style="color:var(--emerald);">${fmtMoney(ca.taxAndDebt.totalTdsRecorded)}</b></div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Active EMI / Loans</span><b>${ca.taxAndDebt.activeEmiLoans} / ${ca.taxAndDebt.personalLoansCount}</b></div>
+            </div>
+            <div style="background:var(--bg3,#111736); padding:14px; border-radius:10px; border:1px solid var(--border);">
+              <div style="font-size:12px; font-weight:700; color:#60a5fa; margin-bottom:8px;">Business GST Summary</div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Turnover</span><b>${fmtMoney(ca.businessGst.turnover)}</b></div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Output − Input GST</span><b>${fmtMoney(ca.businessGst.netGstLiability)}</b></div>
+            </div>
+          </div>
+        `;
       }
     }
 
@@ -659,6 +812,7 @@
     generateProfitAndLossReport: generateProfitAndLossReport,
     generateCapitalGainsSchedule: generateCapitalGainsSchedule,
     generateCashFlowReport: generateCashFlowReport,
+    generateCAPackReport: generateCAPackReport,
     exportReportToCSV: exportReportToCSV,
     printFinancialStatement: printFinancialStatement,
     showReportingModal: showReportingModal

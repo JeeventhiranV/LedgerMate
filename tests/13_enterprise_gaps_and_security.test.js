@@ -500,5 +500,59 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(srsCode.includes('syncFlipAndFooter') && srsCode.includes('is-flipped'), 'StudySRS must flip live 3D flashcard node in place so CSS rotateY(180deg) animates smoothly');
   });
 
+  await suite.it('Plans 1-4: Masked E2EE Dialogs, Gemini Proxy, CAS/26AS Importer, CA Tax Pack & Android UPI Listener', async () => {
+    // 1. No remaining plaintext blocking window.prompt/confirm in SyncHealthModal or StatementParser
+    const syncHealthCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/SyncHealthModal.js'), 'utf8');
+    assert(!syncHealthCode.includes('window.prompt(') && !syncHealthCode.includes('window.confirm('), 'SyncHealthModal must use masked LM_Dialog instead of native window.prompt/confirm');
+    const stmtParserCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Modules/StatementParser.js'), 'utf8');
+    assert(!stmtParserCode.includes('window.confirm('), 'StatementParser must use LM_Dialog.confirm instead of blocking window.confirm');
+    const sharedToastCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/SharedToast.js'), 'utf8');
+    assert(sharedToastCode.includes('promptPassword:') && sharedToastCode.includes('autocomplete='), 'SharedToast LM_Dialog must expose masked promptPassword API');
+
+    // 2. Gemini Edge Function proxy & Study Hub AI keypoint coverage
+    const geminiProxy = fs.readFileSync(path.resolve(ROOT, 'supabase/functions/study-gemini-proxy/index.ts'), 'utf8');
+    assert(geminiProxy.includes('GEMINI_API_KEY') && geminiProxy.includes('auth.getUser'), 'study-gemini-proxy Edge Function must validate JWT and use server GEMINI_API_KEY');
+    const aiCoach = fs.readFileSync(path.resolve(ROOT, 'study/js/AIInterviewHelper.js'), 'utf8');
+    assert(aiCoach.includes('study-gemini-proxy') && aiCoach.includes('coveredConcepts'), 'AIInterviewHelper must call Edge proxy first and render keypoint rubric coverage');
+
+    // 3. BrokerCASImporter CSV parsing (Zerodha Tradebook & Form 26AS) & deduplication
+    const casImporter = require(path.resolve(ROOT, 'src/scripts/Modules/Stocks/BrokerCASImporter.js'));
+    const zerodhaSample = [
+      'symbol,isin,trade_date,exchange,trade_type,quantity,price,order_execution_time',
+      'INFY,INE009A01021,2026-04-10,NSE,buy,10,1450.50,10:15:00',
+      'TCS,INE467B01029,2026-04-12,NSE,sell,5,3920.00,11:20:00'
+    ].join('\n');
+    const parsedZ = casImporter.parseText(zerodhaSample, 'zerodha.csv');
+    assert.strictEqual(parsedZ.format, 'ZERODHA_TRADEBOOK', 'Must detect Zerodha tradebook CSV');
+    assert.strictEqual(parsedZ.records.length, 2, 'Must parse 2 Zerodha trades');
+    assert.strictEqual(parsedZ.records[0].symbol, 'INFY', 'Must normalize symbol');
+
+    const tdsSample = [
+      'Section,Deductor,Transaction Date,Gross Amount,TDS Deposited',
+      '194,HDFC BANK LTD,15/06/2026,12500,1250'
+    ].join('\n');
+    const parsedTds = casImporter.parseText(tdsSample, '26as.csv');
+    assert.strictEqual(parsedTds.format, 'FORM_26AS_AIS', 'Must detect Form 26AS/AIS CSV');
+    assert.strictEqual(parsedTds.records[0].kind, 'TAX_CREDIT_26AS', 'Must classify TDS row as TAX_CREDIT_26AS');
+    assert.strictEqual(parsedTds.records[0].tdsAmount, 1250, 'Must extract TDS deposited');
+
+    // 4. FinancialReportingEngine CA Tax Pack
+    const finRep = require(path.resolve(ROOT, 'src/scripts/Core/FinancialReportingEngine.js'));
+    const caPack = finRep.generateCAPackReport();
+    assert(caPack && caPack.balanceSheet && caPack.capitalGains && caPack.businessGst && caPack.taxAndDebt, 'generateCAPackReport must aggregate BS, P&L, CG, GST, and TDS summaries');
+    const caCsv = finRep.exportReportToCSV('ca_pack');
+    assert(caCsv.content.includes('Business GST') && caCsv.content.includes('26AS / TDS'), 'CA Tax Pack CSV export must include GST and 26AS sections');
+
+    // 5. Android opt-in UPI listener, Quick-Add widget, and JS bridge wiring
+    const upiJava = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/UpiNotificationListener.java'), 'utf8');
+    assert(upiJava.includes('extends NotificationListenerService') && upiJava.includes('isCaptureEnabled'), 'UpiNotificationListener must be strictly opt-in NotificationListenerService');
+    const qaWidget = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/LedgerMateQuickAddWidget.java'), 'utf8');
+    assert(qaWidget.includes('extends AppWidgetProvider') && qaWidget.includes('quick-add'), 'LedgerMateQuickAddWidget must extend AppWidgetProvider');
+    const manifestXml = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+    assert(manifestXml.includes('.UpiNotificationListener') && manifestXml.includes('.LedgerMateQuickAddWidget'), 'AndroidManifest must register UpiNotificationListener and LedgerMateQuickAddWidget');
+    const notifJs = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/Notifications.js'), 'utf8');
+    assert(notifJs.includes('reconcileCapturedUpiDrafts') && notifJs.includes('consumeCapturedUpiDrafts'), 'Notifications.js must reconcile native UPI drafts');
+  });
+
   suite.summary();
 })();

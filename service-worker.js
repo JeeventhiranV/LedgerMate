@@ -158,6 +158,7 @@ const STATIC_ASSETS = [
   './src/scripts/Modules/Stocks/MarketDataService.js',
   './src/scripts/Modules/Stocks/StockPortfolioService.js',
   './src/scripts/Modules/Stocks/StockPortfolioUI.js',
+  './src/scripts/Modules/Stocks/BrokerCASImporter.js',
   './src/scripts/Modules/CreditCards/CreditCardsService.js',
   './src/scripts/Modules/CreditCards/CreditCardsUI.js',
   './src/scripts/Modules/CreditCards/CardOptimizer.js',

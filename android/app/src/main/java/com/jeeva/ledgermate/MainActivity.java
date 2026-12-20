@@ -2935,6 +2935,35 @@ public class MainActivity extends AppCompatActivity {
                 } catch (Exception ignored) {}
             });
         }
+
+        @JavascriptInterface
+        public boolean isUpiCaptureEnabled() {
+            return UpiNotificationListener.isCaptureEnabled(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void setUpiCaptureEnabled(boolean enabled) {
+            UpiNotificationListener.setCaptureEnabled(MainActivity.this, enabled);
+        }
+
+        @JavascriptInterface
+        public boolean isNotificationListenerGranted() {
+            return UpiNotificationListener.isNotificationAccessGranted(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void openNotificationListenerSettings() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public String consumeCapturedUpiDrafts() {
+            return UpiNotificationListener.consumeCapturedDrafts(MainActivity.this);
+        }
     }
 
     private int dpToPx(int dp) {

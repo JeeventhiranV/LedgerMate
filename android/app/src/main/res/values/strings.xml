@@ -11,4 +11,5 @@
     <string name="shortcut_study_short">Study Hub</string>
     <string name="shortcut_study_long">Open Study Resources Hub</string>
     <string name="widget_description">Live upcoming Credit Card bills, Loan EMIs &amp; Reminders</string>
+    <string name="quick_add_widget_description">1-tap Quick Add Expense &amp; Study Hub launcher</string>
 </resources>

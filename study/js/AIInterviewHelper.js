@@ -384,13 +384,17 @@
       } catch (e) {}
     }
 
-    // API Key config
-    document.getElementById('study-ai-key-btn').onclick = function () {
+    // API Key config (optional BYO key fallback; signed-in users auto-use server proxy)
+    document.getElementById('study-ai-key-btn').onclick = async function () {
       var cur = localStorage.getItem('gemini_api_key') || '';
-      var entered = prompt('Enter your Google Gemini 1.5 Flash API Key:', cur);
+      var msg = 'Signed-in Study Hub accounts automatically try the server-side Gemini proxy first. Optional: enter a personal Gemini API key override below (leave blank to clear):';
+      var entered = (window.LM_Dialog && typeof window.LM_Dialog.promptPassword === 'function')
+        ? await window.LM_Dialog.promptPassword(msg, { title: 'Gemini AI Configuration', defaultValue: cur, confirmText: 'Save', placeholder: 'Optional AIza... key' })
+        : null;
       if (entered !== null) {
-        localStorage.setItem('gemini_api_key', entered.trim());
-        _notifyCoach('Gemini API key updated!', 'success');
+        if (entered.trim()) localStorage.setItem('gemini_api_key', entered.trim());
+        else localStorage.removeItem('gemini_api_key');
+        _notifyCoach(entered.trim() ? 'Gemini BYO key updated!' : 'Using secure server proxy / offline rubric.', 'success');
       }
     };
 
@@ -414,7 +418,7 @@
         utterance.pitch = 1.0;
         window.speechSynthesis.speak(utterance);
       } else {
-        alert('Text-to-speech is not supported on this browser.');
+        _notifyCoach('Text-to-speech is not supported on this browser.', 'warning');
       }
     };
 
@@ -555,6 +559,16 @@
           </div>
         </div>
 
+        ${(Array.isArray(evalData.coveredConcepts) && evalData.coveredConcepts.length) || (Array.isArray(evalData.missedConcepts) && evalData.missedConcepts.length) ? `
+          <div style="background:rgba(79,142,247,0.06);border:1px solid rgba(79,142,247,0.22);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+            <div style="font-size:11px;font-weight:700;color:#60a5fa;text-transform:uppercase;margin-bottom:6px;">🧩 Rubric Keypoint Coverage:</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${(evalData.coveredConcepts || []).map(function (c) { return '<span style="font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(16,185,129,0.16);color:#34d399;border:1px solid rgba(16,185,129,0.35);">✅ ' + c + '</span>'; }).join('')}
+              ${(evalData.missedConcepts || []).map(function (c) { return '<span style="font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(244,63,94,0.14);color:#fb7185;border:1px solid rgba(244,63,94,0.32);">○ ' + c + '</span>'; }).join('')}
+            </div>
+          </div>
+        ` : ''}
+
         <!-- Actionable Coaching Tips -->
         <div style="background:rgba(6,214,160,0.04);border:1px solid rgba(6,214,160,0.25);border-radius:10px;padding:12px;margin-bottom:12px;">
           <div style="font-size:11px;font-weight:700;color:#06d6a0;text-transform:uppercase;margin-bottom:6px;">🎯 Actionable Coaching Feedback:</div>
@@ -574,42 +588,80 @@
         return;
       }
       var evalData = evaluateResponseOffline(q, t, secondsElapsed);
-      _saveInterviewSession({ mode: 'offline', question: q, transcript: t, durationSecs: secondsElapsed, score: evalData.overallScore, starPct: evalData.starCompletenessPct, wpm: evalData.metrics.wpm });
+      _saveInterviewSession({
+        mode: 'offline',
+        question: q,
+        transcript: t,
+        durationSecs: secondsElapsed,
+        score: evalData.overallScore,
+        starPct: evalData.starCompletenessPct,
+        wpm: evalData.metrics.wpm,
+        coveredConcepts: evalData.coveredConcepts,
+        missedConcepts: evalData.missedConcepts
+      });
       renderOfflineCritique(evalData);
       _notifyCoach('Interview scorecard saved to Study History', 'success');
     };
 
-    // Gemini 1.5 Flash AI Evaluation Trigger
+    // Gemini 1.5 Flash AI Evaluation Trigger (Server Edge Proxy first, BYO key fallback)
     document.getElementById('voice-eval-gemini-btn').onclick = async function () {
       var t = transcriptInput.value.trim();
       var q = questionInput.value.trim();
       var critiqueBox = document.getElementById('voice-critique-box');
 
       if (!t) {
-        alert('Please speak or type your answer first!');
+        _notifyCoach('Please speak or type your answer first!', 'warning');
         return;
       }
 
-      var apiKey = localStorage.getItem('gemini_api_key') || '';
+      var metrics = analyzeSpeechMetrics(t, secondsElapsed);
+      var rubricData = evaluateResponseOffline(q, t, secondsElapsed);
       critiqueBox.style.display = 'block';
+      critiqueBox.innerHTML = '<div style="color:#a78bfa;font-size:12px;padding:12px;">🧠 Evaluating answer via Gemini 1.5 Flash...</div>';
 
-      if (!apiKey) {
-        critiqueBox.innerHTML = `
-          <div style="background:rgba(139,92,246,0.12);border:1px solid #8b5cf6;border-radius:8px;padding:10px 14px;font-size:11.5px;color:#a78bfa;margin-bottom:12px;">
-            💡 Tip: Add your Google Gemini API Key via the top "⚙️ Gemini Key" button for personalized FAANG interviewer critique. Showing comprehensive offline rubric:
-          </div>
-        `;
-        var offlineData = evaluateResponseOffline(q, t, secondsElapsed);
-        renderOfflineCritique(offlineData);
-        return;
+      var reply = null;
+      var usedSource = '';
+
+      // 1. Try secure authenticated Supabase Edge Function proxy first
+      try {
+        if (typeof _supabase !== 'undefined' && _supabase && _supabase.auth) {
+          var sessRes = await _supabase.auth.getSession();
+          var accessToken = sessRes && sessRes.data && sessRes.data.session ? sessRes.data.session.access_token : '';
+          var sbUrl = (_supabase.supabaseUrl || (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '') || '').replace(/\/+$/, '');
+          if (accessToken && sbUrl) {
+            var proxyResp = await fetch(sbUrl + '/functions/v1/study-gemini-proxy', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + accessToken
+              },
+              body: JSON.stringify({
+                question: q,
+                transcript: t,
+                durationSecs: secondsElapsed,
+                wpm: metrics.wpm,
+                fillerCount: metrics.fillerCount
+              })
+            });
+            if (proxyResp.ok) {
+              var proxyJson = await proxyResp.json();
+              if (proxyJson && proxyJson.reply) {
+                reply = proxyJson.reply;
+                usedSource = 'Server Proxy';
+              }
+            }
+          }
+        }
+      } catch (proxyErr) {
+        console.warn('[AIInterviewHelper] Edge proxy unavailable:', proxyErr);
       }
 
-      critiqueBox.innerHTML = '<div style="color:#a78bfa;font-size:12px;padding:12px;">🧠 Querying Gemini 1.5 Flash model for comprehensive interview critique...</div>';
-
-      try {
-        var metrics = analyzeSpeechMetrics(t, secondsElapsed);
-        var endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
-        var promptText = `You are a Lead Software Architect and Bar Raiser conducting a Senior Engineer interview.
+      // 2. Fallback to optional user BYO key if server proxy isn't configured
+      var apiKey = localStorage.getItem('gemini_api_key') || '';
+      if (!reply && apiKey) {
+        try {
+          var endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+          var promptText = `You are a Lead Software Architect and Bar Raiser conducting a Senior Engineer interview.
 Question asked: "${q}"
 Candidate Spoken Answer Transcript: "${t}"
 Answer Duration: ${secondsElapsed} seconds. Speaking Pace: ${metrics.wpm} WPM. Filler words detected: ${metrics.fillerCount}.
@@ -618,40 +670,57 @@ Please provide:
 1. Overall Candidate Rating (1 to 10) and hiring recommendation (Strong Hire / Leaning Hire / Leaning No).
 2. Content Accuracy & Depth (technical trade-offs, architecture correctness, STAR structure).
 3. Verbal Delivery & Communication Critique (conciseness, pacing, filler words).
-4. Ideal 60-Second Model Answer (how a Staff Engineer would answer this). Keep response formatted nicely with HTML tags (<h4>, <strong>, <ul>, <li>).`;
+4. Ideal 60-Second Model Answer (how a Staff Engineer would answer this).`;
 
-        var response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: promptText }] }]
-          })
-        });
-
-        if (!response.ok) throw new Error('Gemini API status ' + response.status);
-        var resJson = await response.json();
-        var reply = resJson?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response from model';
-
-        var _escAi = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-        var formatted = _escAi(reply)
-          .replace(/```html/g, '').replace(/```/g, '')
-          .replace(/## (.*?)(?:\r?\n|$)/g, '<h4 style="color:#4f8ef7;margin:12px 0 4px;">$1</h4>')
-          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-          .replace(/\n/g, '<br/>');
-
-        critiqueBox.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #262f45;padding-bottom:10px;">
-            <div style="font-size:13px;font-weight:700;color:#06d6a0;">✨ Gemini 1.5 Flash Interviewer Assessment</div>
-            <div style="font-size:11px;color:#8896b8;">${metrics.wpm} WPM · ${metrics.fillerCount} fillers</div>
-          </div>
-          <div style="font-size:12.5px;color:#e8eaf6;line-height:1.65;">${formatted}</div>
-        `;
-        _saveInterviewSession({ mode: 'gemini', question: q, transcript: t, durationSecs: secondsElapsed, wpm: metrics.wpm, fillerCount: metrics.fillerCount, feedbackPreview: String(reply).slice(0, 600) });
-      } catch (err) {
-        console.warn('[AIInterviewHelper] Gemini call failed, falling back to offline:', err);
-        var fallback = evaluateResponseOffline(q, t, secondsElapsed);
-        renderOfflineCritique(fallback);
+          var response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
+          });
+          if (!response.ok) throw new Error('Gemini API status ' + response.status);
+          var resJson = await response.json();
+          reply = resJson?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+          if (reply) usedSource = 'Personal Key';
+        } catch (err) {
+          console.warn('[AIInterviewHelper] Gemini BYO key call failed:', err);
+        }
       }
+
+      if (!reply) {
+        critiqueBox.innerHTML = `
+          <div style="background:rgba(139,92,246,0.12);border:1px solid #8b5cf6;border-radius:8px;padding:10px 14px;font-size:11.5px;color:#a78bfa;margin-bottom:12px;">
+            💡 AI proxy requires sign-in (with GEMINI_API_KEY secret configured) or a personal key via "⚙️ Gemini Key". Showing offline keypoint rubric:
+          </div>
+        `;
+        renderOfflineCritique(rubricData);
+        return;
+      }
+
+      var _escAi = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      var formatted = _escAi(reply)
+        .replace(/```html/g, '').replace(/```/g, '')
+        .replace(/## (.*?)(?:\r?\n|$)/g, '<h4 style="color:#4f8ef7;margin:12px 0 4px;">$1</h4>')
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n/g, '<br/>');
+
+      critiqueBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #262f45;padding-bottom:10px;">
+          <div style="font-size:13px;font-weight:700;color:#06d6a0;">✨ Gemini 1.5 Flash Assessment (${usedSource})</div>
+          <div style="font-size:11px;color:#8896b8;">${metrics.wpm} WPM · ${metrics.fillerCount} fillers · ${rubricData.coveredConcepts.length} keypoints hit</div>
+        </div>
+        <div style="font-size:12.5px;color:#e8eaf6;line-height:1.65;">${formatted}</div>
+      `;
+      _saveInterviewSession({
+        mode: usedSource === 'Server Proxy' ? 'gemini-proxy' : 'gemini',
+        question: q,
+        transcript: t,
+        durationSecs: secondsElapsed,
+        wpm: metrics.wpm,
+        fillerCount: metrics.fillerCount,
+        coveredConcepts: rubricData.coveredConcepts,
+        missedConcepts: rubricData.missedConcepts,
+        feedbackPreview: String(reply).slice(0, 600)
+      });
     };
 
     // Copy Transcript
@@ -661,10 +730,10 @@ Please provide:
       var exportContent = `# Mock Interview Answer Transcript\n\n**Question**: ${q}\n\n**Answer**:\n${t}\n\n---\n*Logged via LedgerMate Voice Interview Coach*`;
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         navigator.clipboard.writeText(exportContent).then(function () {
-          alert('Transcript copied to clipboard!');
+          _notifyCoach('Transcript copied to clipboard!', 'success');
         });
       } else {
-        alert(exportContent);
+        _notifyCoach('Clipboard unavailable — please select text directly.', 'info');
       }
     };
 
@@ -673,7 +742,7 @@ Please provide:
       var code = document.getElementById('study-ai-code-input').value.trim();
       var resBox = document.getElementById('study-ai-algo-results');
       if (!code) {
-        alert('Please paste code first.');
+        _notifyCoach('Please paste code first.', 'warning');
         return;
       }
       var analysis = analyzeComplexity(code);

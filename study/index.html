@@ -2059,7 +2059,8 @@ function renderQuizHistoryDashboard() {
   });
 }
 
-  // Greet with user name & profile avatar
+  // Greet with user name & profile avatar (safe if Supabase offline/unloaded)
+  if (typeof _supabase !== 'undefined' && _supabase && _supabase.auth) {
   _supabase.auth.getSession().then(function(r) {
     var s = r.data && r.data.session;
     var u = s && s.user;
@@ -2110,6 +2111,7 @@ function renderQuizHistoryDashboard() {
       }
     }
   }).catch(function(){});
+  }
 
 /* ══════════════════════════════════════════════════════
    FILTER & SEARCH
@@ -2822,7 +2824,7 @@ _nsmInput.addEventListener('input', function() {
 });
 
 function _doNotesSearch(q) {
-  if (typeof _supabase === 'undefined' || !_supabase) {
+  if (typeof _supabase === 'undefined' || !_supabase || !_supabase.auth) {
     _nsmBody.innerHTML = '<div class="nsm-empty">Supabase not available</div>';
     return;
   }

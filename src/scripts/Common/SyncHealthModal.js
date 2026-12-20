@@ -339,17 +339,28 @@
   async function handleE2eeAction() {
     if (!window.LM_CloudSync) return;
     const stats = window.LM_CloudSync.getSyncStats();
+    const dlg = window.LM_Dialog;
     if (!stats.e2eeEnabled) {
-      const pass = window.prompt('Set a Zero-Knowledge Cloud Vault passphrase (remember it — required on other devices!):');
+      const pass = dlg?.promptPassword
+        ? await dlg.promptPassword(
+            'Set a Zero-Knowledge Cloud Vault passphrase. Keep it safe — it is required to decrypt backups on other devices.',
+            { title: 'Enable Zero-Knowledge Vault', minLength: 4, confirmMatch: true, confirmText: 'Enable E2EE' }
+          )
+        : null;
       if (!pass || pass.trim().length < 4) {
-        if (typeof showToast === 'function') showToast('Passphrase must be at least 4 characters.', 'warning');
+        if (pass !== null && typeof showToast === 'function') showToast('Passphrase must be at least 4 characters.', 'warning');
         return;
       }
       await window.LM_CloudSync.enableE2EE(pass.trim());
       if (typeof showToast === 'function') showToast('🔐 E2EE enabled! Next sync uploads AES-256-GCM encrypted backup.', 'success');
       _refreshDetails();
     } else if (!stats.e2eeUnlocked) {
-      const pass = window.prompt('Enter your Cloud Vault passphrase to unlock encrypted backups:');
+      const pass = dlg?.promptPassword
+        ? await dlg.promptPassword(
+            'Enter your Cloud Vault passphrase to unlock encrypted backups on this device:',
+            { title: 'Unlock Cloud Vault', minLength: 1, confirmText: 'Unlock Vault' }
+          )
+        : null;
       if (!pass) return;
       const ok = await window.LM_CloudSync.unlockE2EE(pass.trim());
       if (ok) {
@@ -360,7 +371,14 @@
       }
       _refreshDetails();
     } else {
-      if (window.confirm('Disable zero-knowledge E2EE encryption for future cloud backups?')) {
+      const confirmed = dlg?.confirm
+        ? await dlg.confirm('Disable zero-knowledge E2EE encryption for future cloud backups?', {
+            title: 'Disable E2EE Encryption',
+            danger: true,
+            confirmText: 'Disable E2EE'
+          })
+        : false;
+      if (confirmed) {
         window.LM_CloudSync.disableE2EE();
         if (typeof showToast === 'function') showToast('Standard GZIP cloud backup restored.', 'info');
         _refreshDetails();

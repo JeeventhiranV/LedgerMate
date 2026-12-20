@@ -326,7 +326,8 @@
 
   function _openDialog(opts) {
     return new Promise(function (resolve) {
-      if (typeof document === 'undefined') { resolve(opts.isConfirm ? true : undefined); return; }
+      var fallbackDefault = opts.isPrompt ? null : (opts.isConfirm ? true : undefined);
+      if (typeof document === 'undefined') { resolve(fallbackDefault); return; }
       var prevFocus = document.activeElement;
       var old = document.getElementById('lmDialogOverlay');
       if (old) old.remove();
@@ -338,20 +339,41 @@
       ov.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.78);backdrop-filter:blur(6px);z-index:1000000;display:flex;align-items:center;justify-content:center;padding:16px;';
 
       var isDanger = Boolean(opts.danger);
-      var title = _escDialog(opts.title || (opts.isConfirm ? 'Confirm Action' : 'Notice'));
+      var isPrompt = Boolean(opts.isPrompt);
+      var isPassword = isPrompt && opts.inputType === 'password';
+      var title = _escDialog(opts.title || (isPrompt ? 'Secure Input' : (opts.isConfirm ? 'Confirm Action' : 'Notice')));
       var msgHtml = _escDialog(opts.message || '').replace(/\n/g, '<br>');
-      var confirmText = _escDialog(opts.confirmText || (opts.isConfirm ? 'Confirm' : 'OK'));
+      var confirmText = _escDialog(opts.confirmText || (isPrompt ? 'Submit' : (opts.isConfirm ? 'Confirm' : 'OK')));
       var cancelText = _escDialog(opts.cancelText || 'Cancel');
+      var placeholder = _escDialog(opts.placeholder || (isPassword ? 'Enter passphrase…' : 'Enter value…'));
+      var defaultValue = _escDialog(opts.defaultValue || '');
+
+      var inputBlock = !isPrompt ? '' : `
+        <div style="margin-bottom:14px;">
+          <div style="position:relative;display:flex;align-items:center;">
+            <input id="lmDlgInput" type="${isPassword ? 'password' : 'text'}" value="${defaultValue}" placeholder="${placeholder}"
+              autocomplete="${isPassword ? 'new-password' : 'off'}"
+              style="width:100%;padding:10px ${isPassword ? '40px' : '12px'} 10px 12px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.16));background:var(--bg2,#0b0f1f);color:var(--text,#f1f5f9);font-size:13.5px;outline:none;box-sizing:border-box;" />
+            ${isPassword ? '<button type="button" id="lmDlgEye" aria-label="Show passphrase" style="position:absolute;right:8px;background:none;border:none;color:var(--text-3,#94a3b8);cursor:pointer;font-size:14px;padding:4px;">👁️</button>' : ''}
+          </div>
+          ${opts.confirmMatch ? `
+            <input id="lmDlgInputConfirm" type="${isPassword ? 'password' : 'text'}" placeholder="Confirm passphrase…" autocomplete="new-password"
+              style="width:100%;margin-top:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.16));background:var(--bg2,#0b0f1f);color:var(--text,#f1f5f9);font-size:13.5px;outline:none;box-sizing:border-box;" />
+          ` : ''}
+          <div id="lmDlgErr" style="display:none;margin-top:6px;font-size:11.5px;color:#fb7185;font-weight:600;"></div>
+        </div>
+      `;
 
       ov.innerHTML = `
         <div style="background:var(--surface-card,#11162b);color:var(--text,#f1f5f9);border:1px solid var(--border-h,rgba(255,255,255,0.14));border-radius:16px;max-width:420px;width:100%;padding:18px 20px;box-shadow:0 24px 64px rgba(0,0,0,0.55);font-family:var(--font-b,Inter,sans-serif);">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-            <span style="font-size:20px;">${isDanger ? '⚠️' : (opts.isConfirm ? '❓' : 'ℹ️')}</span>
+            <span style="font-size:20px;">${isPassword ? '🔐' : (isDanger ? '⚠️' : (opts.isConfirm ? '❓' : 'ℹ️'))}</span>
             <h3 style="margin:0;font-size:15.5px;font-weight:700;">${title}</h3>
           </div>
-          <div style="font-size:13px;line-height:1.5;color:var(--text-2,#cbd5e1);margin-bottom:16px;word-break:break-word;">${msgHtml}</div>
+          <div style="font-size:13px;line-height:1.5;color:var(--text-2,#cbd5e1);margin-bottom:${isPrompt ? '12px' : '16px'};word-break:break-word;">${msgHtml}</div>
+          ${inputBlock}
           <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
-            ${opts.isConfirm ? `<button type="button" id="lmDlgCancel" style="padding:8px 14px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.14));background:var(--bg3,rgba(255,255,255,0.05));color:var(--text,#e2e8f0);font-size:12.5px;font-weight:600;cursor:pointer;">${cancelText}</button>` : ''}
+            ${(opts.isConfirm || isPrompt) ? `<button type="button" id="lmDlgCancel" style="padding:8px 14px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.14));background:var(--bg3,rgba(255,255,255,0.05));color:var(--text,#e2e8f0);font-size:12.5px;font-weight:600;cursor:pointer;">${cancelText}</button>` : ''}
             <button type="button" id="lmDlgOk" style="padding:8px 16px;border-radius:10px;border:none;background:${isDanger ? 'var(--rose,#ef4444)' : 'var(--teal,#00d4b4)'};color:${isDanger ? '#fff' : '#04120e'};font-size:12.5px;font-weight:700;cursor:pointer;">${confirmText}</button>
           </div>
         </div>
@@ -367,21 +389,61 @@
         resolve(val);
       }
 
+      function trySubmit() {
+        if (!isPrompt) {
+          done(opts.isConfirm ? true : undefined);
+          return;
+        }
+        var inp = document.getElementById('lmDlgInput');
+        var errEl = document.getElementById('lmDlgErr');
+        var val = inp ? inp.value : '';
+        var minLen = Number(opts.minLength || 0);
+        if (minLen > 0 && val.trim().length < minLen) {
+          if (errEl) { errEl.textContent = 'Minimum ' + minLen + ' characters required.'; errEl.style.display = 'block'; }
+          if (inp) inp.focus();
+          return;
+        }
+        if (opts.confirmMatch) {
+          var inp2 = document.getElementById('lmDlgInputConfirm');
+          if (!inp2 || inp2.value !== val) {
+            if (errEl) { errEl.textContent = 'Entries do not match. Please re-type.'; errEl.style.display = 'block'; }
+            if (inp2) inp2.focus();
+            return;
+          }
+        }
+        done(val);
+      }
+
       function onKey(e) {
-        if (e.key === 'Escape') done(opts.isConfirm ? false : undefined);
-        else if (e.key === 'Enter') { e.preventDefault(); done(opts.isConfirm ? true : undefined); }
+        if (e.key === 'Escape') done(isPrompt ? null : (opts.isConfirm ? false : undefined));
+        else if (e.key === 'Enter') { e.preventDefault(); trySubmit(); }
       }
       document.addEventListener('keydown', onKey);
-      ov.onclick = function (e) { if (e.target === ov) done(opts.isConfirm ? false : undefined); };
+      ov.onclick = function (e) { if (e.target === ov) done(isPrompt ? null : (opts.isConfirm ? false : undefined)); };
 
       document.body.appendChild(ov);
       var okBtn = document.getElementById('lmDlgOk');
       var cancelBtn = document.getElementById('lmDlgCancel');
-      if (okBtn) {
-        okBtn.onclick = function () { done(opts.isConfirm ? true : undefined); };
-        okBtn.focus();
+      var inputEl = document.getElementById('lmDlgInput');
+      var eyeBtn = document.getElementById('lmDlgEye');
+      if (eyeBtn && inputEl) {
+        eyeBtn.onclick = function () {
+          var nextType = inputEl.type === 'password' ? 'text' : 'password';
+          inputEl.type = nextType;
+          var cEl = document.getElementById('lmDlgInputConfirm');
+          if (cEl) cEl.type = nextType;
+          eyeBtn.textContent = nextType === 'text' ? '🙈' : '👁️';
+        };
       }
-      if (cancelBtn) cancelBtn.onclick = function () { done(false); };
+      if (okBtn) {
+        okBtn.onclick = trySubmit;
+        if (!inputEl) okBtn.focus();
+      }
+      if (inputEl) {
+        inputEl.focus();
+        try { if (inputEl.type === 'text') inputEl.select(); } catch (_) {}
+      }
+      if (cancelBtn) cancelBtn.onclick = function () { done(isPrompt ? null : false); };
     });
   }
 
@@ -391,6 +453,12 @@
     },
     alert: function (message, options) {
       return _openDialog(Object.assign({}, options || {}, { message: message, isConfirm: false }));
+    },
+    prompt: function (message, options) {
+      return _openDialog(Object.assign({}, options || {}, { message: message, isPrompt: true, inputType: (options && options.inputType) || 'text' }));
+    },
+    promptPassword: function (message, options) {
+      return _openDialog(Object.assign({}, options || {}, { message: message, isPrompt: true, inputType: 'password' }));
     }
   };
 

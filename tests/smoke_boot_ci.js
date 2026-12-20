@@ -239,6 +239,75 @@ function connectWs(wsUrl) {
       throw new Error('Uncaught browser exceptions during CI smoke boot: ' + exceptions.join(' | '));
     }
     console.log('✅ Smoke 2 & 3 Passed (Authenticated dashboard, SW activated, mobile UI & Profile icons, 0 exceptions):', JSON.stringify({ ...authBoot, swStates, uiVal }));
+
+    // 4. Interactive Headless E2E Flows (CA Tax Pack, CAS Importer, Masked LM_Dialog, Study 3D Flashcards)
+    await cdp('Emulation.clearDeviceMetricsOverride', {}, 3000);
+    const e2eFinance = await cdp('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async function(){
+        var out = {};
+        if (window.LM_FinancialReporting && typeof window.LM_FinancialReporting.showReportingModal === 'function') {
+          window.LM_FinancialReporting.showReportingModal();
+          var caTab = document.querySelector('#lm-reporting-modal .lm-rep-tab[data-tab="ca_pack"]');
+          if (caTab) caTab.click();
+          out.caText = (document.getElementById('lm-rep-body')?.textContent || '').includes('Business GST Summary');
+          document.getElementById('lm-rep-close')?.click();
+        }
+        if (window.LM_BrokerCASImporter && typeof window.LM_BrokerCASImporter.showImportModal === 'function') {
+          window.LM_BrokerCASImporter.showImportModal();
+          var ta = document.getElementById('lmCasPasteInput');
+          if (ta) ta.value = 'symbol,isin,trade_date,exchange,trade_type,quantity,price\\nINFY,INE009A01021,2026-04-10,NSE,buy,2,1500';
+          document.getElementById('lmCasParseBtn')?.click();
+          out.casRows = document.querySelectorAll('#lmCasTableHost .lm-cas-row-cb').length;
+          document.getElementById('lmCasCloseBtn')?.click();
+        }
+        if (window.LM_Dialog && typeof window.LM_Dialog.promptPassword === 'function') {
+          var pPromise = window.LM_Dialog.promptPassword('Test Vault', { confirmMatch: true });
+          var inp = document.getElementById('lmDlgInput');
+          var inp2 = document.getElementById('lmDlgInputConfirm');
+          out.maskedDialog = !!(inp && inp.type === 'password' && inp2 && inp2.type === 'password');
+          document.getElementById('lmDlgCancel')?.click();
+          await pPromise;
+        }
+        return out;
+      })()`
+    }, 5000);
+    const fVal = e2eFinance?.result?.result?.value;
+    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.maskedDialog) {
+      throw new Error('Interactive Finance E2E flow check failed: ' + JSON.stringify(fVal));
+    }
+
+    // Study Hub 3D Flashcard E2E flip check
+    await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/study/index.html` }, 6000);
+    let studyFlip = null;
+    for (let i = 0; i < 16; i++) {
+      await new Promise(r => setTimeout(r, 400));
+      const r = await cdp('Runtime.evaluate', {
+        returnByValue: true,
+        expression: `(function(){
+          if (!window.StudySRS || typeof window.StudySRS.showModal !== 'function') return null;
+          window.StudySRS.showModal();
+          var btn = document.getElementById('study-srs-flip-btn');
+          var cardBefore = document.getElementById('study-srs-card-3d');
+          var wasFlipped = cardBefore ? cardBefore.classList.contains('is-flipped') : null;
+          if (btn) btn.click();
+          var cardAfter = document.getElementById('study-srs-card-3d');
+          var isFlippedNow = cardAfter ? cardAfter.classList.contains('is-flipped') : false;
+          document.getElementById('study-srs-close')?.click();
+          return { sameNode: cardBefore === cardAfter, wasFlipped: wasFlipped, isFlippedNow: isFlippedNow };
+        })()`
+      }, 2000);
+      const v = r?.result?.result?.value;
+      if (v) { studyFlip = v; break; }
+    }
+    if (!studyFlip || !studyFlip.sameNode || studyFlip.wasFlipped !== false || studyFlip.isFlippedNow !== true) {
+      throw new Error('Study Hub 3D flashcard E2E check failed: ' + JSON.stringify(studyFlip));
+    }
+    if (exceptions.length > 0) {
+      throw new Error('Uncaught browser exceptions during E2E flows: ' + exceptions.join(' | '));
+    }
+    console.log('✅ Smoke 4 Passed (E2E CA Tax Pack, CAS Importer, Masked Dialog, Study 3D Flashcards):', JSON.stringify({ finance: fVal, studyFlip }));
   } finally {
     ws.close();
     chrome.kill();

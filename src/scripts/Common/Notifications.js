@@ -2052,6 +2052,52 @@
         renderNotifications();
       }
     } catch (e) {}
+    reconcileCapturedUpiDrafts();
+  }
+
+  function reconcileCapturedUpiDrafts() {
+    if (!window.AndroidBridge || typeof window.AndroidBridge.consumeCapturedUpiDrafts !== 'function') return;
+    try {
+      const raw = window.AndroidBridge.consumeCapturedUpiDrafts();
+      if (!raw || raw === '[]') return;
+      const incoming = JSON.parse(raw);
+      if (!Array.isArray(incoming) || !incoming.length) return;
+      const qKey = 'lm_pending_upi_drafts';
+      const existing = JSON.parse(localStorage.getItem(qKey) || '[]') || [];
+      const merged = existing.concat(incoming).slice(-25);
+      localStorage.setItem(qKey, JSON.stringify(merged));
+      const latest = incoming[incoming.length - 1];
+      if (typeof window.showUndoToast === 'function' || typeof window.LMToast?.showWithAction === 'function') {
+        const showFn = window.LMToast?.showWithAction || ((msg, lbl, cb) => window.showUndoToast(msg, cb, 7000));
+        showFn(
+          `📲 Captured ${incoming.length} UPI alert(s) (Latest: ₹${latest.amount} ${latest.note})`,
+          '➕ Add Now',
+          async () => {
+            const drafts = JSON.parse(localStorage.getItem(qKey) || '[]') || [];
+            if (!drafts.length || typeof window.put !== 'function') return;
+            for (const d of drafts) {
+              const cat = window.LM_CategoryRules?.suggestCategory?.(d.note, d.type) || 'Other';
+              const tx = {
+                id: 'upi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                type: d.type === 'in' ? 'in' : 'out',
+                amount: Number(d.amount || 0),
+                account: 'Bank',
+                category: cat,
+                date: new Date(d.capturedAt || Date.now()).toISOString().slice(0, 10),
+                note: (d.note || 'UPI Alert') + ' [Auto-UPI]',
+                updatedAt: new Date().toISOString()
+              };
+              await window.put('transactions', tx);
+              if (window.state && Array.isArray(window.state.transactions)) window.state.transactions.push(tx);
+            }
+            localStorage.removeItem(qKey);
+            if (typeof window.renderAll === 'function') window.renderAll();
+            if (typeof window.showToast === 'function') window.showToast(`✅ Added ${drafts.length} UPI transaction(s)!`, 'success');
+          },
+          7000
+        );
+      }
+    } catch (e) {}
   }
 
   function renderNativeHealthBanner() {
@@ -2074,20 +2120,39 @@
         issues.push('<button type="button" class="nr-btn" id="fixBatteryOptBtn" style="border-color:var(--gold);color:var(--gold);">Unrestricted Battery</button>');
       }
 
+      const listenerGranted = typeof window.AndroidBridge.isNotificationListenerGranted === 'function'
+        ? window.AndroidBridge.isNotificationListenerGranted()
+        : false;
+      const upiEnabled = typeof window.AndroidBridge.isUpiCaptureEnabled === 'function'
+        ? window.AndroidBridge.isUpiCaptureEnabled()
+        : false;
+      const upiPill = !listenerGranted
+        ? '<button type="button" class="nr-btn" id="upiAccessBtn" style="border-color:#38bdf8;color:#38bdf8;">📲 Enable UPI Capture</button>'
+        : `<button type="button" class="nr-btn" id="upiToggleBtn" style="border-color:${upiEnabled ? 'var(--emerald)' : 'var(--border)'};color:${upiEnabled ? 'var(--emerald)' : 'var(--text-2)'};">${upiEnabled ? '📲 UPI Capture: ON' : '📲 UPI Capture: OFF'}</button>`;
+
       banner.style.display = 'block';
       if (!issues.length) {
-        banner.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--emerald,#34d399);">
+        banner.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--emerald,#34d399);">
           <span>✅ Android Exact Alarms Ready · <strong>${Number(diag.scheduledExactAlarms || 0)}</strong> upcoming alarm(s) armed</span>
+          ${upiPill}
         </div>`;
       } else {
         banner.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px;">
           <div style="color:var(--gold,#fbbf24);font-weight:600;">⚡ Enable permissions so reminders fire even when closed:</div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;">${issues.join('')}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">${issues.join('')}${upiPill}</div>
         </div>`;
         document.getElementById('fixPostPermBtn')?.addEventListener('click', () => window.AndroidBridge.openAppNotificationSettings());
         document.getElementById('fixExactAlarmBtn')?.addEventListener('click', () => window.AndroidBridge.openExactAlarmSettings());
         document.getElementById('fixBatteryOptBtn')?.addEventListener('click', () => window.AndroidBridge.openBatteryOptimizationSettings());
       }
+      document.getElementById('upiAccessBtn')?.addEventListener('click', () => {
+        window.AndroidBridge.setUpiCaptureEnabled?.(true);
+        window.AndroidBridge.openNotificationListenerSettings?.();
+      });
+      document.getElementById('upiToggleBtn')?.addEventListener('click', () => {
+        window.AndroidBridge.setUpiCaptureEnabled?.(!upiEnabled);
+        renderNativeHealthBanner();
+      });
     } catch (e) {
       banner.style.display = 'none';
     }

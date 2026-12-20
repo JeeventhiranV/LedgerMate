@@ -1314,7 +1314,14 @@
     modal.querySelectorAll('.lm-hist-undo-btn').forEach(btn => {
       btn.onclick = async function () {
         var bId = this.dataset.batchId;
-        if (!window.confirm('Remove all transactions from this statement import batch?')) return;
+        var ok = (typeof window !== 'undefined' && window.LM_Dialog && typeof window.LM_Dialog.confirm === 'function')
+          ? await window.LM_Dialog.confirm('Remove all transactions from this statement import batch?', {
+              title: 'Undo Statement Batch',
+              danger: true,
+              confirmText: 'Remove Batch'
+            })
+          : false;
+        if (!ok) return;
         this.disabled = true;
         this.textContent = 'Rolling back…';
         var deleted = await rollbackImportBatch(bId);
