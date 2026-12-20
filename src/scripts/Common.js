@@ -3145,7 +3145,20 @@ function refreshRecentList(force = false) {
     selectedIds: st.selectedIds
   };
 
-  // Virtualized scrolling for lists (> 20 display items) with heterogeneous row heights
+    // Virtualized scrolling for lists (> 20 display items) with heterogeneous row heights
+    const _highlightRecentTx = () => {
+      const hid = typeof window !== 'undefined' ? window._lmLastHighlightedTxId : null;
+      if (!hid || !listEl) return;
+      window._lmLastHighlightedTxId = null;
+      const safeId = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') ? CSS.escape(String(hid)) : String(hid).replace(/"/g, '\\"');
+      const rowEl = listEl.querySelector('.tx-item[data-id="' + safeId + '"]');
+      if (rowEl) {
+        rowEl.classList.remove('lm-tx-flash');
+        void rowEl.offsetWidth;
+        rowEl.classList.add('lm-tx-flash');
+        setTimeout(() => rowEl.classList.remove('lm-tx-flash'), 1450);
+      }
+    };
   if (window.LM_VirtualList && displayItems.length > 20) {
     if (listEl && listEl.style) {
       listEl.style.overflowAnchor = 'none';
@@ -3185,6 +3198,7 @@ function refreshRecentList(force = false) {
         }
       });
     }
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(_highlightRecentTx);
     return;
   }
 
@@ -3212,6 +3226,7 @@ function refreshRecentList(force = false) {
     }
   });
   listEl.appendChild(frag);
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(_highlightRecentTx);
 }
 if (typeof window !== 'undefined') window.refreshRecentList = refreshRecentList;
 function openEditTransactionModal(id) {
@@ -3360,6 +3375,7 @@ function openEditTransactionModal(id) {
 
     try {
       await put('transactions', t);
+      if (typeof window !== 'undefined') window._lmLastHighlightedTxId = t.id;
       renderAll();
       closeModal();
       autoBackup();
@@ -3781,6 +3797,7 @@ function openAddTransactionModal(prefill = {}) {
 
       await put('transactions', txObj);
       state.transactions.push(txObj);
+      if (typeof window !== 'undefined') window._lmLastHighlightedTxId = txObj.id;
       if (txObj.receiptId && window.LM_ReceiptVault?.linkReceiptToTransaction) {
         try { await window.LM_ReceiptVault.linkReceiptToTransaction(txObj.receiptId, txObj.id); } catch (_) {}
       }
@@ -7378,7 +7395,7 @@ function kpiCard(title, value, sub, type, valueColor, onclickAttr) {
         ${liveBadge}
       </div>
       <div class="kpi-value animate-in ${textGlowClass}" style="color:${valueColor || 'var(--text)'};display:flex;align-items:center;gap:4px;">
-        ${liveArrow}<span>${value}</span>
+        ${liveArrow}<span data-kpi-value="${title}">${value}</span>
       </div>
       <div class="kpi-sub">${sub}</div>
       ${microBar}
@@ -7437,6 +7454,21 @@ function renderKPIs() {
   ${kpiCard("Forecast",    fmtINR(k.expenseForecast),    "Next 30 days · Summary",    "teal",     'var(--gold)', "showPage('monthly-summary')")}
 `;
 
+  const nextKpis = { Balance: k.balance, Income: k.income, Expense: k.expense, 'Profit/Loss': k.profitLoss, Forecast: k.expenseForecast };
+  const prevKpis = row._lmPrevKpis || null;
+  row._lmPrevKpis = nextKpis;
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reducedMotion && typeof window !== 'undefined' && typeof window.LM_animateValue === 'function' && typeof requestAnimationFrame === 'function') {
+    Object.keys(nextKpis).forEach((key) => {
+      const targetVal = Number(nextKpis[key]) || 0;
+      const startVal = prevKpis ? (Number(prevKpis[key]) || 0) : (targetVal !== 0 ? Math.round(targetVal * 0.78) : 0);
+      if (startVal !== targetVal) {
+        const spanEl = row.querySelector('[data-kpi-value="' + key + '"]');
+        if (spanEl) window.LM_animateValue(spanEl, startVal, targetVal, prevKpis ? 480 : 580, true);
+      }
+    });
+  }
+
   /* Top Categories */
 const topCatEl = document.getElementById("topCategories");
 const colors = [
@@ -7477,9 +7509,9 @@ topCatEl.innerHTML = k.topCategories
         </div>
 
         <div class="w-full bg-gray-300 dark:bg-gray-700 h-2 rounded overflow-hidden">
-          <div class="anim-bar h-2 rounded"
+          <div class="anim-bar lm-bar-gpu h-2 rounded"
                data-bar-pct="${percent}"
-               style="width:0%; background:${color};">
+               style="width:${percent}%; transform:scaleX(0); transform-origin:left center; transition:transform 0.52s cubic-bezier(0.16, 1, 0.3, 1); background:${color};">
           </div>
         </div>
 
@@ -7487,12 +7519,17 @@ topCatEl.innerHTML = k.topCategories
     `;
   }).join("");
 
-// Animate category bars after paint
-setTimeout(() => {
+// Animate category bars after paint on GPU (scaleX)
+const _animateBars = () => {
   topCatEl.querySelectorAll('[data-bar-pct]').forEach(b => {
-    b.style.width = b.dataset.barPct + '%';
+    b.style.transform = 'scaleX(1)';
   });
-}, 80);
+};
+if (typeof requestAnimationFrame === 'function') {
+  requestAnimationFrame(() => requestAnimationFrame(_animateBars));
+} else {
+  setTimeout(_animateBars, 80);
+}
 
 
   /* Forecast */

@@ -988,7 +988,13 @@ async function openUpdateGoalModal(id) {
   document.getElementById('updateGoalForm').onsubmit = async (e) => {
     e.preventDefault();
     const up = { ...goal, name: document.getElementById('ug_name').value.trim(), target: parseFloat(document.getElementById('ug_target').value), current: parseFloat(document.getElementById('ug_current').value), targetDate: document.getElementById('ug_date').value, notes: document.getElementById('ug_notes').value.trim() };
-    try { await put('savings',up); state.savings=state.savings.map(g=>g.id===id?up:g); closeEssentialModal('updateGoalOverlay'); showToast('✅ Goal updated','success'); renderGoalsTab(document.getElementById('essentials-tab-content')); }
+    const goalJustCompleted = up.target > 0 && up.current >= up.target && (!goal.current || goal.current < goal.target);
+    try {
+      await put('savings',up); state.savings=state.savings.map(g=>g.id===id?up:g); closeEssentialModal('updateGoalOverlay'); showToast('✅ Goal updated','success'); renderGoalsTab(document.getElementById('essentials-tab-content'));
+      if (goalJustCompleted && typeof window !== 'undefined' && window.LM_Celebrate?.burst) {
+        window.LM_Celebrate.burst(document.getElementById('essentials-tab-content'));
+      }
+    }
     catch(e) { showToast('Failed to update','error'); }
   };
 }

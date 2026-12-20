@@ -309,7 +309,7 @@
 
           <!-- 3D Perspective Flip Scene -->
           <div class="srs-card-3d-scene" style="perspective:1000px;padding:16px 18px;min-height:260px;flex:1;display:flex;align-items:center;justify-content:center;-webkit-overflow-scrolling:touch;">
-            <div id="study-srs-card-3d" class="srs-card-3d-inner" style="position:relative;width:100%;min-height:220px;transition:transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);transform-style:preserve-3d;-webkit-transform-style:preserve-3d;cursor:pointer;${isFlipped ? 'transform:rotateY(180deg);-webkit-transform:rotateY(180deg);' : ''}">
+            <div id="study-srs-card-3d" class="srs-card-3d-inner${isFlipped ? ' is-flipped' : ''}" style="position:relative;width:100%;min-height:220px;cursor:pointer;">
               <!-- Front Face (Question) -->
               <div class="srs-card-front" style="position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:rgba(255,255,255,0.025);border:1px solid #2d3650;border-radius:14px;padding:22px;display:flex;flex-direction:column;justify-content:center;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,0.4);">
                 <div style="font-size:10px;text-transform:uppercase;color:#8896b8;letter-spacing:1px;font-weight:700;margin-bottom:12px;">❓ QUESTION (Tap card or Spacebar to flip)</div>
@@ -325,45 +325,48 @@
             </div>
           </div>
 
-          <div style="padding:12px 18px;border-top:1px solid #262f45;background:#111420;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-            ${!isFlipped ? `
-              <button id="study-srs-flip-btn" style="width:100%;padding:10px;background:linear-gradient(135deg,#4f8ef7,#8b5cf6);border:none;border-radius:9px;color:#fff;font-weight:700;font-size:13px;cursor:pointer;">🔄 3D Flip Card (Space)</button>
-            ` : `
-              <button class="study-srs-rate" data-grade="1" style="flex:1;min-width:65px;padding:9px 4px;background:rgba(244,63,94,0.15);border:1px solid rgba(244,63,94,0.4);border-radius:8px;color:#f43f5e;font-weight:700;font-size:11px;cursor:pointer;">1: Again</button>
-              <button class="study-srs-rate" data-grade="2" style="flex:1;min-width:65px;padding:9px 4px;background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.4);border-radius:8px;color:#f59e0b;font-weight:700;font-size:11px;cursor:pointer;">2: Hard</button>
-              <button class="study-srs-rate" data-grade="3" style="flex:1;min-width:65px;padding:9px 4px;background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.4);border-radius:8px;color:#3b82f6;font-weight:700;font-size:11px;cursor:pointer;">3: Good</button>
-              <button class="study-srs-rate" data-grade="4" style="flex:1;min-width:65px;padding:9px 4px;background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);border-radius:8px;color:#10b981;font-weight:700;font-size:11px;cursor:pointer;">4: Easy</button>
-            `}
-          </div>
+          <div id="study-srs-footer" style="padding:12px 18px;border-top:1px solid #262f45;background:#111420;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"></div>
         </div>
       `;
 
       document.getElementById('study-srs-close').onclick = closeModal;
 
+      function syncFlipAndFooter() {
+        var cardNode = document.getElementById('study-srs-card-3d');
+        var footerEl = document.getElementById('study-srs-footer');
+        if (cardNode) cardNode.classList.toggle('is-flipped', isFlipped);
+        if (!footerEl) return;
+        footerEl.innerHTML = !isFlipped ? `
+          <button id="study-srs-flip-btn" style="width:100%;padding:10px;background:linear-gradient(135deg,#4f8ef7,#8b5cf6);border:none;border-radius:9px;color:#fff;font-weight:700;font-size:13px;cursor:pointer;">🔄 3D Flip Card (Space)</button>
+        ` : `
+          <button class="study-srs-rate" data-grade="1" style="flex:1;min-width:65px;padding:9px 4px;background:rgba(244,63,94,0.15);border:1px solid rgba(244,63,94,0.4);border-radius:8px;color:#f43f5e;font-weight:700;font-size:11px;cursor:pointer;">1: Again</button>
+          <button class="study-srs-rate" data-grade="2" style="flex:1;min-width:65px;padding:9px 4px;background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.4);border-radius:8px;color:#f59e0b;font-weight:700;font-size:11px;cursor:pointer;">2: Hard</button>
+          <button class="study-srs-rate" data-grade="3" style="flex:1;min-width:65px;padding:9px 4px;background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.4);border-radius:8px;color:#3b82f6;font-weight:700;font-size:11px;cursor:pointer;">3: Good</button>
+          <button class="study-srs-rate" data-grade="4" style="flex:1;min-width:65px;padding:9px 4px;background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);border-radius:8px;color:#10b981;font-weight:700;font-size:11px;cursor:pointer;">4: Easy</button>
+        `;
+        var fBtn = document.getElementById('study-srs-flip-btn');
+        if (fBtn) {
+          fBtn.onclick = () => {
+            isFlipped = true;
+            syncFlipAndFooter();
+          };
+        }
+        footerEl.querySelectorAll('.study-srs-rate').forEach(btn => {
+          btn.onclick = function () {
+            var grade = parseInt(this.dataset.grade, 10);
+            rateCard(grade);
+          };
+        });
+      }
+
       var cardEl = document.getElementById('study-srs-card-3d');
       if (cardEl) {
         cardEl.onclick = () => {
-          if (!isFlipped) {
-            isFlipped = true;
-            renderCardView();
-          }
+          isFlipped = !isFlipped;
+          syncFlipAndFooter();
         };
       }
-
-      var flipBtn = document.getElementById('study-srs-flip-btn');
-      if (flipBtn) {
-        flipBtn.onclick = () => {
-          isFlipped = true;
-          renderCardView();
-        };
-      }
-
-      modal.querySelectorAll('.study-srs-rate').forEach(btn => {
-        btn.onclick = function () {
-          var grade = parseInt(this.dataset.grade, 10);
-          rateCard(grade);
-        };
-      });
+      syncFlipAndFooter();
     }
 
     document.body.appendChild(modal);

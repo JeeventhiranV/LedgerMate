@@ -2383,6 +2383,20 @@
     });
   }
 
+  const _origCopyEmail = BankProfileModal.copyEmail;
+  if (typeof _origCopyEmail === 'function') {
+    BankProfileModal.copyEmail = function () {
+      const res = _origCopyEmail.apply(this, arguments);
+      const icon = document.getElementById('bpmCopyIcon');
+      if (icon) {
+        icon.classList.remove('lm-copy-pop');
+        void icon.offsetWidth;
+        icon.classList.add('lm-copy-pop');
+      }
+      return res;
+    };
+  }
+
   window.LM_ProfileModal = BankProfileModal;
   window.openBankProfileModal = BankProfileModal.open;
 })();

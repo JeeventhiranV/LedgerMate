@@ -2266,7 +2266,12 @@ function setGreeting() {
       } else {
         icon.textContent = fallbackEmoji;
       }
+      icon.classList.toggle('lm-sync-spinning', extraClass === 'lm-sync-spinning');
     };
+    const wasSyncing = pill ? pill.classList.contains('sync-pill-is-syncing') : false;
+    if (pill) {
+      pill.classList.toggle('sync-pill-is-syncing', statusState === 'in-progress' || _syncBusy);
+    }
 
     const isOffline = (window.LM_CloudSync && typeof window.LM_CloudSync.isOfflineMode === 'function')
       ? window.LM_CloudSync.isOfflineMode()
@@ -2312,7 +2317,7 @@ function setGreeting() {
 
     if (statusState === 'in-progress' || _syncBusy) {
       if (dot) dot.className = 'sync-pill-dot syncing';
-      setSyncIcon('refresh-cw', '🔄');
+      setSyncIcon('refresh-cw', '🔄', 'lm-sync-spinning');
       if (text) text.textContent = 'Syncing...';
       if (pill) pill.title = 'Syncing with Supabase Cloud...';
       if (legacyBtn) legacyBtn.textContent = '⏳';
@@ -2337,7 +2342,21 @@ function setGreeting() {
 
     // Synced
     if (dot) dot.className = 'sync-pill-dot synced';
-    setSyncIcon('cloud', '☁️');
+    if (wasSyncing) {
+      setSyncIcon('check-circle', '✅');
+      if (pill) {
+        pill.classList.remove('sync-pill-just-synced');
+        void pill.offsetWidth;
+        pill.classList.add('sync-pill-just-synced');
+        clearTimeout(pill._syncPopTimer);
+        pill._syncPopTimer = setTimeout(() => {
+          pill.classList.remove('sync-pill-just-synced');
+          if (!pill.classList.contains('sync-pill-is-syncing')) setSyncIcon('cloud', '☁️');
+        }, 1200);
+      }
+    } else {
+      setSyncIcon('cloud', '☁️');
+    }
     const timeStr = _syncLastSaved ? (' · ' + _syncLastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '';
     if (text) text.textContent = 'Synced';
     if (pill) pill.title = 'All data synchronized with Supabase' + timeStr + ' · Click for health cockpit';

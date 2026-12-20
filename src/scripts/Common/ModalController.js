@@ -87,9 +87,24 @@
 
       const el = document.getElementById(id);
       if (el) {
-        el.classList.remove('show');
-        el.classList.remove('open');
         el.setAttribute('aria-hidden', 'true');
+        clearTimeout(el._lmCloseTimer);
+        const token = (el._lmCloseToken = (el._lmCloseToken || 0) + 1);
+        const reducedMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const canAnimateExit = !reducedMotion
+          && typeof requestAnimationFrame === 'function'
+          && el.classList.contains('modal-overlay')
+          && (el.classList.contains('show') || el.classList.contains('open'));
+
+        if (canAnimateExit) {
+          el.classList.add('modal-closing');
+          el._lmCloseTimer = setTimeout(() => {
+            if (el._lmCloseToken !== token) return;
+            el.classList.remove('show', 'open', 'modal-closing');
+          }, 160);
+        } else {
+          el.classList.remove('show', 'open', 'modal-closing');
+        }
       }
 
       // Remove from open stack
@@ -176,6 +191,20 @@
         });
       });
     }
+  };
+
+  // Ensure opening a modal cancels any in-flight exit animation timer cleanly
+  const _origModalOpen = ModalController.open;
+  ModalController.open = function(id) {
+    if (typeof document !== 'undefined' && id) {
+      const el = document.getElementById(id);
+      if (el) {
+        clearTimeout(el._lmCloseTimer);
+        el._lmCloseToken = (el._lmCloseToken || 0) + 1;
+        el.classList.remove('modal-closing');
+      }
+    }
+    return _origModalOpen.call(this, id);
   };
 
   // Attach global keyboard and backdrop listeners in browser

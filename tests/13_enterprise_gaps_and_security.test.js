@@ -481,6 +481,23 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(clayBadge.includes('lm-ico-clay') && clayBadge.includes('lm-sticker-badge') && clayBadge.includes('lms_teal_a'), 'IconSystem must emit 3D clay sticker gradients and badge classes');
     const icoCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/icon-animations.css'), 'utf8');
     assert(!icoCss.includes('filter: drop-shadow(0 1.5px 4px var(--ico-glow'), 'icon-animations.css must use tactile clay elevation rather than neon drop-shadows');
+
+    // Enterprise animation & micro-interaction upgrade checks (Phases 1-5)
+    const respCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/responsive-upgrades.css'), 'utf8');
+    assert(!respCss.includes('@keyframes activeSidebarTabGlow') && !respCss.includes('@keyframes activePillGlowPulse'), 'Neon active tab glow pulses must be replaced with tactile clay surfaces');
+    assert(respCss.includes('@keyframes lmSubPaneIn') && respCss.includes('@keyframes lmBarReveal') && respCss.includes('@keyframes sheetOut'), 'responsive-upgrades.css must define sub-pane crossfade, GPU scaleX bar reveal, and mobile sheetOut keyframes');
+    const styleCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/style.css'), 'utf8');
+    assert(styleCss.includes('@keyframes modalOut') && styleCss.includes('@keyframes backdropOut'), 'style.css must define smooth modalOut and backdropOut exit animations');
+
+    const modalCtrlCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/ModalController.js'), 'utf8');
+    assert(modalCtrlCode.includes('modal-closing') && modalCtrlCode.includes('_lmCloseToken'), 'ModalController must manage smooth exit transitions cleanly without race conditions');
+    assert(commonCode.includes('data-kpi-value') && commonCode.includes('_lmLastHighlightedTxId') && commonCode.includes('lm-bar-gpu'), 'Common.js must support KPI roll-up, tx row save highlight, and GPU category bar scaling');
+
+    const sharedToastCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/SharedToast.js'), 'utf8');
+    assert(sharedToastCode.includes('LM_Celebrate') && sharedToastCode.includes('lmConfettiPop'), 'SharedToast.js must expose shared window.LM_Celebrate.burst helper');
+
+    const srsCode = fs.readFileSync(path.resolve(ROOT, 'study/js/StudySRS.js'), 'utf8');
+    assert(srsCode.includes('syncFlipAndFooter') && srsCode.includes('is-flipped'), 'StudySRS must flip live 3D flashcard node in place so CSS rotateY(180deg) animates smoothly');
   });
 
   suite.summary();

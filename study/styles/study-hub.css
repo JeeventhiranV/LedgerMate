@@ -1404,6 +1404,28 @@ body.sfv-modal-open {
   -webkit-overflow-scrolling: touch;
 }
 
+/* 3D Spaced Repetition Flashcard Flip & Accordion Polish */
+.srs-card-3d-scene { perspective: 1000px; }
+.srs-card-3d-inner {
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.srs-card-3d-inner.is-flipped {
+  transform: rotateY(180deg);
+  -webkit-transform: rotateY(180deg);
+}
+.srs-card-front,
+.srs-card-back {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .srs-card-3d-inner { transition: none !important; }
+  .fade-up { animation: none !important; }
+}
+
 
 
 

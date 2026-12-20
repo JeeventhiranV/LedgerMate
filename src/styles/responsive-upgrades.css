@@ -1051,11 +1051,22 @@ body.privacy-mode .goal-card-amount,
 body.privacy-mode .goal-stat-val,
 body.privacy-mode .goal-kpi-val,
 body.privacy-mode .goal-progress-amount,
+.kpi-value,
+.kpi-val,
+.wkpi-val,
+.tx-amount,
+.acc-bal,
+.acc-card-bal,
+.masked-target,
+[data-amount] {
+  transition: filter 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 body.privacy-mode .masked-target,
 body.privacy-mode [data-amount] {
   filter: blur(8px) !important;
   user-select: none !important;
-  transition: filter 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: filter 0.24s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 body.privacy-mode .kpi-value:hover,
@@ -1774,39 +1785,20 @@ body.privacy-mode [data-amount]:active {
 }
 
 /* ══════════════════════════════════════════════════════════════
-   6. ACTIVE TABS & PILLS LIVE GLOWING ANIMATIONS
+   6. TACTILE ACTIVE TABS, PRESS PHYSICS & SUB-PANE CROSSFADES
    ══════════════════════════════════════════════════════════════ */
 
-/* ── Active Sidebar Navigation Tab Glow ── */
-@keyframes activeSidebarTabGlow {
-  0%, 100% {
-    background: linear-gradient(90deg, rgba(0, 240, 255, 0.08) 0%, rgba(139, 92, 246, 0.03) 100%) !important;
-    box-shadow: inset 0 0 14px rgba(0, 212, 180, 0.06), 0 0 10px rgba(0, 212, 180, 0.12) !important;
-  }
-  50% {
-    background: linear-gradient(90deg, rgba(0, 240, 255, 0.16) 0%, rgba(139, 92, 246, 0.08) 100%) !important;
-    box-shadow: inset 0 0 20px rgba(0, 212, 180, 0.16), 0 0 18px rgba(0, 212, 180, 0.28) !important;
-  }
-}
-
-@keyframes activeSidebarBarGlow {
-  0%, 100% {
-    box-shadow: 0 0 8px var(--teal), 0 0 14px rgba(0, 212, 180, 0.4);
-    filter: brightness(1);
-  }
-  50% {
-    box-shadow: 0 0 16px var(--teal), 0 0 24px rgba(0, 212, 180, 0.85);
-    filter: brightness(1.25);
-  }
-}
-
 .sidebar-nav-item.active {
-  animation: activeSidebarTabGlow 2.8s ease-in-out infinite !important;
+  background: rgba(20, 184, 166, 0.14) !important;
+  border-color: rgba(20, 184, 166, 0.34) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 12px rgba(2, 6, 23, 0.24) !important;
   position: relative !important;
+  animation: none !important;
 }
 
 .sidebar-nav-item.active::before {
-  animation: activeSidebarBarGlow 2.8s ease-in-out infinite !important;
+  box-shadow: none !important;
+  animation: none !important;
 }
 
 /* ── Active Mobile Bottom Nav Tab Sticker Depth ── */
@@ -1815,57 +1807,212 @@ body.privacy-mode [data-amount]:active {
   transition: transform 0.25s var(--ease-spring), filter 0.25s ease;
 }
 
-/* ── Active Range Filter Pills & Quick Filter Chips Glow ── */
-@keyframes activePillGlowPulse {
-  0%, 100% {
-    box-shadow: 0 2px 10px rgba(0, 240, 255, 0.3), 0 0 8px rgba(0, 212, 180, 0.2) !important;
-    filter: brightness(1);
-  }
-  50% {
-    box-shadow: 0 2px 18px rgba(0, 240, 255, 0.65), 0 0 20px rgba(0, 212, 180, 0.55) !important;
-    filter: brightness(1.15);
-  }
-}
-
+/* ── Active Range Filter Pills & Quick Filter Chips Tactile Surface ── */
 .range-pill.active,
 .tx-quick-chip.active,
 .wealth-tab.active,
 .cc-filter-pill.active {
-  animation: activePillGlowPulse 2.4s ease-in-out infinite !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 10px rgba(2, 6, 23, 0.25) !important;
+  animation: none !important;
 }
 
-/* ── Active Indian Stock Tab Glow ── */
-@keyframes activeStockTabGlow {
-  0%, 100% {
-    border-color: rgba(16, 185, 129, 0.35) !important;
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.2), inset 0 0 10px rgba(16, 185, 129, 0.06) !important;
-  }
-  50% {
-    border-color: rgba(16, 185, 129, 0.75) !important;
-    box-shadow: 0 0 16px rgba(16, 185, 129, 0.5), inset 0 0 16px rgba(16, 185, 129, 0.14) !important;
-  }
-}
-
+/* ── Active Indian Stock Tab Tactile Surface ── */
 .stock-tab-btn.active {
-  animation: activeStockTabGlow 2.5s ease-in-out infinite !important;
+  border-color: rgba(16, 185, 129, 0.52) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(2, 6, 23, 0.22) !important;
+  animation: none !important;
 }
 
-/* ── Active In-Page Section & Modal Tabs Glow ── */
-@keyframes activeSectionTabGlow {
-  0%, 100% {
-    box-shadow: 0 0 6px rgba(0, 212, 180, 0.25) !important;
-  }
-  50% {
-    box-shadow: 0 0 14px rgba(0, 212, 180, 0.6) !important;
-  }
-}
-
+/* ── Active In-Page Section & Modal Tabs Tactile Surface ── */
 .section-tab.active,
 .admin-nav-item.active,
 .mode-tab.active,
 .atx-cat-chip.active,
 .dp-strat-btn.active {
-  animation: activeSectionTabGlow 2.4s ease-in-out infinite !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 10px rgba(2, 6, 23, 0.22) !important;
+  animation: none !important;
+}
+
+/* ── Tactile Press Micro-Physics on Buttons, Pills & Nav Items ── */
+.btn,
+.btn-primary,
+.btn-ghost,
+.range-pill,
+.tx-quick-chip,
+.wealth-tab,
+.cc-filter-pill,
+.stock-tab-btn,
+.section-tab,
+.mode-tab,
+.atx-cat-chip,
+.dp-strat-btn,
+.bnav-item,
+.sidebar-nav-item,
+.fab-btn {
+  transition: transform 0.16s var(--ease-spring), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.btn:active:not(:disabled),
+.btn-primary:active:not(:disabled),
+.btn-ghost:active:not(:disabled),
+.range-pill:active,
+.tx-quick-chip:active,
+.wealth-tab:active,
+.cc-filter-pill:active,
+.stock-tab-btn:active,
+.section-tab:active,
+.mode-tab:active,
+.atx-cat-chip:active,
+.dp-strat-btn:active,
+.bnav-item:active,
+.sidebar-nav-item:active,
+.fab-btn:active {
+  transform: scale(0.965);
+}
+
+/* ── Sub-Tab Pane Crossfade ── */
+@keyframes lmSubPaneIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.stock-tab-pane.active,
+.loan-subtab-pane.active,
+.biz-tab-pane.active,
+.tp-tab-pane.active,
+.adm-tab-pane.active {
+  animation: lmSubPaneIn 0.22s var(--ease-spring) both;
+}
+
+/* ── Sync Pill Rotating & Confirmed Animations ── */
+@keyframes lmSyncSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes lmSyncConfirmPop {
+  0% { transform: scale(0.86); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+#cloudSyncPill .lm-sync-spinning svg,
+#cloudSyncPill .lm-sync-spinning {
+  animation: lmSyncSpin 0.9s linear infinite;
+  display: inline-flex;
+  transform-origin: center;
+}
+
+#cloudSyncPill.sync-pill-just-synced {
+  animation: lmSyncConfirmPop 0.36s var(--ease-spring);
+}
+
+/* ── Mobile Bottom-Sheet Exit Animation ── */
+@keyframes sheetOut {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(36px); }
+}
+
+@media (max-width: 767px) {
+  .modal-overlay.modal-closing .modal {
+    animation: sheetOut 0.16s cubic-bezier(0.4, 0, 1, 1) forwards !important;
+  }
+}
+
+/* ── GPU Progress Bar Fill & Newly Saved Tx Row Flash ── */
+@keyframes lmBarReveal {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+
+.budget-bar-fill,
+.goal-bar-fill {
+  transform-origin: left center;
+  animation: lmBarReveal 0.48s var(--ease-spring) both;
+}
+
+@keyframes lmTxRowFlash {
+  0% {
+    background-color: rgba(20, 184, 166, 0.22);
+    transform: translateY(-2px);
+  }
+  100% {
+    background-color: transparent;
+    transform: translateY(0);
+  }
+}
+
+.lm-tx-flash {
+  animation: lmTxRowFlash 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+}
+
+/* ── Capped Stagger Reveal (First 8 Items Only) ── */
+@keyframes lmStaggerIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.lm-stagger-item {
+  animation: lmStaggerIn 0.26s var(--ease-spring) both;
+}
+.lm-stagger-item:nth-child(1) { animation-delay: 0ms; }
+.lm-stagger-item:nth-child(2) { animation-delay: 18ms; }
+.lm-stagger-item:nth-child(3) { animation-delay: 36ms; }
+.lm-stagger-item:nth-child(4) { animation-delay: 54ms; }
+.lm-stagger-item:nth-child(5) { animation-delay: 72ms; }
+.lm-stagger-item:nth-child(6) { animation-delay: 90ms; }
+.lm-stagger-item:nth-child(7) { animation-delay: 108ms; }
+.lm-stagger-item:nth-child(8) { animation-delay: 126ms; }
+
+.notif-list > *:nth-child(-n+8),
+#lm-cmd-list .lm-cmd-item:nth-child(-n+8) {
+  animation: lmStaggerIn 0.24s var(--ease-spring) both;
+}
+.notif-list > *:nth-child(2), #lm-cmd-list .lm-cmd-item:nth-child(2) { animation-delay: 18ms; }
+.notif-list > *:nth-child(3), #lm-cmd-list .lm-cmd-item:nth-child(3) { animation-delay: 36ms; }
+.notif-list > *:nth-child(4), #lm-cmd-list .lm-cmd-item:nth-child(4) { animation-delay: 54ms; }
+.notif-list > *:nth-child(5), #lm-cmd-list .lm-cmd-item:nth-child(5) { animation-delay: 72ms; }
+.notif-list > *:nth-child(6), #lm-cmd-list .lm-cmd-item:nth-child(6) { animation-delay: 90ms; }
+.notif-list > *:nth-child(7), #lm-cmd-list .lm-cmd-item:nth-child(7) { animation-delay: 108ms; }
+.notif-list > *:nth-child(8), #lm-cmd-list .lm-cmd-item:nth-child(8) { animation-delay: 126ms; }
+
+@keyframes lmCopyPop {
+  0%   { transform: scale(0.8); }
+  50%  { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+.lm-copy-pop {
+  display: inline-flex;
+  animation: lmCopyPop 0.32s var(--ease-spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stock-tab-pane.active,
+  .loan-subtab-pane.active,
+  .biz-tab-pane.active,
+  .tp-tab-pane.active,
+  .adm-tab-pane.active,
+  .budget-bar-fill,
+  .goal-bar-fill,
+  .lm-tx-flash,
+  .lm-stagger-item,
+  .notif-list > *,
+  #lm-cmd-list .lm-cmd-item,
+  .lm-copy-pop,
+  #cloudSyncPill.sync-pill-just-synced,
+  #cloudSyncPill .lm-sync-spinning,
+  .modal-overlay.modal-closing,
+  .modal-overlay.modal-closing .modal {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 /* ── Light Theme Adjustments ── */

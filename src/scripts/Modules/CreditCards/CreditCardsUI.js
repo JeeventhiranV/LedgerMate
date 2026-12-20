@@ -118,29 +118,10 @@
      */
     _triggerConfetti: function () {
       try {
-        var colors = ['#10b981', '#38bdf8', '#f59e0b', '#ec4899', '#a855f7', '#6366f1'];
-        var container = document.createElement('div');
-        container.style.position = 'fixed';
-        container.style.inset = '0';
-        container.style.pointerEvents = 'none';
-        container.style.zIndex = '9999';
-        container.style.overflow = 'hidden';
-        document.body.appendChild(container);
-
-        for (var i = 0; i < 48; i++) {
-          var p = document.createElement('div');
-          p.className = 'cc-confetti-piece';
-          p.style.left = (Math.random() * 100) + 'vw';
-          p.style.top = (Math.random() * 30 + 10) + 'vh';
-          p.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
-          p.style.animationDelay = (Math.random() * 0.4) + 's';
-          p.style.animationDuration = (0.9 + Math.random() * 0.6) + 's';
-          container.appendChild(p);
+        if (window.LM_Celebrate && typeof window.LM_Celebrate.burst === 'function') {
+          window.LM_Celebrate.burst(document.getElementById('page-credit-cards'), { count: 36 });
+          return;
         }
-
-        setTimeout(function () {
-          try { container.remove(); } catch (e) {}
-        }, 2200);
       } catch (e) {}
     },
 

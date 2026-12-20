@@ -99,6 +99,9 @@
 
     var prog = evaluateProgress();
     if (prog.allDone) {
+      if (global.LM_Celebrate && typeof global.LM_Celebrate.burst === 'function') {
+        global.LM_Celebrate.burst(wrap);
+      }
       dismiss();
       return;
     }

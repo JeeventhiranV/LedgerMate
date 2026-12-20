@@ -2431,6 +2431,7 @@ function openRepayLoanModal(loanId) {
     loan.repayments.push(newRep);
 
     // Recalculate financial status
+    const wasSettled = Boolean(loan.collected);
     const updatedFin = getLoanFinancialDetails(loan);
     if (markSettled || updatedFin.totalBalance <= 0.5) {
       loan.collected = true;
@@ -2477,6 +2478,9 @@ function openRepayLoanModal(loanId) {
     const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
     if (wealthContainer && typeof renderWealthLoans === 'function') renderWealthLoans(wealthContainer);
     if (typeof renderAll === 'function') renderAll();
+    if (!wasSettled && loan.collected && typeof window !== 'undefined' && window.LM_Celebrate?.burst) {
+      window.LM_Celebrate.burst(document.getElementById('loan_card_' + loan.id) || wealthContainer);
+    }
   };
 }
 
