@@ -1,430 +1,561 @@
 /**
- * LedgerMate – Enterprise Multi-Tone Color Vector Icon System
- * Renders razor-sharp, layered full-color fintech SVG vector icons across every
- * menu, bottom bar, tab, quick action, button, and card at any DPI.
+ * LedgerMate – Enterprise 3D Glossy Clay / Fluent Sticker Icon System
+ * Renders solid, multi-layered 3D clay sticker vector icons with top-left
+ * specular gloss highlights, warm tactile depth, and zero neon wireframes.
  * Exposes: window.LM_Icons = { svg, badge, hydrate, meta, list }
  */
 (function () {
   'use strict';
 
   var BRAND_SVG_BODY =
-    '<defs><linearGradient id="lmBrandGrad" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">' +
-      '<stop offset="0%" stop-color="#10b981"/>' +
-      '<stop offset="50%" stop-color="#06d6a0"/>' +
-      '<stop offset="100%" stop-color="#38bdf8"/>' +
-    '</linearGradient></defs>' +
-    '<rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="url(#lmBrandGrad)"/>' +
+    '<defs>' +
+      '<linearGradient id="lmBrandGrad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="#34d399"/>' +
+        '<stop offset="55%" stop-color="#10b981"/>' +
+        '<stop offset="100%" stop-color="#0284c7"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="lmBrandGloss" x1="3" y1="2" x2="18" y2="16" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.5"/>' +
+        '<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>' +
+      '</linearGradient>' +
+    '</defs>' +
+    '<rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="url(#lmBrandGrad)"/>' +
+    '<rect x="3" y="3" width="18" height="9" rx="5.2" fill="url(#lmBrandGloss)"/>' +
     '<path d="M7.5 7.5v9h9" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
-    '<rect x="10.8" y="10.5" width="2" height="3.2" rx="0.8" fill="#fef08a"/>' +
-    '<rect x="13.6" y="8.8" width="2" height="4.9" rx="0.8" fill="#fde047"/>' +
-    '<rect x="16.4" y="6.8" width="2" height="6.9" rx="0.8" fill="#ffffff"/>';
+    '<rect x="10.8" y="10.5" width="2.2" height="3.4" rx="1" fill="#fde047"/>' +
+    '<rect x="13.8" y="8.6" width="2.2" height="5.3" rx="1" fill="#fef08a"/>' +
+    '<rect x="16.8" y="6.6" width="2.2" height="7.3" rx="1" fill="#ffffff"/>';
 
-  /* Multi-tone vibrant fintech color tokens (never flat black/white) */
+  /* 3D Glossy Clay Palettes: top highlight, solid clay midtone, bottom depth, warm partner accent */
   var PALETTE = {
-    teal:    { a: '#00d4b4', b: '#38bdf8', hi: '#a7f3d0', bg: 'rgba(0,212,180,0.22)' },
-    cyan:    { a: '#38bdf8', b: '#10b981', hi: '#bae6fd', bg: 'rgba(56,189,248,0.22)' },
-    sky:     { a: '#0ea5e9', b: '#a78bfa', hi: '#e0f2fe', bg: 'rgba(14,165,233,0.22)' },
-    blue:    { a: '#60a5fa', b: '#38bdf8', hi: '#dbeafe', bg: 'rgba(96,165,250,0.22)' },
-    indigo:  { a: '#818cf8', b: '#38bdf8', hi: '#e0e7ff', bg: 'rgba(129,140,248,0.22)' },
-    violet:  { a: '#a78bfa', b: '#ec4899', hi: '#ede9fe', bg: 'rgba(167,139,250,0.22)' },
-    emerald: { a: '#10b981', b: '#fbbf24', hi: '#bbf7d0', bg: 'rgba(16,185,129,0.22)' },
-    amber:   { a: '#f59e0b', b: '#10b981', hi: '#fde68a', bg: 'rgba(245,158,11,0.24)' },
-    rose:    { a: '#f43f5e', b: '#f59e0b', hi: '#fecdd3', bg: 'rgba(244,63,94,0.22)' },
-    pink:    { a: '#ec4899', b: '#a78bfa', hi: '#fbcfe8', bg: 'rgba(236,72,153,0.22)' }
+    teal:    { hi: '#5eead4', mid: '#14b8a6', lo: '#0f766e', b1: '#7dd3fc', b2: '#0284c7', rim: '#ccfbf1' },
+    cyan:    { hi: '#7dd3fc', mid: '#0ea5e9', lo: '#0369a1', b1: '#6ee7b7', b2: '#059669', rim: '#e0f2fe' },
+    sky:     { hi: '#93c5fd', mid: '#3b82f6', lo: '#1d4ed8', b1: '#c4b5fd', b2: '#7c3aed', rim: '#dbeafe' },
+    blue:    { hi: '#93c5fd', mid: '#2563eb', lo: '#1e40af', b1: '#7dd3fc', b2: '#0284c7', rim: '#dbeafe' },
+    indigo:  { hi: '#a5b4fc', mid: '#6366f1', lo: '#4338ca', b1: '#7dd3fc', b2: '#0284c7', rim: '#e0e7ff' },
+    violet:  { hi: '#d8b4fe', mid: '#a855f7', lo: '#6b21a8', b1: '#f9a8d4', b2: '#db2777', rim: '#f3e8ff' },
+    emerald: { hi: '#6ee7b7', mid: '#10b981', lo: '#047857', b1: '#fde68a', b2: '#d97706', rim: '#d1fae5' },
+    amber:   { hi: '#fde68a', mid: '#f59e0b', lo: '#b45309', b1: '#6ee7b7', b2: '#059669', rim: '#fef3c7' },
+    rose:    { hi: '#fda4af', mid: '#f43f5e', lo: '#be123c', b1: '#fde68a', b2: '#d97706', rim: '#ffe4e6' },
+    pink:    { hi: '#f9a8d4', mid: '#ec4899', lo: '#be185d', b1: '#c4b5fd', b2: '#7c3aed', rim: '#fce7f3' }
   };
 
-  /* Helper builders producing layered multi-color vector paths */
-  function _shape(type, p) {
-    var a = p.a, b = p.b, hi = p.hi, bg = p.bg;
+  function _buildDefs(tone, p) {
+    var gid = 'lms_' + tone;
+    return '<defs>' +
+      '<linearGradient id="' + gid + '_a" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="' + p.hi + '"/>' +
+        '<stop offset="52%" stop-color="' + p.mid + '"/>' +
+        '<stop offset="100%" stop-color="' + p.lo + '"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="' + gid + '_b" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="' + p.b1 + '"/>' +
+        '<stop offset="100%" stop-color="' + p.b2 + '"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="lms_cream" x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="#ffffff"/>' +
+        '<stop offset="65%" stop-color="#f1f5f9"/>' +
+        '<stop offset="100%" stop-color="#cbd5e1"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="lms_gold" x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="#fef08a"/>' +
+        '<stop offset="50%" stop-color="#f59e0b"/>' +
+        '<stop offset="100%" stop-color="#b45309"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="lms_gloss" x1="4" y1="2" x2="18" y2="14" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.56"/>' +
+        '<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="lms_slate" x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="#475569"/>' +
+        '<stop offset="100%" stop-color="#1e293b"/>' +
+      '</linearGradient>' +
+    '</defs>';
+  }
+
+  /* 3D Glossy Clay Sticker Shapes */
+  function _shape(type, tone, p) {
+    var A = 'url(#lms_' + tone + '_a)';
+    var B = 'url(#lms_' + tone + '_b)';
+    var C = 'url(#lms_cream)';
+    var G = 'url(#lms_gold)';
+    var SH = 'url(#lms_gloss)';
+    var S = 'url(#lms_slate)';
+    var RIM = 'rgba(255,255,255,0.42)';
+
     switch (type) {
       case 'dashboard':
-        return '<rect x="3" y="3" width="8" height="8" rx="2.4" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<rect x="13" y="3" width="8" height="5" rx="2" fill="rgba(56,189,248,0.26)" stroke="' + b + '" stroke-width="1.8"/>' +
-               '<rect x="13" y="10" width="8" height="11" rx="2.4" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<rect x="3" y="13" width="8" height="8" rx="2.4" fill="rgba(245,158,11,0.24)" stroke="#f59e0b" stroke-width="1.8"/>';
+        return '<rect x="2.5" y="2.5" width="8.5" height="8.5" rx="2.8" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect x="13" y="2.5" width="8.5" height="5.5" rx="2.4" fill="' + B + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect x="13" y="9.8" width="8.5" height="11.7" rx="2.8" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect x="2.5" y="13" width="8.5" height="8.5" rx="2.8" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect x="3.4" y="3.3" width="6.5" height="3" rx="1.5" fill="' + SH + '"/>';
 
       case 'transactions':
-        return '<circle cx="12" cy="12" r="9.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.6" stroke-opacity="0.65"/>' +
-               '<path d="M7 9.5h9.5l-2.6-2.6" fill="none" stroke="' + a + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-               '<path d="M17 14.5H7.5l2.6 2.6" fill="none" stroke="' + b + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<ellipse cx="12" cy="7.2" rx="6.4" ry="3.4" fill="' + SH + '"/>' +
+               '<path class="ico-arr-r" d="M7 9.6h8.2l-2.1-2.1" fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>' +
+               '<path class="ico-arr-l" d="M17 14.4H8.8l2.1 2.1" fill="none" stroke="' + G + '" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'analytics':
-        return '<rect x="3.5" y="12.5" width="3.8" height="8" rx="1.4" fill="rgba(56,189,248,0.32)" stroke="#38bdf8" stroke-width="1.6"/>' +
-               '<rect x="10.1" y="8.5" width="3.8" height="12" rx="1.4" fill="' + bg + '" stroke="' + a + '" stroke-width="1.6"/>' +
-               '<rect x="16.7" y="4.5" width="3.8" height="16" rx="1.4" fill="rgba(16,185,129,0.32)" stroke="#10b981" stroke-width="1.6"/>' +
-               '<path d="M4.5 9.2l5-3.4 4.2 1.8 5.8-4.4" fill="none" stroke="#fbbf24" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<rect x="2.5" y="18.6" width="19" height="2.6" rx="1.3" fill="' + S + '"/>' +
+               '<rect x="3.5" y="11.5" width="4.4" height="7.5" rx="1.8" fill="' + B + '" stroke="' + RIM + '" stroke-width="0.5"/>' +
+               '<rect x="9.8" y="7.5" width="4.4" height="11.5" rx="1.8" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.5"/>' +
+               '<rect x="16.1" y="3.8" width="4.4" height="15.2" rx="1.8" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.5"/>' +
+               '<path d="M4.2 8.2l5.2-3.2 4.3 1.5 6.1-3.8" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'trending-up':
-        return '<path d="M3 17l6-6 4 4 8-8v11H3z" fill="' + bg + '" stroke="none"/>' +
-               '<path d="M3 17l6-6 4 4 8-8" fill="none" stroke="' + a + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-               '<path d="M15.5 7H21v5.5" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<rect x="2.5" y="3" width="19" height="18" rx="4.5" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="3.5" y="3.8" width="17" height="7.5" rx="3.5" fill="' + SH + '"/>' +
+               '<path d="M5.5 16l4.8-4.8 3.2 3.2 5-5" fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>' +
+               '<path d="M14.5 9.2H18.8v4.3" fill="none" stroke="#fde047" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'modules':
       case 'layout-grid':
-        return '<rect x="3" y="3" width="7.8" height="7.8" rx="2.3" fill="rgba(56,189,248,0.28)" stroke="#38bdf8" stroke-width="1.8"/>' +
-               '<rect x="13.2" y="3" width="7.8" height="7.8" rx="2.3" fill="rgba(167,139,250,0.3)" stroke="#a78bfa" stroke-width="1.8"/>' +
-               '<rect x="3" y="13.2" width="7.8" height="7.8" rx="2.3" fill="rgba(16,185,129,0.28)" stroke="#10b981" stroke-width="1.8"/>' +
-               '<rect x="13.2" y="13.2" width="7.8" height="7.8" rx="2.3" fill="rgba(245,158,11,0.28)" stroke="#f59e0b" stroke-width="1.8"/>';
+        return '<rect x="2.8" y="2.8" width="8.2" height="8.2" rx="2.8" fill="' + B + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect x="13" y="2.8" width="8.2" height="8.2" rx="2.8" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect x="2.8" y="13" width="8.2" height="8.2" rx="2.8" fill="' + C + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect x="13" y="13" width="8.2" height="8.2" rx="2.8" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect x="3.6" y="3.5" width="6" height="2.6" rx="1.2" fill="' + SH + '"/>' +
+               '<rect x="13.8" y="3.5" width="6" height="2.6" rx="1.2" fill="' + SH + '"/>';
+
+      case 'list':
+        return '<rect x="2.6" y="3" width="18.8" height="18" rx="4.5" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<circle cx="7" cy="8.2" r="1.4" fill="#fde047"/><rect x="10.2" y="7" width="8" height="2.4" rx="1.2" fill="' + C + '"/>' +
+               '<circle cx="7" cy="12" r="1.4" fill="#ffffff"/><rect x="10.2" y="10.8" width="8" height="2.4" rx="1.2" fill="' + C + '"/>' +
+               '<circle cx="7" cy="15.8" r="1.4" fill="#fde047"/><rect x="10.2" y="14.6" width="6" height="2.4" rx="1.2" fill="' + C + '"/>';
 
       case 'loans':
-        return '<ellipse cx="10" cy="7.5" rx="6" ry="2.6" fill="rgba(251,191,36,0.32)" stroke="#f59e0b" stroke-width="1.7"/>' +
-               '<path d="M4 7.5v9c0 1.4 2.7 2.6 6 2.6s6-1.2 6-2.6v-9" fill="' + bg + '" stroke="#f59e0b" stroke-width="1.7"/>' +
-               '<path d="M4 12c0 1.4 2.7 2.6 6 2.6s6-1.2 6-2.6" fill="none" stroke="#fbbf24" stroke-width="1.5"/>' +
-               '<circle cx="17.5" cy="15.5" r="4.2" fill="#0d1526" stroke="#10b981" stroke-width="1.7"/>' +
-               '<path d="M16 15.5h3M17.5 14v3" stroke="#10b981" stroke-width="1.7" stroke-linecap="round"/>';
+        return '<path d="M4 13.5c0 2.1 2.9 3.6 6.4 3.6s6.4-1.5 6.4-3.6v2.8c0 2.1-2.9 3.6-6.4 3.6S4 18.4 4 16.3v-2.8z" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.5"/>' +
+               '<path d="M4 9.5c0 2.1 2.9 3.6 6.4 3.6s6.4-1.5 6.4-3.6v3.2c0 2.1-2.9 3.6-6.4 3.6S4 14.8 4 12.7V9.5z" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.5"/>' +
+               '<ellipse cx="10.4" cy="9.2" rx="6.4" ry="3.2" fill="#fde047" stroke="#ffffff" stroke-opacity="0.5" stroke-width="0.6"/>' +
+               '<circle cx="17.2" cy="15.6" r="4.6" fill="' + B + '" stroke="#ffffff" stroke-width="1"/>' +
+               '<path d="M15.4 15.6h3.6M17.2 13.8v3.6" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round"/>';
 
       case 'handshake':
-        return '<path d="M3 11l4.5-4.5c.8-.8 2-.9 2.9-.2L12 7.5l2.1-1.4c.9-.6 2.1-.5 2.9.3L21 10.5l-3.2 4.5-4.8-2.2-2 2.2-5-2.5L3 11z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M8.5 16.5l3 2 4.5-4" fill="none" stroke="' + b + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<ellipse cx="12" cy="7" rx="6" ry="3" fill="' + SH + '"/>' +
+               '<path d="M6.2 11.4l3.3-3.2c.7-.6 1.7-.7 2.4-.1l.6.5 1.4-1c.8-.6 1.9-.5 2.6.2l1.8 1.9-2.8 4.4-4-2-1.8 1.9-3.5-2.6z" fill="' + C + '"/>' +
+               '<path d="M9.5 16.2l2.6 1.6 3.8-3.4" fill="none" stroke="' + G + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'credit-card':
-        return '<rect x="2.2" y="4.8" width="19.6" height="14.4" rx="3" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M2.5 9.6h19" stroke="' + b + '" stroke-width="2.2"/>' +
-               '<rect x="5.2" y="13" width="4.2" height="2.8" rx="0.8" fill="#fbbf24"/>' +
-               '<line x1="12.5" y1="14.4" x2="18.2" y2="14.4" stroke="' + hi + '" stroke-width="1.8" stroke-linecap="round"/>';
+        return '<rect x="2.2" y="4.5" width="19.6" height="15" rx="3.5" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="2.6" y="4.8" width="18.8" height="5.5" rx="3" fill="' + SH + '"/>' +
+               '<rect x="2.2" y="8.4" width="19.6" height="3.2" fill="' + S + '"/>' +
+               '<rect x="4.8" y="13.4" width="4.8" height="3.2" rx="1" fill="' + G + '"/>' +
+               '<rect x="11.8" y="14.2" width="6.8" height="2" rx="1" fill="' + C + '"/>';
 
       case 'wallet':
-        return '<rect x="2.8" y="5.5" width="17.6" height="13.5" rx="3" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M5 5.5l11-2.2c.8-.2 1.5.4 1.5 1.2v1" fill="none" stroke="' + b + '" stroke-width="1.7" stroke-linecap="round"/>' +
-               '<rect x="14.2" y="10.2" width="7" height="4.4" rx="1.6" fill="#0d1526" stroke="' + b + '" stroke-width="1.7"/>' +
-               '<circle cx="17.2" cy="12.4" r="1" fill="#fbbf24"/>';
+        return '<path d="M5.2 6.2l10.8-2.6c1.1-.3 2.1.5 2.1 1.6v1.2H5.2z" fill="' + B + '"/>' +
+               '<rect x="2.5" y="5.8" width="17.8" height="14" rx="3.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="3.4" y="6.6" width="16" height="5.5" rx="2.6" fill="' + SH + '"/>' +
+               '<rect x="13.8" y="10.2" width="7.8" height="5.2" rx="2" fill="' + C + '" stroke="rgba(15,23,42,0.18)" stroke-width="0.6"/>' +
+               '<circle cx="17" cy="12.8" r="1.4" fill="' + G + '"/>';
 
       case 'landmark':
-        return '<path d="M3 9l9-5.5L21 9H3z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M6 10v7.5M10 10v7.5M14 10v7.5M18 10v7.5" stroke="' + b + '" stroke-width="1.9" stroke-linecap="round"/>' +
-               '<rect x="3" y="18" width="18" height="2.6" rx="1.2" fill="rgba(245,158,11,0.3)" stroke="' + a + '" stroke-width="1.6"/>';
+        return '<path d="M2.6 9.5L12 3.2l9.4 6.3H2.6z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<rect x="5" y="10" width="2.8" height="7.4" rx="1.2" fill="' + C + '"/>' +
+               '<rect x="10.6" y="10" width="2.8" height="7.4" rx="1.2" fill="' + C + '"/>' +
+               '<rect x="16.2" y="10" width="2.8" height="7.4" rx="1.2" fill="' + C + '"/>' +
+               '<rect x="2.6" y="17.6" width="18.8" height="3.2" rx="1.5" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.5"/>';
 
       case 'building':
-        return '<rect x="4" y="3.5" width="10.5" height="17" rx="1.8" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<rect x="14.5" y="9" width="5.5" height="11.5" rx="1.4" fill="rgba(56,189,248,0.22)" stroke="' + b + '" stroke-width="1.7"/>' +
-               '<path d="M7.5 7.5h3.5M7.5 11.5h3.5M7.5 15.5h3.5" stroke="' + hi + '" stroke-width="1.7" stroke-linecap="round"/>';
+        return '<rect x="3.6" y="3.2" width="11.2" height="17.6" rx="2.4" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="14.2" y="8.8" width="6.2" height="12" rx="2" fill="' + B + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect x="6" y="6" width="2.6" height="2.6" rx="0.7" fill="' + C + '"/><rect x="10" y="6" width="2.6" height="2.6" rx="0.7" fill="' + G + '"/>' +
+               '<rect x="6" y="10.4" width="2.6" height="2.6" rx="0.7" fill="' + C + '"/><rect x="10" y="10.4" width="2.6" height="2.6" rx="0.7" fill="' + C + '"/>' +
+               '<rect x="7.8" y="15.4" width="3" height="5.4" rx="1" fill="' + S + '"/>';
 
       case 'target':
-        return '<circle cx="12" cy="12" r="9" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<circle cx="12" cy="12" r="5" fill="rgba(245,158,11,0.22)" stroke="' + b + '" stroke-width="1.7"/>' +
-               '<circle cx="12" cy="12" r="1.8" fill="#fbbf24"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<circle cx="12" cy="12" r="6.2" fill="' + C + '"/>' +
+               '<circle cx="12" cy="12" r="3.4" fill="' + A + '"/>' +
+               '<circle cx="12" cy="12" r="1.4" fill="#fde047"/>';
 
       case 'repeat':
       case 'refresh-cw':
-        return '<path d="M17.5 4.5l2.5 2.5-2.5 2.5" fill="none" stroke="' + b + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
-               '<path d="M4.5 11.5A7.2 7.2 0 0 1 19 7" fill="none" stroke="' + a + '" stroke-width="1.9" stroke-linecap="round"/>' +
-               '<path d="M6.5 19.5L4 17l2.5-2.5" fill="none" stroke="' + a + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
-               '<path d="M19.5 12.5A7.2 7.2 0 0 1 5 17" fill="none" stroke="' + b + '" stroke-width="1.9" stroke-linecap="round"/>';
+        return '<circle cx="12" cy="12" r="9.5" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<ellipse cx="12" cy="7" rx="6.2" ry="3.2" fill="' + SH + '"/>' +
+               '<path d="M16.5 6.8l2.2 2.2-2.2 2.2" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+               '<path d="M6.8 11.4A5.4 5.4 0 0 1 17.8 9" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>' +
+               '<path d="M7.5 17.2L5.3 15l2.2-2.2" fill="none" stroke="' + G + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+               '<path d="M17.2 12.6A5.4 5.4 0 0 1 6.2 15" fill="none" stroke="' + G + '" stroke-width="2" stroke-linecap="round"/>';
 
       case 'file-text':
       case 'template':
       case 'file-spreadsheet':
       case 'note':
-        return '<path d="M6 3.2h8.5L19 7.7v12.5a1.8 1.8 0 0 1-1.8 1.8H6a1.8 1.8 0 0 1-1.8-1.8V5A1.8 1.8 0 0 1 6 3.2z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M14.2 3.5v4.5h4.5" fill="none" stroke="' + b + '" stroke-width="1.7" stroke-linejoin="round"/>' +
-               '<path d="M8 12h8M8 15.8h5.5" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>';
+        return '<path d="M5.2 2.8h9.2l4.8 4.8v12.2a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 19.8V5A2.2 2.2 0 0 1 5.2 2.8z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M14.4 2.8v4.8h4.8z" fill="' + B + '"/>' +
+               '<rect x="6.5" y="10.2" width="9" height="2.2" rx="1.1" fill="' + C + '"/>' +
+               '<rect x="6.5" y="14.2" width="6.5" height="2.2" rx="1.1" fill="' + G + '"/>';
 
       case 'receipt':
-        return '<path d="M5 3.5h14v17l-2.3-1.6-2.3 1.6-2.4-1.6-2.4 1.6-2.3-1.6L5 20.5v-17z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>';
+        return '<path d="M4.8 3h14.4v18l-2.4-1.8-2.4 1.8-2.4-1.8-2.4 1.8-2.4-1.8L4.8 21V3z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<rect x="5.6" y="3.8" width="12.8" height="4.8" rx="1.5" fill="' + SH + '"/>' +
+               '<rect x="7.6" y="7.5" width="8.8" height="2.1" rx="1" fill="' + C + '"/>' +
+               '<rect x="7.6" y="11.4" width="8.8" height="2.1" rx="1" fill="' + C + '"/>' +
+               '<rect x="7.6" y="15.1" width="5.4" height="2.1" rx="1" fill="' + G + '"/>';
 
       case 'percent':
-        return '<circle cx="12" cy="12" r="9.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.7"/>' +
-               '<line x1="8.5" y1="15.5" x2="15.5" y2="8.5" stroke="' + b + '" stroke-width="2" stroke-linecap="round"/>' +
-               '<circle cx="9" cy="9" r="1.5" fill="#fbbf24"/><circle cx="15" cy="15" r="1.5" fill="' + a + '"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<ellipse cx="12" cy="7" rx="6.2" ry="3.2" fill="' + SH + '"/>' +
+               '<line x1="8.2" y1="15.8" x2="15.8" y2="8.2" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>' +
+               '<circle cx="8.8" cy="8.8" r="2" fill="' + G + '" stroke="#ffffff" stroke-width="0.6"/>' +
+               '<circle cx="15.2" cy="15.2" r="2" fill="' + C + '"/>';
 
       case 'briefcase':
-        return '<rect x="3" y="7" width="18" height="13" rx="2.6" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M8.5 7V5.2A1.7 1.7 0 0 1 10.2 3.5h3.6a1.7 1.7 0 0 1 1.7 1.7V7" fill="none" stroke="' + b + '" stroke-width="1.8"/>' +
-               '<path d="M3 12.2h18" stroke="' + b + '" stroke-width="1.6"/>' +
-               '<rect x="10.5" y="11" width="3" height="2.6" rx="0.8" fill="#fbbf24"/>';
+        return '<path d="M8.4 6.8V5a1.8 1.8 0 0 1 1.8-1.8h3.6A1.8 1.8 0 0 1 15.6 5v1.8" fill="none" stroke="' + B + '" stroke-width="2.2"/>' +
+               '<rect x="2.6" y="6.6" width="18.8" height="14" rx="3.4" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M2.6 11.4h18.8" stroke="rgba(15,23,42,0.28)" stroke-width="1.8"/>' +
+               '<rect x="10" y="10" width="4" height="3.6" rx="1.2" fill="' + G + '" stroke="#ffffff" stroke-width="0.6"/>';
 
       case 'gem':
-        return '<polygon points="6.5,4 17.5,4 21,9.5 12,20.5 3,9.5" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M3 9.5h18M7.5 4l2.5 5.5L12 20.5l2-11L16.5 4" fill="none" stroke="' + b + '" stroke-width="1.5" stroke-linejoin="round"/>';
+        return '<polygon points="6.2,3.8 17.8,3.8 21.4,9.8 12,20.8 2.6,9.8" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<polygon points="6.2,3.8 17.8,3.8 14.5,9.8 9.5,9.8" fill="' + SH + '"/>' +
+               '<polygon points="9.5,9.8 14.5,9.8 12,20.8" fill="' + B + '" opacity="0.65"/>';
 
       case 'shield':
       case 'shield-check':
-        return '<path d="M12 2.8l7.5 3.2v5.4c0 4.8-3.2 8.7-7.5 9.8-4.3-1.1-7.5-5-7.5-9.8V6L12 2.8z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M8.8 12.2l2.2 2.2 4.4-4.4" fill="none" stroke="' + b + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<path d="M12 2.4l8 3.4v5.8c0 5-3.4 9.1-8 10.2-4.6-1.1-8-5.2-8-10.2V5.8L12 2.4z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8" stroke-linejoin="round"/>' +
+               '<path d="M5 6.4L12 3.4l7 3v4.2c-4.5 1-9.5 1-14 0V6.4z" fill="' + SH + '"/>' +
+               '<path d="M8.5 12.2l2.4 2.4 4.8-4.8" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'lock':
-        return '<rect x="4.5" y="10.5" width="15" height="10" rx="2.6" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M7.8 10.5V7.6a4.2 4.2 0 0 1 8.4 0v2.9" fill="none" stroke="' + b + '" stroke-width="1.9" stroke-linecap="round"/>' +
-               '<circle cx="12" cy="15.4" r="1.4" fill="#fbbf24"/>';
+        return '<path d="M7.8 10.5V7.6a4.2 4.2 0 0 1 8.4 0v2.9" fill="none" stroke="' + C + '" stroke-width="2.4" stroke-linecap="round"/>' +
+               '<rect x="4.2" y="10" width="15.6" height="11" rx="3.2" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="5.2" y="10.8" width="13.6" height="4" rx="2" fill="' + SH + '"/>' +
+               '<circle cx="12" cy="15.2" r="2" fill="' + G + '"/>';
 
       case 'coins':
-        return '<ellipse cx="9.5" cy="9.5" rx="5.8" ry="2.8" fill="rgba(245,158,11,0.35)" stroke="#f59e0b" stroke-width="1.7"/>' +
-               '<path d="M3.7 9.5v5.5c0 1.5 2.6 2.8 5.8 2.8s5.8-1.3 5.8-2.8V9.5" fill="' + bg + '" stroke="#f59e0b" stroke-width="1.7"/>' +
-               '<circle cx="16.8" cy="14.5" r="4.2" fill="rgba(16,185,129,0.28)" stroke="#10b981" stroke-width="1.7"/>';
+        return '<ellipse cx="9.6" cy="15.4" rx="6" ry="2.8" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.5"/>' +
+               '<ellipse cx="9.6" cy="12.2" rx="6" ry="2.8" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.5"/>' +
+               '<ellipse cx="9.6" cy="9" rx="6" ry="2.8" fill="#fef08a" stroke="#ffffff" stroke-width="0.6"/>' +
+               '<circle cx="16.4" cy="15" r="4.6" fill="' + B + '" stroke="#ffffff" stroke-width="0.9"/>' +
+               '<text x="16.4" y="17.1" text-anchor="middle" font-size="6.4" font-weight="800" fill="#ffffff">₹</text>';
 
       case 'plane':
-        return '<path d="M21 5.5l-8.2 3.2L6.5 4 4.8 5.4l4.6 5.2L5 12.4l-2.2-1.1-1.3 1.2 3.3 2.7 1.2 3.8 1.5-.8.8-2.9 5.5-2.2 2.7 6.3 1.7-1.1-.8-7.4L21 5.5z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.6" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<ellipse cx="12" cy="7" rx="6" ry="3" fill="' + SH + '"/>' +
+               '<path d="M18.4 7.2l-5.6 2.2-4.4-3.6-1.3 1 3.3 3.7-3.1 1.3-1.6-.8-.9.9 2.3 1.9.8 2.6 1.1-.6.6-2 3.8-1.5 1.9 4.4 1.2-.8-.5-5.1 2.4-3.6z" fill="' + C + '"/>';
 
       case 'bike':
-        return '<circle cx="6.2" cy="16" r="3.4" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<circle cx="17.8" cy="16" r="3.4" fill="' + bg + '" stroke="' + b + '" stroke-width="1.8"/>' +
-               '<path d="M6.2 16l4-6.5h4.2l3.4 6.5M10.2 9.5L8.6 7H6.8M14 9.5l1.5-2.5h2" fill="none" stroke="' + a + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="6.2" cy="16.2" r="3.6" fill="' + S + '" stroke="' + C + '" stroke-width="1.2"/>' +
+               '<circle cx="17.8" cy="16.2" r="3.6" fill="' + S + '" stroke="' + C + '" stroke-width="1.2"/>' +
+               '<path d="M6.2 16.2l4.2-6.8h4.2l3.2 6.8M10.4 9.4L8.6 6.8H6.8M14 9.4l1.5-2.6h2.2" fill="none" stroke="' + A + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'book':
-        return '<path d="M3.5 5.5A2.5 2.5 0 0 1 6 3h5.5v16.5H6a2.5 2.5 0 0 0-2.5 2.5V5.5z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M20.5 5.5A2.5 2.5 0 0 0 18 3h-6.5v16.5H18a2.5 2.5 0 0 1 2.5 2.5V5.5z" fill="rgba(56,189,248,0.22)" stroke="' + b + '" stroke-width="1.8" stroke-linejoin="round"/>';
+        return '<path d="M3 5.4A2.6 2.6 0 0 1 5.6 2.8h5.9v17.4H5.6A2.6 2.6 0 0 0 3 22V5.4z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<path d="M21 5.4a2.6 2.6 0 0 0-2.6-2.6h-5.9v17.4h5.9A2.6 2.6 0 0 1 21 22V5.4z" fill="' + B + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect x="5" y="7" width="4.2" height="1.8" rx="0.9" fill="' + C + '"/>' +
+               '<rect x="14.8" y="7" width="4.2" height="1.8" rx="0.9" fill="' + C + '"/>';
 
       case 'search':
-        return '<circle cx="10.8" cy="10.8" r="6.8" fill="' + bg + '" stroke="' + a + '" stroke-width="1.9"/>' +
-               '<path d="M8.5 8.5a3.5 3.5 0 0 1 4.2-.3" fill="none" stroke="' + hi + '" stroke-width="1.6" stroke-linecap="round"/>' +
-               '<path d="M16 16l4.6 4.6" stroke="' + b + '" stroke-width="2.3" stroke-linecap="round"/>';
+        return '<path d="M15.6 15.6l5 5" stroke="' + B + '" stroke-width="3.2" stroke-linecap="round"/>' +
+               '<circle cx="10.8" cy="10.8" r="7.2" fill="' + A + '" stroke="' + C + '" stroke-width="1.3"/>' +
+               '<ellipse cx="9.6" cy="8.4" rx="3.8" ry="2.1" transform="rotate(-25 9.6 8.4)" fill="' + SH + '"/>';
 
       case 'bell':
-        return '<path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.8 8-2.8 8h17.6S18 15 18 8.5z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M10.2 19.5a2 2 0 0 0 3.6 0" fill="none" stroke="' + b + '" stroke-width="1.9" stroke-linecap="round"/>' +
-               '<circle cx="17.5" cy="5.5" r="2.2" fill="#f43f5e"/>';
+        return '<path d="M18.2 9a6.2 6.2 0 0 0-12.4 0c0 6-2.8 7.8-2.8 7.8h18S18.2 15 18.2 9z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<circle cx="12" cy="19.5" r="2.2" fill="' + G + '"/>' +
+               '<circle cx="17.8" cy="5.8" r="2.6" fill="#f43f5e" stroke="#ffffff" stroke-width="0.8"/>';
 
       case 'cloud':
-        return '<path d="M7.2 18.2h10.2a4.1 4.1 0 0 0 .8-8.1 5.6 5.6 0 0 0-10.8-1.3A4.2 4.2 0 0 0 7.2 18.2z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M9.5 14l2 2 3.5-3.5" fill="none" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<path d="M6.8 18.6h10.8a4.3 4.3 0 0 0 .8-8.5 5.9 5.9 0 0 0-11.3-1.4A4.4 4.4 0 0 0 6.8 18.6z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<ellipse cx="11.5" cy="9.2" rx="4.8" ry="2.2" fill="' + SH + '"/>' +
+               '<path d="M9.4 13.8l2 2 3.8-3.8" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'eye':
-        return '<path d="M2.5 12s3.5-6.2 9.5-6.2 9.5 6.2 9.5 6.2-3.5 6.2-9.5 6.2S2.5 12 2.5 12z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<circle cx="12" cy="12" r="2.8" fill="' + b + '" stroke="' + hi + '" stroke-width="1.4"/>';
+        return '<path d="M2.2 12s3.8-6.6 9.8-6.6S21.8 12 21.8 12s-3.8 6.6-9.8 6.6S2.2 12 2.2 12z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<circle cx="12" cy="12" r="4.2" fill="' + C + '"/>' +
+               '<circle cx="12" cy="12" r="2.1" fill="' + S + '"/>' +
+               '<circle cx="13" cy="11" r="0.8" fill="#ffffff"/>';
 
       case 'mic':
-        return '<rect x="8.8" y="3" width="6.4" height="10.8" rx="3.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M5.5 11.2a6.5 6.5 0 0 0 13 0M12 17.8V21M9 21h6" fill="none" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>';
+        return '<rect x="8.2" y="2.6" width="7.6" height="12" rx="3.8" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="9.4" y="3.6" width="3" height="6" rx="1.5" fill="' + SH + '"/>' +
+               '<path d="M5.4 11.4a6.6 6.6 0 0 0 13.2 0M12 18v3.2M8.8 21.2h6.4" fill="none" stroke="' + C + '" stroke-width="2.1" stroke-linecap="round"/>';
 
       case 'plus':
-        return '<circle cx="12" cy="12" r="9.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.7"/>' +
-               '<path d="M12 7.5v9M7.5 12h9" stroke="' + hi + '" stroke-width="2.1" stroke-linecap="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<ellipse cx="12" cy="7" rx="6" ry="3" fill="' + SH + '"/>' +
+               '<path d="M12 7.2v9.6M7.2 12h9.6" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>';
 
       case 'more':
-        return '<circle cx="5.5" cy="12" r="2" fill="' + a + '"/><circle cx="12" cy="12" r="2" fill="' + b + '"/><circle cx="18.5" cy="12" r="2" fill="#f59e0b"/>';
+        return '<rect x="2.2" y="6.8" width="19.6" height="10.4" rx="5.2" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<circle cx="6.8" cy="12" r="1.8" fill="#ffffff"/>' +
+               '<circle cx="12" cy="12" r="1.8" fill="#fde047"/>' +
+               '<circle cx="17.2" cy="12" r="1.8" fill="#ffffff"/>';
 
       case 'menu':
-        return '<rect x="3" y="4" width="18" height="4" rx="1.6" fill="' + bg + '" stroke="' + a + '" stroke-width="1.6"/>' +
-               '<path d="M4.5 12h15M4.5 17.5h10.5" stroke="' + b + '" stroke-width="2" stroke-linecap="round"/>';
+        return '<rect class="ico-m1" x="2.8" y="4.2" width="18.4" height="4.2" rx="2.1" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect class="ico-m2" x="2.8" y="10" width="18.4" height="4.2" rx="2.1" fill="' + B + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<rect class="ico-m3" x="2.8" y="15.8" width="13.5" height="4.2" rx="2.1" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.6"/>';
 
       case 'edit':
       case 'pencil':
-        return '<path d="M15.8 3.8l4.4 4.4L8.5 19.8H4v-4.4L15.8 3.8z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M13.5 6.2l4.3 4.3" stroke="' + b + '" stroke-width="1.7"/>';
+        return '<path d="M15.4 3.4l5.2 5.2L9.2 20H4v-5.2L15.4 3.4z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<path d="M13.2 5.6l5.2 5.2" stroke="' + G + '" stroke-width="2.6"/>' +
+               '<path d="M4 16.5L7.5 20H4v-3.5z" fill="' + C + '"/>';
 
       case 'user':
-        return '<circle cx="12" cy="8.2" r="3.8" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M4.8 20c0-3.5 3.2-5.6 7.2-5.6s7.2 2.1 7.2 5.6" fill="' + bg + '" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<ellipse cx="12" cy="6.6" rx="5.8" ry="2.8" fill="' + SH + '"/>' +
+               '<circle cx="12" cy="9.1" r="3.1" fill="' + C + '"/>' +
+               '<path d="M6.4 18.6c0-3 2.5-4.8 5.6-4.8s5.6 1.8 5.6 4.8" fill="' + C + '" stroke-linecap="round"/>';
 
       case 'key':
-        return '<circle cx="8.2" cy="14.2" r="4.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<circle cx="8.2" cy="14.2" r="1.4" fill="#fbbf24"/>' +
-               '<path d="M11.6 11.4L19.5 4.5M16.4 7.2l2.3 2.3M18.6 5.3l2 2" stroke="' + b + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="8.2" cy="14.2" r="4.8" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<circle cx="8.2" cy="14.2" r="1.7" fill="' + S + '"/>' +
+               '<path d="M11.6 10.8L19.6 3.8M16.2 6.8l2.5 2.5M18.6 4.6l2.2 2.2" stroke="' + G + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'scissors':
-        return '<circle cx="6.5" cy="7" r="2.6" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<circle cx="6.5" cy="17" r="2.6" fill="' + bg + '" stroke="' + b + '" stroke-width="1.8"/>' +
-               '<path d="M8.7 8.5L20 17.5M8.7 15.5L20 6.5" stroke="' + a + '" stroke-width="1.8" stroke-linecap="round"/>';
+        return '<circle cx="6.5" cy="7" r="3.2" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<circle cx="6.5" cy="17" r="3.2" fill="' + B + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M8.8 8.4L20.5 17.6M8.8 15.6L20.5 6.4" stroke="' + C + '" stroke-width="2.3" stroke-linecap="round"/>';
 
       case 'trash':
-        return '<path d="M4.5 7h15M9 7V4.5h6V7" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
-               '<path d="M6.5 7l1 12.2a1.8 1.8 0 0 0 1.8 1.6h5.4a1.8 1.8 0 0 0 1.8-1.6L17.5 7H6.5z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>';
+        return '<rect x="8.5" y="3" width="7" height="2.6" rx="1.2" fill="' + B + '"/>' +
+               '<rect x="4" y="5.2" width="16" height="3" rx="1.4" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<path d="M6 8.2l1.2 11.4A2.2 2.2 0 0 0 9.4 21.5h5.2a2.2 2.2 0 0 0 2.2-1.9L18 8.2H6z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M10 11.2v6.6M14 11.2v6.6" stroke="' + C + '" stroke-width="1.8" stroke-linecap="round"/>';
 
       case 'settings':
-        return '<circle cx="12" cy="12" r="8.8" fill="' + bg + '" stroke="' + a + '" stroke-width="1.6" stroke-dasharray="3.2 2.1"/>' +
-               '<circle cx="12" cy="12" r="3.4" fill="rgba(56,189,248,0.28)" stroke="' + b + '" stroke-width="1.8"/>';
+        return '<circle cx="12" cy="12" r="9.4" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<ellipse cx="12" cy="6.8" rx="5.8" ry="2.8" fill="' + SH + '"/>' +
+               '<circle cx="12" cy="12" r="4.4" fill="' + C + '"/>' +
+               '<circle cx="12" cy="12" r="2" fill="' + B + '"/>';
 
       case 'zap':
-        return '<polygon points="13.2,2.5 4.8,13.5 11.5,13.5 10.6,21.5 19.2,10.2 12.5,10.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>';
+        return '<polygon points="13.5,2.2 4.5,13.6 11.4,13.6 10.4,21.8 19.6,10.2 12.6,10.2" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.8" stroke-linejoin="round"/>';
 
       case 'calculator':
-        return '<rect x="5" y="3" width="14" height="18" rx="2.6" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<rect x="7.8" y="5.8" width="8.4" height="3.2" rx="1" fill="rgba(56,189,248,0.35)" stroke="' + b + '" stroke-width="1.4"/>' +
-               '<circle cx="8.8" cy="12.6" r="1.1" fill="' + hi + '"/><circle cx="12" cy="12.6" r="1.1" fill="' + hi + '"/><circle cx="15.2" cy="12.6" r="1.1" fill="#fbbf24"/>' +
-               '<circle cx="8.8" cy="16.4" r="1.1" fill="' + hi + '"/><circle cx="12" cy="16.4" r="1.1" fill="' + hi + '"/><circle cx="15.2" cy="16.4" r="1.1" fill="' + b + '"/>';
+        return '<rect x="4.6" y="2.6" width="14.8" height="18.8" rx="3.4" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="7" y="5.2" width="10" height="4" rx="1.3" fill="' + C + '"/>' +
+               '<circle cx="8.6" cy="12.6" r="1.4" fill="' + C + '"/><circle cx="12" cy="12.6" r="1.4" fill="' + C + '"/><circle cx="15.4" cy="12.6" r="1.4" fill="' + G + '"/>' +
+               '<circle cx="8.6" cy="16.8" r="1.4" fill="' + C + '"/><circle cx="12" cy="16.8" r="1.4" fill="' + C + '"/><circle cx="15.4" cy="16.8" r="1.4" fill="' + B + '"/>';
 
       case 'calendar':
       case 'calendar-check':
       case 'calendar-clock':
-        return '<rect x="3.2" y="4.8" width="17.6" height="15.8" rx="2.8" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M3.5 9.5h17M8 3v3.2M16 3v3.2" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>' +
+        return '<rect x="2.8" y="4.5" width="18.4" height="16.6" rx="3.6" fill="' + C + '" stroke="rgba(15,23,42,0.12)" stroke-width="0.6"/>' +
+               '<path d="M2.8 8.1a3.6 3.6 0 0 1 3.6-3.6h11.2a3.6 3.6 0 0 1 3.6 3.6V10H2.8V8.1z" fill="' + A + '"/>' +
+               '<rect x="7" y="2.5" width="2.4" height="4" rx="1.2" fill="' + B + '"/>' +
+               '<rect x="14.6" y="2.5" width="2.4" height="4" rx="1.2" fill="' + B + '"/>' +
                (type === 'calendar-check'
-                 ? '<path d="M8.8 14.6l2.1 2.1 4.2-4.2" fill="none" stroke="' + hi + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
-                 : '<circle cx="12" cy="14.8" r="2.6" fill="none" stroke="' + hi + '" stroke-width="1.6"/>');
+                 ? '<path d="M8.6 15.2l2.2 2.2 4.6-4.6" fill="none" stroke="' + A + '" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>'
+                 : '<circle cx="12" cy="15.2" r="2.8" fill="' + G + '"/>');
 
       case 'scale':
-        return '<path d="M12 4v16M7.5 20h9M4.5 8h15" stroke="' + a + '" stroke-width="1.8" stroke-linecap="round"/>' +
-               '<path d="M4.5 8l-2.5 5.5h5L4.5 8zM19.5 8l-2.5 5.5h5L19.5 8z" fill="' + bg + '" stroke="' + b + '" stroke-width="1.6" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M12 6.2v12M8.2 18.2h7.6M5.8 9.2h12.4" stroke="' + C + '" stroke-width="2" stroke-linecap="round"/>' +
+               '<path d="M5.8 9.2L3.6 14h4.4L5.8 9.2zM18.2 9.2L16 14h4.4l-2.2-4.8z" fill="' + G + '"/>';
 
       case 'award':
       case 'trophy':
-        return '<circle cx="12" cy="9.2" r="5.8" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M8.5 14.2L7 21l5-2.6L17 21l-1.5-6.8" fill="rgba(56,189,248,0.2)" stroke="' + b + '" stroke-width="1.7" stroke-linejoin="round"/>' +
-               '<circle cx="12" cy="9.2" r="2" fill="#fbbf24"/>';
+        return '<path d="M8.2 13.8L6.5 21.5l5.5-2.8 5.5 2.8-1.7-7.7" fill="' + B + '" stroke="' + RIM + '" stroke-width="0.6" stroke-linejoin="round"/>' +
+               '<circle cx="12" cy="9.2" r="6.4" fill="' + G + '" stroke="#ffffff" stroke-width="0.8"/>' +
+               '<circle cx="12" cy="9.2" r="3" fill="' + C + '"/>';
 
       case 'package':
       case 'layers':
-        return '<polygon points="12,3 20.5,7.8 20.5,16.2 12,21 3.5,16.2 3.5,7.8" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M3.8 8l8.2 4.6L20.2 8M12 12.6V21" stroke="' + b + '" stroke-width="1.6" stroke-linecap="round"/>';
+        return '<polygon points="12,2.6 20.8,7.6 20.8,16.4 12,21.4 3.2,16.4 3.2,7.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<polygon points="12,2.6 20.8,7.6 12,12.6 3.2,7.6" fill="' + SH + '"/>' +
+               '<path d="M3.6 7.8l8.4 4.8 8.4-4.8M12 12.6v8.6" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1.6"/>';
 
       case 'pie-chart':
-        return '<path d="M12 3a9 9 0 1 0 9 9h-9V3z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M14.2 3.3A8.8 8.8 0 0 1 20.7 9.8h-6.5V3.3z" fill="rgba(245,158,11,0.35)" stroke="#f59e0b" stroke-width="1.7" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.4" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M12 2.6A9.4 9.4 0 0 1 21.4 12H12V2.6z" fill="' + G + '" stroke="#ffffff" stroke-width="0.8" stroke-linejoin="round"/>' +
+               '<ellipse cx="10" cy="7.5" rx="4.2" ry="2" fill="' + SH + '"/>';
 
       case 'sliders':
-        return '<path d="M4 6.5h16M4 12h16M4 17.5h16" stroke="' + a + '" stroke-width="1.8" stroke-linecap="round"/>' +
-               '<circle cx="9" cy="6.5" r="2.2" fill="#0d1526" stroke="' + b + '" stroke-width="1.8"/>' +
-               '<circle cx="15.5" cy="12" r="2.2" fill="#0d1526" stroke="#fbbf24" stroke-width="1.8"/>' +
-               '<circle cx="10.5" cy="17.5" r="2.2" fill="#0d1526" stroke="' + a + '" stroke-width="1.8"/>';
+        return '<rect x="2.6" y="3" width="18.8" height="18" rx="4.5" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M6 8h12M6 12h12M6 16h12" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.8" stroke-linecap="round"/>' +
+               '<circle cx="9.5" cy="8" r="2.2" fill="' + G + '" stroke="#ffffff" stroke-width="0.6"/>' +
+               '<circle cx="15" cy="12" r="2.2" fill="' + C + '"/>' +
+               '<circle cx="10.5" cy="16" r="2.2" fill="' + B + '" stroke="#ffffff" stroke-width="0.6"/>';
 
       case 'tag':
-        return '<path d="M4 11.8V5.6A1.6 1.6 0 0 1 5.6 4h6.2l8.2 8.2-6.2 6.2L4 11.8z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<circle cx="8.2" cy="8.2" r="1.4" fill="#fbbf24"/>';
+        return '<path d="M3.6 11.8V5.6a2 2 0 0 1 2-2h6.2l8.6 8.6-6.2 6.2-10.6-6.6z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<circle cx="8.2" cy="8.2" r="1.8" fill="' + G + '" stroke="#ffffff" stroke-width="0.6"/>';
 
       case 'check':
       case 'check-circle':
-        return '<circle cx="12" cy="12" r="9.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M8.2 12.4l2.5 2.5 5.2-5.2" fill="none" stroke="' + hi + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<ellipse cx="12" cy="7" rx="6" ry="3" fill="' + SH + '"/>' +
+               '<path d="M7.8 12.4l2.8 2.8 5.6-5.6" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'clock':
       case 'timer':
-        return '<circle cx="12" cy="12.5" r="8.5" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M12 7.8v4.8l3.2 1.8M9.5 2.8h5" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<rect x="9.5" y="2" width="5" height="2" rx="1" fill="' + B + '"/>' +
+               '<circle cx="12" cy="13" r="8.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<circle cx="12" cy="13" r="6" fill="' + C + '"/>' +
+               '<path d="M12 9.2V13l2.8 1.6" fill="none" stroke="' + S + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'star':
-        return '<polygon points="12,3 14.9,8.8 21.2,9.7 16.6,14.2 17.7,20.5 12,17.5 6.3,20.5 7.4,14.2 2.8,9.7 9.1,8.8" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>';
+        return '<polygon points="12,2.4 15,8.6 21.8,9.6 16.9,14.4 18,21.2 12,18 6,21.2 7.1,14.4 2.2,9.6 9,8.6" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.8" stroke-linejoin="round"/>';
 
       case 'flame':
-        return '<path d="M12.4 2.8s4.8 3.8 4.8 8.7a5.2 5.2 0 1 1-10.4 0c0-2.6 1.6-4.7 1.6-4.7s.8 1.9 2.2 1.9c1.2 0 1.8-2.2 1.8-5.9z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>';
+        return '<path d="M12.6 2.4s5.6 4.2 5.6 9.8a6.2 6.2 0 1 1-12.4 0c0-3 1.8-5.4 1.8-5.4s1 2.2 2.6 2.2c1.4 0 2.4-2.6 2.4-6.6z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<path d="M12.2 11.2s2.4 1.8 2.4 4.2a2.6 2.6 0 1 1-5.2 0c0-1.6 1.2-3 2.8-4.2z" fill="' + G + '"/>';
 
       case 'sparkles':
-        return '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.7" stroke-linejoin="round"/>' +
-               '<circle cx="18.5" cy="5.5" r="1.5" fill="#fbbf24"/><circle cx="6" cy="18.5" r="1.4" fill="' + b + '"/>';
+        return '<path d="M12 2.4l2.2 5.8L20 10.4l-5.8 2.2L12 18.4l-2.2-5.8L4 10.4l5.8-2.2L12 2.4z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<circle cx="19" cy="5.2" r="2" fill="' + G + '"/><circle cx="5.4" cy="18.6" r="1.8" fill="' + B + '"/>';
 
       case 'git-branch':
-        return '<circle cx="6.5" cy="6" r="2.4" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<circle cx="17.5" cy="7.5" r="2.4" fill="rgba(56,189,248,0.28)" stroke="' + b + '" stroke-width="1.8"/>' +
-               '<circle cx="6.5" cy="18" r="2.4" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M6.5 8.4v7.2M17.5 9.9c0 3.2-3 4.6-11 4.6" fill="none" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M7.8 8.2v7.6M16.2 9.4c0 2.8-2.6 4.2-8.4 4.2" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>' +
+               '<circle cx="7.8" cy="7.5" r="2" fill="' + G + '"/><circle cx="16.2" cy="8.5" r="2" fill="' + C + '"/><circle cx="7.8" cy="16.8" r="2" fill="' + C + '"/>';
 
       case 'compass':
-        return '<circle cx="12" cy="12" r="9.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<polygon points="15.5,8.5 13.4,13.4 8.5,15.5 10.6,10.6" fill="rgba(245,158,11,0.35)" stroke="' + b + '" stroke-width="1.7" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<circle cx="12" cy="12" r="6.4" fill="' + C + '"/>' +
+               '<polygon points="15.8,8.2 13.6,13.6 8.2,15.8 10.4,10.4" fill="' + A + '"/>' +
+               '<circle cx="12" cy="12" r="1.2" fill="' + G + '"/>';
 
       case 'globe':
-        return '<circle cx="12" cy="12" r="9.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<ellipse cx="12" cy="12" rx="4.2" ry="9" fill="none" stroke="' + b + '" stroke-width="1.5"/>' +
-               '<path d="M3.2 12h17.6M5 7.5h14M5 16.5h14" stroke="' + a + '" stroke-width="1.4"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<ellipse cx="12" cy="12" rx="4.4" ry="9.2" fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.5"/>' +
+               '<path d="M3 12h18M4.8 7.6h14.4M4.8 16.4h14.4" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.4"/>';
 
       case 'command':
-        return '<path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z" fill="none" stroke="' + a + '" stroke-width="1.8"/>';
+        return '<rect x="2.6" y="2.6" width="18.8" height="18.8" rx="4.8" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M16 6.2a2 2 0 0 0-2 2v7.6a2 2 0 1 0 2-2H8a2 2 0 1 0 2 2V8.2a2 2 0 1 0-2 2h8a2 2 0 0 0 0-4z" fill="none" stroke="#ffffff" stroke-width="1.8"/>';
 
       case 'upload':
-        return '<path d="M4.5 16v2.2A2.3 2.3 0 0 0 6.8 20.5h10.4a2.3 2.3 0 0 0 2.3-2.3V16" fill="none" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>' +
-               '<path d="M12 15V4.5M8 8.2L12 4l4 4.2" fill="none" stroke="' + a + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M12 16V7.5M8.5 10.8L12 7.2l3.5 3.6M7.8 17.4h8.4" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'download':
-        return '<path d="M4.5 16v2.2A2.3 2.3 0 0 0 6.8 20.5h10.4a2.3 2.3 0 0 0 2.3-2.3V16" fill="none" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>' +
-               '<path d="M12 4.5V15M8 11.2L12 15.5l4-4.3" fill="none" stroke="' + a + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M12 6.8v8.4M8.5 12l3.5 3.6 3.5-3.6M7.8 17.6h8.4" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'minimize':
-        return '<path d="M4 14h6v6M20 10h-6V4M14 10l6.5-6.5M10 14l-6.5 6.5" fill="none" stroke="' + a + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M6.2 13.6h4.2v4.2M17.8 10.4h-4.2V6.2M13.6 10.4l4.5-4.5M10.4 13.6l-4.5 4.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'smartphone':
-        return '<rect x="6.5" y="2.8" width="11" height="18.4" rx="2.6" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M10.2 5.5h3.6M11.5 18.2h1" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>';
+        return '<rect x="6" y="2.4" width="12" height="19.2" rx="3.2" fill="' + S + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="7.5" y="4.2" width="9" height="14" rx="1.6" fill="' + A + '"/>' +
+               '<rect x="8.2" y="4.8" width="7.6" height="5" rx="1.2" fill="' + SH + '"/>' +
+               '<circle cx="12" cy="19.9" r="1" fill="' + C + '"/>';
 
       case 'users':
-        return '<circle cx="9.2" cy="8.2" r="3.4" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M3.5 19.2c0-3 2.5-5 5.7-5s5.7 2 5.7 5" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linecap="round"/>' +
-               '<circle cx="16.4" cy="9" r="2.6" fill="rgba(56,189,248,0.22)" stroke="' + b + '" stroke-width="1.6"/>' +
-               '<path d="M16.2 14.5c2.4.4 4.3 2 4.3 4.5" fill="none" stroke="' + b + '" stroke-width="1.6" stroke-linecap="round"/>';
+        return '<circle cx="9.2" cy="8.2" r="3.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M3 19.6c0-3.4 2.8-5.6 6.2-5.6s6.2 2.2 6.2 5.6z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<circle cx="16.4" cy="9.2" r="2.8" fill="' + B + '"/>' +
+               '<path d="M16.2 14.6c2.6.4 4.8 2 4.8 4.8h-4.8z" fill="' + B + '"/>';
 
       case 'sun-moon':
-        return '<circle cx="12" cy="12" r="5" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M12 2.5v2M12 19.5v2M4.5 12h-2M21.5 12h-2M5.4 5.4l1.4 1.4M17.2 17.2l1.4 1.4M18.6 5.4l-1.4 1.4M6.8 17.2l-1.4 1.4" stroke="' + b + '" stroke-width="1.7" stroke-linecap="round"/>';
+        return '<circle cx="12" cy="12" r="5.6" fill="' + G + '" stroke="#ffffff" stroke-width="0.8"/>' +
+               '<path d="M12 2.2v2.2M12 19.6v2.2M4.4 12H2.2M21.8 12h-2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4L17 7M7 17l-1.6 1.6" stroke="' + G + '" stroke-width="2.1" stroke-linecap="round"/>';
 
       case 'help-circle':
-        return '<circle cx="12" cy="12" r="9.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M9.4 9.2a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.3-2.6 4" fill="none" stroke="' + hi + '" stroke-width="1.8" stroke-linecap="round"/>' +
-               '<circle cx="12" cy="17.2" r="1.1" fill="#fbbf24"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<ellipse cx="12" cy="7" rx="6" ry="3" fill="' + SH + '"/>' +
+               '<path d="M9.4 9.2a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.3-2.6 4" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>' +
+               '<circle cx="12" cy="17.2" r="1.4" fill="#fde047"/>';
 
       case 'message-square':
-        return '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9A2.5 2.5 0 0 1 17.5 17H9.2L4.5 20.8V14.5A2.5 2.5 0 0 1 4 14.5v-9z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M8.5 8.8h7M8.5 12.2h4.8" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round"/>';
+        return '<path d="M3.4 5.6A2.8 2.8 0 0 1 6.2 2.8h11.6a2.8 2.8 0 0 1 2.8 2.8v9a2.8 2.8 0 0 1-2.8 2.8H9.2L4.2 21.2v-3.8H6.2A2.8 2.8 0 0 1 3.4 14.6v-9z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<rect x="7.8" y="7.6" width="8.4" height="2" rx="1" fill="' + C + '"/>' +
+               '<rect x="7.8" y="11.4" width="5.4" height="2" rx="1" fill="' + G + '"/>';
 
       case 'log-out':
-        return '<path d="M10 4H6.2A2.2 2.2 0 0 0 4 6.2v11.6A2.2 2.2 0 0 0 6.2 20H10" fill="none" stroke="' + b + '" stroke-width="1.9" stroke-linecap="round"/>' +
-               '<path d="M9 12h11M16.2 8.2L20 12l-3.8 3.8" fill="none" stroke="' + a + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M10.5 7.4H7.8a1.4 1.4 0 0 0-1.4 1.4v6.4a1.4 1.4 0 0 0 1.4 1.4h2.7M10.5 12h7.4M15.4 9.5L18 12l-2.6 2.5" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'chevron-right':
-        return '<path d="M9 6.5l5.5 5.5L9 17.5" fill="none" stroke="' + a + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.2" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.6"/>' +
+               '<path d="M10 7.6L14.8 12 10 16.4" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'chevrons-up-down':
-        return '<path d="M8 9l4-4 4 4M8 15l4 4 4-4" fill="none" stroke="' + a + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<path d="M7.5 9.2L12 4.8l4.5 4.4M7.5 14.8L12 19.2l4.5-4.4" fill="none" stroke="' + C + '" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'arrow-up-right':
-        return '<circle cx="12" cy="12" r="9.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.6"/>' +
-               '<path d="M8.8 15.2l6.4-6.4M10 8.5h5.5V14" fill="none" stroke="' + hi + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<path d="M8.6 15.4l6.8-6.8M10 8.2h5.8V14" fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'arrow-down-left':
-        return '<circle cx="12" cy="12" r="9.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.6"/>' +
-               '<path d="M15.2 8.8l-6.4 6.4M14 15.5H8.5V10" fill="none" stroke="' + hi + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<path d="M15.4 8.6l-6.8 6.8M14 15.8H8.2V10" fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'alert-triangle':
-        return '<path d="M12 3.5L21 19.2H3L12 3.5z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M12 9.5v4.5" stroke="' + hi + '" stroke-width="2" stroke-linecap="round"/>' +
-               '<circle cx="12" cy="16.8" r="1.1" fill="#f43f5e"/>';
+        return '<path d="M12 2.8L21.5 19.8H2.5L12 2.8z" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.8" stroke-linejoin="round"/>' +
+               '<rect x="10.9" y="8.6" width="2.2" height="5.6" rx="1.1" fill="' + S + '"/>' +
+               '<circle cx="12" cy="16.8" r="1.3" fill="' + S + '"/>';
 
       case 'map':
-        return '<polygon points="3,6 9,3.5 15,6 21,3.5 21,18 15,20.5 9,18 3,20.5" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>' +
-               '<path d="M9 3.5V18M15 6v14.5" stroke="' + b + '" stroke-width="1.6"/>';
+        return '<polygon points="2.8,5.6 8.8,3 15.2,5.6 21.2,3 21.2,18.4 15.2,21 8.8,18.4 2.8,21" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7" stroke-linejoin="round"/>' +
+               '<polygon points="8.8,3 15.2,5.6 15.2,21 8.8,18.4" fill="' + B + '" opacity="0.65"/>' +
+               '<circle cx="15.2" cy="10.5" r="2.6" fill="' + G + '" stroke="#ffffff" stroke-width="0.8"/>';
 
       case 'hotel':
-        return '<rect x="3.5" y="4" width="17" height="16" rx="2.2" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M7.5 8.5h2.5M14 8.5h2.5M7.5 12.5h2.5M14 12.5h2.5M10 20v-4h4v4" stroke="' + b + '" stroke-width="1.7" stroke-linecap="round"/>';
+        return '<rect x="3" y="3.6" width="18" height="17.2" rx="3" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="6.5" y="7" width="3.2" height="2.8" rx="0.8" fill="' + C + '"/><rect x="14.3" y="7" width="3.2" height="2.8" rx="0.8" fill="' + C + '"/>' +
+               '<rect x="6.5" y="11.6" width="3.2" height="2.8" rx="0.8" fill="' + G + '"/><rect x="14.3" y="11.6" width="3.2" height="2.8" rx="0.8" fill="' + C + '"/>' +
+               '<rect x="9.6" y="16.2" width="4.8" height="4.6" rx="1" fill="' + S + '"/>';
 
       case 'lightbulb':
-        return '<path d="M9 17.5h6M10 20.5h4M12 3a6 6 0 0 0-3.5 10.9c.7.6 1 1.3 1 2.1h5c0-.8.3-1.5 1-2.1A6 6 0 0 0 12 3z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8" stroke-linejoin="round"/>';
+        return '<path d="M12 2.4a6.4 6.4 0 0 0-3.8 11.6c.7.6 1.1 1.4 1.2 2.3h5.2c.1-.9.5-1.7 1.2-2.3A6.4 6.4 0 0 0 12 2.4z" fill="' + G + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<rect x="9.2" y="17.2" width="5.6" height="2.2" rx="1.1" fill="' + C + '"/>' +
+               '<rect x="10.2" y="20" width="3.6" height="1.8" rx="0.9" fill="' + S + '"/>';
 
       case 'luggage':
-        return '<rect x="6" y="6.5" width="12" height="13.5" rx="2.6" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M9.5 6.5V4.2A1.2 1.2 0 0 1 10.7 3h2.6a1.2 1.2 0 0 1 1.2 1.2v2.3M10 10.5v6M14 10.5v6" stroke="' + b + '" stroke-width="1.7" stroke-linecap="round"/>';
+        return '<path d="M9.4 6.2V4.2A1.4 1.4 0 0 1 10.8 2.8h2.4a1.4 1.4 0 0 1 1.4 1.4v2" fill="none" stroke="' + S + '" stroke-width="2.2"/>' +
+               '<rect x="5.6" y="6" width="12.8" height="14.6" rx="3.2" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="9" y="9.4" width="2" height="8" rx="1" fill="' + C + '"/><rect x="13" y="9.4" width="2" height="8" rx="1" fill="' + G + '"/>';
 
       case 'coffee':
-        return '<path d="M4.5 9h12v5.5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5V9z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M16.5 10.2h1.8a2.2 2.2 0 0 1 0 4.4h-1.8M8 4.2c0 1.4 1.2 1.8 1.2 3M12.2 4.2c0 1.4 1.2 1.8 1.2 3" fill="none" stroke="' + b + '" stroke-width="1.6" stroke-linecap="round"/>';
+        return '<path d="M4.2 8.8h12.2v5.8a5.4 5.4 0 0 1-5.4 5.4H9.6a5.4 5.4 0 0 1-5.4-5.4V8.8z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M16.4 10.2h2a2.4 2.4 0 0 1 0 4.8h-2" fill="none" stroke="' + C + '" stroke-width="2.1"/>' +
+               '<path d="M8.2 3.8c0 1.4 1.2 1.8 1.2 3.2M12.4 3.8c0 1.4 1.2 1.8 1.2 3.2" fill="none" stroke="' + G + '" stroke-width="1.8" stroke-linecap="round"/>';
 
       case 'cpu':
-        return '<rect x="6" y="6" width="12" height="12" rx="2.4" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<rect x="9.5" y="9.5" width="5" height="5" rx="1" fill="rgba(56,189,248,0.4)" stroke="' + b + '" stroke-width="1.5"/>' +
-               '<path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="' + a + '" stroke-width="1.7" stroke-linecap="round"/>';
+        return '<path d="M9 2.6v3M15 2.6v3M9 18.4v3M15 18.4v3M2.6 9h3M2.6 15h3M18.4 9h3M18.4 15h3" stroke="' + B + '" stroke-width="2" stroke-linecap="round"/>' +
+               '<rect x="5.4" y="5.4" width="13.2" height="13.2" rx="3" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="8.8" y="8.8" width="6.4" height="6.4" rx="1.6" fill="' + G + '" stroke="#ffffff" stroke-width="0.6"/>';
 
       case 'code':
-        return '<rect x="2.8" y="4.2" width="18.4" height="15.6" rx="3" fill="' + bg + '" stroke="' + a + '" stroke-width="1.7"/>' +
-               '<path d="M9.2 9.5L6.5 12l2.7 2.5M14.8 9.5l2.7 2.5-2.7 2.5M12.8 8.5l-1.6 7" fill="none" stroke="' + b + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<rect x="2.4" y="3.8" width="19.2" height="16.4" rx="3.8" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="3.4" y="4.8" width="17.2" height="6" rx="2.6" fill="' + SH + '"/>' +
+               '<path d="M9 9.4L6.2 12 9 14.6M15 9.4l2.8 2.6L15 14.6M13 8.4l-2 7.2" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
 
       case 'atom':
-        return '<circle cx="12" cy="12" r="2" fill="#fbbf24"/>' +
-               '<ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(35 12 12)" fill="none" stroke="' + a + '" stroke-width="1.6"/>' +
-               '<ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(-35 12 12)" fill="none" stroke="' + b + '" stroke-width="1.6"/>';
+        return '<circle cx="12" cy="12" r="2.6" fill="' + G + '" stroke="#ffffff" stroke-width="0.6"/>' +
+               '<ellipse cx="12" cy="12" rx="9.2" ry="3.8" transform="rotate(35 12 12)" fill="none" stroke="' + A + '" stroke-width="2.1"/>' +
+               '<ellipse cx="12" cy="12" rx="9.2" ry="3.8" transform="rotate(-35 12 12)" fill="none" stroke="' + B + '" stroke-width="2.1"/>';
 
       case 'brain':
-        return '<path d="M9.5 4.2A3.3 3.3 0 0 0 6.2 7.5a3 3 0 0 0-2.2 3c0 1.2.6 2.2 1.5 2.7a3.3 3.3 0 0 0 2 5.8h4V4.2h-2z" fill="' + bg + '" stroke="' + a + '" stroke-width="1.7"/>' +
-               '<path d="M14.5 4.2a3.3 3.3 0 0 1 3.3 3.3 3 3 0 0 1 2.2 3c0 1.2-.6 2.2-1.5 2.7a3.3 3.3 0 0 1-2 5.8h-4V4.2h2z" fill="rgba(56,189,248,0.2)" stroke="' + b + '" stroke-width="1.7"/>';
+        return '<path d="M9.5 4A3.5 3.5 0 0 0 6 7.5a3.2 3.2 0 0 0-2.4 3.2c0 1.3.7 2.4 1.6 3a3.5 3.5 0 0 0 2.2 6h4.2V4H9.5z" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M14.5 4A3.5 3.5 0 0 1 18 7.5a3.2 3.2 0 0 1 2.4 3.2c0 1.3-.7 2.4-1.6 3a3.5 3.5 0 0 1-2.2 6h-4.2V4h2.1z" fill="' + B + '" stroke="' + RIM + '" stroke-width="0.7"/>';
 
       case 'bot':
-        return '<rect x="4.5" y="7" width="15" height="12" rx="3.4" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<path d="M12 3.5V7M9.2 12.2h.01M14.8 12.2h.01" stroke="' + hi + '" stroke-width="2.2" stroke-linecap="round"/>' +
-               '<path d="M9.5 15.8h5" stroke="' + b + '" stroke-width="1.7" stroke-linecap="round"/>';
+        return '<path d="M12 3v3.5" stroke="' + G + '" stroke-width="2.2" stroke-linecap="round"/>' +
+               '<circle cx="12" cy="2.6" r="1.4" fill="' + G + '"/>' +
+               '<rect x="4" y="6.4" width="16" height="13.4" rx="4.2" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<rect x="7" y="10" width="10" height="4.8" rx="2.4" fill="' + S + '"/>' +
+               '<circle cx="9.6" cy="12.4" r="1.3" fill="' + C + '"/><circle cx="14.4" cy="12.4" r="1.3" fill="' + G + '"/>';
 
       case 'scan':
-        return '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5A1.5 1.5 0 0 1 18.5 20H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" fill="none" stroke="' + a + '" stroke-width="1.9" stroke-linecap="round"/>' +
-               '<line x1="6" y1="12" x2="18" y2="12" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>';
+        return '<rect x="3.5" y="3.5" width="17" height="17" rx="4.2" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<path d="M6.8 9V7.6A1.2 1.2 0 0 1 8 6.4h1.4M14.6 6.4H16a1.2 1.2 0 0 1 1.2 1.2V9M17.2 15v1.4A1.2 1.2 0 0 1 16 17.6h-1.4M9.4 17.6H8a1.2 1.2 0 0 1-1.2-1.2V15" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round"/>' +
+               '<rect x="6" y="11" width="12" height="2" rx="1" fill="' + G + '"/>';
 
       case 'dice':
-        return '<rect x="3.8" y="3.8" width="16.4" height="16.4" rx="3.5" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<circle cx="8.5" cy="8.5" r="1.2" fill="#fbbf24"/><circle cx="15.5" cy="8.5" r="1.2" fill="' + hi + '"/>' +
-               '<circle cx="12" cy="12" r="1.3" fill="' + b + '"/><circle cx="8.5" cy="15.5" r="1.2" fill="' + hi + '"/><circle cx="15.5" cy="15.5" r="1.2" fill="#fbbf24"/>';
+        return '<rect x="3.4" y="3.4" width="17.2" height="17.2" rx="4.4" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<rect x="4.4" y="4.2" width="15.2" height="6.5" rx="3.2" fill="' + SH + '"/>' +
+               '<circle cx="8.2" cy="8.2" r="1.4" fill="#ffffff"/><circle cx="15.8" cy="8.2" r="1.4" fill="' + G + '"/>' +
+               '<circle cx="12" cy="12" r="1.5" fill="#ffffff"/><circle cx="8.2" cy="15.8" r="1.4" fill="' + G + '"/><circle cx="15.8" cy="15.8" r="1.4" fill="#ffffff"/>';
 
       default:
-        return '<circle cx="12" cy="12" r="8.5" fill="' + bg + '" stroke="' + a + '" stroke-width="1.8"/>' +
-               '<circle cx="12" cy="12" r="2.8" fill="' + b + '"/>';
+        return '<circle cx="12" cy="12" r="9.2" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.7"/>' +
+               '<circle cx="12" cy="12" r="3.4" fill="' + C + '"/>';
     }
   }
 
-  /* Semantic tone + GPU kinetic choreography for every icon */
+  /* Semantic tone + tactile kinetic choreography for every icon */
   var META = {
     'brand':            { tone: 'teal',    anim: 'spark' },
     'dashboard':        { tone: 'teal',    anim: 'float' },
@@ -533,7 +664,7 @@
     opts = opts || {};
     var m = meta(name);
     var anim = opts.anim || m.anim;
-    var tone = opts.tone || m.tone;
+    var tone = (opts.tone && PALETTE[opts.tone]) ? opts.tone : m.tone;
     var size = Number(opts.size) || 18;
     var aria = opts.label ? 'aria-label="' + String(opts.label).replace(/"/g, '&quot;') + '"' : 'aria-hidden="true"';
 
@@ -544,8 +675,8 @@
 
     if (!META[name]) return '';
     var p = PALETTE[tone] || PALETTE.teal;
-    var cls = 'lm-ico lm-ico-color lm-ico-duotone lm-anim-' + anim + (tone ? ' lm-tone-' + tone : '') + (opts.className ? ' ' + opts.className : '');
-    return '<svg class="' + cls + '" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" shape-rendering="geometricPrecision" ' + aria + '>' + _shape(name, p) + '</svg>';
+    var cls = 'lm-ico lm-ico-color lm-ico-duotone lm-ico-clay lm-anim-' + anim + (tone ? ' lm-tone-' + tone : '') + (opts.className ? ' ' + opts.className : '');
+    return '<svg class="' + cls + '" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" shape-rendering="geometricPrecision" ' + aria + '>' + _buildDefs(tone, p) + _shape(name, tone, p) + '</svg>';
   }
 
   function badge(name, opts) {
@@ -553,7 +684,7 @@
     var m = meta(name);
     var tone = opts.tone || m.tone;
     var anim = opts.anim || m.anim;
-    var badgeClass = 'lm-ico-badge lm-tone-' + tone + ' lm-anim-host lm-anim-' + anim + (opts.badgeClass ? ' ' + opts.badgeClass : '');
+    var badgeClass = 'lm-ico-badge lm-sticker-badge lm-tone-' + tone + ' lm-anim-host lm-anim-' + anim + (opts.badgeClass ? ' ' + opts.badgeClass : '');
     var iconHtml = svg(name, opts);
     if (!iconHtml) return '';
     return '<span class="' + badgeClass + '">' + iconHtml + '</span>';
@@ -575,7 +706,7 @@
       if (html) {
         el.innerHTML = html;
         if (tone) el.classList.add('lm-tone-' + tone);
-        if (anim) el.classList.add('lm-anim-host', 'lm-anim-' + anim);
+        if (anim) el.classList.add('lm-anim-host', 'lm-anim-' + anim, 'lm-sticker-badge');
         el.removeAttribute('data-lm-icon');
         count++;
       }

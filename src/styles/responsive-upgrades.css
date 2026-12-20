@@ -1809,9 +1809,9 @@ body.privacy-mode [data-amount]:active {
   animation: activeSidebarBarGlow 2.8s ease-in-out infinite !important;
 }
 
-/* ── Active Mobile Bottom Nav Tab Icon Glow ── */
+/* ── Active Mobile Bottom Nav Tab Sticker Depth ── */
 .bnav-item.active .bnav-icon {
-  filter: drop-shadow(0 0 8px var(--ico-glow, rgba(0, 212, 180, 0.5)));
+  filter: drop-shadow(0 2px 3px rgba(2, 6, 23, 0.3));
   transition: transform 0.25s var(--ease-spring), filter 0.25s ease;
 }
 

@@ -475,6 +475,12 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(commonCode.includes('_lmE2eeModalSnoozedUntil') && commonCode.includes('...storeJobs.map'), 'Common.js must snooze dismissed E2EE prompts and restore stores in parallel batches');
     const optCode = fs.readFileSync(path.resolve(ROOT, '.github/scripts/optimize_site.mjs'), 'utf8');
     assert(optCode.includes('--prune') && apkWorkflow.includes('--prune'), 'optimize_site.mjs and build-apk.yml must prune redundant unbundled src copies inside APK');
+    // 3D Glossy Clay Sticker Icons verification
+    require(path.resolve(ROOT, 'src/scripts/Core/IconSystem.js'));
+    const clayBadge = window.LM_Icons.badge('dashboard', { size: 16 });
+    assert(clayBadge.includes('lm-ico-clay') && clayBadge.includes('lm-sticker-badge') && clayBadge.includes('lms_teal_a'), 'IconSystem must emit 3D clay sticker gradients and badge classes');
+    const icoCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/icon-animations.css'), 'utf8');
+    assert(!icoCss.includes('filter: drop-shadow(0 1.5px 4px var(--ico-glow'), 'icon-animations.css must use tactile clay elevation rather than neon drop-shadows');
   });
 
   suite.summary();
