@@ -3508,12 +3508,62 @@ function renderWealthAllocation(container) {
   ensureAllocationTargets().then(() => _doRenderAllocation(container));
 }
 
+function computeRebalancePlan(freshCash, targets, actualMap) {
+  const surplus = Math.max(0, Number(freshCash) || 0);
+  const tgtList = Array.isArray(targets) && targets.length ? targets : DEFAULT_ALLOCATION;
+  const act = actualMap || {};
+  const currentTotal = tgtList.reduce((s, t) => s + (Number(act[t.category]) || 0), 0);
+  const postTotal = currentTotal + surplus;
+
+  // Tax-aware fresh-cash allocation fills underweight buckets proportionally first
+  const rawDeltas = tgtList.map(t => {
+    const curAmt = Number(act[t.category]) || 0;
+    const idealAmt = (postTotal * (Number(t.target) || 0)) / 100;
+    const diff = idealAmt - curAmt;
+    return { category: t.category, targetPct: t.target, curAmt, idealAmt, diff };
+  });
+
+  if (surplus > 0) {
+    const underweights = rawDeltas.filter(d => d.diff > 0);
+    const totalNeed = underweights.reduce((s, d) => s + d.diff, 0);
+    return rawDeltas.map(d => {
+      const allocate = (totalNeed > 0 && d.diff > 0) ? Math.round((d.diff / totalNeed) * surplus) : 0;
+      return {
+        category: d.category,
+        targetPct: d.targetPct,
+        curAmt: Math.round(d.curAmt),
+        idealAmt: Math.round(d.idealAmt),
+        action: allocate > 0 ? 'BUY' : 'HOLD',
+        amount: allocate
+      };
+    });
+  }
+
+  return rawDeltas.map(d => ({
+    category: d.category,
+    targetPct: d.targetPct,
+    curAmt: Math.round(d.curAmt),
+    idealAmt: Math.round(d.idealAmt),
+    action: d.diff > 500 ? 'BUY' : d.diff < -500 ? 'SELL (Check STCG/LTCG)' : 'ON TRACK',
+    amount: Math.round(Math.abs(d.diff))
+  }));
+}
+if (typeof window !== 'undefined') window.LM_computeRebalancePlan = computeRebalancePlan;
+
 function _doRenderAllocation(container) {
   const targets     = state.allocation_targets.length ? state.allocation_targets : DEFAULT_ALLOCATION;
   const assets      = state.investments||[];
-  const totalCurrent= getTotalAssets();
   const actual      = {};
   assets.forEach(a => { const c = getAssetCategory(a); actual[c] = (actual[c]||0) + getAssetCurrentValue(a); });
+  if (typeof window !== 'undefined' && window.LM_StockPortfolioService?.getPortfolioSummary) {
+    try {
+      const stkVal = Number(window.LM_StockPortfolioService.getPortfolioSummary().currentPortfolioValue || 0);
+      if (stkVal > 0 && !assets.some(a => String(a.id || '').startsWith('stk_sync_'))) {
+        actual['Equity'] = (actual['Equity'] || 0) + stkVal;
+      }
+    } catch (e) {}
+  }
+  const totalCurrent = Object.values(actual).reduce((s, v) => s + v, 0) || getTotalAssets();
 
   const barSegments = targets.map(t =>
     `<div style="flex:${t.target};background:${(ASSET_CATEGORIES[t.category]||{color:'#888'}).color};height:100%;"></div>`
@@ -3589,6 +3639,17 @@ function _doRenderAllocation(container) {
       </table>
     </div>
 
+    <div class="chart-card" style="margin-bottom:16px;">
+      <div class="section-heading" style="margin-bottom:10px;">
+        <div class="section-title"><span class="dot" style="background:var(--teal)"></span>⚖️ Tax-Aware Rebalance Planner</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <label style="font-size:11px;color:var(--text-3);" for="rebalFreshInput">Fresh Cash (₹)</label>
+          <input id="rebalFreshInput" type="number" min="0" value="25000" class="form-input" style="width:110px;padding:5px 8px;font-size:12px;" />
+        </div>
+      </div>
+      <div id="rebalPlanOutput" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;"></div>
+    </div>
+
     <div class="section-heading">
       <div class="section-title"><span class="dot" style="background:var(--violet)"></span>Monthly SIP Plan</div>
       <button class="section-action" onclick="openAddSIPModal()">+ Add Instrument</button>
@@ -3621,6 +3682,22 @@ function _doRenderAllocation(container) {
       });
     }, 50);
   }
+
+  const renderRebalCards = () => {
+    const inp = document.getElementById('rebalFreshInput');
+    const out = document.getElementById('rebalPlanOutput');
+    if (!out) return;
+    const plan = computeRebalancePlan(inp ? inp.value : 25000, targets, actual);
+    out.innerHTML = plan.map(p => {
+      const col = p.action === 'BUY' ? 'var(--emerald)' : p.action.startsWith('SELL') ? 'var(--gold)' : 'var(--text-3)';
+      return `<div style="padding:10px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);">
+        <div style="font-size:12px;font-weight:700;">${p.category} (${p.targetPct}%)</div>
+        <div style="font-size:14px;font-weight:800;color:${col};margin-top:4px;">${p.action}${p.amount > 0 ? ': ' + fmtINR(p.amount) : ''}</div>
+      </div>`;
+    }).join('');
+  };
+  renderRebalCards();
+  document.getElementById('rebalFreshInput')?.addEventListener('input', renderRebalCards);
 }
 
 function renderSIPList(sipItems) {

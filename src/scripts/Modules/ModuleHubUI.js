@@ -355,6 +355,42 @@
       badgeType: 'info',
       route: function () { showPage('essentials'); }
     },
+    {
+      id: 'protection-vault',
+      title: 'Insurance & ICE Vault',
+      category: 'wealth',
+      icon: '🛡️',
+      ico: 'shield-check',
+      desc: 'Term & Health adequacy check, nominee registry, renewal alerts & Emergency ICE Dossier.',
+      tags: ['insurance', 'term', 'health', 'nominee', 'ice', 'family'],
+      badge: 'ICE Protection',
+      badgeType: 'success',
+      route: function () { window.LM_ProtectionVault?.openModal('insurance'); }
+    },
+    {
+      id: 'warranty-refunds',
+      title: 'Warranties & Refunds',
+      category: 'banking',
+      icon: '🧾',
+      ico: 'file-spreadsheet',
+      desc: 'Track electronics warranties, 7-day return windows and pending merchant/UPI refunds.',
+      tags: ['warranty', 'refund', 'return', 'dispute', 'receipt'],
+      badge: 'Claims Guard',
+      badgeType: 'warning',
+      route: function () { window.LM_ProtectionVault?.openModal('warranty'); }
+    },
+    {
+      id: 'life-simulator',
+      title: 'What-If Runway Simulator',
+      category: 'wealth',
+      icon: '🔮',
+      ico: 'compass',
+      desc: 'Simulate car/home purchases, sabbaticals & EMIs over 24-month cashflow + Career ROI.',
+      tags: ['what-if', 'runway', 'sabbatical', 'simulator', 'career', 'roi'],
+      badge: 'Forecast Lab',
+      badgeType: 'info',
+      route: function () { window.LM_LifeSimulator?.openModal('runway'); }
+    },
 
     // ── 3. DEBT & BORROWING ───────────────────────────────────
     {

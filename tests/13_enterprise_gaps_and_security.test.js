@@ -554,5 +554,53 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(notifJs.includes('reconcileCapturedUpiDrafts') && notifJs.includes('consumeCapturedUpiDrafts'), 'Notifications.js must reconcile native UPI drafts');
   });
 
+  await suite.it('New Ecosystem Features: FinanceAskAI, Subscription Leaks, ProtectionVault, Rebalancer & LifeSimulator', async () => {
+    // 1. On-device FinanceAskAI NL query engine
+    const askAI = require(path.resolve(ROOT, 'src/scripts/Modules/FinanceAskAI.js'));
+    const mockState = {
+      transactions: [
+        { id: 't1', type: 'out', amount: 450, category: 'Food & Dining', note: 'Swiggy Dinner', date: '2026-02-10' },
+        { id: 't2', type: 'out', amount: 650, category: 'Food & Dining', note: 'Swiggy Lunch', date: '2026-03-05' },
+        { id: 't3', type: 'in', amount: 90000, category: 'Salary', note: 'Monthly Pay', date: '2026-03-01' }
+      ],
+      credit_cards: [],
+      reminders: []
+    };
+    const spendRes = askAI.answer('How much did I spend on Swiggy last 3 months?', mockState, '2026-03-15');
+    assert(spendRes && spendRes.metrics.total === 1100 && spendRes.metrics.count === 2, 'FinanceAskAI must sum matching merchant debits accurately');
+    const cmpRes = askAI.answer('Compare feb vs mar food', mockState, '2026-03-15');
+    assert(cmpRes && cmpRes.metrics.totalA === 450 && cmpRes.metrics.totalB === 650, 'FinanceAskAI must compare month totals cleanly');
+
+    // 2. ProtectionVault Insurance adequacy & Warranty/Refunds
+    const pv = require(path.resolve(ROOT, 'src/scripts/Modules/ProtectionVault.js'));
+    await pv.addPolicy({ type: 'Term Life', insurer: 'HDFC Life', sumAssured: 5000000, premium: 18000, nominee: 'Spouse' });
+    await pv.addWarrantyRefund({ kind: 'refund', title: 'Cancelled Headset', merchant: 'Amazon', amount: 2499 });
+    const adeq = pv.computeInsuranceAdequacy(undefined, 1200000);
+    assert(adeq.termCover === 5000000 && adeq.termGap > 0, 'ProtectionVault must evaluate Term cover adequacy against 12x income');
+    assert(pv.getData().warranties.length >= 1, 'ProtectionVault must persist refunds and warranties');
+
+    // 3. LifeEventSimulator What-If Cashflow Runway & Career ROI
+    const sim = require(path.resolve(ROOT, 'src/scripts/Modules/LifeEventSimulator.js'));
+    const runRes = sim.simulateCashflowRunway({
+      months: 12,
+      startingCash: 200000,
+      monthlyIncome: 100000,
+      monthlyExpense: 40000,
+      oneTimeMonth: 3,
+      oneTimeAmount: 150000,
+      sabbaticalStartMonth: 5,
+      sabbaticalDuration: 2
+    });
+    assert(runRes.timeline.length === 12 && runRes.timeline[2].lumpSum === 150000 && runRes.timeline[4].income === 0, 'LifeEventSimulator must simulate lump sums and sabbatical income pauses');
+
+    // 4. Subscription Leak Audit, Portfolio Rebalancer & Goal Stock Sync wiring
+    const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
+    assert(commonCode.includes('analyzeSubscriptionLeaks') && commonCode.includes('LM_quickTrackSubscription'), 'Common.js must include subscription price-hike & duplicate leak detector');
+    const wealthCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Wealth/Wealth.js'), 'utf8');
+    assert(wealthCode.includes('computeRebalancePlan') && wealthCode.includes('rebalFreshInput'), 'Wealth.js must expose tax-aware fresh-cash rebalance planner');
+    const essCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Wealth/Essentials.js'), 'utf8');
+    assert(essCode.includes("goal.trackBy === 'stocks'") && essCode.includes('value="fdrd"'), 'Essentials.js must support live stocks, investments, and FD/RD goal tracking');
+  });
+
   suite.summary();
 })();

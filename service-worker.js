@@ -181,6 +181,9 @@ const STATIC_ASSETS = [
   './src/scripts/Modules/ReceiptOCR.js',
   './src/scripts/Modules/BillSplitter.js',
   './src/scripts/Modules/MonteCarloFIRE.js',
+  './src/scripts/Modules/FinanceAskAI.js',
+  './src/scripts/Modules/ProtectionVault.js',
+  './src/scripts/Modules/LifeEventSimulator.js',
   './src/scripts/Modules/HelpFeedbackModal.js',
 
   /* Auth (config excluded — see note below) */

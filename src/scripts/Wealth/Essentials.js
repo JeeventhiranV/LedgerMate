@@ -884,13 +884,21 @@ async function renderGoalsTab(container) {
 
   const nw = getNetWorth();
   const { value: liquidSavings } = DataEngine.getLiquidAssets();
+  const stockCorpus = (typeof window !== 'undefined' && window.LM_StockPortfolioService?.getPortfolioSummary)
+    ? Number(window.LM_StockPortfolioService.getPortfolioSummary().currentPortfolioValue || 0)
+    : 0;
+  const mfSipCorpus = (state.investments || []).reduce((s, inv) => s + toNum(inv.currentValue ?? inv.current ?? inv.invested ?? inv.amount), 0);
+  const fdRdCorpus = (state.fd_rd || []).filter(f => f && !f.deleted).reduce((s, f) => s + toNum(f.maturityAmount || f.principal || f.amount), 0);
 
-  // Auto-update goal progress
+  // Auto-update goal progress (supports live Equity, MF/Investments, FD/RD, Liquid Savings, and Net Worth)
   let updated = false;
   for (const goal of goals) {
     let newCurrent = goal.current || 0;
     if (goal.trackBy === 'networth') newCurrent = nw;
     else if (goal.trackBy === 'savings') newCurrent = liquidSavings;
+    else if (goal.trackBy === 'stocks') newCurrent = stockCorpus;
+    else if (goal.trackBy === 'investments') newCurrent = mfSipCorpus;
+    else if (goal.trackBy === 'fdrd') newCurrent = fdRdCorpus;
     if (Math.abs(newCurrent - toNum(goal.current)) > 0.01) { goal.current = newCurrent; updated = true; }
   }
   if (updated) { try { for (const g of goals) await put('savings', g); } catch(e) {} }
@@ -917,6 +925,9 @@ async function renderGoalsTab(container) {
               <option value="manual">Manual Update</option>
               <option value="networth">Net Worth (auto)</option>
               <option value="savings">Liquid Savings (auto)</option>
+              <option value="stocks">Live Equity Stocks (auto)</option>
+              <option value="investments">Mutual Funds &amp; Wealth Assets (auto)</option>
+              <option value="fdrd">FD / RD Corpus (auto)</option>
             </select>
           </div>
         </div>

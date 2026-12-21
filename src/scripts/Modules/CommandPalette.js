@@ -33,6 +33,10 @@
     { title: 'Indian Stock Portfolio', desc: 'Track NSE/BSE stocks, profit/loss & portfolio analytics', icon: '📈', ico: 'trending-up', group: 'STOCKS', action: () => { if (typeof showPage === 'function') showPage('stocks'); } },
     { title: 'Refresh Stock Quotes & NAVs', desc: 'Fetch latest live market prices for holdings', icon: '🔄', ico: 'refresh-cw', group: 'STOCKS', action: () => window.LM_StockPortfolioUI?.handleRefreshPrices() },
     { title: 'Emergency Fund & Runway', desc: 'Calculate liquid runway in months based on living burn', icon: '🛡️', ico: 'shield-check', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('emergency-fund'); } },
+    { title: 'Insurance & Family ICE Vault', desc: 'Term/Health coverage gaps, renewal alerts, nominees & ICE dossier', icon: '🛡️', ico: 'shield-check', group: 'TOOLS', action: () => window.LM_ProtectionVault?.openModal('insurance') },
+    { title: 'Warranties & Pending Refunds Tracker', desc: 'Product warranty expiries, return windows & pending UPI/card refunds', icon: '🧾', ico: 'file-spreadsheet', group: 'TOOLS', action: () => window.LM_ProtectionVault?.openModal('warranty') },
+    { title: 'What-If Cashflow Runway Simulator', desc: 'Simulate big purchases, sabbaticals & EMIs over 24-month cashflow', icon: '🔮', ico: 'compass', group: 'TOOLS', action: () => window.LM_LifeSimulator?.openModal('runway') },
+    { title: 'Career & Study Upskilling ROI', desc: 'Bridge course/cert spend with Study Hub hours & interviews', icon: '🎓', ico: 'book', group: 'STUDY', action: () => window.LM_LifeSimulator?.openModal('roi') },
     { title: 'Bike & Vehicle Mileage', desc: 'Fuel logs, efficiency (km/L) & maintenance service alarms', icon: '🏍️', ico: 'bike', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('vehicles'); } },
     { title: 'Split Bill with Friends (UPI)', desc: 'Group expense division with simplified settlement graph', icon: '👥', ico: 'users', group: 'TOOLS', action: () => { if (window.LM_BillSplitter && typeof window.LM_BillSplitter.openBillSplitterModal === 'function') window.LM_BillSplitter.openBillSplitterModal(); } },
     { title: 'Loan EMI & Prepayment Calculator', desc: 'Simulate interest savings through tenure or EMI reduction', icon: '🧮', ico: 'calculator', group: 'TOOLS', action: () => { if (typeof openEMIModal === 'function') openEMIModal(); } },
@@ -204,6 +208,32 @@
         group: 'QUICK ENTRY',
         action: () => executeCreateTransaction(quickTx)
       });
+    }
+
+    // 2b. On-Device "Ask LedgerMate" Natural Language Financial Copilot
+    if (typeof window !== 'undefined' && window.LM_FinanceAskAI && typeof window.LM_FinanceAskAI.answer === 'function') {
+      var aiAns = window.LM_FinanceAskAI.answer(query);
+      if (aiAns) {
+        list.push({
+          title: '🤖 ' + aiAns.title,
+          desc: aiAns.summary,
+          icon: '🤖',
+          ico: 'sparkles',
+          group: 'ASK LEDGERMATE (LOCAL AI)',
+          action: () => {
+            if (typeof showToast === 'function') showToast('🤖 ' + aiAns.title + ' — ' + aiAns.summary, 'info', 6000);
+            if (aiAns.route && typeof showPage === 'function') {
+              showPage(aiAns.route);
+              if (aiAns.route === 'transactions' && aiAns.filterTerm) {
+                setTimeout(() => {
+                  var qEl = document.getElementById('txSearch');
+                  if (qEl) { qEl.value = aiAns.filterTerm; qEl.dispatchEvent(new Event('input')); }
+                }, 120);
+              }
+            }
+          }
+        });
+      }
     }
 
     if (!query) return STATIC_COMMANDS;

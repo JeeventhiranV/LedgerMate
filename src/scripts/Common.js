@@ -9028,12 +9028,54 @@ function _getSurcharge(tax, income) {
 /* ══════════════════════════════════════════════════════════════
    SUBSCRIPTION TRACKER
 ══════════════════════════════════════════════════════════════ */
+function analyzeSubscriptionLeaks() {
+  const txs = (state.transactions || []).filter(t => t && !t.deleted && (t.type === 'expense' || t.type === 'out'));
+  const groups = {};
+  txs.forEach(t => {
+    const label = String(t.note || t.category || '').trim();
+    if (!label) return;
+    const key = label.toLowerCase().replace(/\s+/g, ' ').slice(0, 40);
+    if (!groups[key]) groups[key] = { label, category: t.category || 'Subscriptions', items: [] };
+    groups[key].items.push({ date: String(t.date || '').slice(0, 10), amount: parseFloat(t.amount || 0) });
+  });
+
+  const priceHikes = [];
+  const duplicates = [];
+  for (const g of Object.values(groups)) {
+    if (g.items.length < 2) continue;
+    g.items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const latest = g.items[g.items.length - 1];
+    const prior = g.items.slice(0, -1).map(x => x.amount).sort((a, b) => a - b);
+    const medianPrior = prior[Math.floor(prior.length / 2)] || 0;
+    if (medianPrior > 0 && latest.amount > medianPrior * 1.05 && g.items.length >= 2) {
+      priceHikes.push({
+        label: g.label,
+        prevAmount: Math.round(medianPrior),
+        newAmount: Math.round(latest.amount),
+        pctJump: Math.round(((latest.amount - medianPrior) / medianPrior) * 100)
+      });
+    }
+    for (let i = 1; i < g.items.length; i++) {
+      const prev = g.items[i - 1];
+      const cur = g.items[i];
+      if (!prev.date || !cur.date) continue;
+      const diffDays = Math.abs((new Date(cur.date) - new Date(prev.date)) / 86400000);
+      if (diffDays <= 6 && Math.abs(cur.amount - prev.amount) < 1 && cur.amount > 50) {
+        duplicates.push({ label: g.label, amount: Math.round(cur.amount), dates: `${prev.date} & ${cur.date}` });
+        break;
+      }
+    }
+  }
+  return { priceHikes: priceHikes.slice(0, 5), duplicates: duplicates.slice(0, 5) };
+}
+
 function renderSubscriptionPage() {
   const el = document.getElementById('subscriptionsContent');
   if (!el) return;
 
   const manual = state.subscriptions || [];
   const detected = detectSubscriptions();
+  const leaks = analyzeSubscriptionLeaks();
   const toMonthly = (s) => {
     if (s.cycle === 'yearly') return s.amount / 12;
     if (s.cycle === 'quarterly') return s.amount / 3;
@@ -9042,41 +9084,54 @@ function renderSubscriptionPage() {
   };
   const totalMonthly = manual.reduce((sum, s) => sum + toMonthly(s), 0)
                      + detected.reduce((sum, s) => sum + s.amount, 0);
+  const estAnnualSwitchSavings = Math.round(totalMonthly * 12 * 0.16);
 
   const manualHTML = manual.length
     ? manual.map(s => `
       <div class="list-item">
         <div class="tx-icon" style="background:rgba(96,165,250,0.15);color:var(--blue);font-size:18px;">🔄</div>
         <div class="list-item-info">
-          <div class="list-item-name">${s.name}</div>
-          <div class="list-item-sub">${s.category || ''} · ${s.cycle} · Next: ${s.dueDate || '—'}</div>
+          <div class="list-item-name">${escapeHtml(s.name)}</div>
+          <div class="list-item-sub">${escapeHtml(s.category || '')} · ${escapeHtml(s.cycle)} · Next: ${escapeHtml(s.dueDate || '—')}</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <div class="list-item-amount" style="color:var(--rose);">−${fmtINR(s.amount)}</div>
-          <button style="background:none;border:none;color:var(--text-3);cursor:pointer;font-size:16px;" onclick="deleteSubscription('${s.id}')">🗑️</button>
-          <button style="background:none;border:none;color:var(--text-3);cursor:pointer;font-size:16px;" onclick="editSubscription('${s.id}')">✏️</button>
+          <button style="background:none;border:none;color:var(--text-3);cursor:pointer;font-size:16px;" onclick="deleteSubscription('${escapeHtml(s.id)}')">🗑️</button>
+          <button style="background:none;border:none;color:var(--text-3);cursor:pointer;font-size:16px;" onclick="editSubscription('${escapeHtml(s.id)}')">✏️</button>
         </div>
       </div>`).join('')
     : '<div style="padding:16px;text-align:center;color:var(--text-3);font-size:13px;">No manual subscriptions. Add one above.</div>';
 
   const detectedHTML = detected.length
-    ? detected.map(s => `
+    ? detected.map((s, idx) => `
       <div class="list-item">
         <div class="tx-icon" style="background:rgba(167,139,250,0.15);color:var(--violet);font-size:18px;">📡</div>
         <div class="list-item-info">
-          <div class="list-item-name">${s.note || s.category}</div>
+          <div class="list-item-name">${escapeHtml(s.note || s.category)}</div>
           <div class="list-item-sub">Auto-detected · ${s.count} months · Avg ${fmtINR(s.amount)}/mo</div>
         </div>
-        <div class="list-item-amount" style="color:var(--rose);">−${fmtINR(s.amount)}</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="list-item-amount" style="color:var(--rose);">−${fmtINR(s.amount)}</div>
+          <button type="button" class="section-action" data-track-sub="${idx}" onclick="window.LM_quickTrackSubscription && window.LM_quickTrackSubscription('${escapeHtml(String(s.note || s.category).replace(/'/g, ''))}', ${s.amount}, '${escapeHtml(String(s.category || 'Subscriptions').replace(/'/g, ''))}')">+ Track</button>
+        </div>
       </div>`).join('')
     : '<div style="padding:16px;text-align:center;color:var(--text-3);font-size:13px;">No recurring patterns detected yet.</div>';
+
+  const leakAlertsHTML = (leaks.priceHikes.length || leaks.duplicates.length)
+    ? `<div class="tx-card" style="margin-bottom:12px;border:1px solid rgba(245,158,11,0.35);">
+        <div class="section-heading"><div class="section-title"><span class="dot" style="background:var(--gold)"></span>🔍 Leak &amp; Price-Hike Audit</div></div>
+        ${leaks.priceHikes.map(h => `<div class="list-item"><div class="tx-icon" style="background:rgba(245,158,11,0.15);color:var(--gold);font-size:16px;">📈</div><div class="list-item-info"><div class="list-item-name">${escapeHtml(h.label)} (+${h.pctJump}% hike)</div><div class="list-item-sub">Jumped from ${fmtINR(h.prevAmount)} to ${fmtINR(h.newAmount)}</div></div></div>`).join('')}
+        ${leaks.duplicates.map(d => `<div class="list-item"><div class="tx-icon" style="background:rgba(244,63,94,0.15);color:var(--rose);font-size:16px;">⚠️</div><div class="list-item-info"><div class="list-item-name">${escapeHtml(d.label)} (Possible Duplicate)</div><div class="list-item-sub">${fmtINR(d.amount)} charged closely on ${escapeHtml(d.dates)}</div></div></div>`).join('')}
+      </div>`
+    : '';
 
   el.innerHTML = `
     <div class="tx-card" style="margin-bottom:12px;text-align:center;padding:20px;">
       <div style="font-size:12px;color:var(--text-3);text-transform:uppercase;letter-spacing:1px;">Total Monthly Subscriptions</div>
       <div style="font-size:32px;font-weight:800;color:var(--rose);margin:6px 0;">${fmtINR(totalMonthly)}</div>
-      <div style="font-size:13px;color:var(--text-3);">≈ ${fmtINR(totalMonthly * 12)} / year</div>
+      <div style="font-size:13px;color:var(--text-3);">≈ ${fmtINR(totalMonthly * 12)} / year${estAnnualSwitchSavings > 0 ? ` · Est. ${fmtINR(estAnnualSwitchSavings)}/yr saved switching monthly→annual` : ''}</div>
     </div>
+    ${leakAlertsHTML}
     <div class="tx-card" style="margin-bottom:12px;">
       <div class="section-heading"><div class="section-title"><span class="dot" style="background:var(--blue)"></span>Manual Subscriptions</div></div>
       ${manualHTML}
@@ -9085,6 +9140,17 @@ function renderSubscriptionPage() {
       <div class="section-heading"><div class="section-title"><span class="dot" style="background:var(--violet)"></span>Auto-Detected Recurring</div></div>
       ${detectedHTML}
     </div>`;
+}
+
+if (typeof window !== 'undefined') {
+  window.LM_analyzeSubscriptionLeaks = analyzeSubscriptionLeaks;
+  window.LM_quickTrackSubscription = async function (name, amount, category) {
+    const sub = { id: uid('sub'), name, amount: Number(amount) || 0, cycle: 'monthly', category: category || 'Subscriptions', dueDate: nowISO1(), active: true };
+    await put('subscriptions', sub);
+    state.subscriptions = [...(state.subscriptions || []), sub];
+    renderSubscriptionPage();
+    showToast('✅ Tracked recurring subscription: ' + name, 'success');
+  };
 }
 
 function detectSubscriptions() {

@@ -270,11 +270,21 @@ function connectWs(wsUrl) {
           document.getElementById('lmDlgCancel')?.click();
           await pPromise;
         }
+        if (window.LM_FinanceAskAI && window.LM_ProtectionVault && window.LM_LifeSimulator) {
+          var aiAns = window.LM_FinanceAskAI.answer('What bills are due?');
+          out.askAI = !!(aiAns && aiAns.intent === 'dues_summary');
+          window.LM_ProtectionVault.openModal('insurance');
+          out.pvModal = !!document.getElementById('lm-protection-modal');
+          document.getElementById('lmPvClose')?.click();
+          window.LM_LifeSimulator.openModal('runway');
+          out.simModal = !!document.getElementById('lm-life-sim-modal');
+          document.getElementById('lmSimClose')?.click();
+        }
         return out;
       })()`
     }, 5000);
     const fVal = e2eFinance?.result?.result?.value;
-    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.maskedDialog) {
+    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal) {
       throw new Error('Interactive Finance E2E flow check failed: ' + JSON.stringify(fVal));
     }
 
