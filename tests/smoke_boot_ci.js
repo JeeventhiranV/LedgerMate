@@ -184,7 +184,7 @@ function connectWs(wsUrl) {
 
     // 2. Authenticated boot -> #app visible, page rendered, loader gone, SW active
     await cdp('Runtime.evaluate', {
-      expression: `localStorage.setItem('lm_session', JSON.stringify({userId:'ci_smoke_1',username:'ci@ledgermate.app',displayName:'CI User',role:'user',loginAt:Date.now()}));`
+      expression: `localStorage.setItem('lm_sync_mode', 'offline'); localStorage.setItem('lm_session', JSON.stringify({userId:'ci_smoke_1',username:'ci@ledgermate.app',displayName:'CI User',role:'user',loginAt:Date.now()}));`
     });
     await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/index.html` }, 6000);
     let authBoot = null;
@@ -317,7 +317,8 @@ function connectWs(wsUrl) {
       if (v) { studyFlip = v; break; }
     }
     if (!studyFlip || !studyFlip.sameNode || studyFlip.wasFlipped !== false || studyFlip.isFlippedNow !== true) {
-      throw new Error('Study Hub 3D flashcard E2E check failed: ' + JSON.stringify(studyFlip));
+      var debugLoc = await cdp('Runtime.evaluate', { returnByValue: true, expression: `({href:location.href, hasSrs:!!window.StudySRS, errCount:window.__lmErrs||0})` }, 2000);
+      throw new Error('Study Hub 3D flashcard E2E check failed: ' + JSON.stringify(studyFlip) + ' diag=' + JSON.stringify(debugLoc?.result?.result?.value));
     }
     if (exceptions.length > 0) {
       throw new Error('Uncaught browser exceptions during E2E flows: ' + exceptions.join(' | '));

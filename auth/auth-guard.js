@@ -876,6 +876,22 @@
       var session = res && res.data && res.data.session;
 
       if (!session) {
+        var isExplicitOffline = false;
+        try { isExplicitOffline = localStorage.getItem('lm_sync_mode') === 'offline'; } catch (_) {}
+        if (_cachedSess && _cachedSess.userId && isExplicitOffline) {
+          window._studyProfile = window._studyProfile || {
+            active: true,
+            role: _cachedSess.role === 'admin' ? 'admin' : 'user',
+            study_modules: null
+          };
+          _revealWhenReady({
+            user: {
+              id: _cachedSess.userId,
+              email: _cachedSess.username || _cachedSess.email || 'local@user.com'
+            }
+          });
+          return;
+        }
         _redirect(_getLoginUrl());
         return;
       }
