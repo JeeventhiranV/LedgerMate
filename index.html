@@ -355,7 +355,7 @@
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('wealth', event)" aria-expanded="false">
           <span class="sidebar-nav-group-icon" data-lm-icon="trending-up" data-size="15"></span>
           <span class="sidebar-nav-group-label">Wealth &amp; Markets</span>
-          <span class="sidebar-nav-group-badge">8</span>
+          <span class="sidebar-nav-group-badge">10</span>
           <span class="sidebar-nav-chevron" data-lm-icon="chevron-right" data-size="13"></span>
         </button>
         <div class="sidebar-nav-submenu-wrap">
@@ -383,6 +383,14 @@
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('emergency-fund')" data-module="emergency-fund">
               <span class="sidebar-nav-subitem-icon" data-lm-icon="shield" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Emergency Fund</span>
+            </button>
+            <button type="button" class="sidebar-nav-subitem" onclick="window.LM_ProtectionVault?.openModal('insurance')" data-module="protection-vault">
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="shield-check" data-size="13"></span>
+              <span class="sidebar-nav-subitem-label">Insurance &amp; ICE Vault</span>
+            </button>
+            <button type="button" class="sidebar-nav-subitem" onclick="window.LM_ProtectionVault?.openModal('warranty')" data-module="warranty-refunds">
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="file-spreadsheet" data-size="13"></span>
+              <span class="sidebar-nav-subitem-label">Warranties &amp; Refunds</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="showPage('essentials')" data-module="essentials">
               <span class="sidebar-nav-subitem-icon" data-lm-icon="pie-chart" data-size="13"></span>
@@ -439,11 +447,23 @@
         <button type="button" class="sidebar-nav-group-header" onclick="window.LM_SidebarNav?.toggleGroup('reports', event)" aria-expanded="false">
           <span class="sidebar-nav-group-icon" data-lm-icon="analytics" data-size="15"></span>
           <span class="sidebar-nav-group-label">Reports &amp; Intelligence</span>
-          <span class="sidebar-nav-group-badge">7</span>
+          <span class="sidebar-nav-group-badge">10</span>
           <span class="sidebar-nav-chevron" data-lm-icon="chevron-right" data-size="13"></span>
         </button>
         <div class="sidebar-nav-submenu-wrap">
           <div class="sidebar-nav-submenu">
+            <button type="button" class="sidebar-nav-subitem" onclick="window.LM_FinancialReporting?.showReportingModal()" data-module="reports">
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="scale" data-size="13"></span>
+              <span class="sidebar-nav-subitem-label">CA Tax Pack &amp; Reports</span>
+            </button>
+            <button type="button" class="sidebar-nav-subitem" onclick="window.LM_LifeSimulator?.openModal('runway')" data-module="life-simulator">
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="compass" data-size="13"></span>
+              <span class="sidebar-nav-subitem-label">Runway Simulator</span>
+            </button>
+            <button type="button" class="sidebar-nav-subitem" onclick="window.LM_LifeSimulator?.openModal('roi')" data-module="life-simulator">
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="book" data-size="13"></span>
+              <span class="sidebar-nav-subitem-label">Career &amp; Study ROI</span>
+            </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_Sankey ? window.LM_Sankey.showModal() : (typeof openSankeyModal==='function'&&openSankeyModal())" data-module="analytics">
               <span class="sidebar-nav-subitem-icon" data-lm-icon="git-branch" data-size="13"></span>
               <span class="sidebar-nav-subitem-label">Cashflow Flow (Sankey)</span>
@@ -499,8 +519,8 @@
               <span class="sidebar-nav-subitem-label">Dropdown Manager</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_CommandPalette?.open()">
-              <span class="sidebar-nav-subitem-icon" data-lm-icon="command" data-size="13"></span>
-              <span class="sidebar-nav-subitem-label">Command Palette</span>
+              <span class="sidebar-nav-subitem-icon" data-lm-icon="sparkles" data-size="13"></span>
+              <span class="sidebar-nav-subitem-label">Ask AI &amp; Command Bar</span>
             </button>
             <button type="button" class="sidebar-nav-subitem" onclick="window.LM_StatementParser?.openFilePicker()">
               <span class="sidebar-nav-subitem-icon" data-lm-icon="upload" data-size="13"></span>
@@ -819,6 +839,14 @@
           <button class="dash-action-btn" onclick="showPage('credit-cards')" title="Manage credit cards & bill dues">
             <span class="dash-action-icon cards" data-lm-icon="credit-card" data-size="18"></span>
             <span class="dash-action-label">Cards</span>
+          </button>
+          <button class="dash-action-btn" onclick="window.LM_CommandPalette?.open()" title="Ask LedgerMate AI or quick jump (Ctrl+K)">
+            <span class="dash-action-icon" style="background:rgba(56,189,248,0.15);color:#38bdf8;" data-lm-icon="sparkles" data-size="18"></span>
+            <span class="dash-action-label">Ask AI</span>
+          </button>
+          <button class="dash-action-btn" onclick="window.LM_ProtectionVault?.openModal('insurance')" title="Insurance adequacy, Nominees & Emergency ICE Dossier">
+            <span class="dash-action-icon" style="background:rgba(20,184,166,0.15);color:#14b8a6;" data-lm-icon="shield-check" data-size="18"></span>
+            <span class="dash-action-label">ICE Vault</span>
           </button>
         </div>
 

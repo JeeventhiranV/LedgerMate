@@ -7,6 +7,7 @@ var StudySync = (function () {
 
   function _uid() {
     if (_cachedUid) return Promise.resolve(_cachedUid);
+    if (typeof _supabase === 'undefined' || !_supabase || !_supabase.auth) return Promise.resolve(null);
     return _supabase.auth.getSession().then(function (r) {
       _cachedUid = r.data && r.data.session ? r.data.session.user.id : null;
       return _cachedUid;

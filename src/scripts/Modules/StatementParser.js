@@ -1134,6 +1134,66 @@
     });
   }
 
+  function _dueMatchTokens(str) {
+    return String(str || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .split(/\s+/)
+      .filter(function (w) { return w.length >= 3 && !/^(upi|imps|neft|rtgs|ach|bill|pay|paid|auto|mandate|ltd|pvt|inc)$/.test(w); });
+  }
+
+  function findScheduledDueMatches(txs, stateOverride) {
+    var st = stateOverride || (typeof window !== 'undefined' && window.state ? window.state : {});
+    var txsList = Array.isArray(txs) ? txs : [];
+    var rems = (Array.isArray(st.reminders) ? st.reminders : []).filter(function (r) {
+      return r && !r.deleted && !r.completed && !r.paid && Number(r.amount || 0) >= 10;
+    });
+    var subs = (Array.isArray(st.subscriptions) ? st.subscriptions : []).filter(function (s) {
+      return s && !s.deleted && s.active !== false && Number(s.amount || 0) >= 10;
+    });
+
+    var usedRem = new Set();
+    var usedSub = new Set();
+    var matches = [];
+
+    txsList.forEach(function (t) {
+      if (!t || !t.selected || (t.type !== 'out' && t.type !== 'expense')) return;
+      var amt = Math.abs(Number(t.amount || 0));
+      if (amt < 10) return;
+      var txTokens = _dueMatchTokens((t.resolvedNote || t.name || '') + ' ' + (t.category || ''));
+
+      var bestRem = rems.find(function (r) {
+        if (usedRem.has(String(r.id))) return false;
+        var rAmt = Math.abs(Number(r.amount || 0));
+        var relDiff = rAmt > 0 ? Math.abs(amt - rAmt) / rAmt : 1;
+        if (relDiff > 0.05) return false;
+        var rTokens = _dueMatchTokens((r.title || '') + ' ' + (r.category || ''));
+        var tokenHit = rTokens.some(function (rt) { return txTokens.indexOf(rt) !== -1; });
+        return tokenHit || (rAmt >= 100 && Math.abs(amt - rAmt) <= 1);
+      });
+      if (bestRem) {
+        usedRem.add(String(bestRem.id));
+        matches.push({ tx: t, targetType: 'reminder', targetId: bestRem.id, targetTitle: bestRem.title || 'Reminder', targetAmount: Number(bestRem.amount || 0) });
+        return;
+      }
+
+      var bestSub = subs.find(function (s) {
+        if (usedSub.has(String(s.id))) return false;
+        var sAmt = Math.abs(Number(s.amount || 0));
+        var relDiff = sAmt > 0 ? Math.abs(amt - sAmt) / sAmt : 1;
+        if (relDiff > 0.05) return false;
+        var sTokens = _dueMatchTokens((s.name || '') + ' ' + (s.category || ''));
+        return sTokens.some(function (stTok) { return txTokens.indexOf(stTok) !== -1; });
+      });
+      if (bestSub) {
+        usedSub.add(String(bestSub.id));
+        matches.push({ tx: t, targetType: 'subscription', targetId: bestSub.id, targetTitle: bestSub.name || 'Subscription', targetAmount: Number(bestSub.amount || 0) });
+      }
+    });
+
+    return matches;
+  }
+
   async function commitParsedTransactions(txs, options) {
     var opts = options || {};
     var preparedAll = buildPreparedTransactions(txs, opts);
@@ -1262,6 +1322,33 @@
         }
       }
 
+      // #3 Optional Auto-Reconcile matching Reminders & Subscriptions when debits appear in statement
+      var settledDuesCount = 0;
+      if (opts.autoSettleDues !== false && typeof window !== 'undefined' && window.state) {
+        var dueMatches = findScheduledDueMatches(toImport, window.state);
+        for (var dmIdx = 0; dmIdx < dueMatches.length; dmIdx++) {
+          var dm = dueMatches[dmIdx];
+          if (dm.targetType === 'reminder' && Array.isArray(window.state.reminders)) {
+            var remObj = window.state.reminders.find(function (r) { return r && String(r.id) === String(dm.targetId); });
+            if (remObj) {
+              remObj.completed = true;
+              remObj.paid = true;
+              remObj.completedAt = nowIso;
+              remObj.completedCycleDate = dm.tx.date || nowIso.slice(0, 10);
+              try { if (typeof window.put === 'function') await window.put('reminders', remObj); } catch (e) {}
+              settledDuesCount++;
+            }
+          } else if (dm.targetType === 'subscription' && Array.isArray(window.state.subscriptions)) {
+            var subObj = window.state.subscriptions.find(function (s) { return s && String(s.id) === String(dm.targetId); });
+            if (subObj) {
+              subObj.lastPaidDate = dm.tx.date || nowIso.slice(0, 10);
+              try { if (typeof window.put === 'function') await window.put('subscriptions', subObj); } catch (e) {}
+              settledDuesCount++;
+            }
+          }
+        }
+      }
+
       if (typeof window !== 'undefined' && typeof window.autoBackup === 'function') {
         try { window.autoBackup(); } catch (e) {}
       }
@@ -1273,7 +1360,7 @@
       if (typeof window !== 'undefined' && typeof window.refreshRecentList === 'function') window.refreshRecentList();
     }
 
-    return { count: count, batchId: batchId, importedIds: importedIds, totalOut: totalOut, totalIn: totalIn };
+    return { count: count, batchId: batchId, importedIds: importedIds, totalOut: totalOut, totalIn: totalIn, settledDuesCount: settledDuesCount || 0 };
   }
 
   function showImportHistoryModal() {
@@ -1747,6 +1834,10 @@
               <input type="checkbox" id="lm-stmt-sync-balance" checked />
               <span id="lm-stmt-sync-balance-label">Sync Closing Balance</span>
             </label>
+            <label id="lm-auto-settle-wrap" style="display:none;align-items:center;gap:6px;color:#fbbf24;font-size:11.5px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="lm-stmt-auto-settle" checked />
+              <span id="lm-stmt-auto-settle-label">Mark matched dues paid</span>
+            </label>
           </div>
           <div id="lm-approval-table-wrap" style="flex:1;overflow-y:auto;padding:10px 18px;-webkit-overflow-scrolling:touch;"></div>
           <div style="padding:12px 18px;border-top:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
@@ -1860,6 +1951,17 @@
           syncLabel.textContent = 'Update Account Closing Balance: ₹' + detectedClose.toLocaleString('en-IN', { minimumFractionDigits: 2 });
         } else {
           syncWrap.style.display = 'none';
+        }
+      }
+      var settleWrap = document.getElementById('lm-auto-settle-wrap');
+      var settleLbl = document.getElementById('lm-stmt-auto-settle-label');
+      if (settleWrap && settleLbl) {
+        var matchedDues = findScheduledDueMatches(chosen);
+        if (matchedDues.length > 0) {
+          settleWrap.style.display = 'inline-flex';
+          settleLbl.textContent = `Auto-settle ${matchedDues.length} matched Reminder/Subscription due(s)`;
+        } else {
+          settleWrap.style.display = 'none';
         }
       }
 
@@ -2291,11 +2393,13 @@
 
       try {
         var syncCb = document.getElementById('lm-stmt-sync-balance');
+        var settleCb = document.getElementById('lm-stmt-auto-settle');
         var result = await commitParsedTransactions(txs, Object.assign({}, defaults, {
           bank: parsedResult.bank || 'GENERIC',
           fileName: parsedResult.fileName || parsedResult.bank || 'Statement',
           fileHash: parsedResult.fileHash || '',
           syncBalance: !!(syncCb && syncCb.checked),
+          autoSettleDues: !(settleCb && !settleCb.checked),
           statementTotalDue: parsedResult.statementTotalDue != null ? parsedResult.statementTotalDue : null,
           closingBalance: (balAudit && balAudit.closingBalance != null) ? balAudit.closingBalance : null,
           onProgress: function (done, total) {
@@ -2306,7 +2410,8 @@
         }));
 
         if (typeof showToast === 'function') {
-          showToast(`✅ Approved & populated ${result.count} transactions into ${defaults.targetAccount}!`, 'success');
+          var settledTxt = result.settledDuesCount > 0 ? ` · ${result.settledDuesCount} due(s) marked paid` : '';
+          showToast(`✅ Approved & populated ${result.count} transactions into ${defaults.targetAccount}${settledTxt}!`, 'success');
         }
         modal.remove();
       } catch (err) {
@@ -2798,6 +2903,7 @@
     getAccountBalanceSnapshots: getAccountBalanceSnapshots,
     buildPreparedTransactions: buildPreparedTransactions,
     commitParsedTransactions: commitParsedTransactions,
+    findScheduledDueMatches: findScheduledDueMatches,
     getImportHistory: getImportHistory,
     rollbackImportBatch: rollbackImportBatch,
     computeFileChecksum: computeFileChecksum,

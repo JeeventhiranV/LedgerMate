@@ -227,31 +227,30 @@
     var v = _readVaultData();
     var st = window.state || {};
     var accs = Array.isArray(st.accountProfiles) ? st.accountProfiles : [];
-    var win = window.open('', '_blank');
-    if (!win) {
-      if (typeof window.showToast === 'function') window.showToast('Popup blocked — allow popups to print Emergency ICE Dossier.', 'warning');
-      return;
-    }
-    win.document.write(`<!DOCTYPE html><html><head><title>LedgerMate Emergency ICE Family Dossier</title>
-      <style>body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#0f172a}h1{margin:0 0 6px}h2{margin:20px 0 8px;border-bottom:1px solid #cbd5e1;padding-bottom:4px;font-size:15px}table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left}@media print{button{display:none}}</style>
-      </head><body>
-      <h1>🛡️ Family Emergency &amp; ICE Financial Dossier</h1>
-      <div style="font-size:12px;color:#475569;">Generated from LedgerMate · ${new Date().toLocaleDateString()} · Store securely offline for family access</div>
-      <h2>Insurance Policies (${v.policies.length})</h2>
-      <table><tr><th>Type</th><th>Insurer</th><th>Policy #</th><th>Cover</th><th>Nominee</th><th>Renewal</th></tr>
+    var sheetBody = `
+      <style>.ice-h1{margin:0 0 6px;font-size:20px;color:#0f172a}.ice-h2{margin:18px 0 8px;border-bottom:1px solid #cbd5e1;padding-bottom:4px;font-size:14.5px;color:#0f172a}.ice-tbl{width:100%;border-collapse:collapse;font-size:12px}.ice-tbl th,.ice-tbl td{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;color:#0f172a}</style>
+      <h1 class="ice-h1">🛡️ Family Emergency &amp; ICE Financial Dossier</h1>
+      <div style="font-size:12px;color:#475569;margin-bottom:14px;">Generated from LedgerMate · ${new Date().toLocaleDateString()} · Store securely offline for family access</div>
+      <h2 class="ice-h2">Insurance Policies (${v.policies.length})</h2>
+      <table class="ice-tbl"><tr><th>Type</th><th>Insurer</th><th>Policy #</th><th>Cover</th><th>Nominee</th><th>Renewal</th></tr>
       ${v.policies.map(function (p) { return '<tr><td>' + _esc(p.type) + '</td><td>' + _esc(p.insurer) + '</td><td>' + _esc(p.policyNumber || '—') + '</td><td>' + _fmtINR(p.sumAssured) + '</td><td>' + _esc(p.nominee || '—') + '</td><td>' + _esc(p.renewalDate || '—') + '</td></tr>'; }).join('') || '<tr><td colspan="6">No policies logged yet</td></tr>'}
       </table>
-      <h2>Registered Nominees (${v.nominees.length})</h2>
-      <table><tr><th>Name</th><th>Relation</th><th>Share</th><th>Scope / Assets</th><th>Contact</th></tr>
+      <h2 class="ice-h2">Registered Nominees (${v.nominees.length})</h2>
+      <table class="ice-tbl"><tr><th>Name</th><th>Relation</th><th>Share</th><th>Scope / Assets</th><th>Contact</th></tr>
       ${v.nominees.map(function (n) { return '<tr><td>' + _esc(n.name) + '</td><td>' + _esc(n.relation) + '</td><td>' + _esc(n.sharePct) + '%</td><td>' + _esc(n.assetScope) + '</td><td>' + _esc(n.contact || '—') + '</td></tr>'; }).join('') || '<tr><td colspan="5">No nominees added yet</td></tr>'}
       </table>
-      <h2>Tracked Bank &amp; Demat Accounts (${accs.length})</h2>
-      <table><tr><th>Account</th><th>Type</th></tr>
+      <h2 class="ice-h2">Tracked Bank &amp; Demat Accounts (${accs.length})</h2>
+      <table class="ice-tbl"><tr><th>Account</th><th>Type</th></tr>
       ${accs.map(function (a) { return '<tr><td>' + _esc(a.name || a.account || a.id) + '</td><td>' + _esc(a.type || 'Bank') + '</td></tr>'; }).join('') || '<tr><td colspan="2">Configured in Account Profiles</td></tr>'}
-      </table>
-      <div style="margin-top:20px;"><button onclick="window.print()" style="padding:8px 16px;background:#0f172a;color:#fff;border:none;border-radius:6px;cursor:pointer;">🖨️ Print ICE Dossier</button></div>
-      </body></html>`);
-    win.document.close();
+      </table>`;
+
+    if (window.LM_PrintReport && typeof window.LM_PrintReport.open === 'function') {
+      window.LM_PrintReport.open({
+        title: 'Emergency ICE Family Dossier',
+        bodyHtml: sheetBody,
+        fileName: 'LedgerMate_ICE_Dossier_' + new Date().toISOString().slice(0, 10) + '.html'
+      });
+    }
   }
 
   function openModal(initialTab) {

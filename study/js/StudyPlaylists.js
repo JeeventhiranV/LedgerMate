@@ -519,59 +519,79 @@
    */
   function openPrintableCheatSheet(playlistId) {
     var pl = getPlaylist(playlistId);
-    if (!pl) return;
+    if (!pl || typeof document === 'undefined') return;
 
-    var printWin = window.open('', '_blank');
-    if (!printWin) {
-      alert('Popup blocked. Please allow popups to view the printable cheat sheet.');
+    var cardsHtml = `
+      <style>
+        .cs-h1{font-size:18pt;margin:0 0 4px;color:#0f172a;border-bottom:2px solid #3b82f6;padding-bottom:6px}
+        .cs-meta{font-size:9.5pt;color:#64748b;margin-bottom:14px}
+        .cs-grid{display:grid;grid-template-columns:1fr;gap:12px}
+        .cs-card{border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;page-break-inside:avoid;background:#fff}
+        .cs-q-title{font-weight:700;font-size:11pt;color:#1e293b;margin-bottom:6px}
+        .cs-q-num{background:#3b82f6;color:#fff;padding:1px 6px;border-radius:4px;font-size:8.5pt;margin-right:6px}
+        .cs-answer{font-size:9.5pt;color:#334155;margin-bottom:6px}
+        .cs-card pre{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px;font-family:monospace;font-size:8.5pt;color:#0f172a;overflow-x:auto;margin:4px 0 0}
+      </style>
+      <h1 class="cs-h1">${_esc(pl.name)}</h1>
+      <div class="cs-meta">${_esc(pl.description || 'Target Technical Interview Preparation Cheat Sheet')} · ${pl.questions.length} Selected Questions</div>
+      <div class="cs-grid">
+        ${pl.questions.map(function (q, idx) {
+          return `
+            <div class="cs-card">
+              <div class="cs-q-title"><span class="cs-q-num">Q${idx + 1}</span> ${_esc(q.title)}</div>
+              ${q.answerSummary ? `<div class="cs-answer">${_esc(q.answerSummary)}</div>` : ''}
+              ${q.codeSnippet ? `<pre>${_esc(q.codeSnippet)}</pre>` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    if (window.LM_PrintReport && typeof window.LM_PrintReport.open === 'function') {
+      window.LM_PrintReport.open({
+        title: pl.name + ' Cheat Sheet',
+        bodyHtml: cardsHtml,
+        fileName: pl.name.replace(/[^a-z0-9_-]+/gi, '_') + '_CheatSheet.html'
+      });
       return;
     }
 
-    var html = `
-      <!DOCTYPE html>
-      <html lang="en">
-      <head>
-        <meta charset="UTF-8"/>
-        <title>${_esc(pl.name)} — Interview Cheat Sheet</title>
-        <style>
-          @page { size: A4; margin: 12mm 15mm; }
-          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #111; line-height: 1.45; font-size: 11pt; margin: 0; padding: 18px; }
-          h1 { font-size: 18pt; margin: 0 0 4px; color: #0f172a; border-bottom: 2px solid #3b82f6; padding-bottom: 6px; }
-          .meta { font-size: 9.5pt; color: #64748b; margin-bottom: 16px; }
-          .cs-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
-          .cs-card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; page-break-inside: avoid; background: #fff; }
-          .cs-q-title { font-weight: 700; font-size: 11pt; color: #1e293b; margin-bottom: 6px; }
-          .cs-q-num { background: #3b82f6; color: #fff; padding: 1px 6px; border-radius: 4px; font-size: 8.5pt; margin-right: 6px; }
-          .cs-answer { font-size: 9.5pt; color: #334155; margin-bottom: 6px; }
-          pre { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 8.5pt; color: #0f172a; overflow-x: auto; margin: 4px 0 0; }
-          .print-bar { background: #f1f5f9; padding: 10px 16px; border-radius: 8px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
-          @media print { .print-bar { display: none; } body { padding: 0; } }
-        </style>
-      </head>
-      <body>
-        <div class="print-bar">
-          <div><strong>${_esc(pl.name)}</strong> (${pl.questions.length} questions)</div>
-          <button onclick="window.print()" style="padding:6px 16px;background:#3b82f6;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;">🖨️ Print / Save as PDF</button>
+    var old = document.getElementById('studyPrintPreviewOverlay');
+    if (old) old.remove();
+    var ov = document.createElement('div');
+    ov.id = 'studyPrintPreviewOverlay';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.86);z-index:1000010;display:flex;flex-direction:column;align-items:center;padding:14px;overflow-y:auto;';
+    ov.innerHTML = `
+      <div id="studyPrtBar" style="max-width:860px;width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;margin-bottom:12px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1px solid #262f45;">
+        <strong>📄 ${_esc(pl.name)} (${pl.questions.length} questions)</strong>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="studyPrtDownload" style="padding:6px 12px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#f8fafc;cursor:pointer;">⬇️ Save HTML</button>
+          <button type="button" id="studyPrtPrint" style="padding:6px 12px;border-radius:8px;border:none;background:#3b82f6;color:#fff;font-weight:700;cursor:pointer;">🖨️ Print / PDF</button>
+          <button type="button" id="studyPrtClose" style="padding:6px 10px;border-radius:8px;border:1px solid #334155;background:transparent;color:#cbd5e1;cursor:pointer;">✕</button>
         </div>
-        <h1>${_esc(pl.name)}</h1>
-        <div class="meta">${_esc(pl.description || 'Target Technical Interview Preparation Cheat Sheet')} · ${pl.questions.length} Selected Questions · LedgerMate Preparation Suite</div>
-        <div class="cs-grid">
-          ${pl.questions.map(function (q, idx) {
-            return `
-              <div class="cs-card">
-                <div class="cs-q-title"><span class="cs-q-num">Q${idx + 1}</span> ${_esc(q.title)}</div>
-                ${q.answerSummary ? `<div class="cs-answer">${_esc(q.answerSummary)}</div>` : ''}
-                ${q.codeSnippet ? `<pre>${_esc(q.codeSnippet)}</pre>` : ''}
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </body>
-      </html>
+      </div>
+      <div style="max-width:860px;width:100%;background:#fff;color:#0f172a;border-radius:12px;padding:24px;box-sizing:border-box;">${cardsHtml}</div>
     `;
-
-    printWin.document.write(html);
-    printWin.document.close();
+    document.body.appendChild(ov);
+    document.getElementById('studyPrtClose').onclick = function () { ov.remove(); };
+    ov.onclick = function (e) { if (e.target === ov) ov.remove(); };
+    document.getElementById('studyPrtDownload').onclick = function () {
+      var fullDoc = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + _esc(pl.name) + '</title></head><body style="padding:24px;font-family:sans-serif">' + cardsHtml + '</body></html>';
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([fullDoc], { type: 'text/html;charset=utf-8' }));
+      a.download = pl.name.replace(/[^a-z0-9_-]+/gi, '_') + '_CheatSheet.html';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    };
+    document.getElementById('studyPrtPrint').onclick = function () {
+      var st = document.getElementById('studyPrtIsoCss') || document.createElement('style');
+      st.id = 'studyPrtIsoCss';
+      st.textContent = '@media print{body>*:not(#studyPrintPreviewOverlay){display:none!important}#studyPrintPreviewOverlay{position:static!important;background:#fff!important;padding:0!important}#studyPrtBar{display:none!important}}';
+      document.head.appendChild(st);
+      try { window.print(); } catch (e) {}
+      setTimeout(function () { var s = document.getElementById('studyPrtIsoCss'); if (s) s.remove(); }, 1000);
+    };
   }
 
   return {

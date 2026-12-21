@@ -602,5 +602,37 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(essCode.includes("goal.trackBy === 'stocks'") && essCode.includes('value="fdrd"'), 'Essentials.js must support live stocks, investments, and FD/RD goal tracking');
   });
 
+  await suite.it('Items 1-4: Sidebar Discoverability, In-App Print Viewer, Statement-Due Auto-Reconcile & Android Speech Bridge', async () => {
+    // 1. Sidebar & Dashboard quick discoverability
+    const idxHtml = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
+    assert(idxHtml.includes('data-module="protection-vault"') && idxHtml.includes('data-module="warranty-refunds"') && idxHtml.includes('data-module="life-simulator"'), 'Sidebar must expose ProtectionVault, Warranties & Refunds, and Runway Simulator');
+    assert(idxHtml.includes('Ask AI') && idxHtml.includes('ICE Vault'), 'Dashboard quick actions must include Ask AI and ICE Vault buttons');
+
+    // 2. Zero document.write popup print dependencies; use shared in-app preview modal
+    ['src/scripts/Core/FinancialReportingEngine.js', 'src/scripts/Modules/ProtectionVault.js', 'src/scripts/Common.js', 'study/js/StudyPlaylists.js'].forEach(rel => {
+      const code = fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
+      assert(!code.includes('.document.write('), `${rel} must use in-app printable preview modal instead of document.write popups`);
+    });
+    const sharedToastCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/SharedToast.js'), 'utf8');
+    assert(sharedToastCode.includes('LM_PrintReport') && sharedToastCode.includes('lmPrintPreviewOverlay'), 'SharedToast must expose LM_PrintReport in-app viewer');
+
+    // 3. StatementParser scheduled reminder/subscription matching
+    const sp = require(path.resolve(ROOT, 'src/scripts/Modules/StatementParser.js'));
+    const dueMatches = sp.findScheduledDueMatches(
+      [{ selected: true, type: 'out', amount: 649, name: 'NETFLIX.COM SUBSCRIPTION', date: '2026-04-05' }],
+      {
+        reminders: [{ id: 'rem_nf', title: 'Netflix Monthly Plan', amount: 649, completed: false }],
+        subscriptions: []
+      }
+    );
+    assert(dueMatches.length === 1 && dueMatches[0].targetType === 'reminder' && dueMatches[0].targetId === 'rem_nf', 'StatementParser must auto-match debit rows against active reminders');
+
+    // 4. Native Android RecognizerIntent speech bridge wired to LM_NativeBridgeCallbacks
+    const mainJava = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/MainActivity.java'), 'utf8');
+    assert(mainJava.includes('RecognizerIntent.ACTION_RECOGNIZE_SPEECH') && mainJava.includes('startSpeechRecognition'), 'MainActivity must implement native RecognizerIntent speech recognition');
+    const aiCoach = fs.readFileSync(path.resolve(ROOT, 'study/js/AIInterviewHelper.js'), 'utf8');
+    assert(aiCoach.includes('LM_NativeBridgeCallbacks') && aiCoach.includes('startSpeechRecognition'), 'AIInterviewHelper must register callback under LM_NativeBridgeCallbacks and invoke AndroidBridge.startSpeechRecognition');
+  });
+
   suite.summary();
 })();

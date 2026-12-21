@@ -9649,27 +9649,24 @@ function exportFYSummaryPDF() {
   if (!el) return;
   const now = new Date();
   const fy  = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
-  const w = window.open('', '_blank');
-  w.document.write(`
-    <!DOCTYPE html><html><head>
-    <title>FY ${fy}-${fy+1} Summary — LedgerMate</title>
+  const bodyHtml = `
     <style>
-      body{font-family:sans-serif;padding:30px;color:#1a1a1a;max-width:800px;margin:auto;}
-      h1{font-size:22px;margin-bottom:4px;} .sub{font-size:13px;color:#666;margin-bottom:20px;}
-      table{width:100%;border-collapse:collapse;margin-bottom:20px;}
-      th,td{border:1px solid #ddd;padding:8px 12px;text-align:left;font-size:13px;}
-      th{background:#f5f5f5;font-weight:600;} .right{text-align:right;}
-      .kpi{display:flex;gap:16px;margin-bottom:20px;flex-wrap:wrap;}
-      .kpi-box{padding:14px 20px;border:1px solid #eee;border-radius:8px;flex:1;min-width:120px;}
-      .kpi-label{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:1px;}
-      .kpi-val{font-size:22px;font-weight:700;margin-top:4px;}
-    </style></head><body>
-    <h1>LedgerMate — Financial Year Summary</h1>
-    <div class="sub">FY ${fy}–${fy+1} | Generated ${new Date().toLocaleDateString('en-IN', {day:'numeric',month:'long',year:'numeric'})}</div>
-    ${el.innerHTML}
-    <script>window.onload=function(){window.print();}<\/script>
-    </body></html>`);
-  w.document.close();
+      .fy-h1{font-size:20px;margin:0 0 4px;color:#0f172a}
+      .fy-sub{font-size:12.5px;color:#475569;margin-bottom:16px}
+      #lmPrintSheet table{width:100%;border-collapse:collapse;margin-bottom:16px}
+      #lmPrintSheet th,#lmPrintSheet td{border:1px solid #cbd5e1;padding:7px 10px;text-align:left;font-size:12.5px;color:#0f172a}
+      #lmPrintSheet th{background:#f1f5f9;font-weight:700}
+    </style>
+    <h1 class="fy-h1">LedgerMate — Financial Year Summary</h1>
+    <div class="fy-sub">FY ${fy}–${fy+1} | Generated ${new Date().toLocaleDateString('en-IN', {day:'numeric',month:'long',year:'numeric'})}</div>
+    ${el.innerHTML}`;
+  if (window.LM_PrintReport && typeof window.LM_PrintReport.open === 'function') {
+    window.LM_PrintReport.open({
+      title: `FY ${fy}-${fy+1} Summary`,
+      bodyHtml,
+      fileName: `LedgerMate_FY_${fy}_${fy+1}.html`
+    });
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════

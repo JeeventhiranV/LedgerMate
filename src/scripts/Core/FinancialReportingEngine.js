@@ -599,46 +599,30 @@
       `;
     }
 
-    var printWin = window.open('', '_blank');
-    if (!printWin) {
-      if (typeof window.showToast === 'function') window.showToast('Popup blocker prevented print window.', 'warning');
-      return;
+    var headerHtml = `
+      <div style="border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:flex-end;">
+        <div>
+          <h1 style="font-size:22px;margin:0;font-weight:800;color:#0f172a;">LedgerMate</h1>
+          <div style="font-size:12px;color:#64748b;">Enterprise Financial Management System</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:11px;padding:3px 8px;background:#e2e8f0;color:#0f172a;border-radius:4px;font-weight:600;">AUDITOR COPY</div>
+          <div style="font-size:11px;color:#64748b;margin-top:4px;">Generated: ${(new Date()).toLocaleString()}</div>
+        </div>
+      </div>
+      ${bodyHtml}
+      <div style="margin-top:26px;display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:10px;font-size:11px;color:#64748b;">
+        <span>LedgerMate GAAP / IFRS Client-Side Reporting</span>
+        <span>Verified Accurate</span>
+      </div>`;
+
+    if (window.LM_PrintReport && typeof window.LM_PrintReport.open === 'function') {
+      window.LM_PrintReport.open({
+        title: 'LedgerMate – ' + title,
+        bodyHtml: headerHtml,
+        fileName: 'LedgerMate_' + reportType.toUpperCase() + '_' + (new Date()).toISOString().slice(0, 10) + '.html'
+      });
     }
-    printWin.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>LedgerMate – ${title}</title>
-        <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 30px; color: #0f172a; }
-          .header { border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
-          .badge { font-size: 11px; padding: 3px 8px; background: #e2e8f0; border-radius: 4px; font-weight: 600; }
-          @media print { button { display: none; } body { padding: 0; } }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div>
-            <h1 style="font-size:22px;margin:0;font-weight:800;">LedgerMate</h1>
-            <div style="font-size:12px;color:#64748b;">Enterprise Financial Management System</div>
-          </div>
-          <div style="text-align:right;">
-            <div class="badge">AUDITOR COPY</div>
-            <div style="font-size:11px;color:#64748b;margin-top:4px;">Generated: ${(new Date()).toLocaleString()}</div>
-          </div>
-        </div>
-        ${bodyHtml}
-        <div style="margin-top:30px;display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:10px;font-size:11px;color:#94a3b8;">
-          <span>LedgerMate GAAP / IFRS Client-Side Reporting</span>
-          <span>Verified Accurate</span>
-        </div>
-        <div style="margin-top:20px;">
-          <button onclick="window.print()" style="padding:8px 18px;background:#0f172a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;">🖨️ Print Report</button>
-        </div>
-      </body>
-      </html>
-    `);
-    printWin.document.close();
   }
 
   /**

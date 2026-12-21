@@ -280,11 +280,16 @@ function connectWs(wsUrl) {
           out.simModal = !!document.getElementById('lm-life-sim-modal');
           document.getElementById('lmSimClose')?.click();
         }
+        if (window.LM_PrintReport && typeof window.LM_PrintReport.open === 'function') {
+          window.LM_PrintReport.open({ title: 'CI Print Check', bodyHtml: '<p>Verified</p>' });
+          out.printModal = !!document.getElementById('lmPrintPreviewOverlay');
+          document.getElementById('lmPrtCloseBtn')?.click();
+        }
         return out;
       })()`
     }, 5000);
     const fVal = e2eFinance?.result?.result?.value;
-    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal) {
+    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal || !fVal.printModal) {
       throw new Error('Interactive Finance E2E flow check failed: ' + JSON.stringify(fVal));
     }
 

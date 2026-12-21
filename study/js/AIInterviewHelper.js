@@ -438,8 +438,27 @@
 
     function startRecording() {
       var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec && window.AndroidBridge && typeof window.AndroidBridge.startSpeechRecognition === 'function') {
+        var cbId = 'lmSpeech_' + Date.now();
+        window.LM_NativeBridgeCallbacks = window.LM_NativeBridgeCallbacks || {};
+        window.LM_NativeBridgeCallbacks[cbId] = function (res) {
+          try {
+            delete window.LM_NativeBridgeCallbacks[cbId];
+            if (typeof res === 'string') res = JSON.parse(res);
+            if (res && res.status === 'success' && res.transcript) {
+              transcriptInput.value = ((transcriptInput.value || '') + ' ' + res.transcript).trim();
+              updateLiveStats();
+              _notifyCoach('🎤 Speech captured cleanly!', 'success');
+            } else if (res && (res.message || res.error)) {
+              _notifyCoach(res.message || res.error, 'info');
+            }
+          } catch (e) {}
+        };
+        window.AndroidBridge.startSpeechRecognition('en-IN', cbId);
+        return;
+      }
       if (!SpeechRec) {
-        alert('Speech recognition is not natively supported in this browser. You can type or paste your spoken answer directly into the transcript box below!');
+        _notifyCoach('Speech recognition is unavailable here — type or paste your spoken answer below.', 'info');
         return;
       }
 

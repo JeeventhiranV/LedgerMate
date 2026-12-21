@@ -40,6 +40,7 @@ import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
+import android.speech.RecognizerIntent;
 import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -198,6 +199,30 @@ public class MainActivity extends AppCompatActivity {
 
     private String pendingFolderCallbackId = null;
     private String pendingFolderType = "backup"; // "backup" or "media"
+    private String pendingSpeechCallbackId = null;
+
+    private final ActivityResultLauncher<Intent> speechRecognizerLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                String cbId = pendingSpeechCallbackId;
+                pendingSpeechCallbackId = null;
+                if (cbId == null) return;
+                try {
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                        ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                        String spoken = (matches != null && !matches.isEmpty()) ? matches.get(0) : "";
+                        JSONObject resp = new JSONObject();
+                        resp.put("status", "success");
+                        resp.put("transcript", spoken != null ? spoken : "");
+                        returnToJs(cbId, resp.toString());
+                    } else {
+                        sendError(cbId, "Voice dictation cancelled");
+                    }
+                } catch (Exception e) {
+                    sendError(cbId, "Speech bridge error: " + e.getMessage());
+                }
+            }
+    );
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -2963,6 +2988,33 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public String consumeCapturedUpiDrafts() {
             return UpiNotificationListener.consumeCapturedDrafts(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public boolean isSpeechRecognitionAvailable() {
+            try {
+                Intent probe = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                return probe.resolveActivity(getPackageManager()) != null;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void startSpeechRecognition(String langTag, String callbackId) {
+            runOnUiThread(() -> {
+                try {
+                    pendingSpeechCallbackId = callbackId;
+                    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, (langTag != null && !langTag.isEmpty()) ? langTag : "en-IN");
+                    intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your mock interview answer...");
+                    speechRecognizerLauncher.launch(intent);
+                } catch (Exception e) {
+                    pendingSpeechCallbackId = null;
+                    sendError(callbackId, "Speech recognizer unavailable: " + e.getMessage());
+                }
+            });
         }
     }
 

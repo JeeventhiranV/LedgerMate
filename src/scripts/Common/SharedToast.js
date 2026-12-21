@@ -520,4 +520,102 @@
       }
     }
   };
+
+  /* ── In-App Mobile-Friendly Print / Share / Save-HTML Report Viewer ── */
+  window.LM_PrintReport = {
+    open: function (opts) {
+      if (typeof document === 'undefined') return false;
+      var cfg = opts || {};
+      var title = String(cfg.title || 'LedgerMate Report');
+      var fileName = String(cfg.fileName || (title.replace(/[^a-z0-9_-]+/gi, '_') + '_' + new Date().toISOString().slice(0, 10) + '.html'));
+      var bodyHtml = String(cfg.bodyHtml || '');
+      var fullHtml = String(cfg.fullHtml || (
+        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + _escDialog(title) + '</title>' +
+        '<style>body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#0f172a;max-width:860px;margin:auto}table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left}</style>' +
+        '</head><body>' + bodyHtml + '</body></html>'
+      ));
+
+      var old = document.getElementById('lmPrintPreviewOverlay');
+      if (old) old.remove();
+
+      var ov = document.createElement('div');
+      ov.id = 'lmPrintPreviewOverlay';
+      ov.setAttribute('role', 'dialog');
+      ov.setAttribute('aria-modal', 'true');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.86);backdrop-filter:blur(8px);z-index:1000010;display:flex;flex-direction:column;align-items:center;padding:14px;overflow-y:auto;';
+
+      ov.innerHTML = `
+        <div id="lmPrintToolbar" style="max-width:860px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;border-radius:14px;background:var(--bg2,#0f172a);border:1px solid rgba(255,255,255,0.14);color:var(--text,#f8fafc);">
+          <div style="font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:8px;">📄 <span>${_escDialog(title)}</span></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="lmPrtDownloadBtn" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.06);color:#f8fafc;font-size:12px;font-weight:600;cursor:pointer;">⬇️ Save HTML</button>
+            <button type="button" id="lmPrtShareBtn" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.35);background:rgba(56,189,248,0.14);color:#38bdf8;font-size:12px;font-weight:600;cursor:pointer;">📤 Share</button>
+            <button type="button" id="lmPrtPrintBtn" style="padding:6px 14px;border-radius:8px;border:none;background:#14b8a6;color:#04120e;font-size:12px;font-weight:800;cursor:pointer;">🖨️ Print / PDF</button>
+            <button type="button" id="lmPrtCloseBtn" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:transparent;color:#cbd5e1;font-size:12px;cursor:pointer;">✕</button>
+          </div>
+        </div>
+        <div id="lmPrintSheet" style="max-width:860px;width:100%;background:#ffffff;color:#0f172a;border-radius:14px;padding:26px 28px;box-shadow:0 24px 64px rgba(0,0,0,0.55);box-sizing:border-box;">
+          ${bodyHtml}
+        </div>
+      `;
+
+      document.body.appendChild(ov);
+
+      function cleanup() {
+        var iso = document.getElementById('lmPrintIsolateStyle');
+        if (iso) iso.remove();
+        ov.remove();
+      }
+      document.getElementById('lmPrtCloseBtn').onclick = cleanup;
+      ov.onclick = function (e) { if (e.target === ov) cleanup(); };
+
+      document.getElementById('lmPrtDownloadBtn').onclick = function () {
+        try {
+          var blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          show('📥 Report saved (' + fileName + ')', 'success');
+        } catch (err) {
+          show('Download failed: ' + err.message, 'error');
+        }
+      };
+
+      document.getElementById('lmPrtShareBtn').onclick = async function () {
+        try {
+          if (typeof navigator !== 'undefined' && navigator.share) {
+            var file = new File([fullHtml], fileName, { type: 'text/html' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({ title: title, files: [file] });
+            } else {
+              await navigator.share({ title: title, text: title + ' — generated in LedgerMate' });
+            }
+          } else {
+            document.getElementById('lmPrtDownloadBtn').click();
+          }
+        } catch (err) {}
+      };
+
+      document.getElementById('lmPrtPrintBtn').onclick = function () {
+        var st = document.getElementById('lmPrintIsolateStyle');
+        if (st) st.remove();
+        st = document.createElement('style');
+        st.id = 'lmPrintIsolateStyle';
+        st.textContent =
+          '@media print {' +
+          '  body > *:not(#lmPrintPreviewOverlay) { display: none !important; }' +
+          '  #lmPrintPreviewOverlay { position: static !important; background: #fff !important; padding: 0 !important; overflow: visible !important; display: block !important; }' +
+          '  #lmPrintToolbar { display: none !important; }' +
+          '  #lmPrintSheet { box-shadow: none !important; border-radius: 0 !important; max-width: none !important; padding: 0 !important; }' +
+          '}';
+        document.head.appendChild(st);
+        try { window.print(); } catch (e) {}
+        setTimeout(function () { var s = document.getElementById('lmPrintIsolateStyle'); if (s) s.remove(); }, 1000);
+      };
+      return true;
+    }
+  };
 })();
