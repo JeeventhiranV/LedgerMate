@@ -1575,6 +1575,28 @@ require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripUI.js'));
     const flipped = window.LM_TripService.calculateSettlements(trip.id);
     const pendingFlip = flipped.find(s => s.status !== 'settled');
     assert(pendingFlip && pendingFlip.fromId === 'ms_me' && pendingFlip.toId === 'ms_bob' && pendingFlip.remainingAmount === 1500, 'Post-settlement hotel expense must accurately flip debt to Jeeva -> Bob ₹1,500');
+
+    // 5. Full Settlement Modal (no native confirm) + Undo All Settled + Traveler Filter
+    window.LM_TripUI.openPartialSettlementModal(trip.id, 'ms_me', 'ms_bob', { fullMode: true });
+    const fullSettleMdl = document.getElementById('tp_partialSettleOverlay');
+    assert(fullSettleMdl && fullSettleMdl.innerHTML.includes('Full Settlement') && fullSettleMdl.innerHTML.includes('value="1500"'), 'Full mode modal must prefill full balance with account picker');
+    fullSettleMdl.remove();
+
+    // Tap-a-traveler filter shows filter banner
+    window.LM_TripUI.splitPersonFilter = 'ms_bob';
+    const filteredSplitEl = document.createElement('div');
+    window.LM_TripUI.renderSplitTab(window.LM_TripService.getTrip(trip.id), filteredSplitEl);
+    assert(filteredSplitEl.innerHTML.includes('tp-person-filter-banner') && filteredSplitEl.innerHTML.includes('Filtered by Bob'), 'Traveler filter must show active filter banner');
+    window.LM_TripUI.splitPersonFilter = null;
+
+    // Undo All Settled button appears when all settled & resetAllSettlements clears all
+    await window.LM_TripService.markAllSettled(trip.id);
+    const undoBtnEl = document.createElement('div');
+    window.LM_TripUI.renderSplitTab(window.LM_TripService.getTrip(trip.id), undoBtnEl);
+    assert(undoBtnEl.innerHTML.includes('Undo All Settled'), 'Header must switch to Undo All Settled when all debts are cleared');
+
+    await window.LM_TripService.resetAllSettlements(trip.id);
+    assert.strictEqual(window.LM_TripService.getTrip(trip.id).settlements.length, 0, 'resetAllSettlements must clear all settlements');
   });
 
   suite.summary();

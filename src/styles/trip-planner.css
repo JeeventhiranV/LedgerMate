@@ -3195,6 +3195,36 @@
 [data-theme="light"] .tp-friend-settled-note {
   border-top-color: rgba(15, 23, 42, 0.1);
 }
+.tp-friend-card {
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.tp-friend-card.active-filter {
+  border-color: var(--teal, #00d4b4) !important;
+  box-shadow: 0 0 0 2px rgba(0, 212, 180, 0.2);
+}
+.tp-person-filter-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  margin-bottom: 10px;
+  border-radius: 99px;
+  background: rgba(0, 212, 180, 0.12);
+  border: 1px solid rgba(0, 212, 180, 0.35);
+  color: var(--teal, #00d4b4);
+  font-size: 12px;
+  font-weight: 600;
+}
+.tp-person-filter-banner button {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 13px;
+  padding: 0 2px;
+}
 
 .tp-share-clickable-link {
   color: var(--teal, #00f0ff);

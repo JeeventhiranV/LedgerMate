@@ -392,6 +392,31 @@ require(path.resolve(ROOT, 'src/scripts/Modules/MonteCarloFIRE.js'));
     assert(exportedFile && exportedFile.name.endsWith('.csv') && exportedFile.content.includes('Kiran'), 'exportLoansCSV must invoke AndroidBridge.saveExportFile');
     delete window.AndroidBridge;
     delete global.arrayToCSV;
+
+    // 8. deleteLoanById removes linked repayment transactions + UPI Pay modal support
+    global.state.loans = [
+      {
+        id: 'ln_rep_del',
+        type: 'taken',
+        person: 'Suresh',
+        upiId: 'suresh@oksbi',
+        amount: 2000,
+        interestRate: 0,
+        startDate: '2026-12-01',
+        repayments: [{ id: 'rp_1', amount: 500, linkedTxId: 'tx_loan_rep_1' }]
+      }
+    ];
+    global.state.transactions = [{ id: 'tx_loan_rep_1', amount: 500 }];
+    global.state.reminders = [];
+    window.openLoanUpiPayModal('ln_rep_del');
+    const loanUpiMdl = document.getElementById('lm-loan-upi-modal');
+    assert(loanUpiMdl && loanUpiMdl.innerHTML.includes('upi://pay?') && loanUpiMdl.innerHTML.includes('suresh%40oksbi'), 'Personal Loan UPI modal must render real upi://pay link');
+    loanUpiMdl.remove();
+
+    await window.deleteLoanById('ln_rep_del');
+    assert.strictEqual(global.state.loans.length, 0);
+    assert.strictEqual(global.state.transactions.length, 0, 'Deleting personal loan must clean up linked repayment transactions');
+    assert(deleted.some(d => d.store === 'transactions' && d.id === 'tx_loan_rep_1'));
   });
 
   suite.summary();

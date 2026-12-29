@@ -1614,10 +1614,22 @@
       if (this.activeTripId) this.renderTripWorkspace(this.activeTripId);
     },
 
+    setSplitPersonFilter: function (personId) {
+      this.splitPersonFilter = (String(this.splitPersonFilter || '') === String(personId || '')) ? null : (personId || null);
+      if (this.activeTripId) this.renderTripWorkspace(this.activeTripId);
+    },
+
     resetSettlement: async function (tripId, fromId, toId) {
       if (!confirm('Reset this settlement back to Pending? If it was linked to your central ledger, that transaction will also be reverted.')) return;
       await window.LM_TripService.resetSettlementPayment(tripId, fromId, toId);
       if (typeof showToast === 'function') showToast('Settlement reset to pending.', 'info');
+      this.renderTripWorkspace(tripId);
+    },
+
+    resetAllSettlements: async function (tripId) {
+      if (!confirm('Undo all settlements for this trip back to Pending? Any linked ledger entries will be reverted.')) return;
+      await window.LM_TripService.resetAllSettlements(tripId);
+      if (typeof showToast === 'function') showToast('All settlements reset to pending.', 'info');
       this.renderTripWorkspace(tripId);
     },
 
@@ -1645,8 +1657,20 @@
       const settledTotal = payments.reduce((s, p) => s + (Number(p.settledAmount) || (p.status === 'settled' ? (Number(p.amount) || 0) : 0)), 0);
 
       const logFilter = this.splitLogFilter || 'all';
+      const personFilterId = this.splitPersonFilter && persons.some(p => String(p.id) === String(this.splitPersonFilter))
+        ? String(this.splitPersonFilter)
+        : null;
+      const filterPersonObj = personFilterId ? persons.find(p => String(p.id) === personFilterId) : null;
       const filteredExpenses = allExpenses
-        .filter(e => logFilter === 'all' || e.source === logFilter)
+        .filter(e => {
+          if (logFilter !== 'all' && e.source !== logFilter) return false;
+          if (!personFilterId) return true;
+          const payerMatch = String(e.paidBy) === personFilterId ||
+            (filterPersonObj && String(e.paidBy || '').toLowerCase() === filterPersonObj.name.toLowerCase());
+          const sharedMatch = (e.sharedWithIds || []).some(id => String(id) === personFilterId) ||
+            (e.splitAmounts && Number(e.splitAmounts[personFilterId] || 0) > 0);
+          return payerMatch || sharedMatch;
+        })
         .slice()
         .reverse(); // Newest first
 
@@ -1682,9 +1706,15 @@
               <button class="tp-btn-secondary" onclick="window.LM_TripUI.openPrintableStatementModal('${trip.id}', { focus: 'splits' })" title="View, print or download Split & Debt Settlement PDF">
                 <span>📄</span> Split PDF
               </button>
-              <button class="tp-btn-secondary" onclick="window.LM_TripUI.markAllSettled('${trip.id}')" title="Mark all debts settled">
-                <span>✅</span> Mark All Settled
-              </button>
+              ${pendingTransfers.length === 0 && payments.length > 0 ? `
+                <button class="tp-btn-secondary" onclick="window.LM_TripUI.resetAllSettlements('${trip.id}')" title="Undo all settled transfers back to pending">
+                  <span>↩</span> Undo All Settled
+                </button>
+              ` : `
+                <button class="tp-btn-secondary" onclick="window.LM_TripUI.markAllSettled('${trip.id}')" title="Mark all debts settled">
+                  <span>✅</span> Mark All Settled
+                </button>
+              `}
             </div>
           </div>
 
@@ -1744,8 +1774,10 @@
                     pf.settledReceived > 0.01 ? `Collected ${_fmtINR(pf.settledReceived)}` : ''
                   ].filter(Boolean).join(' · ');
 
+                  const isFilterActive = personFilterId === String(p.id);
+
                   return `
-                    <div class="tp-friend-card">
+                    <div class="tp-friend-card ${isFilterActive ? 'active-filter' : ''}" onclick="window.LM_TripUI.setSplitPersonFilter('${_esc(p.id)}')" title="Tap to filter expenses for ${_esc(p.name)}">
                       <div class="tp-friend-top">
                         <div class="tp-friend-info">
                           <div class="tp-friend-avatar">${_esc(p.avatarEmoji || '👤')}</div>
@@ -1761,7 +1793,7 @@
                             </div>
                           </div>
                         </div>
-                        <div class="tp-friend-card-actions">
+                        <div class="tp-friend-card-actions" onclick="event.stopPropagation()">
                           <button class="tp-icon-btn" title="Edit companion info" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}', '${p.id}')">✏️</button>
                           ${!isMainUser ? `
                             <button class="tp-icon-btn" title="Remove companion" onclick="window.LM_TripUI.deleteFriend('${trip.id}', '${p.id}')" style="color:var(--rose);">🗑️</button>
@@ -1785,7 +1817,7 @@
                         ${settledParts ? `<div class="tp-friend-settled-note">✓ ${_esc(settledParts)}</div>` : ''}
                       </div>
 
-                      <div class="tp-friend-footer">
+                      <div class="tp-friend-footer" onclick="event.stopPropagation()">
                         <button class="tp-btn-wa-remind" onclick="window.LM_TripUI.sendFriendSettlementWhatsApp('${trip.id}', '${p.id}')" title="Send personalized WhatsApp balance summary & UPI link">
                           <span>💬</span> WhatsApp Reminder
                         </button>
@@ -1921,7 +1953,7 @@
                           <button type="button" class="tp-btn-partial" onclick="window.LM_TripUI.openPartialSettlementModal('${trip.id}', '${_esc(fromKey)}', '${_esc(toKey)}')" title="Record a partial payment or collection">
                             ${partialBtnLabel}
                           </button>
-                          <button type="button" class="tp-btn-secondary" style="padding:5px 10px; font-size:11px; font-weight:700;" onclick="window.LM_TripUI.confirmSettlement('${trip.id}', '${_esc(fromKey)}', '${_esc(toKey)}', ${payAmt}, ${isPartial ? 'true' : 'false'})">
+                          <button type="button" class="tp-btn-secondary" style="padding:5px 10px; font-size:11px; font-weight:700;" onclick="window.LM_TripUI.openPartialSettlementModal('${trip.id}', '${_esc(fromKey)}', '${_esc(toKey)}', { fullMode: true })">
                             ${fullBtnLabel}
                           </button>
                           ${isPartial ? `
@@ -1956,6 +1988,13 @@
                 <button type="button" class="tp-filter-pill ${logFilter === 'general' ? 'active' : ''}" onclick="window.LM_TripUI.setSplitLogFilter('general')">Split / General (${allExpenses.filter(e => e.source === 'general').length})</button>
                 <button type="button" class="tp-filter-pill ${logFilter === 'plan' ? 'active' : ''}" onclick="window.LM_TripUI.setSplitLogFilter('plan')">Plans (${allExpenses.filter(e => e.source === 'plan').length})</button>
                 <button type="button" class="tp-filter-pill ${logFilter === 'accommodation' ? 'active' : ''}" onclick="window.LM_TripUI.setSplitLogFilter('accommodation')">Stays (${allExpenses.filter(e => e.source === 'accommodation').length})</button>
+              </div>
+            ` : ''}
+
+            ${filterPersonObj ? `
+              <div class="tp-person-filter-banner">
+                <span>👤 Filtered by ${_esc(filterPersonObj.name)}</span>
+                <button type="button" onclick="window.LM_TripUI.setSplitPersonFilter('${_esc(filterPersonObj.id)}')" title="Clear person filter">×</button>
               </div>
             ` : ''}
 
@@ -2093,7 +2132,9 @@
       const defaultShare = Number(document.getElementById('tp_friend_share')?.value) || 1;
 
       if (!name) {
-        alert('Please enter a friend name');
+        if (typeof showToast === 'function') showToast('Please enter a friend name', 'error');
+        const inp = document.getElementById('tp_friend_name');
+        if (inp) inp.focus();
         return;
       }
 
@@ -2128,7 +2169,7 @@
         if (typeof showToast === 'function') showToast('Companion removed.', 'info');
         this.renderTripWorkspace(tripId);
       } catch (err) {
-        alert(err.message || 'Could not delete companion.');
+        if (typeof showToast === 'function') showToast(err.message || 'Could not delete companion.', 'error');
       }
     },
 
@@ -4581,31 +4622,18 @@
       this.openPrintableStatementModal(tripId);
     },
 
-    confirmSettlement: async function (tripId, fromId, toId, amount, isIncremental = false) {
-      const trip = window.LM_TripService.getTrip(tripId);
-      const fromP = trip?.persons?.find(p => p.id === fromId || p.name === fromId);
-      const toP = trip?.persons?.find(p => p.id === toId || p.name === toId);
-      const isMainPayer = Boolean(fromP?.isMainUser || fromId === 'p_me' || fromId === 'user_self');
-      const isMainReceiver = Boolean(toP?.isMainUser || toId === 'p_me' || toId === 'user_self');
-
-      let linkToCentralLedger = false;
-      if (isMainPayer || isMainReceiver) {
-        const actionLabel = isMainReceiver
-          ? `Received ₹${amount} from ${fromP?.name || fromId}`
-          : `Paid ₹${amount} to ${toP?.name || toId}`;
-        const shouldRecord = (typeof confirm === 'function')
-          ? confirm(`${actionLabel} (${trip?.name || 'Trip'})\n\nRecord this settlement transaction in your Bank/Cash account and update General Ledger?`)
-          : false;
-        if (shouldRecord) linkToCentralLedger = true;
+    confirmSettlement: async function (tripId, fromId, toId, amount, isIncremental = false, opts = {}) {
+      if (!opts.skipModal && typeof document !== 'undefined' && document.body) {
+        this.openPartialSettlementModal(tripId, fromId, toId, { fullMode: true, prefillAmount: amount });
+        return;
       }
-
       await window.LM_TripService.updateSettlementPayment(tripId, fromId, toId, amount, {
-        linkToCentralLedger: linkToCentralLedger,
-        account: 'Bank',
+        linkToCentralLedger: Boolean(opts.linkToCentralLedger),
+        account: opts.account || 'Bank',
         incremental: Boolean(isIncremental)
       });
       if (typeof showToast === 'function') {
-        showToast(linkToCentralLedger ? '✅ Settlement confirmed & recorded in Ledger!' : '✅ Settlement marked paid!', 'success');
+        showToast(opts.linkToCentralLedger ? '✅ Settlement confirmed & recorded in Ledger!' : '✅ Settlement marked paid!', 'success');
       }
       this.renderTripWorkspace(tripId);
     },
@@ -4618,7 +4646,7 @@
       this.renderTripWorkspace(tripId);
     },
 
-    openPartialSettlementModal: function (tripId, fromId, toId) {
+    openPartialSettlementModal: function (tripId, fromId, toId, options = {}) {
       const trip = window.LM_TripService.getTrip(tripId);
       if (!trip) return;
       const payments = window.LM_TripService.calculateSettlements(tripId);
@@ -4631,6 +4659,7 @@
         return;
       }
 
+      const fullMode = Boolean(options && options.fullMode);
       const fromP = (trip.persons || []).find(p => String(p.id) === String(fromId) || p.name === fromId);
       const toP = (trip.persons || []).find(p => String(p.id) === String(toId) || p.name === toId);
       const isMainPayer = Boolean(fromP?.isMainUser || fromId === 'p_me' || fromId === 'user_self');
@@ -4646,7 +4675,12 @@
 
       const q25 = Math.max(1, Math.round(remainingDue * 0.25));
       const q50 = Math.max(1, Math.round(remainingDue * 0.5));
-      const defaultAmt = remainingDue > 1 ? Math.round(remainingDue * 0.5) : remainingDue;
+      const defaultAmt = fullMode
+        ? remainingDue
+        : (options.prefillAmount != null ? Number(options.prefillAmount) : (remainingDue > 1 ? Math.round(remainingDue * 0.5) : remainingDue));
+      const modalTitleText = fullMode
+        ? `✅ ${isMainReceiver ? 'Full Collection' : 'Full Settlement'}`
+        : `🪙 ${isMainReceiver ? 'Partial Collection' : 'Partial Payment'}`;
 
       const existing = document.getElementById('tp_partialSettleOverlay');
       if (existing) existing.remove();
@@ -4658,7 +4692,7 @@
         <div class="modal tp-modal-box" style="max-width:460px;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-sm">
-              🪙 ${isMainReceiver ? 'Partial Collection' : 'Partial Payment'} — ${_esc(settlement.fromName)} → ${_esc(settlement.toName)}
+              ${modalTitleText} — ${_esc(settlement.fromName)} → ${_esc(settlement.toName)}
             </h3>
             <button type="button" class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>

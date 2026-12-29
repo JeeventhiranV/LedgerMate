@@ -2138,6 +2138,32 @@
       return trip.settlements;
     },
 
+    resetAllSettlements: async function (tripId) {
+      const trip = this.getTrip(tripId);
+      if (!trip) throw new Error('Trip not found');
+      if (!Array.isArray(trip.settlements) || trip.settlements.length === 0) return false;
+
+      if (window.LM_InterlinkEngine?.revertInterlinkedTx) {
+        const txIds = new Set();
+        trip.settlements.forEach(st => {
+          if (!st) return;
+          if (st.linkedTxId) txIds.add(st.linkedTxId);
+          (st.payments || []).forEach(p => { if (p && p.linkedTxId) txIds.add(p.linkedTxId); });
+        });
+        for (const txId of txIds) {
+          try {
+            await window.LM_InterlinkEngine.revertInterlinkedTx(txId, true);
+          } catch (e) {
+            console.warn('[TripService] Error rolling back group settlement tx:', e);
+          }
+        }
+      }
+
+      trip.settlements = [];
+      await this.saveTripToDB(trip);
+      return true;
+    },
+
     getUpiIntentUrl: function (fromNameOrTripId, toNameOrId, amount, tripName = '', fromNameHint = '') {
       amount = _round2(amount);
       if (amount <= 0) return '';

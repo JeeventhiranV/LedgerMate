@@ -1466,7 +1466,8 @@ function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMod
                     <button onclick="openRepayLoanModal('${escapeHtml(String(l.id))}')" style="background:${isGiven ? 'var(--emerald)' : '#3b82f6'};color:#000;border:none;border-radius:8px;padding:6px 14px;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
                       💳 ${isGiven ? 'Record Collection' : 'Record Payment'}
                     </button>
-                    ${isGiven ? `<button onclick="sendLoanWhatsAppReminder('${escapeHtml(String(l.id))}')" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.35);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;" title="Send friendly WhatsApp reminder">📲 WhatsApp Remind</button>` : ''}
+                    ${!isGiven && l.upiId ? `<button onclick="openLoanUpiPayModal('${escapeHtml(String(l.id))}')" style="background:rgba(0,212,180,0.14);color:var(--teal);border:1px solid rgba(0,212,180,0.38);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:700;cursor:pointer;" title="Pay ${escapeHtml(l.person || '')} via UPI or QR">⚡ Pay UPI</button>` : ''}
+                    <button onclick="sendLoanWhatsAppReminder('${escapeHtml(String(l.id))}')" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.35);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;" title="Message via WhatsApp">📲 ${isGiven ? 'WhatsApp Remind' : 'Message'}</button>
                   ` : `
                     <button onclick="reopenLoanById('${escapeHtml(String(l.id))}')" style="background:var(--bg3);color:var(--text-2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">
                       🔄 Reopen Loan
@@ -2664,6 +2665,20 @@ async function deleteLoanById(loanId) {
   await del('loans', loan.id);
   state.loans = state.loans.filter(l => l.id !== loan.id);
 
+  // Delete linked repayment transactions before removing loan
+  if (Array.isArray(loan.repayments) && loan.repayments.length) {
+    const repTxIds = loan.repayments.map(r => r && r.linkedTxId).filter(Boolean);
+    for (const txId of repTxIds) {
+      if (typeof del === 'function') {
+        try { await del('transactions', txId); } catch (_) {}
+      }
+    }
+    if (repTxIds.length && Array.isArray(state.transactions)) {
+      const repSet = new Set(repTxIds.map(String));
+      state.transactions = state.transactions.filter(t => !repSet.has(String(t.id)));
+    }
+  }
+
   // delete linked reminders
   const linkedReminders = (state.reminders || []).filter(r => r.title?.includes(loan.person) && r.dueDate === loan.dueDate);
   for (const r of linkedReminders) await del('reminders', r.id);
@@ -2728,6 +2743,7 @@ function openAddLoanModal(prefill = {}) {
   const preCategory = prefill.category || 'Personal';
   const preNote = prefill.note || '';
   const prePhone = prefill.phone || '';
+  const preUpiId = prefill.upiId || '';
 
   const basePersons = state.dropdowns.persons || [];
   const persons = prePerson && !basePersons.includes(prePerson) ? [prePerson, ...basePersons] : basePersons;
@@ -2884,15 +2900,21 @@ function openAddLoanModal(prefill = {}) {
               </div>
             </div>
 
-            <!-- 7. Note & Optional WhatsApp Phone -->
-            <div class="loan-form-section lm-grid-2" style="gap:12px;">
-              <div>
+            <!-- 7. Note, WhatsApp Phone & Optional UPI ID -->
+            <div class="loan-form-section">
+              <div style="margin-bottom:10px;">
                 <label class="loan-form-label">NOTE / PURPOSE (OPTIONAL)</label>
                 <input id="loanNotePopup" value="${escapeHtml(preNote)}" placeholder="e.g. Travel split, Emergency..." class="loan-input" />
               </div>
-              <div>
-                <label class="loan-form-label">WHATSAPP PHONE (OPTIONAL)</label>
-                <input id="loanPhonePopup" type="tel" value="${escapeHtml(prePhone)}" placeholder="10-digit number for reminders" class="loan-input" />
+              <div class="lm-grid-2" style="gap:12px;">
+                <div>
+                  <label class="loan-form-label">WHATSAPP PHONE (OPTIONAL)</label>
+                  <input id="loanPhonePopup" type="tel" value="${escapeHtml(prePhone)}" placeholder="10-digit number for reminders" class="loan-input" />
+                </div>
+                <div>
+                  <label class="loan-form-label">UPI ID / VPA (OPTIONAL)</label>
+                  <input id="loanUpiPopup" value="${escapeHtml(preUpiId)}" placeholder="e.g. friend@oksbi" class="loan-input" />
+                </div>
               </div>
             </div>
 
@@ -2970,6 +2992,7 @@ function openAddLoanModal(prefill = {}) {
     const dueDate = document.getElementById('loanDueDatePopup').value;
     const note = document.getElementById('loanNotePopup').value.trim();
     const phone = (document.getElementById('loanPhonePopup')?.value || '').trim();
+    const upiId = (document.getElementById('loanUpiPopup')?.value || '').trim();
     const category = document.getElementById('loanCategoryPopup').value || 'Loan';
     const loanAccount = document.getElementById('loanAccountPopup').value || 'Cash';
     const recurrence = document.getElementById('loanRecurrencePopup').value || 'None';
@@ -3000,6 +3023,7 @@ function openAddLoanModal(prefill = {}) {
         dueDate,
         note,
         phone,
+        upiId,
         category,
         recurrence,
         loanAccount,
@@ -3201,15 +3225,21 @@ function openEditLoanModal(loan, onSaveCallback) {
               </div>
             </div>
 
-            <!-- 7. Note & Phone -->
-            <div class="loan-form-section lm-grid-2" style="gap:12px;">
-              <div>
+            <!-- 7. Note, Phone & UPI ID -->
+            <div class="loan-form-section">
+              <div style="margin-bottom:10px;">
                 <label class="loan-form-label">NOTE / PURPOSE</label>
                 <input id="editLoanNote" value="${escapeHtml(loan.note || '')}" class="loan-input" />
               </div>
-              <div>
-                <label class="loan-form-label">WHATSAPP PHONE (OPTIONAL)</label>
-                <input id="editLoanPhone" type="tel" value="${escapeHtml(loan.phone || '')}" placeholder="10-digit number" class="loan-input" />
+              <div class="lm-grid-2" style="gap:12px;">
+                <div>
+                  <label class="loan-form-label">WHATSAPP PHONE (OPTIONAL)</label>
+                  <input id="editLoanPhone" type="tel" value="${escapeHtml(loan.phone || '')}" placeholder="10-digit number" class="loan-input" />
+                </div>
+                <div>
+                  <label class="loan-form-label">UPI ID / VPA (OPTIONAL)</label>
+                  <input id="editLoanUpi" value="${escapeHtml(loan.upiId || '')}" placeholder="e.g. friend@oksbi" class="loan-input" />
+                </div>
               </div>
             </div>
 
@@ -3283,6 +3313,7 @@ function openEditLoanModal(loan, onSaveCallback) {
     const dueDate = document.getElementById('editLoanDueDate')?.value || loan.dueDate || '';
     const note = (document.getElementById('editLoanNote')?.value || '').trim();
     const phone = (document.getElementById('editLoanPhone')?.value || '').trim();
+    const upiId = (document.getElementById('editLoanUpi')?.value || '').trim();
     const category = document.getElementById('editLoanCategory')?.value || 'Loan';
     const recurrence = document.getElementById('editLoanRecurrence')?.value || 'None';
     const collected = document.getElementById('editLoanCollected')?.checked || false;
@@ -3298,6 +3329,7 @@ function openEditLoanModal(loan, onSaveCallback) {
       dueDate: dueDate,
       note: note,
       phone: phone,
+      upiId: upiId,
       category: category,
       recurrence: recurrence,
       collected: collected,
@@ -4397,14 +4429,65 @@ window.openPayEmiModal = function (loanId) {
   };
 };
 
-// Friendly WhatsApp payment reminder for personal Given loans
+// Friendly WhatsApp message for personal loans (reminder for lent, update for borrowed)
 window.sendLoanWhatsAppReminder = function (loanId) {
   const loan = (state.loans || []).find(l => String(l.id) === String(loanId));
   if (!loan) return;
   const fin = getLoanFinancialDetails(loan);
   const dueStr = loan.dueDate ? ` (Due: ${loan.dueDate})` : '';
-  const msg = `Hi ${loan.person || ''}, gentle reminder regarding ${fmtINR(fin.totalBalance)} balance${dueStr}${loan.note ? ' — ' + loan.note : ''}. Please share whenever convenient. Thanks!`;
+  const upiStr = loan.upiId ? ` · UPI: ${loan.upiId}` : '';
+  const msg = loan.type === 'taken'
+    ? `Hi ${loan.person || ''}, checking in on the ${fmtINR(fin.totalBalance)} I owe${dueStr}${loan.note ? ' — ' + loan.note : ''}${upiStr}. Will share shortly!`
+    : `Hi ${loan.person || ''}, gentle reminder regarding ${fmtINR(fin.totalBalance)} balance${dueStr}${loan.note ? ' — ' + loan.note : ''}${upiStr}. Please share whenever convenient. Thanks!`;
   window.open(_buildLoanWhatsAppHref(loan.phone || '', msg), '_blank', 'noopener');
+};
+
+window.openLoanUpiPayModal = function (loanId) {
+  const loan = (state.loans || []).find(l => String(l.id) === String(loanId));
+  if (!loan) return;
+  const fin = getLoanFinancialDetails(loan);
+  const bal = Number((fin.totalBalance || 0).toFixed(2));
+  const upi = (loan.upiId || '').trim();
+  if (!upi || !upi.includes('@')) {
+    if (typeof showToast === 'function') showToast('Add a valid UPI ID in Edit Loan to pay via UPI', 'info');
+    if (typeof openEditLoanModalById === 'function') openEditLoanModalById(loanId);
+    return;
+  }
+  const upiUri = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(loan.person || 'Contact')}&am=${encodeURIComponent(String(bal))}&cu=INR&tn=${encodeURIComponent(loan.note || 'Loan Repayment')}`;
+  const qrSvg = window.LM_QRCode?.generateSVG ? window.LM_QRCode.generateSVG(upiUri, { size: 196 }) : '';
+  const existing = document.getElementById('lm-loan-upi-modal');
+  if (existing) existing.remove();
+  const modal = document.createElement('div');
+  modal.id = 'lm-loan-upi-modal';
+  modal.className = 'modal-overlay show';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.72);backdrop-filter:blur(6px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;';
+  modal.innerHTML = `
+    <div class="modal loan-modal-box" style="max-width:400px;">
+      <div class="loan-modal-header">
+        <div class="loan-modal-header-icon">⚡</div>
+        <div class="loan-modal-header-text">
+          <h3 class="loan-modal-title">Pay ${escapeHtml(loan.person || 'Lender')} via UPI</h3>
+          <p class="loan-modal-subtitle">${escapeHtml(upi)}</p>
+        </div>
+        <button type="button" id="lmLoanUpiClose" class="loan-modal-close-btn">×</button>
+      </div>
+      <div class="modal-body loan-modal-body" style="text-align:center;">
+        <div style="font-size:22px;font-weight:800;font-family:var(--font-m);color:var(--teal);margin-bottom:10px;">${fmtINR(bal)}</div>
+        ${qrSvg ? `<div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;margin-bottom:12px;">${qrSvg}</div>` : ''}
+        <div class="loan-modal-footer" style="justify-content:center;">
+          <a href="${escapeHtml(upiUri)}" class="loan-btn-submit" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">⚡ Open UPI App</a>
+          <button type="button" id="lmLoanUpiDone" class="loan-btn-cancel">Close</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  const closeUpi = () => modal.remove();
+  const cBtn = document.getElementById('lmLoanUpiClose');
+  const dBtn = document.getElementById('lmLoanUpiDone');
+  if (cBtn) cBtn.onclick = closeUpi;
+  if (dBtn) dBtn.onclick = closeUpi;
+  modal.onclick = (e) => { if (e.target === modal) closeUpi(); };
 };
 
 // Undo / Delete a logged EMI Payment from emiHistory
