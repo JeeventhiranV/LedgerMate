@@ -6817,3 +6817,244 @@ body.privacy-shield-active [data-privacy-blur]:hover {
     padding: 5px 8px;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════
+   LOANS & EMIS: END-USER UX, MOBILE COMFORT & LIGHT THEME SUPPORT
+   ══════════════════════════════════════════════════════════════ */
+.loan-welcome-guide {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 18px;
+}
+.loan-guide-head {
+  text-align: center;
+  margin-bottom: 16px;
+}
+.loan-guide-head h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.loan-guide-head p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.loan-guide-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.loan-guide-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.loan-guide-ico {
+  font-size: 26px;
+  line-height: 1;
+}
+.loan-guide-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.loan-guide-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-3);
+  flex: 1;
+  margin-bottom: 4px;
+}
+
+.compact-loan-quick {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.loan-quick-pill {
+  border: none;
+  border-radius: 8px;
+  padding: 6px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+.loan-quick-pill.collect {
+  background: rgba(16, 185, 129, 0.16);
+  color: var(--emerald);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.loan-quick-pill.pay {
+  background: rgba(59, 130, 246, 0.16);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+}
+.loan-quick-pill.neutral {
+  background: var(--bg3);
+  color: var(--text-2);
+  border: 1px solid var(--border);
+}
+.loan-quick-pill:hover {
+  filter: brightness(1.08);
+}
+
+.loan-person-mobile-cards {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+.loan-person-mob-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.loan-person-mob-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+}
+.loan-person-mob-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.loan-more-details {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.loan-more-summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  user-select: none;
+}
+.loan-more-body {
+  margin-top: 12px;
+}
+
+.loan-schedule-modal,
+.lm-prepay-card {
+  background: var(--bg2, var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  max-width: 660px;
+  width: 100%;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.lm-prepay-card {
+  max-width: 540px;
+}
+.loan-schedule-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.loan-schedule-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg3);
+  overflow-x: auto;
+}
+.loan-schedule-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 18px;
+}
+.loan-schedule-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: var(--text);
+}
+.loan-schedule-table thead tr {
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  color: var(--text-3);
+}
+.loan-schedule-table th,
+.loan-schedule-table td {
+  padding: 7px 6px;
+}
+.loan-schedule-table tbody tr {
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-family: var(--font-m, monospace);
+}
+.loan-emi-hist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+
+body.light-mode .loan-quick-pill.pay {
+  color: #1d4ed8;
+}
+
+@media (max-width: 640px) {
+  .loan-guide-cards {
+    grid-template-columns: 1fr;
+  }
+  .loan-person-desktop-wrap {
+    display: none;
+  }
+  .loan-person-mobile-cards {
+    display: flex;
+  }
+  .compact-loan-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .compact-loan-center {
+    order: 4;
+    width: 100%;
+  }
+  .emi-card-actions {
+    gap: 8px;
+  }
+  .emi-act-btn {
+    min-height: 36px;
+    padding: 6px 11px;
+    font-size: 12px;
+  }
+  .loan-command-actions .lm-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

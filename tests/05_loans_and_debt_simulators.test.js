@@ -263,5 +263,136 @@ require(path.resolve(ROOT, 'src/scripts/Modules/MonteCarloFIRE.js'));
     assert.strictEqual(deletedIds.length, 1);
   });
 
+  await suite.it('Loan UX & Bug Fixes: Empty guide, Mobile By-Person cards, Prefill, EMI Undo, Reopen guard & CSV bridge', async () => {
+    const deleted = [];
+    const savedPuts = [];
+    const toasts = [];
+    global.put = async (store, obj) => { savedPuts.push({ store, obj }); return obj.id || 1; };
+    global.del = async (store, id) => { deleted.push({ store, id }); };
+    global.showToast = (msg, kind) => { toasts.push({ msg, kind }); };
+    global.autoBackup = () => {};
+    global.renderAll = () => {};
+    global.nowISO1 = () => '2026-12-20T10:00:00';
+    global.ensureDropdownKey = (k) => { if (!global.state.dropdowns[k]) global.state.dropdowns[k] = []; };
+    global.confirm = () => true;
+
+    const container = document.createElement('div');
+    container.id = 'loansOverview';
+
+    // 1. Empty state welcome guide
+    global.state = {
+      dropdowns: { accounts: ['Cash', 'HDFC'], persons: ['Asha'], categories: [], recurrences: ['None'], loanCategories: [] },
+      investments: [],
+      credit_cards: [],
+      loans: [],
+      emi_loans: [],
+      transactions: []
+    };
+    window._loanMainTab = 'overview';
+    window.renderWealthLoans(container);
+    assert(container.innerHTML.includes('loan-welcome-guide'), 'Empty overview must render friendly 2-card loan guide');
+
+    // 2. Mobile By-Person cards + plain-English Compact labels
+    global.state.loans = [
+      { id: 'ln_1', type: 'given', person: 'Rahul', phone: '9876543210', amount: 5000, interestRate: 0, startDate: '2026-12-01', dueDate: '2026-12-30', repayments: [] }
+    ];
+    window._loanMainTab = 'personal';
+    window._loanViewMode = 'cards';
+    window.renderWealthLoans(container);
+    assert(container.innerHTML.includes('To collect'), 'Compact card must explain direction in plain language');
+    assert(container.innerHTML.includes('Collect'), 'Quick Collect pill must appear directly on active given loan');
+
+    window._loanViewMode = 'people';
+    window.renderWealthLoans(container);
+    assert(container.innerHTML.includes('loan-person-mobile-cards'), 'By Person view must include mobile cards');
+    assert(container.innerHTML.includes('Rahul'), 'By Person mobile card must include Rahul');
+
+    // 3. openAddLoanModal(prefill) wires all prefill values into rendered HTML
+    const globalModalsEl = document.createElement('div');
+    globalModalsEl.id = 'globalModals';
+    document.body.appendChild(globalModalsEl);
+    window.openAddLoanModal({
+      type: 'taken',
+      person: 'Vikram',
+      amount: 7500,
+      interestRate: 10,
+      note: 'Medical help',
+      phone: '9123456789'
+    });
+    assert(globalModalsEl.innerHTML.includes('id="loanTypePopup" value="taken"'), 'Prefill type must populate hidden input');
+    assert(globalModalsEl.innerHTML.includes('value="7500"'), 'Prefill amount must populate input');
+    assert(globalModalsEl.innerHTML.includes('value="10"'), 'Prefill interestRate must populate input');
+    assert(globalModalsEl.innerHTML.includes('value="Medical help"'), 'Prefill note must populate input');
+    assert(globalModalsEl.innerHTML.includes('value="9123456789"'), 'Prefill phone must populate input');
+    assert(globalModalsEl.innerHTML.includes('loan-contact-chip active" data-person="Vikram"'), 'Prefilled person chip must be active');
+    globalModalsEl.innerHTML = '';
+
+    // 4. EMI Schedule modal (theme-aware + Paid EMIs undo) & Prepayment presets
+    global.state.emi_loans = [
+      {
+        id: 88,
+        name: 'Car Loan',
+        type: 'Car Loan',
+        outstanding: 200000,
+        principal: 300000,
+        interestRate: 9,
+        tenureMonths: 24,
+        monthlyEmi: 9137,
+        emiHistory: [
+          { id: 'emi_1', date: '2026-12-01', amount: 9137, principalPaid: 7500, interestPaid: 1637, account: 'HDFC', linkedTxId: 'tx_emi_1' }
+        ]
+      }
+    ];
+    global.state.transactions = [{ id: 'tx_emi_1', amount: 9137 }];
+
+    window.openLoanScheduleModal(88, 'history');
+    const schedModal = document.getElementById('lm-loan-sched-modal');
+    assert(schedModal && schedModal.innerHTML.includes('loan-schedule-modal'), 'Schedule modal must use theme-aware class');
+    assert(!schedModal.innerHTML.includes('#0c1026'), 'Schedule modal must not hardcode dark-only #0c1026 background');
+    assert(schedModal.innerHTML.includes('Undo'), 'Schedule modal must render Paid EMI Undo action');
+
+    await window.deleteEmiPayment(88, 'emi_1');
+    assert.strictEqual(global.state.emi_loans[0].outstanding, 207500, 'Undoing EMI must restore principalPaid to outstanding');
+    assert.strictEqual(global.state.emi_loans[0].tenureMonths, 25, 'Undoing EMI must restore tenureMonths');
+    assert.strictEqual(global.state.emi_loans[0].emiHistory.length, 0, 'Undoing EMI must remove history entry');
+    assert.strictEqual(global.state.transactions.length, 0, 'Undoing EMI must remove linked transaction');
+    assert(deleted.some(d => d.store === 'transactions' && d.id === 'tx_emi_1'), 'Undoing EMI must delete tx from store');
+    document.getElementById('lm-loan-sched-modal')?.remove();
+
+    window.openLoanPrepaymentModal(88);
+    const prepayModal = document.getElementById('lm-prepay-modal');
+    const presetMatches = prepayModal ? (prepayModal.innerHTML.match(/data-prepay-amt=/g) || []) : [];
+    assert.strictEqual(presetMatches.length, 4, 'Prepayment modal must offer 4 quick preset buttons');
+    assert(!prepayModal.innerHTML.includes('#151922'), 'Prepayment modal must not hardcode dark-only background');
+    prepayModal.remove();
+
+    // 5. deleteLiability cleans up linked EMI transactions too
+    global.state.emi_loans[0].emiHistory = [{ id: 'emi_2', linkedTxId: 'tx_emi_2' }];
+    global.state.transactions = [{ id: 'tx_emi_2', amount: 9137 }];
+    await window.deleteLiability(88);
+    assert.strictEqual(global.state.emi_loans.length, 0);
+    assert.strictEqual(global.state.transactions.length, 0, 'Deleting EMI loan must clean up linked EMI transactions');
+    assert(deleted.some(d => d.store === 'transactions' && d.id === 'tx_emi_2'));
+
+    // 6. reopenLoanById detects full repayments and avoids misleading active toast
+    global.state.loans = [
+      { id: 'ln_paid', type: 'given', person: 'Kiran', amount: 1000, interestRate: 0, collected: true, startDate: '2026-12-01', repayments: [{ id: 'rp1', amount: 1000 }] }
+    ];
+    toasts.length = 0;
+    await window.reopenLoanById('ln_paid');
+    assert(toasts[0].msg.includes('History'), 'Reopen must explain when repayments already cover full balance');
+
+    // 7. exportLoansCSV uses AndroidBridge when present
+    let exportedFile = null;
+    global.arrayToCSV = (rows) => rows.map(r => Object.values(r).join(',')).join('\n');
+    window.AndroidBridge = {
+      saveExportFile: (name, mime, content) => { exportedFile = { name, mime, content }; }
+    };
+    window.exportLoansCSV();
+    assert(exportedFile && exportedFile.name.endsWith('.csv') && exportedFile.content.includes('Kiran'), 'exportLoansCSV must invoke AndroidBridge.saveExportFile');
+    delete window.AndroidBridge;
+    delete global.arrayToCSV;
+  });
+
   suite.summary();
 })();

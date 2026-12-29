@@ -1220,6 +1220,10 @@ function _buildEmiCardHtml(el, metricsTotalDebt) {
 
   const sharePct = metricsTotalDebt > 0 ? Math.round((out / metricsTotalDebt) * 100) : 0;
   const monthlyIntEst = Number(((out * (rate / 100)) / 12).toFixed(0));
+  const emiPaidCount = Array.isArray(el.emiHistory) ? el.emiHistory.length : 0;
+  const tenureFriendly = tenure > 0
+    ? (tenure >= 12 ? `${Math.floor(tenure / 12)}y${tenure % 12 ? ` ${tenure % 12}m` : ''} (${tenure} mo)` : `${tenure} mo`)
+    : '—';
 
   return `
     <div class="emi-enterprise-card ${out <= 0 ? 'settled' : ''}">
@@ -1237,13 +1241,13 @@ function _buildEmiCardHtml(el, metricsTotalDebt) {
         </div>
         <div style="text-align:right;flex-shrink:0;">
           <div class="emi-card-bal" style="color:${out <= 0 ? 'var(--emerald)' : 'var(--rose)'};">${fmtINR(out)}</div>
-          <div class="emi-card-share">${out > 0 && sharePct > 0 ? `${sharePct}% of debt` : (out <= 0 ? 'Closed' : 'Outstanding')}</div>
+          <div class="emi-card-share">${out > 0 && sharePct > 0 ? `${sharePct}% of total debt` : (out <= 0 ? 'Closed ✓' : 'Amount left')}</div>
         </div>
       </div>
 
       <div class="emi-progress-block">
         <div class="emi-progress-meta">
-          <span>Paid ${fmtINR(paidOff)} of ${fmtINR(orig)}</span>
+          <span>Paid off ${fmtINR(paidOff)} of ${fmtINR(orig)}</span>
           <span style="font-weight:700;color:var(--teal);">${paidPct}% cleared</span>
         </div>
         <div class="emi-progress-track">
@@ -1257,12 +1261,12 @@ function _buildEmiCardHtml(el, metricsTotalDebt) {
           <span class="emi-m-val">${emi > 0 ? fmtINR(emi) : '—'}</span>
         </div>
         <div>
-          <span class="emi-m-lbl">Interest</span>
+          <span class="emi-m-lbl">Interest Rate</span>
           <span class="emi-m-val">${rate}% <small style="color:var(--text-3);">(~${fmtINR(monthlyIntEst)}/mo)</small></span>
         </div>
         <div>
-          <span class="emi-m-lbl">Tenure</span>
-          <span class="emi-m-val">${tenure > 0 ? tenure + ' mo' : '—'}</span>
+          <span class="emi-m-lbl">Time Left</span>
+          <span class="emi-m-val">${tenureFriendly}</span>
         </div>
         <div style="display:flex;align-items:center;justify-content:flex-end;">
           ${duePillHtml}
@@ -1271,13 +1275,20 @@ function _buildEmiCardHtml(el, metricsTotalDebt) {
 
       <div class="emi-card-actions">
         ${out > 0 ? `<button type="button" class="emi-act-btn emi-act-pay" onclick="openPayEmiModal('${escapeHtml(String(el.id))}')">💳 Pay EMI</button>` : ''}
-        <button type="button" class="emi-act-btn" onclick="openLoanScheduleModal('${escapeHtml(String(el.id))}')">📅 Schedule</button>
-        ${out > 0 ? `<button type="button" class="emi-act-btn" onclick="openLoanPrepaymentModal('${escapeHtml(String(el.id))}')">🧮 Prepay</button>` : ''}
+        <button type="button" class="emi-act-btn" onclick="openLoanScheduleModal('${escapeHtml(String(el.id))}')">📅 Schedule${emiPaidCount > 0 ? ` (${emiPaidCount})` : ''}</button>
+        ${out > 0 ? `<button type="button" class="emi-act-btn" onclick="openLoanPrepaymentModal('${escapeHtml(String(el.id))}')">🧮 Save Interest</button>` : ''}
         <button type="button" class="emi-act-btn" onclick="openEditLiabilityModal('${escapeHtml(String(el.id))}')">✏️ Edit</button>
         <button type="button" class="emi-act-btn emi-act-del" onclick="deleteLiability('${escapeHtml(String(el.id))}')" title="Delete EMI Loan">🗑️</button>
       </div>
     </div>
   `;
+}
+
+function _buildLoanWhatsAppHref(phone, message) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  const normalized = digits.length === 10 ? `91${digits}` : (digits.length > 10 && digits.length <= 15 ? digits : '');
+  const encoded = encodeURIComponent(message);
+  return normalized ? `https://wa.me/${normalized}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
 
 function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMode) {
@@ -1371,7 +1382,7 @@ function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMod
               <div class="compact-loan-meta">
                 <div class="compact-loan-name-row">
                   <span class="compact-loan-name">${escapeHtml(l.person || 'Unknown')}</span>
-                  <span class="loan-badge ${isGiven ? 'badge-given' : 'badge-taken'}">${isGiven ? '💸 Given' : '📥 Taken'}</span>
+                  <span class="loan-badge ${isGiven ? 'badge-given' : 'badge-taken'}">${isGiven ? '💸 I Lent' : '📥 I Borrowed'}</span>
                   ${fin.interestRate > 0 ? `<span class="compact-loan-int-badge">${fin.interestRate}% p.a.</span>` : ''}
                 </div>
                 <div class="compact-loan-sub">
@@ -1388,7 +1399,7 @@ function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMod
                 <div class="compact-loan-prog-bar" style="width:${progressPct}%;background:${isGiven ? 'linear-gradient(90deg, #10b981, #14b8a6)' : 'linear-gradient(90deg, #f43f5e, #fb7185)'};"></div>
               </div>
               <div class="compact-loan-prog-txt">
-                ${progressPct}% (${fmtINR(fin.totalRepaid)} / ${fmtINR(totalTarget)})
+                ${progressPct}% repaid (${fmtINR(fin.totalRepaid)} / ${fmtINR(totalTarget)})
               </div>
             </div>
 
@@ -1396,31 +1407,39 @@ function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMod
               <div class="compact-loan-bal" style="color:${fin.isSettled ? 'var(--text-3)' : (isGiven ? 'var(--emerald)' : 'var(--rose)')};">
                 ${fmtINR(fin.totalBalance)}
               </div>
-              <div class="compact-loan-status">${dueStatusHtml}</div>
+              <div class="compact-loan-status">
+                ${fin.isSettled ? dueStatusHtml : `<span style="color:var(--text-3);">${isGiven ? 'To collect' : 'To pay'}</span> · ${dueStatusHtml}`}
+              </div>
             </div>
 
-            <span class="compact-loan-chevron ${isExpanded ? 'expanded' : ''}">❯</span>
+            ${!fin.isSettled ? `
+              <div class="compact-loan-quick" onclick="event.stopPropagation()">
+                <button type="button" class="loan-quick-pill ${isGiven ? 'collect' : 'pay'}" onclick="openRepayLoanModal('${escapeHtml(String(l.id))}')" title="${isGiven ? 'Record money received' : 'Record payment made'}">${isGiven ? 'Collect' : 'Pay'}</button>
+              </div>
+            ` : ''}
+
+            <span class="compact-loan-chevron ${isExpanded ? 'expanded' : ''}" title="Tap for payment history &amp; options">❯</span>
           </div>
 
           ${isExpanded ? `
             <div class="compact-loan-drawer">
               <div class="compact-loan-stats">
                 <div class="compact-loan-stat-item">
-                  <span class="compact-loan-stat-lbl">Original Principal</span>
+                  <span class="compact-loan-stat-lbl">Loan Amount</span>
                   <span class="compact-loan-stat-val">${fmtINR(fin.principal)}</span>
                 </div>
                 <div class="compact-loan-stat-item">
-                  <span class="compact-loan-stat-lbl">Accrued Interest</span>
+                  <span class="compact-loan-stat-lbl">Interest Added</span>
                   <span class="compact-loan-stat-val ${fin.accruedInterest > 0 ? 'gold' : ''}">
-                    ${fin.accruedInterest > 0 ? `+${fmtINR(fin.accruedInterest)} (${fin.interestRate}%)` : '₹0 (0%)'}
+                    ${fin.accruedInterest > 0 ? `+${fmtINR(fin.accruedInterest)} (${fin.interestRate}%)` : '₹0 (No interest)'}
                   </span>
                 </div>
                 <div class="compact-loan-stat-item">
-                  <span class="compact-loan-stat-lbl">Unpaid Prin. / Int.</span>
-                  <span class="compact-loan-stat-val">${fmtINR(fin.remainingPrincipal)} / ${fmtINR(fin.unpaidInterest)}</span>
+                  <span class="compact-loan-stat-lbl">Remaining Balance</span>
+                  <span class="compact-loan-stat-val">${fmtINR(fin.remainingPrincipal)}${fin.unpaidInterest > 0 ? ` + ${fmtINR(fin.unpaidInterest)} int.` : ''}</span>
                 </div>
                 <div class="compact-loan-stat-item">
-                  <span class="compact-loan-stat-lbl">Total Repaid</span>
+                  <span class="compact-loan-stat-lbl">Already Repaid</span>
                   <span class="compact-loan-stat-val" style="color:var(--emerald);">${fmtINR(fin.totalRepaid)}</span>
                 </div>
               </div>
@@ -1433,8 +1452,8 @@ function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMod
 
               <div style="margin-bottom:12px;">
                 <div style="font-size:11px;font-weight:700;color:var(--text-3);text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
-                  <span>📜 Repayment Ledger</span>
-                  <span>${fin.repaymentsCount} entry(ies)</span>
+                  <span>📜 Payment History</span>
+                  <span>${fin.repaymentsCount} payment${fin.repaymentsCount === 1 ? '' : 's'}</span>
                 </div>
                 <div class="loan-history-list" style="background:var(--bg3);border-radius:8px;padding:8px 10px;max-height:160px;overflow-y:auto;border:1px solid var(--border);">
                   ${repaymentsHtml}
@@ -1445,12 +1464,12 @@ function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMod
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   ${!fin.isSettled ? `
                     <button onclick="openRepayLoanModal('${escapeHtml(String(l.id))}')" style="background:${isGiven ? 'var(--emerald)' : '#3b82f6'};color:#000;border:none;border-radius:8px;padding:6px 14px;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
-                      💳 ${isGiven ? 'Collect / Repay' : 'Make Payment'}
+                      💳 ${isGiven ? 'Record Collection' : 'Record Payment'}
                     </button>
-                    ${isGiven ? `<button onclick="sendLoanWhatsAppReminder('${escapeHtml(String(l.id))}')" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.35);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;" title="Send friendly WhatsApp reminder">📲 Remind</button>` : ''}
+                    ${isGiven ? `<button onclick="sendLoanWhatsAppReminder('${escapeHtml(String(l.id))}')" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.35);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;" title="Send friendly WhatsApp reminder">📲 WhatsApp Remind</button>` : ''}
                   ` : `
                     <button onclick="reopenLoanById('${escapeHtml(String(l.id))}')" style="background:var(--bg3);color:var(--text-2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">
-                      🔄 Reopen
+                      🔄 Reopen Loan
                     </button>
                   `}
                   <button onclick="openEditLoanModalById('${escapeHtml(String(l.id))}')" style="background:var(--bg3);color:var(--text-2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">
@@ -1493,7 +1512,7 @@ function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMod
   }
   personEntries.sort((a, b) => (b[1].given + b[1].taken) - (a[1].given + a[1].taken));
 
-  const personRows = personEntries.map(([person, d]) => {
+  const personViewData = personEntries.map(([person, d]) => {
     const net = d.given - d.taken;
     const netColor2 = net > 0 ? 'var(--emerald)' : net < 0 ? 'var(--rose)' : 'var(--text-3)';
     const netLabel2 = net > 0 ? `You get ${fmtINR(net)}` : net < 0 ? `You owe ${fmtINR(Math.abs(net))}` : 'Settled';
@@ -1530,7 +1549,10 @@ function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMod
     }).join('');
 
     const cleanPersonId = person.replace(/[^a-zA-Z0-9]/g, '_');
-    return `
+    return { person, d, net, netColor2, netLabel2, overdueCount, personLoanDetails, cleanPersonId };
+  });
+
+  const personRows = personViewData.map(({ person, d, net, netColor2, netLabel2, overdueCount, personLoanDetails, cleanPersonId }) => `
       <tr style="cursor:pointer;" onclick="togglePersonLoans('person_${cleanPersonId}')">
         <td>
           <div style="display:flex;align-items:center;gap:10px;">
@@ -1568,23 +1590,52 @@ function _buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMod
           </div>
         </td>
       </tr>
-    `;
-  }).join('');
+    `).join('');
+
+  const personMobileCards = personViewData.map(({ person, d, net, netColor2, netLabel2, overdueCount, personLoanDetails, cleanPersonId }) => `
+    <div class="loan-person-mob-card">
+      <div class="loan-person-mob-head" onclick="togglePersonLoans('mob_person_${cleanPersonId}')">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <div class="compact-loan-avatar ${net >= 0 ? 'given' : 'taken'}">${escapeHtml(person.charAt(0).toUpperCase())}</div>
+          <div style="min-width:0;">
+            <div style="font-weight:700;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(person)}</div>
+            <div style="font-size:11px;color:var(--text-3);">${d.loans.length} loan${d.loans.length !== 1 ? 's' : ''}${overdueCount ? ` · <span style="color:var(--rose);font-weight:700;">${overdueCount} overdue</span>` : ''}</div>
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div style="font-family:var(--font-m);font-weight:800;font-size:13.5px;color:${netColor2};">${netLabel2}</div>
+          <div style="font-size:10.5px;color:var(--text-3);">
+            ${d.given > 0 ? `Lent ${fmtINR(d.given)}` : ''}${d.given > 0 && d.taken > 0 ? ' · ' : ''}${d.taken > 0 ? `Owe ${fmtINR(d.taken)}` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="loan-person-mob-actions">
+        ${net !== 0 ? `<button type="button" onclick="sendPersonNetWhatsApp('${escapeHtml(person)}', ${d.given}, ${d.taken})" class="loan-quick-pill collect">📲 Share Summary</button>` : '<span></span>'}
+        <button type="button" onclick="togglePersonLoans('mob_person_${cleanPersonId}')" class="loan-quick-pill neutral">View Loans <span id="mob_person_${cleanPersonId}_icon">▼</span></button>
+      </div>
+      <div id="mob_person_${cleanPersonId}" style="display:none;border-top:1px solid var(--border);margin-top:8px;padding-top:6px;">
+        ${personLoanDetails || '<div style="font-size:12px;color:var(--text-3);padding:6px 0;">No loans for this person</div>'}
+      </div>
+    </div>
+  `).join('');
 
   return `
-    <div class="tx-card" style="overflow-x:auto;">
+    <div class="tx-card loan-person-desktop-wrap" style="overflow-x:auto;">
       <table class="wealth-table">
         <thead>
           <tr>
             <th>PERSON</th>
-            <th style="color:var(--emerald);">GIVEN (OUTSTANDING)</th>
-            <th style="color:var(--rose);">TAKEN (OUTSTANDING)</th>
-            <th>NET POSITION</th>
+            <th style="color:var(--emerald);">YOU GET BACK (LENT)</th>
+            <th style="color:var(--rose);">YOU OWE (BORROWED)</th>
+            <th>NET BALANCE</th>
             <th></th>
           </tr>
         </thead>
         <tbody id="loanPersonBody">${personRows || '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--text-3);">No person records found</td></tr>'}</tbody>
       </table>
+    </div>
+    <div class="loan-person-mobile-cards">
+      ${personMobileCards || '<div class="tx-card" style="text-align:center;padding:20px;color:var(--text-3);">No person records found</div>'}
     </div>
   `;
 }
@@ -1671,7 +1722,7 @@ function renderWealthLoans(container) {
   const settledCount = loans.filter(l => getLoanFinancialDetails(l).isSettled).length;
 
   const netColor = pm.netBorrowingPosition >= 0 ? 'var(--emerald)' : 'var(--rose)';
-  const netLabel = pm.netBorrowingPosition > 0 ? 'Net Creditor' : pm.netBorrowingPosition < 0 ? 'Net Borrower' : 'Balanced';
+  const netLabel = pm.netBorrowingPosition > 0 ? 'You get more' : pm.netBorrowingPosition < 0 ? 'You owe more' : 'All even';
   const collectedPct = s.totalGiven > 0 ? Math.round((s.collectedGiven / s.totalGiven) * 100) : 0;
   const urgentCount = s.overdue.length + pm.dueSoonEmis.length;
 
@@ -1681,14 +1732,14 @@ function renderWealthLoans(container) {
       <div class="loan-workspace-tabs" role="tablist">
         <button type="button" class="loan-ws-tab ${activeMainTab === 'overview' ? 'active' : ''}" onclick="setLoanMainTab('overview')">${_wIco('analytics', '📊')}<span>Overview</span></button>
         <button type="button" class="loan-ws-tab ${activeMainTab === 'emi' ? 'active' : ''}" onclick="setLoanMainTab('emi')">${_wIco('landmark', '🏦')}<span>Bank &amp; EMI (${emiLoans.length})</span></button>
-        <button type="button" class="loan-ws-tab ${activeMainTab === 'personal' ? 'active' : ''}" onclick="setLoanMainTab('personal')">${_wIco('loans', '🤝')}<span>Personal (${loans.length})</span></button>
-        <button type="button" class="loan-ws-tab ${activeMainTab === 'calculators' ? 'active' : ''}" onclick="setLoanMainTab('calculators')">${_wIco('calculator', '🧮')}<span>Calculators</span></button>
+        <button type="button" class="loan-ws-tab ${activeMainTab === 'personal' ? 'active' : ''}" onclick="setLoanMainTab('personal')">${_wIco('loans', '🤝')}<span>Friends &amp; Personal (${loans.length})</span></button>
+        <button type="button" class="loan-ws-tab ${activeMainTab === 'calculators' ? 'active' : ''}" onclick="setLoanMainTab('calculators')">${_wIco('calculator', '🧮')}<span>EMI Tools</span></button>
       </div>
       <div class="loan-command-actions">
-        <button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 12px;font-size:12px;" onclick="openAddLiabilityModal()">${_wIco('landmark', '🏦')}<span>+ EMI Loan</span></button>
-        <button type="button" class="lm-btn lm-btn-primary" style="padding:7px 12px;font-size:12px;" onclick="openAddLoanModal()">${_wIco('loans', '🤝')}<span>+ Personal Loan</span></button>
-        ${window.LM_DebtOptimizer ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;color:#00f0ff;border-color:rgba(0,240,255,0.35);" onclick="window.LM_DebtOptimizer.showModal()">${_wIco('compass', '🎯')}<span>Optimizer</span></button>` : ''}
-        ${(loans.length + emiLoans.length) > 0 ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;" onclick="exportLoansCSV()" title="Export Loans to CSV">${_wIco('download', '📥')}<span>CSV</span></button>` : ''}
+        <button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 12px;font-size:12px;" onclick="openAddLiabilityModal()">${_wIco('landmark', '🏦')}<span>+ Bank EMI</span></button>
+        <button type="button" class="lm-btn lm-btn-primary" style="padding:7px 12px;font-size:12px;" onclick="openAddLoanModal()">${_wIco('loans', '🤝')}<span>+ Friend Loan</span></button>
+        ${window.LM_DebtOptimizer ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;color:#00f0ff;border-color:rgba(0,240,255,0.35);" onclick="window.LM_DebtOptimizer.showModal()">${_wIco('compass', '🎯')}<span>Payoff Plan</span></button>` : ''}
+        ${(loans.length + emiLoans.length) > 0 ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;" onclick="exportLoansCSV()" title="Download loans summary as CSV">${_wIco('download', '📥')}<span>Export CSV</span></button>` : ''}
       </div>
     </div>`;
 
@@ -1700,34 +1751,34 @@ function renderWealthLoans(container) {
           ${pm.totalMonthlyEmi > 0 ? `<span style="color:var(--rose);">${fmtINR(pm.totalMonthlyEmi)}/mo</span>` : ''}
         </div>
         <div style="color:var(--rose);font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${fmtINR(pm.totalDebtLiability)}</div>
-        <div style="font-size:10.5px;color:var(--text-3);">Bank EMI: ${fmtINR(pm.totalEmiOutstanding)} · Personal: ${fmtINR(s.takenOut)}</div>
+        <div style="font-size:10.5px;color:var(--text-3);">Money you owe · EMI ${fmtINR(pm.totalEmiOutstanding)} + Borrowed ${fmtINR(s.takenOut)}</div>
       </div>
 
       <div class="kpi-card emerald" style="border-radius:12px;padding:11px 14px;background:var(--surface);border:1px solid var(--border);">
         <div style="font-size:10.5px;font-weight:700;color:var(--text-3);display:flex;justify-content:space-between;gap:4px;">
-          <span>💸 RECEIVABLES (GIVEN)</span>
-          <span style="color:var(--emerald);">${collectedPct}% collected</span>
+          <span>💸 MONEY TO COLLECT</span>
+          <span style="color:var(--emerald);">${collectedPct}% received</span>
         </div>
         <div style="color:var(--emerald);font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${fmtINR(pm.totalReceivable)}</div>
-        <div style="font-size:10.5px;color:var(--text-3);">Principal: ${fmtINR(s.totalGiven)}${s.totalInterestGiven > 0 ? ` · +${fmtINR(s.totalInterestGiven)} Int` : ''}</div>
+        <div style="font-size:10.5px;color:var(--text-3);">Lent out: ${fmtINR(s.totalGiven)}${s.totalInterestGiven > 0 ? ` · +${fmtINR(s.totalInterestGiven)} Int` : ''}</div>
       </div>
 
       <div class="kpi-card teal" style="border-radius:12px;padding:11px 14px;background:var(--surface);border:1px solid var(--border);">
         <div style="font-size:10.5px;font-weight:700;color:var(--text-3);display:flex;justify-content:space-between;gap:4px;">
-          <span>⚖️ NET POSITION</span>
+          <span>⚖️ NET LOAN BALANCE</span>
           <span style="color:${netColor};">${netLabel}</span>
         </div>
         <div style="color:${netColor};font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${pm.netBorrowingPosition >= 0 ? '+' : ''}${fmtINR(pm.netBorrowingPosition)}</div>
-        <div style="font-size:10.5px;color:var(--text-3);">${pm.weightedAvgRate > 0 ? `Weighted Cost: ${pm.weightedAvgRate}% p.a.` : 'Debt-to-Receivable net'}</div>
+        <div style="font-size:10.5px;color:var(--text-3);">${pm.weightedAvgRate > 0 ? `Avg loan rate: ${pm.weightedAvgRate}% p.a.` : 'What you get minus what you owe'}</div>
       </div>
 
       <div class="kpi-card ${urgentCount > 0 ? 'gold' : ''}" style="border-radius:12px;padding:11px 14px;background:var(--surface);border:1px solid var(--border);">
         <div style="font-size:10.5px;font-weight:700;color:var(--text-3);display:flex;justify-content:space-between;gap:4px;">
-          <span>🔔 DUES &amp; OVERDUE</span>
-          <span style="color:${urgentCount > 0 ? 'var(--gold)' : 'var(--emerald)'};">${urgentCount > 0 ? `${urgentCount} alert${urgentCount === 1 ? '' : 's'}` : 'All clear'}</span>
+          <span>🔔 DUES &amp; REMINDERS</span>
+          <span style="color:${urgentCount > 0 ? 'var(--gold)' : 'var(--emerald)'};">${urgentCount > 0 ? `${urgentCount} need action` : 'All on track'}</span>
         </div>
         <div style="color:${s.overdue.length > 0 ? 'var(--rose)' : 'var(--text)'};font-size:clamp(16px,2vw,20px);font-weight:800;margin:3px 0;font-family:var(--font-m);">${s.overdue.length} overdue · ${pm.dueSoonEmis.length} due ≤7d</div>
-        <div style="font-size:10.5px;color:var(--text-3);">${emiLoans.length} EMI · ${loans.length} Personal tracked</div>
+        <div style="font-size:10.5px;color:var(--text-3);">${emiLoans.length} Bank EMI · ${loans.length} Friend/Personal</div>
       </div>
     </div>`;
 
@@ -1747,41 +1798,63 @@ function renderWealthLoans(container) {
   const emiCardsSection = `
     <div id="emiLoansSection" style="margin-bottom:18px;">
       <div class="section-heading" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-        <div class="section-title"><span class="dot" style="background:#38bdf8;"></span>🏦 Formal &amp; Bank EMI Loans (${emiLoans.length})${pm.totalEmiOutstanding > 0 ? ` · <span style="color:var(--rose);font-family:var(--font-m);">${fmtINR(pm.totalEmiOutstanding)}</span>` : ''}</div>
-        <button type="button" class="section-action" onclick="openAddLiabilityModal()" style="padding:5px 12px;">+ Add EMI Loan</button>
+        <div class="section-title"><span class="dot" style="background:#38bdf8;"></span>🏦 Bank &amp; EMI Loans (${emiLoans.length})${pm.totalEmiOutstanding > 0 ? ` · <span style="color:var(--rose);font-family:var(--font-m);">${fmtINR(pm.totalEmiOutstanding)}</span>` : ''}</div>
+        <button type="button" class="section-action" onclick="openAddLiabilityModal()" style="padding:5px 12px;">+ Add Bank EMI</button>
       </div>
       ${emiLoans.length > 0
         ? `<div id="emiLoansList" class="emi-cards-grid">${emiLoans.map(el => _buildEmiCardHtml(el, pm.totalDebtLiability)).join('')}</div>`
-        : `<div class="tx-card" style="padding:18px;text-align:center;color:var(--text-3);font-size:12.5px;">No Home, Auto, or Bank EMI loans tracked yet. Add one to track monthly Principal vs Interest splits, full amortization schedules &amp; prepayment savings.</div>`}
+        : `<div class="tx-card" style="padding:18px;text-align:center;color:var(--text-3);font-size:12.5px;">No bank EMIs added yet. Add a Home, Car, Education, or Personal loan to track monthly payments &amp; interest savings.</div>`}
     </div>`;
 
   const personalHeaderControls = `
     <div class="section-heading" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-      <div class="section-title"><span class="dot" style="background:var(--emerald);"></span>🤝 Personal &amp; P2P Loans (${loans.length})</div>
-      <button type="button" class="section-action" onclick="openAddLoanModal()" style="padding:5px 12px;">+ Add Personal Loan</button>
+      <div class="section-title"><span class="dot" style="background:var(--emerald);"></span>🤝 Friends &amp; Personal Loans (${loans.length})</div>
+      <button type="button" class="section-action" onclick="openAddLoanModal()" style="padding:5px 12px;">+ Add Friend Loan</button>
     </div>
     <div class="loan-nav-bar" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
       <div class="loan-subtabs-scroll" style="display:flex;align-items:center;gap:6px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px;max-width:100%;-webkit-overflow-scrolling:touch;">
         <button class="loan-tab-btn ${activeSubtab === 'all' ? 'active' : ''}" onclick="setLoanSubtab('all')">${window.LM_Icons?.svg ? window.LM_Icons.svg('layout-grid', { size: 13 }) : ''} All <span class="loan-badge">${allCount}</span></button>
-        <button class="loan-tab-btn ${activeSubtab === 'given' ? 'active' : ''}" onclick="setLoanSubtab('given')">${window.LM_Icons?.svg ? window.LM_Icons.svg('arrow-up-right', { size: 13 }) : '💸'} Given <span class="loan-badge">${givenCount}</span></button>
-        <button class="loan-tab-btn ${activeSubtab === 'taken' ? 'active' : ''}" onclick="setLoanSubtab('taken')">${window.LM_Icons?.svg ? window.LM_Icons.svg('arrow-down-left', { size: 13 }) : '📥'} Taken <span class="loan-badge">${takenCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'given' ? 'active' : ''}" onclick="setLoanSubtab('given')">${window.LM_Icons?.svg ? window.LM_Icons.svg('arrow-up-right', { size: 13 }) : '💸'} I Lent <span class="loan-badge">${givenCount}</span></button>
+        <button class="loan-tab-btn ${activeSubtab === 'taken' ? 'active' : ''}" onclick="setLoanSubtab('taken')">${window.LM_Icons?.svg ? window.LM_Icons.svg('arrow-down-left', { size: 13 }) : '📥'} I Borrowed <span class="loan-badge">${takenCount}</span></button>
         <button class="loan-tab-btn ${activeSubtab === 'overdue' ? 'active' : ''}" onclick="setLoanSubtab('overdue')">${window.LM_Icons?.svg ? window.LM_Icons.svg('alert-triangle', { size: 13 }) : '⚠️'} Overdue <span class="loan-badge ${overdueCount > 0 ? 'badge-warn' : ''}">${overdueCount}</span></button>
         <button class="loan-tab-btn ${activeSubtab === 'settled' ? 'active' : ''}" onclick="setLoanSubtab('settled')">${window.LM_Icons?.svg ? window.LM_Icons.svg('check-circle', { size: 13 }) : '✅'} Settled <span class="loan-badge">${settledCount}</span></button>
       </div>
       <div class="loan-controls-wrap" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-grow:1;justify-content:flex-end;">
         <div class="loan-search-wrap" style="position:relative;min-width:180px;flex:1;max-width:280px;">
           <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-3);font-size:12px;pointer-events:none;">🔍</span>
-          <input type="text" id="loanSearchInput" class="loan-search-input" placeholder="Search person, note..." value="${escapeHtml(window._loanSearchQuery || '')}" oninput="handleLoanSearch(this.value)" style="width:100%;padding:6px 28px 6px 30px;font-size:12px;border-radius:10px;border:1px solid var(--border);background:var(--bg3);color:var(--text);" />
+          <input type="text" id="loanSearchInput" class="loan-search-input" placeholder="Search friend or note..." value="${escapeHtml(window._loanSearchQuery || '')}" oninput="handleLoanSearch(this.value)" style="width:100%;padding:6px 28px 6px 30px;font-size:12px;border-radius:10px;border:1px solid var(--border);background:var(--bg3);color:var(--text);" />
           ${window._loanSearchQuery ? `<button type="button" onclick="handleLoanSearch('', true)" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-3);font-size:14px;cursor:pointer;">×</button>` : ''}
         </div>
         <div class="loan-view-toggle" style="display:inline-flex;background:var(--bg3);padding:3px;border-radius:10px;border:1px solid var(--border);">
-          <button class="loan-view-btn ${viewMode === 'cards' ? 'active' : ''}" onclick="setLoanViewMode('cards')" style="padding:4px 10px;border-radius:7px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:${viewMode === 'cards' ? 'var(--teal)' : 'transparent'};color:${viewMode === 'cards' ? '#000' : 'var(--text-3)'};">📇 Compact</button>
-          <button class="loan-view-btn ${viewMode === 'people' ? 'active' : ''}" onclick="setLoanViewMode('people')" style="padding:4px 10px;border-radius:7px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:${viewMode === 'people' ? 'var(--teal)' : 'transparent'};color:${viewMode === 'people' ? '#000' : 'var(--text-3)'};">👥 People</button>
+          <button class="loan-view-btn ${viewMode === 'cards' ? 'active' : ''}" onclick="setLoanViewMode('cards')" style="padding:4px 10px;border-radius:7px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:${viewMode === 'cards' ? 'var(--teal)' : 'transparent'};color:${viewMode === 'cards' ? '#000' : 'var(--text-3)'};">📇 Cards</button>
+          <button class="loan-view-btn ${viewMode === 'people' ? 'active' : ''}" onclick="setLoanViewMode('people')" style="padding:4px 10px;border-radius:7px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:${viewMode === 'people' ? 'var(--teal)' : 'transparent'};color:${viewMode === 'people' ? '#000' : 'var(--text-3)'};">👥 By Person</button>
         </div>
       </div>
     </div>`;
 
   const personalBodyHtml = `<div id="loanPersonalBodyWrap">${_buildPersonalSectionBodyHtml(loans, activeSubtab, searchQuery, viewMode)}</div>`;
+
+  const emptyGuideHtml = (emiLoans.length === 0 && loans.length === 0) ? `
+    <div class="loan-welcome-guide">
+      <div class="loan-guide-head">
+        <h3>Start tracking your loans in 10 seconds</h3>
+        <p>Pick the type of loan you want to record:</p>
+      </div>
+      <div class="loan-guide-cards">
+        <div class="loan-guide-card">
+          <div class="loan-guide-ico">🏦</div>
+          <div class="loan-guide-title">Bank / EMI Loan</div>
+          <div class="loan-guide-desc">Home, Car, Education, or Personal bank loan with fixed monthly EMIs and interest schedule.</div>
+          <button type="button" class="lm-btn lm-btn-secondary" style="width:100%;" onclick="openAddLiabilityModal()">+ Add Bank EMI Loan</button>
+        </div>
+        <div class="loan-guide-card">
+          <div class="loan-guide-ico">🤝</div>
+          <div class="loan-guide-title">Friend / Personal Loan</div>
+          <div class="loan-guide-desc">Money you lent or borrowed from friends &amp; family — with partial payments and WhatsApp reminders.</div>
+          <button type="button" class="lm-btn lm-btn-primary" style="width:100%;" onclick="openAddLoanModal()">+ Add Friend Loan</button>
+        </div>
+      </div>
+    </div>` : '';
 
   let workspaceHtml = '';
   if (activeMainTab === 'emi') {
@@ -1791,7 +1864,7 @@ function renderWealthLoans(container) {
   } else if (activeMainTab === 'calculators') {
     workspaceHtml = _buildLoanCalculatorsHtml();
   } else {
-    workspaceHtml = alertsBanner + emiCardsSection + personalHeaderControls + personalBodyHtml;
+    workspaceHtml = alertsBanner + (emptyGuideHtml || (emiCardsSection + personalHeaderControls + personalBodyHtml));
   }
 
   container.innerHTML = `
@@ -1935,10 +2008,11 @@ window.createEmiLoanFromCalc = function () {
 window.sendPersonNetWhatsApp = function (person, givenAmt, takenAmt) {
   const net = givenAmt - takenAmt;
   const summaryLine = net > 0
-    ? `Net receivable balance is ${fmtINR(net)} (Given ${fmtINR(givenAmt)} − Taken ${fmtINR(takenAmt)})`
-    : `Net payable balance is ${fmtINR(Math.abs(net))} (Taken ${fmtINR(takenAmt)} − Given ${fmtINR(givenAmt)})`;
-  const msg = `Hi ${person}, quick loan ledger summary: ${summaryLine}. Let me know once convenient. Thanks!`;
-  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+    ? `Net balance to receive: ${fmtINR(net)} (Lent ${fmtINR(givenAmt)} − Borrowed ${fmtINR(takenAmt)})`
+    : `Net balance to pay: ${fmtINR(Math.abs(net))} (Borrowed ${fmtINR(takenAmt)} − Lent ${fmtINR(givenAmt)})`;
+  const msg = `Hi ${person}, quick loan summary: ${summaryLine}. Let me know once convenient. Thanks!`;
+  const matchingLoan = (state.loans || []).find(l => (l.person || '').trim().toLowerCase() === String(person || '').trim().toLowerCase() && l.phone);
+  window.open(_buildLoanWhatsAppHref(matchingLoan?.phone || '', msg), '_blank', 'noopener');
 };
 
 window.exportLoansCSV = function () {
@@ -1963,7 +2037,7 @@ window.exportLoansCSV = function () {
     rows.push({
       Category: 'Personal / P2P',
       NameOrPerson: safeCsv(l.person || ''),
-      Type: l.type === 'given' ? 'Given' : 'Taken',
+      Type: l.type === 'given' ? 'I Lent' : 'I Borrowed',
       LenderOrAccount: safeCsv(l.loanAccount || 'Cash'),
       Principal: fin.principal,
       Outstanding: fin.totalBalance,
@@ -1976,13 +2050,26 @@ window.exportLoansCSV = function () {
   const csv = typeof arrayToCSV === 'function' && rows.length
     ? arrayToCSV(rows)
     : 'Category,NameOrPerson,Type,LenderOrAccount,Principal,Outstanding,InterestRatePct,MonthlyEMI,DueDate,Status\n';
-  const blob = new Blob([csv], { type: 'text/csv' });
+  const filename = `loans-portfolio-${new Date().toISOString().slice(0, 10)}.csv`;
+  if (window.AndroidBridge && typeof window.AndroidBridge.saveExportFile === 'function') {
+    try {
+      window.AndroidBridge.saveExportFile(filename, 'text/csv', csv);
+      if (typeof showToast === 'function') showToast(`Exported ${rows.length} loan record(s) to CSV`, 'success');
+      return;
+    } catch (_) {}
+  }
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `loans-portfolio-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 4000);
   if (typeof showToast === 'function') showToast(`Exported ${rows.length} loan record(s) to CSV`, 'success');
 };
 
@@ -2596,9 +2683,19 @@ async function reopenLoanById(loanId) {
   if (!loan) return;
   loan.collected = false;
   loan.collectedAt = null;
-  await put('loans', loan);
-  if (typeof autoBackup === 'function') autoBackup();
-  if (typeof showToast === 'function') showToast('Loan marked as active ⏳', 'info');
+  const finAfter = getLoanFinancialDetails(loan);
+  if (finAfter.isSettled) {
+    if (!window._expandedLoanIds) window._expandedLoanIds = new Set();
+    window._expandedLoanIds.add(loan.id);
+    await put('loans', loan);
+    if (typeof showToast === 'function') {
+      showToast('Payments already cover the full balance — remove a payment in History to reopen this loan', 'info');
+    }
+  } else {
+    await put('loans', loan);
+    if (typeof autoBackup === 'function') autoBackup();
+    if (typeof showToast === 'function') showToast('Loan marked as active ⏳', 'info');
+  }
 
   const wealthContainer = document.querySelector('#wealth-tab-content') || document.querySelector('#loansOverview');
   if (wealthContainer && typeof renderWealthLoans === 'function') renderWealthLoans(wealthContainer);
@@ -2619,25 +2716,37 @@ function openAddLoanModal(prefill = {}) {
   ensureDropdownKey('recurrences');
   ensureDropdownKey('loanCategories');
 
-  const persons = state.dropdowns.persons || [];
-  const categories = state.dropdowns.categories || [];
-  const loanAccounts = state.dropdowns.accounts || ['Cash', 'Bank Account'];
-  const recurrences = (state.dropdowns.recurrences && state.dropdowns.recurrences.length)
-    ? state.dropdowns.recurrences : ['None', 'daily', 'weekly', 'monthly', 'yearly'];
-  const todayStr = nowISO1().split('T')[0];
+  const preType = prefill.type === 'taken' ? 'taken' : 'given';
+  const prePerson = String(prefill.person || '').trim();
+  const preAmount = prefill.amount != null && Number(prefill.amount) > 0 ? Number(prefill.amount) : '';
+  const preRate = prefill.interestRate != null && Number(prefill.interestRate) > 0 ? Number(prefill.interestRate) : '';
+  const preStart = prefill.startDate || nowISO1().split('T')[0];
   const defaultDue = new Date();
   defaultDue.setDate(defaultDue.getDate() + 30);
-  const defaultDueStr = defaultDue.toISOString().split('T')[0];
+  const preDue = prefill.dueDate || defaultDue.toISOString().split('T')[0];
+  const preAccount = prefill.loanAccount || '';
+  const preCategory = prefill.category || 'Personal';
+  const preNote = prefill.note || '';
+  const prePhone = prefill.phone || '';
+
+  const basePersons = state.dropdowns.persons || [];
+  const persons = prePerson && !basePersons.includes(prePerson) ? [prePerson, ...basePersons] : basePersons;
+  const loanAccounts = state.dropdowns.accounts || ['Cash', 'Bank Account'];
+  if (preAccount && !loanAccounts.includes(preAccount)) loanAccounts.unshift(preAccount);
+  const recurrences = (state.dropdowns.recurrences && state.dropdowns.recurrences.length)
+    ? state.dropdowns.recurrences : ['None', 'daily', 'weekly', 'monthly', 'yearly'];
+  const todayStr = preStart;
+  const defaultDueStr = preDue;
 
   const modalHtml = `
     <div class="modal-overlay show" id="addLoanModalOverlay">
       <div class="modal loan-modal-box">
         <!-- Header -->
         <div class="loan-modal-header">
-          <div class="loan-modal-header-icon" id="loanModalHeaderIcon">💸</div>
+          <div class="loan-modal-header-icon" id="loanModalHeaderIcon">${preType === 'taken' ? '📥' : '💸'}</div>
           <div class="loan-modal-header-text">
-            <h3 class="loan-modal-title">Add Personal Loan</h3>
-            <p class="loan-modal-subtitle">Track money given or taken with auto interest &amp; partial repayments</p>
+            <h3 class="loan-modal-title">Add Friend / Personal Loan</h3>
+            <p class="loan-modal-subtitle">Record money you lent or borrowed, track partial repayments &amp; reminders</p>
           </div>
           <button type="button" class="loan-modal-close-btn" onclick="closeAddLoanModal()">×</button>
         </div>
@@ -2646,30 +2755,30 @@ function openAddLoanModal(prefill = {}) {
           <form id="addLoanFormPopup" class="space-y-4">
             <!-- 1. Hero Type Selector -->
             <div class="loan-type-grid">
-              <div class="loan-type-card active" id="loanTypeCard_given" onclick="selectLoanModalType('given', '')">
+              <div class="loan-type-card ${preType === 'given' ? 'active' : ''}" id="loanTypeCard_given" onclick="selectLoanModalType('given', '')">
                 <div class="loan-type-card-radio"></div>
                 <div class="loan-type-card-icon">💸</div>
                 <div class="loan-type-card-info">
-                  <div class="loan-type-card-title">I Gave (Lent)</div>
-                  <div class="loan-type-card-sub">You will receive this back (+ interest)</div>
+                  <div class="loan-type-card-title">I Lent Money</div>
+                  <div class="loan-type-card-sub">Someone will pay you back</div>
                 </div>
               </div>
-              <div class="loan-type-card" id="loanTypeCard_taken" onclick="selectLoanModalType('taken', '')">
+              <div class="loan-type-card ${preType === 'taken' ? 'active' : ''}" id="loanTypeCard_taken" onclick="selectLoanModalType('taken', '')">
                 <div class="loan-type-card-radio"></div>
                 <div class="loan-type-card-icon">📥</div>
                 <div class="loan-type-card-info">
-                  <div class="loan-type-card-title">I Took (Borrowed)</div>
-                  <div class="loan-type-card-sub">You need to repay this (+ interest)</div>
+                  <div class="loan-type-card-title">I Borrowed Money</div>
+                  <div class="loan-type-card-sub">You need to pay this back</div>
                 </div>
               </div>
             </div>
-            <input type="hidden" id="loanTypePopup" value="given" />
+            <input type="hidden" id="loanTypePopup" value="${preType}" />
 
             <!-- 2. Contact Selection -->
             <div class="loan-form-section">
               <div class="loan-section-header">
-                <label class="loan-form-label">SELECT CONTACT / PERSON(S) *</label>
-                <span class="loan-section-hint" id="loanPersonSelectedCount">0 selected</span>
+                <label class="loan-form-label">WHO IS THIS WITH? *</label>
+                <span class="loan-section-hint" id="loanPersonSelectedCount">${prePerson ? '1 selected' : '0 selected'}</span>
               </div>
               
               <div class="loan-contact-input-wrap">
@@ -2680,7 +2789,7 @@ function openAddLoanModal(prefill = {}) {
 
               <div class="loan-contact-chips-wrap" id="loanContactChipsWrap">
                 ${persons.map(p => `
-                  <div class="loan-contact-chip" data-person="${escapeHtml(p)}" onclick="toggleLoanContactChip('${escapeHtml(p)}', '')">
+                  <div class="loan-contact-chip ${prePerson && p === prePerson ? 'active' : ''}" data-person="${escapeHtml(p)}" onclick="toggleLoanContactChip('${escapeHtml(p)}', '')">
                     <span class="loan-contact-avatar">${(p || '?').charAt(0).toUpperCase()}</span>
                     <span class="loan-contact-name">${escapeHtml(p)}</span>
                     <span class="loan-contact-check">✓</span>
@@ -2693,10 +2802,10 @@ function openAddLoanModal(prefill = {}) {
 
             <!-- 3. Principal Amount & Quick Presets -->
             <div class="loan-form-section">
-              <label class="loan-form-label">PRINCIPAL AMOUNT (₹) *</label>
+              <label class="loan-form-label">AMOUNT (₹) *</label>
               <div class="loan-amount-input-wrap">
                 <span class="loan-currency-symbol">₹</span>
-                <input id="loanAmountPopup" type="number" min="1" step="0.01" placeholder="0.00" required class="loan-amount-input" oninput="updateLoanFormState('')" />
+                <input id="loanAmountPopup" type="number" min="1" step="0.01" placeholder="0.00" value="${preAmount}" required class="loan-amount-input" oninput="updateLoanFormState('')" />
               </div>
               
               <div class="loan-amount-presets">
@@ -2712,22 +2821,22 @@ function openAddLoanModal(prefill = {}) {
             <!-- 4. Interest Rate & Live Preview -->
             <div class="loan-form-section">
               <div class="loan-section-header">
-                <label class="loan-form-label">INTEREST RATE (% P.A.)</label>
+                <label class="loan-form-label">INTEREST RATE (% PER YEAR)</label>
                 <span class="loan-section-hint">Optional · Default 0%</span>
               </div>
               
               <div class="loan-interest-input-wrap">
-                <input id="loanInterestRate" type="number" min="0" max="100" step="0.01" placeholder="0.00" class="loan-rate-input" oninput="updateLoanFormState('')" />
+                <input id="loanInterestRate" type="number" min="0" max="100" step="0.01" placeholder="0.00" value="${preRate}" class="loan-rate-input" oninput="updateLoanFormState('')" />
                 <span class="loan-rate-unit">% p.a.</span>
               </div>
 
               <div class="loan-rate-presets" id="loanRatePresets">
-                <button type="button" class="loan-chip-btn active" data-rate="0" onclick="setLoanRatePreset(0, '')">0% (Interest-Free)</button>
-                <button type="button" class="loan-chip-btn" data-rate="6" onclick="setLoanRatePreset(6, '')">6%</button>
-                <button type="button" class="loan-chip-btn" data-rate="10" onclick="setLoanRatePreset(10, '')">10%</button>
-                <button type="button" class="loan-chip-btn" data-rate="12" onclick="setLoanRatePreset(12, '')">12%</button>
-                <button type="button" class="loan-chip-btn" data-rate="18" onclick="setLoanRatePreset(18, '')">18%</button>
-                <button type="button" class="loan-chip-btn" data-rate="24" onclick="setLoanRatePreset(24, '')">24%</button>
+                <button type="button" class="loan-chip-btn ${!preRate ? 'active' : ''}" data-rate="0" onclick="setLoanRatePreset(0, '')">0% (No Interest)</button>
+                <button type="button" class="loan-chip-btn ${preRate === 6 ? 'active' : ''}" data-rate="6" onclick="setLoanRatePreset(6, '')">6%</button>
+                <button type="button" class="loan-chip-btn ${preRate === 10 ? 'active' : ''}" data-rate="10" onclick="setLoanRatePreset(10, '')">10%</button>
+                <button type="button" class="loan-chip-btn ${preRate === 12 ? 'active' : ''}" data-rate="12" onclick="setLoanRatePreset(12, '')">12%</button>
+                <button type="button" class="loan-chip-btn ${preRate === 18 ? 'active' : ''}" data-rate="18" onclick="setLoanRatePreset(18, '')">18%</button>
+                <button type="button" class="loan-chip-btn ${preRate === 24 ? 'active' : ''}" data-rate="24" onclick="setLoanRatePreset(24, '')">24%</button>
               </div>
 
               <div id="loanInterestPreviewBox" class="loan-calculation-card" style="display:none;"></div>
@@ -2738,11 +2847,11 @@ function openAddLoanModal(prefill = {}) {
               <div class="loan-dates-grid lm-grid-2" style="gap:12px;">
                 <div>
                   <label class="loan-form-label">START DATE</label>
-                  <input id="loanStartDate" type="date" value="${todayStr}" class="loan-input" oninput="updateLoanFormState('')" />
+                  <input id="loanStartDate" type="date" value="${escapeHtml(todayStr)}" class="loan-input" oninput="updateLoanFormState('')" />
                 </div>
                 <div>
-                  <label class="loan-form-label">DUE DATE *</label>
-                  <input id="loanDueDatePopup" type="date" value="${defaultDueStr}" required class="loan-input" oninput="updateLoanFormState('')" />
+                  <label class="loan-form-label">RETURN / DUE DATE *</label>
+                  <input id="loanDueDatePopup" type="date" value="${escapeHtml(defaultDueStr)}" required class="loan-input" oninput="updateLoanFormState('')" />
                 </div>
               </div>
 
@@ -2760,25 +2869,31 @@ function openAddLoanModal(prefill = {}) {
             <!-- 6. Account & Category -->
             <div class="loan-form-section lm-grid-2" style="gap:12px;">
               <div>
-                <label class="loan-form-label">PAYMENT ACCOUNT</label>
+                <label class="loan-form-label">ACCOUNT USED</label>
                 <select id="loanAccountPopup" class="loan-select">
-                  ${loanAccounts.map(a => `<option value="${escapeHtml(a)}">🏦 ${escapeHtml(a)}</option>`).join('')}
+                  ${loanAccounts.map(a => `<option value="${escapeHtml(a)}" ${preAccount === a ? 'selected' : ''}>🏦 ${escapeHtml(a)}</option>`).join('')}
                 </select>
               </div>
               <div>
                 <label class="loan-form-label">CATEGORY</label>
                 <select id="loanCategoryPopup" class="loan-select">
                   ${['Personal', 'Friends', 'Family', 'Business', 'Emergency', 'Rent', 'Travel', 'Shopping', 'Education', 'Medical', 'Other'].map(c => `
-                    <option value="${c}">🏷️ ${c}</option>
+                    <option value="${c}" ${preCategory === c ? 'selected' : ''}>🏷️ ${c}</option>
                   `).join('')}
                 </select>
               </div>
             </div>
 
-            <!-- 7. Note -->
-            <div>
-              <label class="loan-form-label">NOTE / PURPOSE (OPTIONAL)</label>
-              <input id="loanNotePopup" placeholder="e.g. Travel tickets, Emergency fund, Shopping split..." class="loan-input" />
+            <!-- 7. Note & Optional WhatsApp Phone -->
+            <div class="loan-form-section lm-grid-2" style="gap:12px;">
+              <div>
+                <label class="loan-form-label">NOTE / PURPOSE (OPTIONAL)</label>
+                <input id="loanNotePopup" value="${escapeHtml(preNote)}" placeholder="e.g. Travel split, Emergency..." class="loan-input" />
+              </div>
+              <div>
+                <label class="loan-form-label">WHATSAPP PHONE (OPTIONAL)</label>
+                <input id="loanPhonePopup" type="tel" value="${escapeHtml(prePhone)}" placeholder="10-digit number for reminders" class="loan-input" />
+              </div>
             </div>
 
             <!-- 8. Advanced Settings (Recurrence, Reminders, Ledger) -->
@@ -2842,7 +2957,8 @@ function openAddLoanModal(prefill = {}) {
   updateLoanFormState('');
 
   // Submit Handler
-  document.getElementById('addLoanFormPopup').onsubmit = async (e) => {
+  const addFormEl = document.getElementById('addLoanFormPopup');
+  if (addFormEl) addFormEl.onsubmit = async (e) => {
     e.preventDefault();
     const type = document.getElementById('loanTypePopup').value;
     const chipsWrap = document.getElementById('loanContactChipsWrap');
@@ -2853,6 +2969,7 @@ function openAddLoanModal(prefill = {}) {
     const startDate = document.getElementById('loanStartDate').value || todayStr;
     const dueDate = document.getElementById('loanDueDatePopup').value;
     const note = document.getElementById('loanNotePopup').value.trim();
+    const phone = (document.getElementById('loanPhonePopup')?.value || '').trim();
     const category = document.getElementById('loanCategoryPopup').value || 'Loan';
     const loanAccount = document.getElementById('loanAccountPopup').value || 'Cash';
     const recurrence = document.getElementById('loanRecurrencePopup').value || 'None';
@@ -2882,6 +2999,7 @@ function openAddLoanModal(prefill = {}) {
         startDate,
         dueDate,
         note,
+        phone,
         category,
         recurrence,
         loanAccount,
@@ -2998,11 +3116,11 @@ function openEditLoanModal(loan, onSaveCallback) {
 
             <!-- 2. Person Selector -->
             <div class="loan-form-section">
-              <label class="loan-form-label">BORROWER / LENDER NAME *</label>
-              <select id="editLoanPerson" class="loan-select">
-                ${persons.map(p => `<option value="${escapeHtml(p)}" ${loan.person === p ? 'selected' : ''}>👤 ${escapeHtml(p)}</option>`).join('')}
-                ${!persons.includes(loan.person) ? `<option value="${escapeHtml(loan.person)}" selected>👤 ${escapeHtml(loan.person)}</option>` : ''}
-              </select>
+              <label class="loan-form-label">PERSON NAME *</label>
+              <input id="editLoanPerson" list="editLoanPersonList" value="${escapeHtml(loan.person || '')}" class="loan-input" required placeholder="Type or pick contact..." />
+              <datalist id="editLoanPersonList">
+                ${persons.map(p => `<option value="${escapeHtml(p)}"></option>`).join('')}
+              </datalist>
             </div>
 
             <!-- 3. Principal Amount & Presets -->
@@ -3083,10 +3201,16 @@ function openEditLoanModal(loan, onSaveCallback) {
               </div>
             </div>
 
-            <!-- 7. Note -->
-            <div>
-              <label class="loan-form-label">NOTE / PURPOSE</label>
-              <input id="editLoanNote" value="${escapeHtml(loan.note || '')}" class="loan-input" />
+            <!-- 7. Note & Phone -->
+            <div class="loan-form-section lm-grid-2" style="gap:12px;">
+              <div>
+                <label class="loan-form-label">NOTE / PURPOSE</label>
+                <input id="editLoanNote" value="${escapeHtml(loan.note || '')}" class="loan-input" />
+              </div>
+              <div>
+                <label class="loan-form-label">WHATSAPP PHONE (OPTIONAL)</label>
+                <input id="editLoanPhone" type="tel" value="${escapeHtml(loan.phone || '')}" placeholder="10-digit number" class="loan-input" />
+              </div>
             </div>
 
             <!-- 8. Advanced & Settlement -->
@@ -3158,6 +3282,7 @@ function openEditLoanModal(loan, onSaveCallback) {
     const startDate = document.getElementById('edit_loanStartDate')?.value || loan.startDate || '';
     const dueDate = document.getElementById('editLoanDueDate')?.value || loan.dueDate || '';
     const note = (document.getElementById('editLoanNote')?.value || '').trim();
+    const phone = (document.getElementById('editLoanPhone')?.value || '').trim();
     const category = document.getElementById('editLoanCategory')?.value || 'Loan';
     const recurrence = document.getElementById('editLoanRecurrence')?.value || 'None';
     const collected = document.getElementById('editLoanCollected')?.checked || false;
@@ -3172,6 +3297,7 @@ function openEditLoanModal(loan, onSaveCallback) {
       startDate: startDate,
       dueDate: dueDate,
       note: note,
+      phone: phone,
       category: category,
       recurrence: recurrence,
       collected: collected,
@@ -3979,67 +4105,79 @@ function openAddLiabilityModal(prefill = {}) {
   const accounts = (state.dropdowns?.accounts || ['Bank Account', 'Cash']);
   const todayStr = new Date().toISOString().slice(0, 10);
   const nextDue = prefill.nextDueDate || prefill.dueDate || '';
+  const hasExtraPrefill = Boolean(prefill.id && (prefill.principal || prefill.accountNo || prefill.collateral || prefill.notes));
   const html = `
     <div class="modal-overlay show" id="addLiabOverlay">
-      <div class="modal" style="max-width:560px;">
-        <div class="modal-header">
-          <h3 class="modal-title">🏦 ${prefill.id ? 'Edit' : 'Add'} Bank / EMI Loan</h3>
-          <button class="modal-close" onclick="closeWealthModal('addLiabOverlay')">×</button>
+      <div class="modal loan-modal-box" style="max-width:560px;">
+        <div class="loan-modal-header">
+          <div class="loan-modal-header-icon">🏦</div>
+          <div class="loan-modal-header-text">
+            <h3 class="loan-modal-title">${prefill.id ? 'Edit' : 'Add'} Bank / EMI Loan</h3>
+            <p class="loan-modal-subtitle">Track monthly EMIs, interest breakdown &amp; payoff schedule</p>
+          </div>
+          <button type="button" class="loan-modal-close-btn" onclick="closeWealthModal('addLiabOverlay')">×</button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body loan-modal-body">
           <form id="addLiabForm" class="space-y-4">
             <div><label class="form-label">Loan Name *</label>
               <input id="liab_name" class="form-input" placeholder="e.g. HDFC Home Loan" value="${escapeHtml(prefill.name || '')}" required /></div>
             <div class="grid-2">
-              <div><label class="form-label">Type *</label>
+              <div><label class="form-label">Loan Type *</label>
                 <select id="liab_type" class="form-input">
                   ${LIABILITY_TYPES.map(t => `<option value="${escapeHtml(t)}" ${prefill.type === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
                 </select></div>
-              <div><label class="form-label">Lender / Bank</label>
+              <div><label class="form-label">Bank / Lender</label>
                 <input id="liab_lender" class="form-input" placeholder="e.g. HDFC / SBI" value="${escapeHtml(prefill.lender || '')}" /></div>
             </div>
             <div class="grid-2">
-              <div><label class="form-label">Original Principal (₹)</label>
-                <input id="liab_principal" type="number" step="0.01" class="form-input" value="${prefill.principal || ''}" /></div>
-              <div><label class="form-label">Current Outstanding (₹) *</label>
+              <div><label class="form-label">Amount Left to Pay (₹) *</label>
                 <input id="liab_outstanding" type="number" step="0.01" min="0" class="form-input" value="${prefill.outstanding ?? prefill.remainingAmount ?? ''}" required /></div>
-            </div>
-            <div class="grid-2">
               <div><label class="form-label">Interest Rate (% p.a.)</label>
-                <input id="liab_rate" type="number" step="0.01" min="0" max="60" class="form-input" value="${prefill.interestRate ?? prefill.rate ?? ''}" /></div>
-              <div><label class="form-label">Remaining Tenure (Months)</label>
-                <input id="liab_tenure" type="number" min="1" max="480" class="form-input" placeholder="e.g. 60" value="${prefill.tenureMonths || ''}" /></div>
-            </div>
-            <div>
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-                <label class="form-label" style="margin:0;">Monthly EMI (₹)</label>
-                <button type="button" id="liab_calc_emi_btn" class="section-action" style="padding:2px 8px;font-size:11px;color:var(--teal);">⚡ Auto-Calc EMI</button>
-              </div>
-              <input id="liab_emi" type="number" step="0.01" min="0" class="form-input" value="${prefill.monthlyEmi ?? prefill.emiAmount ?? ''}" />
+                <input id="liab_rate" type="number" step="0.01" min="0" max="60" class="form-input" placeholder="e.g. 8.75" value="${prefill.interestRate ?? prefill.rate ?? ''}" /></div>
             </div>
             <div class="grid-2">
-              <div><label class="form-label">Start Date</label>
-                <input id="liab_startDate" type="date" class="form-input" value="${escapeHtml(prefill.startDate || '')}" /></div>
+              <div><label class="form-label">Months Left (Tenure)</label>
+                <input id="liab_tenure" type="number" min="1" max="480" class="form-input" placeholder="e.g. 60" value="${prefill.tenureMonths || ''}" /></div>
               <div><label class="form-label">Next EMI Due Date</label>
                 <input id="liab_dueDate" type="date" class="form-input" value="${escapeHtml(nextDue || '')}" /></div>
             </div>
-            <div class="grid-2">
-              <div><label class="form-label">Loan Account No.</label>
-                <input id="liab_accountNo" class="form-input" value="${escapeHtml(prefill.accountNo || '')}" /></div>
-              <div><label class="form-label">Auto-Debit / Payment Account</label>
-                <select id="liab_account" class="form-input">
-                  ${accounts.map(a => `<option value="${escapeHtml(a)}" ${(prefill.paymentAccount || '') === a ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
-                </select></div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <label class="form-label" style="margin:0;">Monthly EMI Amount (₹)</label>
+                <button type="button" id="liab_calc_emi_btn" class="section-action" style="padding:3px 10px;font-size:11px;color:var(--teal);">⚡ Calculate EMI</button>
+              </div>
+              <input id="liab_emi" type="number" step="0.01" min="0" class="form-input" placeholder="Auto-calculates from amount, rate &amp; months" value="${prefill.monthlyEmi ?? prefill.emiAmount ?? ''}" />
             </div>
-            <div class="grid-2">
-              <div><label class="form-label">Collateral / Security</label>
-                <input id="liab_collateral" class="form-input" value="${escapeHtml(prefill.collateral || '')}" /></div>
-              <div><label class="form-label">Notes</label>
-                <input id="liab_notes" class="form-input" value="${escapeHtml(prefill.notes || '')}" /></div>
-            </div>
-            <div class="grid-2">
-              <button type="submit" class="btn-submit">💾 Save EMI Loan</button>
-              <button type="button" class="btn-secondary" onclick="closeWealthModal('addLiabOverlay')">Cancel</button>
+
+            <details class="loan-more-details" ${hasExtraPrefill ? 'open' : ''}>
+              <summary class="loan-more-summary">⚙️ More Details (Original Amount, Account No, Notes)</summary>
+              <div class="loan-more-body space-y-4">
+                <div class="grid-2">
+                  <div><label class="form-label">Original Loan Amount (₹)</label>
+                    <input id="liab_principal" type="number" step="0.01" class="form-input" value="${prefill.principal || ''}" /></div>
+                  <div><label class="form-label">Start Date</label>
+                    <input id="liab_startDate" type="date" class="form-input" value="${escapeHtml(prefill.startDate || '')}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="form-label">Loan Account No.</label>
+                    <input id="liab_accountNo" class="form-input" placeholder="Optional" value="${escapeHtml(prefill.accountNo || '')}" /></div>
+                  <div><label class="form-label">Auto-Debit Account</label>
+                    <select id="liab_account" class="form-input">
+                      ${accounts.map(a => `<option value="${escapeHtml(a)}" ${(prefill.paymentAccount || '') === a ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
+                    </select></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="form-label">Security / Collateral</label>
+                    <input id="liab_collateral" class="form-input" placeholder="Optional" value="${escapeHtml(prefill.collateral || '')}" /></div>
+                  <div><label class="form-label">Notes</label>
+                    <input id="liab_notes" class="form-input" placeholder="Optional" value="${escapeHtml(prefill.notes || '')}" /></div>
+                </div>
+              </div>
+            </details>
+
+            <div class="loan-modal-footer">
+              <button type="button" class="loan-btn-cancel" onclick="closeWealthModal('addLiabOverlay')">Cancel</button>
+              <button type="submit" class="loan-btn-submit">💾 Save EMI Loan</button>
             </div>
           </form>
         </div>
@@ -4132,17 +4270,21 @@ window.openPayEmiModal = function (loanId) {
 
   const modalHtml = `
     <div class="modal-overlay show" id="payEmiOverlay">
-      <div class="modal" style="max-width:480px;">
-        <div class="modal-header">
-          <h3 class="modal-title">💳 Record Monthly EMI — ${escapeHtml(loan.name || 'Loan')}</h3>
-          <button class="modal-close" onclick="closeWealthModal('payEmiOverlay')">×</button>
+      <div class="modal loan-modal-box" style="max-width:480px;">
+        <div class="loan-modal-header">
+          <div class="loan-modal-header-icon">💳</div>
+          <div class="loan-modal-header-text">
+            <h3 class="loan-modal-title">Pay Monthly EMI</h3>
+            <p class="loan-modal-subtitle">${escapeHtml(loan.name || 'EMI Loan')}</p>
+          </div>
+          <button type="button" class="loan-modal-close-btn" onclick="closeWealthModal('payEmiOverlay')">×</button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body loan-modal-body">
           <div style="background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:14px;">
             <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;">
-              <div><div style="font-size:10px;color:var(--text-3);">OUTSTANDING</div><div style="font-family:var(--font-m);font-weight:700;color:var(--rose);">${fmtINR(out)}</div></div>
-              <div><div style="font-size:10px;color:var(--text-3);">INTEREST SHARE</div><div id="emiPayIntPreview" style="font-family:var(--font-m);font-weight:700;color:var(--gold);">${fmtINR(split.interestComponent)}</div></div>
-              <div><div style="font-size:10px;color:var(--text-3);">PRINCIPAL REDUCTION</div><div id="emiPayPrinPreview" style="font-family:var(--font-m);font-weight:700;color:var(--emerald);">${fmtINR(split.principalComponent)}</div></div>
+              <div><div style="font-size:10px;color:var(--text-3);">BALANCE LEFT</div><div style="font-family:var(--font-m);font-weight:700;color:var(--rose);">${fmtINR(out)}</div></div>
+              <div><div style="font-size:10px;color:var(--text-3);">GOES TO INTEREST</div><div id="emiPayIntPreview" style="font-family:var(--font-m);font-weight:700;color:var(--gold);">${fmtINR(split.interestComponent)}</div></div>
+              <div><div style="font-size:10px;color:var(--text-3);">REDUCES LOAN BY</div><div id="emiPayPrinPreview" style="font-family:var(--font-m);font-weight:700;color:var(--emerald);">${fmtINR(split.principalComponent)}</div></div>
             </div>
           </div>
           <form id="payEmiForm" class="space-y-4">
@@ -4152,7 +4294,7 @@ window.openPayEmiModal = function (loanId) {
               <div><label class="form-label">Payment Date *</label>
                 <input id="payEmiDate" type="date" class="form-input" value="${todayStr}" required /></div>
             </div>
-            <div><label class="form-label">Debit Account</label>
+            <div><label class="form-label">Paid From Account</label>
               <select id="payEmiAccount" class="form-input">
                 ${accounts.map(a => `<option value="${escapeHtml(a)}" ${defAcct === a ? 'selected' : ''}>🏦 ${escapeHtml(a)}</option>`).join('')}
               </select></div>
@@ -4160,13 +4302,13 @@ window.openPayEmiModal = function (loanId) {
               <input type="checkbox" id="payEmiLogTx" class="loan-toggle-input" checked />
               <span class="loan-toggle-switch"></span>
               <span class="loan-toggle-text">
-                <strong>💰 Record EMI Expense in Transactions Ledger</strong>
-                <small style="color:var(--text-3);display:block;">Links transaction back to this loan</small>
+                <strong>💰 Also save as expense in Transactions</strong>
+                <small style="color:var(--text-3);display:block;">Keeps your account balance &amp; spending log in sync</small>
               </span>
             </label>
-            <div class="grid-2">
-              <button type="submit" class="btn-submit">✅ Confirm EMI Payment</button>
-              <button type="button" class="btn-secondary" onclick="closeWealthModal('payEmiOverlay')">Cancel</button>
+            <div class="loan-modal-footer">
+              <button type="button" class="loan-btn-cancel" onclick="closeWealthModal('payEmiOverlay')">Cancel</button>
+              <button type="submit" class="loan-btn-submit">✅ Confirm Payment</button>
             </div>
           </form>
         </div>
@@ -4262,65 +4404,151 @@ window.sendLoanWhatsAppReminder = function (loanId) {
   const fin = getLoanFinancialDetails(loan);
   const dueStr = loan.dueDate ? ` (Due: ${loan.dueDate})` : '';
   const msg = `Hi ${loan.person || ''}, gentle reminder regarding ${fmtINR(fin.totalBalance)} balance${dueStr}${loan.note ? ' — ' + loan.note : ''}. Please share whenever convenient. Thanks!`;
-  const url = 'https://wa.me/?text=' + encodeURIComponent(msg);
-  window.open(url, '_blank', 'noopener');
+  window.open(_buildLoanWhatsAppHref(loan.phone || '', msg), '_blank', 'noopener');
 };
 
-// Month-by-month Amortization Schedule Viewer Modal for EMI Loans
-window.openLoanScheduleModal = function (loanId) {
+// Undo / Delete a logged EMI Payment from emiHistory
+window.deleteEmiPayment = async function (loanId, emiId) {
+  const loan = (state.emi_loans || []).find(l => String(l.id) === String(loanId));
+  if (!loan || !Array.isArray(loan.emiHistory)) return;
+  const entry = loan.emiHistory.find(e => String(e.id) === String(emiId));
+  if (!entry) return;
+
+  const prinRevert = toNum(entry.principalPaid ?? entry.amount ?? 0);
+  const curOut = toNum(loan.outstanding ?? loan.remainingAmount ?? 0);
+  const restoredOut = Number((curOut + prinRevert).toFixed(2));
+  loan.outstanding = restoredOut;
+  loan.remainingAmount = restoredOut;
+  loan.tenureMonths = Math.max(1, parseInt(loan.tenureMonths || 0, 10) + 1);
+  loan.emiHistory = loan.emiHistory.filter(e => String(e.id) !== String(emiId));
+  loan.updatedAt = new Date().toISOString();
+
+  if (entry.linkedTxId) {
+    try {
+      if (typeof del === 'function') await del('transactions', entry.linkedTxId);
+    } catch (_) {}
+    if (Array.isArray(state.transactions)) {
+      state.transactions = state.transactions.filter(t => String(t.id) !== String(entry.linkedTxId));
+    }
+  }
+  await put('emi_loans', loan);
+  if (typeof autoBackup === 'function') autoBackup();
+  if (typeof showToast === 'function') showToast(`EMI entry removed & ${fmtINR(prinRevert)} restored to balance`, 'info');
+  if (document.getElementById('lm-loan-sched-modal')) {
+    window.openLoanScheduleModal(loanId, 'history');
+  }
+  if (document.getElementById('wealth-tab-content') && typeof switchWealthTab === 'function') switchWealthTab('liabilities');
+  const loEl = document.getElementById('loansOverview');
+  if (loEl && typeof renderWealthLoans === 'function') renderWealthLoans(loEl);
+  if (typeof renderAll === 'function') renderAll();
+};
+
+// Month-by-month Amortization Schedule & Paid History Viewer Modal for EMI Loans
+window.openLoanScheduleModal = function (loanId, initialTab = 'schedule') {
   const loan = (state.emi_loans || []).find(l => String(l.id) === String(loanId));
   if (!loan || !window.LM_Amortization) {
     if (typeof showToast === 'function') showToast('Loan schedule unavailable', 'error');
     return;
   }
-  const p = parseFloat(loan.outstanding || loan.principal || 0);
+  const p = parseFloat(loan.outstanding ?? loan.principal ?? 0);
   const r = parseFloat(loan.interestRate || loan.rate || 0);
   const tenure = parseInt(loan.tenureMonths || 60, 10);
   const sched = window.LM_Amortization.generateSchedule(p, r, tenure, loan.startDate);
+  const historyList = Array.isArray(loan.emiHistory) ? [...loan.emiHistory].reverse() : [];
+  const activeView = initialTab === 'history' ? 'history' : 'schedule';
+
   const existing = document.getElementById('lm-loan-sched-modal');
   if (existing) existing.remove();
 
   const modal = document.createElement('div');
   modal.id = 'lm-loan-sched-modal';
   modal.className = 'modal-overlay show';
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.8);backdrop-filter:blur(6px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;';
-  modal.innerHTML = `
-    <div style="background:var(--surface-card,#0c1026);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:16px;max-width:660px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;">
-      <div style="padding:14px 20px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;justify-content:space-between;align-items:center;">
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.72);backdrop-filter:blur(6px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;';
+
+  const maxRows = 360;
+  const shownRows = sched.schedule.slice(0, maxRows);
+  const truncatedCount = Math.max(0, sched.schedule.length - shownRows.length);
+
+  const historyHtml = historyList.length > 0
+    ? historyList.map(h => `
+      <div class="loan-emi-hist-row">
         <div>
-          <h3 style="margin:0;font-size:16px;font-weight:700;color:#f1f5f9;">📅 Amortization Schedule — ${escapeHtml(loan.name || 'EMI Loan')}</h3>
-          <div style="font-size:11px;color:#94a3b8;margin-top:2px;">EMI: ${fmtINR(sched.emi)}/mo · Total Interest: ${fmtINR(sched.totalInterest)} · ${sched.schedule.length} months</div>
+          <div style="font-weight:700;color:var(--text);font-size:13px;">${escapeHtml(h.date || 'N/A')} · ${fmtINR(h.amount)}</div>
+          <div style="font-size:11px;color:var(--text-3);margin-top:2px;">
+            Principal: <b style="color:var(--emerald);">${fmtINR(h.principalPaid || 0)}</b> · Interest: <b style="color:var(--gold);">${fmtINR(h.interestPaid || 0)}</b> · ${escapeHtml(h.account || 'Bank')}
+          </div>
         </div>
-        <button id="lm-sched-close" style="background:none;border:none;color:#64748b;font-size:22px;cursor:pointer;">×</button>
+        <button type="button" class="emi-act-btn emi-act-del" onclick="deleteEmiPayment('${escapeHtml(String(loan.id))}', '${escapeHtml(String(h.id))}')" title="Undo this EMI payment">↩️ Undo</button>
       </div>
-      <div style="flex:1;overflow-y:auto;padding:10px 18px;">
-        <table style="width:100%;border-collapse:collapse;font-size:12px;color:#e2e8f0;">
+    `).join('')
+    : '<div style="text-align:center;padding:28px 14px;color:var(--text-3);font-size:13px;">No EMI payments logged yet. Tap <strong>💳 Pay EMI</strong> on the loan card to record one.</div>';
+
+  modal.innerHTML = `
+    <div class="loan-schedule-modal">
+      <div class="loan-schedule-header">
+        <div>
+          <h3 style="margin:0;font-size:16px;font-weight:700;color:var(--text);">📅 EMI Schedule &amp; History — ${escapeHtml(loan.name || 'EMI Loan')}</h3>
+          <div style="font-size:11.5px;color:var(--text-3);margin-top:3px;">Monthly EMI: ${fmtINR(sched.emi)} · Total Future Interest: ${fmtINR(sched.totalInterest)} · ${sched.schedule.length} months left</div>
+        </div>
+        <button id="lm-sched-close" class="loan-modal-close-btn">×</button>
+      </div>
+      <div class="loan-schedule-tabs">
+        <button type="button" id="lmSchedTabSchedule" class="loan-tab-btn ${activeView === 'schedule' ? 'active' : ''}">📊 Month-by-Month (${sched.schedule.length})</button>
+        <button type="button" id="lmSchedTabHistory" class="loan-tab-btn ${activeView === 'history' ? 'active' : ''}">📜 Paid EMIs (${historyList.length})</button>
+      </div>
+      <div id="lmSchedBodySchedule" class="loan-schedule-body" style="display:${activeView === 'schedule' ? 'block' : 'none'};">
+        <table class="loan-schedule-table">
           <thead>
-            <tr style="border-bottom:1px solid rgba(255,255,255,0.12);text-align:right;color:#94a3b8;">
-              <th style="padding:6px;text-align:left;">Mo</th>
-              <th style="padding:6px;text-align:left;">Period</th>
-              <th style="padding:6px;">Principal</th>
-              <th style="padding:6px;">Interest</th>
-              <th style="padding:6px;">Closing Bal</th>
+            <tr>
+              <th style="text-align:left;">Mo</th>
+              <th style="text-align:left;">Month</th>
+              <th>Principal</th>
+              <th>Interest</th>
+              <th>Balance</th>
             </tr>
           </thead>
           <tbody>
-            ${sched.schedule.slice(0, 240).map(row => `
-              <tr style="border-bottom:1px solid rgba(255,255,255,0.04);text-align:right;font-family:var(--font-m,monospace);">
-                <td style="padding:6px;text-align:left;">#${row.month}</td>
-                <td style="padding:6px;text-align:left;">${row.date}</td>
-                <td style="padding:6px;color:#10b981;">${fmtINR(row.principal)}</td>
-                <td style="padding:6px;color:#f59e0b;">${fmtINR(row.interest)}</td>
-                <td style="padding:6px;color:#f1f5f9;">${fmtINR(row.balance)}</td>
+            ${shownRows.map(row => `
+              <tr>
+                <td style="text-align:left;color:var(--text-3);">#${row.month}</td>
+                <td style="text-align:left;">${escapeHtml(row.date || '')}</td>
+                <td style="color:var(--emerald);">${fmtINR(row.principal)}</td>
+                <td style="color:var(--gold);">${fmtINR(row.interest)}</td>
+                <td style="color:var(--text);font-weight:600;">${fmtINR(row.balance)}</td>
               </tr>
-            `).join('')}
+            `).join('') || '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-3);">Loan balance is zero — fully paid off!</td></tr>'}
           </tbody>
         </table>
+        ${truncatedCount > 0 ? `<div style="text-align:center;padding:10px;font-size:11px;color:var(--text-3);">Showing first ${maxRows} months (${truncatedCount} more remaining).</div>` : ''}
+      </div>
+      <div id="lmSchedBodyHistory" class="loan-schedule-body" style="display:${activeView === 'history' ? 'block' : 'none'};">
+        ${historyHtml}
       </div>
     </div>
   `;
   document.body.appendChild(modal);
-  document.getElementById('lm-sched-close').onclick = () => modal.remove();
+  const closeSched = () => modal.remove();
+  const schedCloseBtn = document.getElementById('lm-sched-close');
+  if (schedCloseBtn) schedCloseBtn.onclick = closeSched;
+  modal.onclick = (e) => { if (e.target === modal) closeSched(); };
+  const tabSchedBtn = document.getElementById('lmSchedTabSchedule');
+  const tabHistBtn = document.getElementById('lmSchedTabHistory');
+  const bodySchedEl = document.getElementById('lmSchedBodySchedule');
+  const bodyHistEl = document.getElementById('lmSchedBodyHistory');
+  if (tabSchedBtn && tabHistBtn && bodySchedEl && bodyHistEl) {
+    tabSchedBtn.onclick = () => {
+      tabSchedBtn.classList.add('active');
+      tabHistBtn.classList.remove('active');
+      bodySchedEl.style.display = 'block';
+      bodyHistEl.style.display = 'none';
+    };
+    tabHistBtn.onclick = () => {
+      tabHistBtn.classList.add('active');
+      tabSchedBtn.classList.remove('active');
+      bodyHistEl.style.display = 'block';
+      bodySchedEl.style.display = 'none';
+    };
+  }
 };
 
 function openEditLiabilityModal(id) {
@@ -4329,9 +4557,21 @@ function openEditLiabilityModal(id) {
 }
 
 async function deleteLiability(id) {
-  if (!confirm('Delete this Bank / EMI loan?')) return;
+  if (!confirm('Delete this Bank / EMI loan and its linked EMI entries?')) return;
   try {
     const existing = (state.emi_loans || []).find(l => String(l.id) === String(id));
+    if (existing && Array.isArray(existing.emiHistory)) {
+      const txIds = existing.emiHistory.map(e => e.linkedTxId).filter(Boolean);
+      for (const txId of txIds) {
+        try {
+          if (typeof del === 'function') await del('transactions', txId);
+        } catch (_) {}
+      }
+      if (txIds.length && Array.isArray(state.transactions)) {
+        const txSet = new Set(txIds.map(String));
+        state.transactions = state.transactions.filter(t => !txSet.has(String(t.id)));
+      }
+    }
     const rawKey = existing ? existing.id : (Number.isFinite(Number(id)) && String(Number(id)) === String(id) ? Number(id) : id);
     await del('emi_loans', rawKey);
     state.emi_loans = (state.emi_loans || []).filter(l => String(l.id) !== String(id));
@@ -4366,33 +4606,48 @@ window.openLoanPrepaymentModal = function (loanId) {
   modal.className = 'modal-overlay show';
   modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.82);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);';
 
+  const preset10 = Math.max(1000, Math.round(p * 0.1));
+  const preset25 = Math.max(1000, Math.round(p * 0.25));
+  const preset50 = Math.max(1000, Math.round(p * 0.5));
+  const presetFull = Math.round(p);
+
   modal.innerHTML = `
-    <div class="modal-box lm-prepay-card glass" style="background:var(--card,#151922);border:1px solid var(--border,#262f45);border-radius:18px;max-width:540px;width:96%;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.6);color:var(--text,#e8eaf6);font-family:var(--font-b,sans-serif);">
-      <div style="padding:14px 20px;border-bottom:1px solid var(--border,#262f45);display:flex;justify-content:space-between;align-items:center;">
-        <h3 style="font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px;margin:0;">🧮 Loan Prepayment & Savings Simulator</h3>
-        <button id="lm-prepay-close" style="background:none;border:none;color:var(--text2,#8896b8);font-size:24px;cursor:pointer;line-height:1;" title="Close">&times;</button>
+    <div class="modal-box lm-prepay-card loan-modal-box">
+      <div class="loan-modal-header">
+        <div class="loan-modal-header-icon">🧮</div>
+        <div class="loan-modal-header-text">
+          <h3 class="loan-modal-title">Extra Payment / Save Interest</h3>
+          <p class="loan-modal-subtitle">See how an extra payment cuts interest &amp; finishes this loan faster</p>
+        </div>
+        <button id="lm-prepay-close" class="loan-modal-close-btn" title="Close">&times;</button>
       </div>
-      <div style="padding:18px 20px;overflow-y:auto;">
-        <div style="background:var(--surface,rgba(255,255,255,0.03));border:1px solid var(--border,#262f45);border-radius:10px;padding:12px;margin-bottom:16px;">
-          <div style="font-weight:700;font-size:14px;color:var(--text,#e8eaf6);">${escapeHtml(loan.name || 'Loan')}</div>
+      <div class="modal-body loan-modal-body">
+        <div style="background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
+          <div style="font-weight:700;font-size:14px;color:var(--text);">${escapeHtml(loan.name || 'Loan')}</div>
           <div class="lm-grid-3" style="gap:8px;margin-top:8px;font-size:12px;">
-            <div><span style="color:var(--text3,#8896b8);">Outstanding:</span> <b style="color:var(--rose,#f43f5e);">${fmtINR(p)}</b></div>
-            <div><span style="color:var(--text3,#8896b8);">Interest:</span> <b>${r}% p.a.</b></div>
-            <div><span style="color:var(--text3,#8896b8);">Current EMI:</span> <b>${fmtINR(emi)}</b></div>
+            <div><span style="color:var(--text-3);">Left to Pay:</span> <b style="color:var(--rose);">${fmtINR(p)}</b></div>
+            <div><span style="color:var(--text-3);">Rate:</span> <b>${r}% p.a.</b></div>
+            <div><span style="color:var(--text-3);">EMI:</span> <b>${fmtINR(emi)}</b></div>
           </div>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div>
-            <label class="form-label" style="font-size:11px;font-weight:700;letter-spacing:0.5px;color:var(--text2,#8896b8);margin-bottom:4px;display:block;">LUMP-SUM PART PAYMENT AMOUNT (₹)</label>
-            <input id="sim_lumpSum" type="number" step="1000" class="form-input" placeholder="e.g. 50000" value="${Math.min(50000, Math.round(p * 0.2))}" style="width:100%;box-sizing:border-box;" />
+            <label class="form-label" style="font-size:11px;font-weight:700;letter-spacing:0.5px;color:var(--text-2);margin-bottom:4px;display:block;">EXTRA AMOUNT TO PAY NOW (₹)</label>
+            <input id="sim_lumpSum" type="number" step="1000" min="1" max="${Math.ceil(p)}" class="form-input" placeholder="e.g. 50000" value="${Math.min(50000, Math.round(p * 0.2))}" style="width:100%;box-sizing:border-box;" />
+            <div class="loan-amount-presets" style="margin-top:8px;">
+              <button type="button" class="loan-chip-btn" data-prepay-amt="${Math.min(p, preset10)}">10% (${fmtINR(Math.min(p, preset10))})</button>
+              <button type="button" class="loan-chip-btn" data-prepay-amt="${Math.min(p, preset25)}">25%</button>
+              <button type="button" class="loan-chip-btn" data-prepay-amt="${Math.min(p, preset50)}">50%</button>
+              <button type="button" class="loan-chip-btn" data-prepay-amt="${presetFull}">Pay in Full</button>
+            </div>
           </div>
 
           <div>
-            <label class="form-label" style="font-size:11px;font-weight:700;letter-spacing:0.5px;color:var(--text2,#8896b8);margin-bottom:4px;display:block;">REDUCTION STRATEGY</label>
+            <label class="form-label" style="font-size:11px;font-weight:700;letter-spacing:0.5px;color:var(--text-2);margin-bottom:4px;display:block;">WHAT WOULD YOU LIKE TO REDUCE?</label>
             <select id="sim_strategy" class="form-input" style="width:100%;box-sizing:border-box;">
-              <option value="reduce_tenure" selected>⚡ Reduce Loan Tenure (Keep EMI Same, Pay Off Faster)</option>
-              <option value="reduce_emi">📉 Reduce Monthly EMI (Keep Tenure Same, Lower Monthly Outflow)</option>
+              <option value="reduce_tenure" selected>⚡ Finish Loan Faster (Keep same EMI, save maximum interest)</option>
+              <option value="reduce_emi">📉 Lower Monthly EMI (Keep same end date, easier monthly budget)</option>
             </select>
           </div>
 
@@ -4401,9 +4656,9 @@ window.openLoanPrepaymentModal = function (loanId) {
             <!-- Rendered by updateSimResult() -->
           </div>
 
-          <div style="display:flex;gap:10px;margin-top:8px;">
-            <button id="sim_apply_btn" class="btn-submit" style="flex:1;">✅ Apply Prepayment to Loan</button>
-            <button id="sim_cancel_btn" class="btn-secondary" style="flex:1;">Close</button>
+          <div class="loan-modal-footer">
+            <button id="sim_cancel_btn" type="button" class="loan-btn-cancel">Close</button>
+            <button id="sim_apply_btn" type="button" class="loan-btn-submit">✅ Apply Prepayment</button>
           </div>
         </div>
       </div>
@@ -4418,14 +4673,30 @@ window.openLoanPrepaymentModal = function (loanId) {
     if (window.LM_syncModalState) window.LM_syncModalState();
   }
 
-  modal.querySelector('#lm-prepay-close').onclick = closeModal;
-  modal.querySelector('#sim_cancel_btn').onclick = closeModal;
+  const prepayCloseBtn = modal.querySelector('#lm-prepay-close');
+  const prepayCancelBtn = modal.querySelector('#sim_cancel_btn');
+  if (prepayCloseBtn) prepayCloseBtn.onclick = closeModal;
+  if (prepayCancelBtn) prepayCancelBtn.onclick = closeModal;
   modal.onclick = function(e) { if (e.target === modal) closeModal(); };
+  const presetBtns = modal.querySelectorAll('[data-prepay-amt]');
+  if (presetBtns && typeof presetBtns.forEach === 'function') {
+    presetBtns.forEach(btn => {
+      btn.onclick = () => {
+        const lumpEl = modal.querySelector('#sim_lumpSum');
+        if (lumpEl) lumpEl.value = btn.getAttribute('data-prepay-amt');
+        updateSimResult();
+      };
+    });
+  }
 
   function updateSimResult() {
-    const lump = parseFloat(modal.querySelector('#sim_lumpSum').value) || 0;
-    const strat = modal.querySelector('#sim_strategy').value;
+    const lumpEl = modal.querySelector('#sim_lumpSum');
+    const stratEl = modal.querySelector('#sim_strategy');
     const resBox = modal.querySelector('#sim_result_box');
+    if (!resBox) return;
+    const rawLump = parseFloat(lumpEl?.value) || 0;
+    const lump = Math.min(p, Math.max(0, rawLump));
+    const strat = stratEl?.value || 'reduce_tenure';
 
     if (!window.LM_Amortization) {
       resBox.innerHTML = '<div style="color:var(--rose);">Amortization engine not loaded</div>';
@@ -4444,43 +4715,47 @@ window.openLoanPrepaymentModal = function (loanId) {
       resBox.innerHTML = `
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center;">
           <div>
-            <div style="font-size:11px;color:var(--text3,#8896b8);">TOTAL INTEREST SAVED</div>
-            <div style="font-size:18px;font-weight:700;color:var(--emerald,#10b981);margin-top:2px;">${fmtINR(sim.interestSaved)}</div>
+            <div style="font-size:11px;color:var(--text-3);">INTEREST YOU SAVE</div>
+            <div style="font-size:18px;font-weight:700;color:var(--emerald);margin-top:2px;">${fmtINR(sim.interestSaved)}</div>
           </div>
           <div>
-            <div style="font-size:11px;color:var(--text3,#8896b8);">TENURE REDUCTION</div>
-            <div style="font-size:18px;font-weight:700;color:var(--teal,#00d4b4);margin-top:2px;">−${sim.monthsSaved} Months</div>
+            <div style="font-size:11px;color:var(--text-3);">FINISH FASTER BY</div>
+            <div style="font-size:18px;font-weight:700;color:var(--teal);margin-top:2px;">−${sim.monthsSaved} Months</div>
           </div>
         </div>
-        <div style="margin-top:10px;font-size:12px;color:var(--text2,#8896b8);text-align:center;line-height:1.4;">
-          Loan will be fully cleared in <b>${sim.newTenure} months</b> instead of ${sim.originalTenure} months!
+        <div style="margin-top:10px;font-size:12px;color:var(--text-2);text-align:center;line-height:1.4;">
+          Paying <b>${fmtINR(lump)}</b> extra finishes your loan in <b>${sim.newTenure} months</b> instead of ${sim.originalTenure} months!
         </div>
       `;
     } else {
       resBox.innerHTML = `
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center;">
           <div>
-            <div style="font-size:11px;color:var(--text3,#8896b8);">TOTAL INTEREST SAVED</div>
-            <div style="font-size:18px;font-weight:700;color:var(--emerald,#10b981);margin-top:2px;">${fmtINR(sim.interestSaved)}</div>
+            <div style="font-size:11px;color:var(--text-3);">INTEREST YOU SAVE</div>
+            <div style="font-size:18px;font-weight:700;color:var(--emerald);margin-top:2px;">${fmtINR(sim.interestSaved)}</div>
           </div>
           <div>
-            <div style="font-size:11px;color:var(--text3,#8896b8);">NEW LOWER MONTHLY EMI</div>
-            <div style="font-size:18px;font-weight:700;color:var(--teal,#00d4b4);margin-top:2px;">${fmtINR(sim.newEmi)}</div>
+            <div style="font-size:11px;color:var(--text-3);">NEW MONTHLY EMI</div>
+            <div style="font-size:18px;font-weight:700;color:var(--teal);margin-top:2px;">${fmtINR(sim.newEmi)}</div>
           </div>
         </div>
-        <div style="margin-top:10px;font-size:12px;color:var(--text2,#8896b8);text-align:center;line-height:1.4;">
-          Saves <b>${fmtINR(sim.monthlySavings)}</b> every single month for the rest of your loan tenure.
+        <div style="margin-top:10px;font-size:12px;color:var(--text-2);text-align:center;line-height:1.4;">
+          Frees up <b>${fmtINR(sim.monthlySavings)}</b> every month for the rest of your loan.
         </div>
       `;
     }
   }
 
-  modal.querySelector('#sim_lumpSum').oninput = updateSimResult;
-  modal.querySelector('#sim_strategy').onchange = updateSimResult;
+  const simLumpEl = modal.querySelector('#sim_lumpSum');
+  const simStratEl = modal.querySelector('#sim_strategy');
+  const simApplyBtn = modal.querySelector('#sim_apply_btn');
+  if (simLumpEl) simLumpEl.oninput = updateSimResult;
+  if (simStratEl) simStratEl.onchange = updateSimResult;
   updateSimResult();
 
-  modal.querySelector('#sim_apply_btn').onclick = async function() {
-    const lump = parseFloat(modal.querySelector('#sim_lumpSum').value) || 0;
+  if (simApplyBtn) simApplyBtn.onclick = async function() {
+    const rawLump = parseFloat(modal.querySelector('#sim_lumpSum').value) || 0;
+    const lump = Math.min(p, Math.max(0, rawLump));
     if (lump <= 0) {
       if (typeof showToast === 'function') showToast('Please enter a valid prepayment amount', 'error');
       return;
@@ -4820,6 +5095,7 @@ window.handleRepayAmountChange = handleRepayAmountChange;
 window.deleteLoanRepayment = deleteLoanRepayment;
 window.toggleLoanHistory = toggleLoanHistory;
 window.deleteLoanById = deleteLoanById;
+window.deleteEmiPayment = window.deleteEmiPayment;
 window.reopenLoanById = reopenLoanById;
 window.openEditLoanModalById = openEditLoanModalById;
 window.openAddLoanModal = openAddLoanModal;
@@ -4854,6 +5130,7 @@ window.LM_Wealth = {
   openRepayLoanModal,
   openAddLoanModal,
   openEditLoanModal,
+  deleteEmiPayment: (...args) => window.deleteEmiPayment?.(...args),
   updateLoanFormState,
   updateLoanLiveInterestPreview
 };
