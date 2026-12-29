@@ -1296,29 +1296,27 @@
   }
 
   .tp-workspace-top {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .tp-workspace-actions {
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    width: 100%;
+    overflow: visible;
+    flex-wrap: wrap;
+    width: auto;
     gap: 6px;
-    padding-bottom: 4px;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0;
   }
 
-  .tp-workspace-actions::-webkit-scrollbar {
-    display: none;
-  }
-
-  .tp-workspace-actions .tp-btn-secondary {
+  .tp-workspace-actions .tp-btn-secondary,
+  .tp-workspace-actions .tp-btn-primary {
     flex-shrink: 0;
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: 12px;
+    padding: 7px 10px;
   }
 
   .tp-friends-grid {
@@ -1343,7 +1341,16 @@
 
 @media (max-width: 420px) {
   .tp-kpi-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .tp-kpi-card {
+    padding: 9px 10px;
+  }
+
+  .tp-kpi-value {
+    font-size: 14.5px;
   }
 
   .tp-friend-financials {
@@ -2089,6 +2096,9 @@
 }
 
 @media print {
+  body.lm-printing-trip > *:not(#tp_statementModalOverlay) {
+    display: none !important;
+  }
   body.lm-printing-trip * {
     visibility: hidden;
   }
@@ -2098,7 +2108,7 @@
     visibility: visible;
   }
   body.lm-printing-trip #tp_statementModalOverlay {
-    position: absolute;
+    position: static !important;
     left: 0;
     top: 0;
     width: 100%;
@@ -2106,6 +2116,7 @@
     max-height: none !important;
     overflow: visible !important;
     display: block !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
     z-index: 9999999;
@@ -2364,6 +2375,15 @@
 
 [data-theme="light"] .tp-dir-card,
 [data-theme="light"] .tp-card,
+[data-theme="light"] .tp-trip-card,
+[data-theme="light"] .tp-workspace-header,
+[data-theme="light"] .tp-plan-card,
+[data-theme="light"] .tp-wish-card,
+[data-theme="light"] .tp-pack-category-card,
+[data-theme="light"] .tp-packing-hero-card,
+[data-theme="light"] .tp-docs-section,
+[data-theme="light"] .tp-doc-card,
+[data-theme="light"] .tp-variance-table-wrap,
 [data-theme="light"] .tp-itinerary-card,
 [data-theme="light"] .tp-expense-card,
 [data-theme="light"] .tp-budget-card,
@@ -2371,14 +2391,19 @@
 [data-theme="light"] .tp-packing-card,
 [data-theme="light"] .tp-docs-card,
 [data-theme="light"] .tp-optimizer-card,
-[data-theme="light"] .tp-step-card {
+[data-theme="light"] .tp-step-card,
+[data-theme="light"] .tp-wishlist-filter-bar,
+[data-theme="light"] .tp-quick-guide-card {
   background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  border: 1px solid rgba(15, 23, 42, 0.09);
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
 }
 
 [data-theme="light"] .tp-dir-card:hover,
-[data-theme="light"] .tp-card:hover {
+[data-theme="light"] .tp-card:hover,
+[data-theme="light"] .tp-trip-card:hover,
+[data-theme="light"] .tp-plan-card:hover,
+[data-theme="light"] .tp-wish-card:hover {
   background: #ffffff;
   border-color: rgba(2, 132, 199, 0.4);
   box-shadow: 0 8px 28px rgba(15, 23, 42, 0.09);
@@ -2386,15 +2411,89 @@
 
 [data-theme="light"] .tp-dir-title,
 [data-theme="light"] .tp-card-title,
-[data-theme="light"] .tp-active-title {
+[data-theme="light"] .tp-active-title,
+[data-theme="light"] .tp-trip-card-name,
+[data-theme="light"] .tp-plan-title,
+[data-theme="light"] .tp-wish-title,
+[data-theme="light"] .tp-day-title-text,
+[data-theme="light"] .tp-kpi-value,
+[data-theme="light"] .tp-wish-est-price,
+[data-theme="light"] .tp-plan-fin-val {
   color: #0f172a;
 }
 
 [data-theme="light"] .tp-dir-desc,
 [data-theme="light"] .tp-dir-meta,
 [data-theme="light"] .tp-active-meta,
-[data-theme="light"] .tp-step-meta {
+[data-theme="light"] .tp-step-meta,
+[data-theme="light"] .tp-trip-card-dest,
+[data-theme="light"] .tp-trip-card-meta,
+[data-theme="light"] .tp-plan-notes,
+[data-theme="light"] .tp-wish-notes,
+[data-theme="light"] .tp-day-title-meta,
+[data-theme="light"] .tp-kpi-sub {
   color: #475569;
+}
+
+[data-theme="light"] .tp-kpi-card,
+[data-theme="light"] .tp-plan-financials-strip,
+[data-theme="light"] .tp-mobile-var-card,
+[data-theme="light"] .tp-quick-step-btn,
+[data-theme="light"] .tp-optional-details {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+}
+
+[data-theme="light"] .tp-day-title-strip {
+  background: rgba(2, 132, 199, 0.06);
+  border-left-color: #0284c7;
+}
+
+[data-theme="light"] .tp-meta-tag {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.1);
+  color: #334155;
+}
+
+[data-theme="light"] .tp-meta-tag.tp-meta-time {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+[data-theme="light"] .tp-day-pill,
+[data-theme="light"] .tp-filter-chip,
+[data-theme="light"] .tp-btn-secondary {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #1e293b;
+}
+
+[data-theme="light"] .tp-btn-secondary:hover,
+[data-theme="light"] .tp-day-pill.active {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+[data-theme="light"] .tp-search-input {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.15);
+  color: #0f172a;
+}
+
+[data-theme="light"] .tp-more-dropdown {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.15);
+}
+
+[data-theme="light"] .tp-more-dropdown button {
+  color: #0f172a;
+}
+
+[data-theme="light"] .tp-more-dropdown button:hover {
+  background: #f1f5f9;
 }
 
 [data-theme="light"] .tp-dir-tag {
@@ -2984,6 +3083,237 @@
 
 [data-theme="light"] .tp-share-clickable-link {
   color: #0284c7;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   13. COMFORTABLE MOBILE WORKSPACE, MORE MENU & QUICK GUIDE
+   ───────────────────────────────────────────────────────────── */
+.tp-workspace-header {
+  z-index: 20;
+}
+
+.tp-workspace-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.tp-workspace-emoji {
+  font-size: 30px;
+}
+
+.tp-workspace-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 12px;
+}
+
+@media (max-width: 760px) {
+  .tp-workspace-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+.tp-more-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.tp-more-dropdown {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 210px;
+  background: var(--bg2, #0f172a);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  z-index: 999;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tp-more-dropdown.open {
+  display: flex;
+}
+
+.tp-more-dropdown button {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text, #f8fafc);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: background 0.15s ease;
+}
+
+.tp-more-dropdown button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tp-more-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 4px 0;
+}
+
+/* Quick Start Guide */
+.tp-quick-guide-card {
+  background: rgba(0, 240, 255, 0.05);
+  border: 1px solid rgba(0, 240, 255, 0.22);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.tp-quick-guide-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tp-quick-step-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  padding: 9px 10px;
+  cursor: pointer;
+  color: var(--text, #f8fafc);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.tp-quick-step-btn:hover {
+  border-color: var(--teal, #00f0ff);
+  transform: translateY(-1px);
+}
+
+.tp-quick-step-btn span strong {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+
+.tp-quick-step-btn span small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--text-3, #94a3b8);
+  margin-top: 2px;
+}
+
+.tp-quick-step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  background: rgba(0, 240, 255, 0.16);
+  color: var(--teal, #00f0ff);
+  font-weight: 800;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .tp-quick-guide-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Optional Details Collapsible */
+.tp-optional-details {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.tp-optional-summary {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--teal, #00f0ff);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+/* Wishlist Filter Bar */
+.tp-wishlist-filter-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+  background: var(--surface-card, rgba(15, 23, 42, 0.75));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.tp-wishlist-filter-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 240px;
+}
+
+/* Responsive Analytics Variance Ledger */
+.tp-mobile-variance-cards {
+  display: none;
+}
+
+.tp-mobile-var-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 640px) {
+  .tp-desktop-only-table {
+    display: none;
+  }
+  .tp-mobile-variance-cards {
+    display: block;
+  }
+  .tp-pack-item {
+    padding: 8px 6px !important;
+  }
+  .tp-pack-item input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+  .tp-drag-handle {
+    display: none;
+  }
+  .tp-tabs-nav {
+    padding: 4px;
+    gap: 4px;
+  }
+  .tp-tab-btn {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
 }
 
 

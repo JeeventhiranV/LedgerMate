@@ -175,19 +175,19 @@
                 <span class="tp-kpi-sub">${trips.filter(t => !t.completed).length} Upcoming / Active</span>
               </div>
               <div class="tp-kpi-card">
-                <span class="tp-kpi-label">Travel Budget</span>
+                <span class="tp-kpi-label">Total Budget</span>
                 <span class="tp-kpi-value" style="color:var(--teal);">${_fmtINR(totalBudget)}</span>
                 <span class="tp-kpi-sub">Target across trips</span>
               </div>
               <div class="tp-kpi-card">
                 <span class="tp-kpi-label">Total Spent</span>
                 <span class="tp-kpi-value" style="color:var(--emerald);">${_fmtINR(totalActualSpent)}</span>
-                <span class="tp-kpi-sub">${totalBudget > 0 ? Math.round((totalActualSpent / totalBudget) * 100) : 0}% of budget utilized</span>
+                <span class="tp-kpi-sub">${totalBudget > 0 ? Math.round((totalActualSpent / totalBudget) * 100) : 0}% of budget used</span>
               </div>
               <div class="tp-kpi-card">
-                <span class="tp-kpi-label">Planned Itinerary Costs</span>
+                <span class="tp-kpi-label">Planned Cost</span>
                 <span class="tp-kpi-value" style="color:var(--gold);">${_fmtINR(totalPlanned)}</span>
-                <span class="tp-kpi-sub">Committed in day plans</span>
+                <span class="tp-kpi-sub">Estimated in plans</span>
               </div>
             </div>
           </div>
@@ -322,6 +322,11 @@
       const targetBudget = fin.budgetCap > 0 ? fin.budgetCap : fin.totalPlannedCost;
       const pct = targetBudget > 0 ? Math.min(100, Math.round((fin.totalActualExpenses / targetBudget) * 100)) : 0;
       const barColor = pct >= 100 ? 'var(--rose)' : pct >= 80 ? 'var(--gold)' : 'var(--emerald)';
+      const pendingSettlementCount = (window.LM_TripService.calculateSettlements(tripId) || []).filter(s => s.status !== 'settled').length;
+      const allExpensesCount = (window.LM_TripService._collectTripExpenses(trip) || []).length;
+      const isFreshTrip = (trip.plans || []).length === 0 && (trip.accommodations || []).length === 0 && allExpensesCount === 0;
+      let guideDismissed = false;
+      try { guideDismissed = localStorage.getItem('lm_trip_guide_dismissed_' + trip.id) === '1'; } catch (_) {}
 
       container.innerHTML = `
         <div class="tp-page-container fade-up fade-up-1">
@@ -332,23 +337,38 @@
                 <span>←</span> All Trips
               </button>
               <div class="tp-workspace-actions">
-                <button class="tp-btn-secondary" style="color:var(--teal);" onclick="window.LM_TripUI.downloadICalendar('${trip.id}')" title="Sync all plans, flights & hotels with Google / Apple Calendar">📅 Sync Calendar</button>
-                <button class="tp-btn-secondary" onclick="window.LM_TripUI.exportTripModal('${trip.id}')" title="Export entire trip as portable package">📦 Export</button>
-                <button class="tp-btn-secondary" onclick="window.LM_TripUI.cloneTripModal('${trip.id}')" title="Duplicate this trip as a template">📑 Clone</button>
-                <button class="tp-btn-secondary" style="color:var(--teal);" onclick="window.LM_TripUI.openRouteMapModal('${trip.id}')" title="Interactive Day Route Map">🗺️ Map</button>
-                <button class="tp-btn-secondary" style="color:var(--teal);" onclick="window.LM_TripUI.startVoiceLog('${trip.id}')" title="Voice Expense / Note">🎙️ Voice</button>
-                <button class="tp-btn-secondary" onclick="window.LM_TripUI.printTripItinerary('${trip.id}')" title="Printable / PDF Statement">📄 PDF</button>
-                <button class="tp-btn-secondary" onclick="window.LM_TripUI.shareTrip('${trip.id}')" title="WhatsApp Formatted Share">💬 WhatsApp</button>
-                <button class="tp-btn-secondary" onclick="window.LM_TripUI.openAddTripModal('${trip.id}')">✏️ Edit</button>
-                <button class="tp-btn-secondary" style="color:var(--rose);" onclick="window.LM_TripUI.deleteTrip('${trip.id}')">🗑️</button>
+                <button class="tp-btn-primary tp-action-compact" onclick="window.LM_TripUI.openGeneralExpenseModal('${trip.id}')" title="Add a trip or split expense">
+                  <span>＋</span> Expense
+                </button>
+                <button class="tp-btn-secondary tp-action-compact" onclick="window.LM_TripUI.shareTrip('${trip.id}')" title="Share via WhatsApp or Text">
+                  💬 Share
+                </button>
+                <button class="tp-btn-secondary tp-action-compact" onclick="window.LM_TripUI.printTripItinerary('${trip.id}')" title="Download or Print PDF Statement">
+                  📄 PDF
+                </button>
+                <div class="tp-more-menu-wrap">
+                  <button type="button" class="tp-btn-secondary tp-action-compact" id="tp_more_menu_btn" onclick="window.LM_TripUI._toggleWorkspaceMenu(event)" title="More trip actions">
+                    ⋯ More
+                  </button>
+                  <div class="tp-more-dropdown" id="tp_more_dropdown">
+                    <button type="button" onclick="window.LM_TripUI._closeWorkspaceMenu(); window.LM_TripUI.openAddTripModal('${trip.id}')">✏️ Edit Trip Details</button>
+                    <button type="button" onclick="window.LM_TripUI._closeWorkspaceMenu(); window.LM_TripUI.openRouteMapModal('${trip.id}')">🗺️ Route Map</button>
+                    <button type="button" onclick="window.LM_TripUI._closeWorkspaceMenu(); window.LM_TripUI.startVoiceLog('${trip.id}')">🎙️ Voice Expense</button>
+                    <button type="button" onclick="window.LM_TripUI._closeWorkspaceMenu(); window.LM_TripUI.downloadICalendar('${trip.id}')">📅 Sync Calendar (.ics)</button>
+                    <button type="button" onclick="window.LM_TripUI._closeWorkspaceMenu(); window.LM_TripUI.exportTripModal('${trip.id}')">📦 Export / Backup</button>
+                    <button type="button" onclick="window.LM_TripUI._closeWorkspaceMenu(); window.LM_TripUI.cloneTripModal('${trip.id}')">📑 Clone Trip</button>
+                    <div class="tp-more-divider"></div>
+                    <button type="button" style="color:var(--rose);" onclick="window.LM_TripUI._closeWorkspaceMenu(); window.LM_TripUI.deleteTrip('${trip.id}')">🗑️ Delete Trip</button>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div style="display:flex; align-items:flex-start; gap:14px; flex-wrap:wrap; margin-bottom:14px;">
-              <div class="tp-hero-icon" style="font-size:32px;">${trip.coverEmoji || '🏖️'}</div>
-              <div style="flex:1; min-width:240px;">
-                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                  <h1 class="tp-hero-title" style="font-size:22px; margin:0;">${_esc(trip.name)}</h1>
+            <div class="tp-workspace-identity">
+              <div class="tp-hero-icon tp-workspace-emoji">${trip.coverEmoji || '🏖️'}</div>
+              <div style="flex:1; min-width:200px;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <h1 class="tp-hero-title" style="font-size:clamp(18px, 3vw, 22px); margin:0;">${_esc(trip.name)}</h1>
                   <span class="tp-status-pill tp-status-${trip.status || 'planning'}">${_esc(trip.status || 'planning')}</span>
                   ${trip.currency && trip.currency !== 'INR' ? `<span class="tp-currency-pill" style="background:rgba(0,240,255,0.12); color:var(--teal); font-size:11px; padding:2px 8px; border-radius:12px; font-weight:600; display:inline-flex; align-items:center; gap:4px;">💱 ${trip.currency} (1 = ₹${trip.exchangeRate || 1}) <button type="button" onclick="window.LM_TripUI.refreshLiveFX('${trip.id}')" style="background:none; border:none; color:var(--teal); cursor:pointer; padding:0 2px; font-size:11px;" title="Refresh live market FX rate">🔄</button></span>` : ''}
                 </div>
@@ -358,50 +378,73 @@
                   <span>📅 ${trip.startDate || '?'} → ${trip.endDate || '?'} (${days} Days)</span>
                   <span>·</span>
                   <span>👥 ${(trip.persons || []).map(p => _esc(p.name)).join(', ')}</span>
-                  ${trip.vehicleId ? `<span>·</span><span>🚗 Linked Vehicle</span>` : ''}
+                  ${trip.vehicleId ? `<span>·</span><span>🚗 Vehicle</span>` : ''}
                 </div>
               </div>
             </div>
 
             <!-- FINANCIAL PROGRESS BAR & ROLLUP -->
-            <div class="tp-kpi-grid" style="grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); margin-bottom:12px;">
+            <div class="tp-kpi-grid tp-workspace-kpis">
               <div class="tp-kpi-card">
-                <span class="tp-kpi-label">Target Budget</span>
-                <span class="tp-kpi-value" style="color:var(--teal); font-size:16px;">${_fmtINR(targetBudget)}</span>
+                <span class="tp-kpi-label">Budget</span>
+                <span class="tp-kpi-value" style="color:var(--teal);">${_fmtINR(targetBudget)}</span>
               </div>
               <div class="tp-kpi-card">
-                <span class="tp-kpi-label">Plan Estimated Costs</span>
-                <span class="tp-kpi-value" style="color:var(--gold); font-size:16px;">${_fmtINR(fin.totalPlannedCost)}</span>
+                <span class="tp-kpi-label">Planned</span>
+                <span class="tp-kpi-value" style="color:var(--gold);">${_fmtINR(fin.totalPlannedCost)}</span>
               </div>
               <div class="tp-kpi-card">
-                <span class="tp-kpi-label">Actual Spent</span>
-                <span class="tp-kpi-value" style="color:var(--emerald); font-size:16px;">${_fmtINR(fin.totalActualExpenses)}</span>
+                <span class="tp-kpi-label">Spent</span>
+                <span class="tp-kpi-value" style="color:var(--emerald);">${_fmtINR(fin.totalActualExpenses)}</span>
               </div>
               <div class="tp-kpi-card">
-                <span class="tp-kpi-label">Remaining Runway</span>
-                <span class="tp-kpi-value" style="color:${fin.remainingBudget < 0 ? 'var(--rose)' : 'var(--text)'}; font-size:16px;">
+                <span class="tp-kpi-label">Budget Left</span>
+                <span class="tp-kpi-value" style="color:${fin.remainingBudget < 0 ? 'var(--rose)' : 'var(--text)'};">
                   ${_fmtINR(fin.remainingBudget)}
                 </span>
               </div>
             </div>
 
-            <div class="tp-progress-bar-bg" style="height:8px;">
+            <div class="tp-progress-bar-bg" style="height:7px;">
               <div class="tp-progress-bar-fill" style="width:${pct}%; background:${barColor};"></div>
             </div>
           </div>
 
+          ${(isFreshTrip && !guideDismissed) ? `
+            <div class="tp-quick-guide-card" id="tp_quick_guide_${trip.id}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+                <strong style="font-size:13px; color:var(--text);">👋 Quick Start — 3 Easy Steps</strong>
+                <button type="button" class="tp-icon-btn" style="width:24px; height:24px;" title="Dismiss guide" onclick="window.LM_TripUI._dismissQuickGuide('${trip.id}')">×</button>
+              </div>
+              <div class="tp-quick-guide-steps">
+                <button type="button" class="tp-quick-step-btn" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}')">
+                  <span class="tp-quick-step-num">1</span>
+                  <span><strong>Add Friends</strong><small>For easy bill splitting</small></span>
+                </button>
+                <button type="button" class="tp-quick-step-btn" onclick="window.LM_TripUI.openAddPlanModal('${trip.id}', null, 1)">
+                  <span class="tp-quick-step-num">2</span>
+                  <span><strong>Add Plans / Stays</strong><small>Build your day schedule</small></span>
+                </button>
+                <button type="button" class="tp-quick-step-btn" onclick="window.LM_TripUI.openGeneralExpenseModal('${trip.id}')">
+                  <span class="tp-quick-step-num">3</span>
+                  <span><strong>Log &amp; Split Bills</strong><small>Auto-calculates who owes</small></span>
+                </button>
+              </div>
+            </div>
+          ` : ''}
+
           <!-- SUB-TABS NAVIGATION -->
           <div class="tp-tabs-nav">
             <button class="tp-tab-btn ${this.activeTab === 'itinerary' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('itinerary')">
-              ${window.LM_Icons?.badge ? window.LM_Icons.badge('map', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>🗺️</span>'} Plans &amp; Itinerary
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('map', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>🗺️</span>'} Plans
               <span class="tp-tab-badge">${(trip.plans || []).length}</span>
             </button>
             <button class="tp-tab-btn ${this.activeTab === 'stays' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('stays')">
-              ${window.LM_Icons?.badge ? window.LM_Icons.badge('hotel', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>🏨</span>'} Stays &amp; Hotels
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('hotel', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>🏨</span>'} Stays
               <span class="tp-tab-badge">${(trip.accommodations || []).length}</span>
             </button>
             <button class="tp-tab-btn ${this.activeTab === 'wishlist' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('wishlist')">
-              ${window.LM_Icons?.badge ? window.LM_Icons.badge('lightbulb', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>💡</span>'} Seen &amp; Wishlist Places
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('lightbulb', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>💡</span>'} Places
               <span class="tp-tab-badge">${(trip.wishlist || []).length}</span>
             </button>
             <button class="tp-tab-btn ${this.activeTab === 'packing' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('packing')">
@@ -409,10 +452,11 @@
               <span class="tp-tab-badge">${fin.packingStats?.packed || 0}/${fin.packingStats?.total || 0}</span>
             </button>
             <button class="tp-tab-btn ${this.activeTab === 'analytics' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('analytics')">
-              ${window.LM_Icons?.badge ? window.LM_Icons.badge('analytics', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>📊</span>'} Analytics &amp; Charts
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('analytics', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>📊</span>'} Charts
             </button>
             <button class="tp-tab-btn ${this.activeTab === 'split' ? 'active' : ''}" onclick="window.LM_TripUI.switchTab('split')">
-              ${window.LM_Icons?.badge ? window.LM_Icons.badge('users', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>👥</span>'} Split &amp; Settlements
+              ${window.LM_Icons?.badge ? window.LM_Icons.badge('users', { size: 13, badgeClass: 'lm-ico-sm tp-tab-ico' }) : '<span>👥</span>'} Split
+              ${pendingSettlementCount > 0 ? `<span class="tp-tab-badge">${pendingSettlementCount} due</span>` : ''}
             </button>
           </div>
 
@@ -422,6 +466,40 @@
       `;
 
       this.renderTabContent(trip);
+    },
+
+    _toggleWorkspaceMenu: function (evt) {
+      if (evt) evt.stopPropagation();
+      const menu = document.getElementById('tp_more_dropdown');
+      if (!menu) return;
+      const isOpen = menu.classList.contains('open');
+      this._closeWorkspaceMenu();
+      if (!isOpen) {
+        menu.classList.add('open');
+        setTimeout(() => {
+          document.addEventListener('click', this._onDocClickCloseMenu, { once: true });
+        }, 0);
+      }
+    },
+
+    _onDocClickCloseMenu: function () {
+      window.LM_TripUI._closeWorkspaceMenu();
+    },
+
+    _closeWorkspaceMenu: function () {
+      const menu = document.getElementById('tp_more_dropdown');
+      if (menu) menu.classList.remove('open');
+    },
+
+    _dismissQuickGuide: function (tripId) {
+      try { localStorage.setItem('lm_trip_guide_dismissed_' + tripId, '1'); } catch (_) {}
+      document.getElementById('tp_quick_guide_' + tripId)?.remove();
+    },
+
+    _movePlanStep: async function (tripId, planId, direction) {
+      if (!window.LM_TripService?.movePlanOrder) return;
+      const moved = await window.LM_TripService.movePlanOrder(tripId, planId, direction);
+      if (moved) this.renderTripWorkspace(tripId);
     },
 
     switchTab: function (tab) {
@@ -504,11 +582,11 @@
           </div>
 
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <button class="tp-btn-secondary" style="color:var(--teal);" onclick="window.LM_TripUI.openRouteMapModal('${trip.id}')" title="Interactive Day Route Map">
+            <button class="tp-btn-secondary" style="color:var(--teal);" onclick="window.LM_TripUI.openRouteMapModal('${trip.id}')" title="View route map for all stops">
               🗺️ Route Map
             </button>
             <button class="tp-btn-primary" onclick="window.LM_TripUI.openAddPlanModal('${trip.id}', null, ${this.activeDayFilter === 'all' ? 1 : this.activeDayFilter})">
-              <span>＋</span> Add Plan Item
+              <span>＋</span> Add Plan
             </button>
           </div>
         </div>
@@ -612,8 +690,8 @@
                       ${weatherChip}
                       ${routeBtn}
                       ${dayPlans.length > 1 ? `
-                        <button type="button" class="tp-btn-secondary tp-btn-auto-align" onclick="window.LM_TripUI.openRouteOptimizerModal('${trip.id}', ${d})" title="Auto-align itinerary to nearest order based on Maps locations">
-                          ⚡ Auto-Align Nearest
+                        <button type="button" class="tp-btn-secondary tp-btn-auto-align" onclick="window.LM_TripUI.openRouteOptimizerModal('${trip.id}', ${d})" title="Reorder stops by nearest distance">
+                          ⚡ Optimize Order
                         </button>
                       ` : ''}
                     </div>
@@ -712,8 +790,12 @@
                                   ${isVisited ? '✅ Visited' : '⏳ Mark Visited'}
                                 </button>
                                 <div class="tp-plan-action-icons">
-                                  ${mapUrl ? `<a class="tp-icon-btn" href="${mapUrl}" target="_blank" rel="noopener noreferrer" onclick="window.LM_TripUI.openMapsUrl(this.href); return false;" title="Navigate on Google Maps">🧭</a>` : ''}
-                                  <button class="tp-icon-btn" title="Move back to Seen &amp; Wishlist places" onclick="window.LM_TripUI.movePlanToWishlist('${trip.id}', '${plan.id}')">💡</button>
+                                  ${dayPlans.length > 1 ? `
+                                    <button type="button" class="tp-icon-btn tp-reorder-btn" title="Move Up" onclick="window.LM_TripUI._movePlanStep('${trip.id}', '${plan.id}', 'up')">▲</button>
+                                    <button type="button" class="tp-icon-btn tp-reorder-btn" title="Move Down" onclick="window.LM_TripUI._movePlanStep('${trip.id}', '${plan.id}', 'down')">▼</button>
+                                  ` : ''}
+                                  ${mapUrl ? `<a class="tp-icon-btn" href="${mapUrl}" target="_blank" rel="noopener noreferrer" onclick="window.LM_TripUI.openMapsUrl(this.href); return false;" title="Open in Google Maps">🧭</a>` : ''}
+                                  <button class="tp-icon-btn" title="Save back to Places & Ideas" onclick="window.LM_TripUI.movePlanToWishlist('${trip.id}', '${plan.id}')">💡</button>
                                   <button class="tp-icon-btn" title="Edit Plan" onclick="window.LM_TripUI.openAddPlanModal('${trip.id}', '${plan.id}')">✏️</button>
                                   <button class="tp-icon-btn" title="Delete Plan" onclick="window.LM_TripUI.deletePlan('${trip.id}', '${plan.id}')">🗑️</button>
                                 </div>
@@ -859,42 +941,42 @@
         <div class="tp-wishlist-header">
           <div>
             <h3 style="font-size:16px; font-weight:700; color:var(--text); margin-bottom:2px;">
-              💡 Places, Activities &amp; Spots Seen
+              💡 Places &amp; Ideas
             </h3>
             <p style="font-size:12.5px; color:var(--text-3); margin:0;">
-              Saw a reel, cafe, sunset spot or trek online? Drop it here and schedule it into your day plans with one tap.
+              Save cafes, spots, or reels you want to visit, then add them to your day schedule in 1 tap.
             </p>
           </div>
           <button class="tp-btn-primary" onclick="window.LM_TripUI.openAddWishlistModal('${trip.id}')">
-            <span>＋</span> Add Spot I Seen
+            <span>＋</span> Add Place / Idea
           </button>
         </div>
 
         ${wishlist.length > 0 ? `
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px; background:var(--surface-card); border:1px solid var(--border); border-radius:12px; padding:10px 12px;">
-            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <div class="tp-wishlist-filter-bar">
+            <div class="tp-filter-pills-group">
               <button class="tp-filter-pill ${this.wishlistFilter === 'all' ? 'active' : ''}" onclick="window.LM_TripUI.setWishlistFilter('all')">All (${wishlist.length})</button>
               <button class="tp-filter-pill ${this.wishlistFilter === 'idea' ? 'active' : ''}" onclick="window.LM_TripUI.setWishlistFilter('idea')">💡 Ideas (${wishlist.filter(w => w.status !== 'scheduled').length})</button>
               <button class="tp-filter-pill ${this.wishlistFilter === 'scheduled' ? 'active' : ''}" onclick="window.LM_TripUI.setWishlistFilter('scheduled')">✓ Scheduled (${wishlist.filter(w => w.status === 'scheduled').length})</button>
-              <select class="form-input" style="padding:3px 8px; font-size:11.5px; width:auto;" onchange="window.LM_TripUI.setWishlistPriorityFilter(this.value)">
+            </div>
+            <div class="tp-wishlist-filter-controls">
+              <select class="form-input" style="padding:5px 8px; font-size:12px;" onchange="window.LM_TripUI.setWishlistPriorityFilter(this.value)">
                 <option value="all" ${this.wishlistPriorityFilter === 'all' ? 'selected' : ''}>All Priorities</option>
                 <option value="must_do" ${this.wishlistPriorityFilter === 'must_do' ? 'selected' : ''}>🔥 Must Do</option>
                 <option value="recommended" ${this.wishlistPriorityFilter === 'recommended' ? 'selected' : ''}>✨ Recommended</option>
                 <option value="backup" ${this.wishlistPriorityFilter === 'backup' ? 'selected' : ''}>📌 Backup</option>
               </select>
-              <select class="form-input" style="padding:3px 8px; font-size:11.5px; width:auto;" onchange="window.LM_TripUI.setWishlistCategoryFilter(this.value)">
+              <select class="form-input" style="padding:5px 8px; font-size:12px;" onchange="window.LM_TripUI.setWishlistCategoryFilter(this.value)">
                 <option value="all" ${this.wishlistCategoryFilter === 'all' ? 'selected' : ''}>All Categories</option>
                 ${uniqueCats.map(c => `<option value="${_esc(c)}" ${this.wishlistCategoryFilter === c ? 'selected' : ''}>${_esc(c)}</option>`).join('')}
               </select>
-            </div>
-            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-              <select class="form-input" style="padding:3px 8px; font-size:11.5px; width:auto;" onchange="window.LM_TripUI.setWishlistSort(this.value)">
+              <select class="form-input" style="padding:5px 8px; font-size:12px;" onchange="window.LM_TripUI.setWishlistSort(this.value)">
                 <option value="default" ${this.wishlistSort === 'default' ? 'selected' : ''}>Sort: Added</option>
                 <option value="priority" ${this.wishlistSort === 'priority' ? 'selected' : ''}>Sort: Priority</option>
                 <option value="cost_asc" ${this.wishlistSort === 'cost_asc' ? 'selected' : ''}>Cost: Low → High</option>
                 <option value="cost_desc" ${this.wishlistSort === 'cost_desc' ? 'selected' : ''}>Cost: High → Low</option>
               </select>
-              <input type="text" class="form-input" placeholder="🔍 Filter spots..." value="${_esc(this.wishlistSearch)}" oninput="window.LM_TripUI.setWishlistSearch(this.value)" style="padding:4px 8px; font-size:12px; width:150px;" />
+              <input type="text" id="tp_wish_search_input" class="form-input" placeholder="🔍 Search places..." value="${_esc(this.wishlistSearch)}" oninput="window.LM_TripUI.setWishlistSearch(this.value)" style="padding:5px 10px; font-size:12px; min-width:130px; flex:1;" />
             </div>
           </div>
         ` : ''}
@@ -986,7 +1068,25 @@
     setWishlistPriorityFilter: function (p) { this.wishlistPriorityFilter = p; this.renderTabContent(window.LM_TripService.getTrip(this.activeTripId)); },
     setWishlistCategoryFilter: function (c) { this.wishlistCategoryFilter = c; this.renderTabContent(window.LM_TripService.getTrip(this.activeTripId)); },
     setWishlistSort: function (s) { this.wishlistSort = s; this.renderTabContent(window.LM_TripService.getTrip(this.activeTripId)); },
-    setWishlistSearch: function (q) { this.wishlistSearch = q.trim(); this.renderTabContent(window.LM_TripService.getTrip(this.activeTripId)); },
+    setWishlistSearch: function (q) {
+      this.wishlistSearch = (q || '').trim();
+      const self = this;
+      clearTimeout(self._wishSearchTimer);
+      self._wishSearchTimer = setTimeout(() => {
+        const activeEl = document.activeElement;
+        const wasSearch = Boolean(activeEl && activeEl.id === 'tp_wish_search_input');
+        const s = wasSearch ? activeEl.selectionStart : null;
+        const e = wasSearch ? activeEl.selectionEnd : null;
+        self.renderTabContent(window.LM_TripService.getTrip(self.activeTripId));
+        if (wasSearch) {
+          const nextInp = document.getElementById('tp_wish_search_input');
+          if (nextInp) {
+            nextInp.focus();
+            try { if (s !== null) nextInp.setSelectionRange(s, e); } catch (_) {}
+          }
+        }
+      }, 150);
+    },
     resetWishlistFilters: function () {
       this.wishlistFilter = 'all';
       this.wishlistPriorityFilter = 'all';
@@ -1316,10 +1416,10 @@
 
           <!-- CHARTS GRID: SVG BURN PACING + SVG DONUT -->
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap:14px; margin-bottom:20px;">
-            <!-- DAILY BURN PACING BAR CHART -->
+            <!-- DAILY SPEND VS BUDGET BAR CHART -->
             <div style="background:var(--surface-card); border:1px solid var(--border); border-radius:14px; padding:16px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                <h4 style="font-size:14px; font-weight:700; color:var(--text); margin:0;">📈 Daily Burn Pacing vs Cap</h4>
+                <h4 style="font-size:14px; font-weight:700; color:var(--text); margin:0;">📈 Daily Spend vs Budget</h4>
                 <div style="display:flex; align-items:center; gap:8px; font-size:11px;">
                   <span style="display:inline-flex; align-items:center; gap:3px;"><span style="display:inline-block; width:8px; height:8px; background:rgba(234,179,8,0.7); border-radius:2px;"></span> Est</span>
                   <span style="display:inline-flex; align-items:center; gap:3px;"><span style="display:inline-block; width:8px; height:8px; background:#10b981; border-radius:2px;"></span> Actual</span>
@@ -1342,7 +1442,7 @@
 
             <!-- CATEGORY SPENDING DONUT & LEGEND -->
             <div style="background:var(--surface-card); border:1px solid var(--border); border-radius:14px; padding:16px;">
-              <h4 style="font-size:14px; font-weight:700; color:var(--text); margin-bottom:12px;">🍩 Category Spending Breakdown</h4>
+              <h4 style="font-size:14px; font-weight:700; color:var(--text); margin-bottom:12px;">🍩 Spending by Category</h4>
               ${totalActual === 0 ? `
                 <div style="text-align:center; padding:36px 12px; color:var(--text-3); font-size:12.5px;">No expenses logged yet to render breakdown.</div>
               ` : `
@@ -1377,20 +1477,20 @@
             </div>
           </div>
 
-          <!-- FULL PLAN-BY-PLAN EXPENSES & VARIANCE TABLE -->
+          <!-- FULL PLAN-BY-PLAN EXPENSES & COST BREAKDOWN -->
           <div class="tp-variance-table-wrap">
             <h4 style="font-size:14px; font-weight:700; color:var(--text); margin-bottom:12px;">
-              📋 Plan-by-Plan Financial Variance Ledger
+              📋 Plan Cost Breakdown
             </h4>
-            <table class="tp-table">
+            <table class="tp-table tp-desktop-only-table">
               <thead>
                 <tr>
                   <th>Plan Item</th>
                   <th>Day</th>
                   <th>Category</th>
-                  <th>Estimated Cost</th>
-                  <th>Actual Incurred</th>
-                  <th>Variance</th>
+                  <th>Planned Cost</th>
+                  <th>Actual Spent</th>
+                  <th>Difference</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -1424,6 +1524,39 @@
                 }).join('')}
               </tbody>
             </table>
+
+            <div class="tp-mobile-variance-cards">
+              ${plans.length === 0 ? `
+                <div style="text-align:center; color:var(--text-3); padding:16px; font-size:12.5px;">No itinerary plan items created yet.</div>
+              ` : plans.map(plan => {
+                const pf = window.LM_TripService.getPlanFinancials(plan);
+                let varBadge = '';
+                if (pf.actualTotal === 0 && pf.estimatedCost > 0) {
+                  varBadge = `<span class="tp-variance-chip tp-var-pending">Pending</span>`;
+                } else if (pf.isUnderBudget) {
+                  varBadge = `<span class="tp-variance-chip tp-var-under">Saved ${_fmtINR(pf.variance)}</span>`;
+                } else if (pf.isOverBudget) {
+                  varBadge = `<span class="tp-variance-chip tp-var-over">+${_fmtINR(Math.abs(pf.variance))} over</span>`;
+                } else if (pf.actualTotal > 0) {
+                  varBadge = `<span class="tp-variance-chip tp-var-under">On Budget</span>`;
+                }
+                return `
+                  <div class="tp-mobile-var-card">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                      <div>
+                        <div style="font-weight:700; font-size:13.5px; color:var(--text);">${_esc(plan.title)}</div>
+                        <div style="font-size:11px; color:var(--text-3); margin-top:2px;">Day ${plan.dayNumber} · ${_esc(plan.category || 'Spot')}</div>
+                      </div>
+                      <span class="tp-status-pill tp-status-${plan.status || 'planned'}">${_esc(plan.status || 'planned')}</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-top:8px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.08); font-size:12px;">
+                      <span>Est: <strong>${_fmtINR(pf.estimatedCost)}</strong> · Spent: <strong style="color:var(--emerald);">${_fmtINR(pf.actualTotal)}</strong></span>
+                      ${varBadge}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
           </div>
 
           <!-- GENERAL TRIP EXPENSES -->
@@ -1431,12 +1564,12 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
               <div>
                 <h4 style="font-size:14px; font-weight:700; color:var(--text); margin:0;">
-                  ⛽ General / Shared Trip Expenses
+                  ⛽ Other Trip Expenses
                 </h4>
-                <p style="font-size:11.5px; color:var(--text-3); margin:0;">Tolls, snacks, tips, fuel or unassigned costs</p>
+                <p style="font-size:11.5px; color:var(--text-3); margin:0;">Tolls, snacks, tips, fuel, or general shared costs</p>
               </div>
               <button class="tp-btn-secondary" onclick="window.LM_TripUI.openGeneralExpenseModal('${trip.id}')">
-                ＋ Add General Expense
+                ＋ Add Expense
               </button>
             </div>
 
@@ -1722,10 +1855,16 @@
                           ↩ Undo
                         </button>
                       ` : `
-                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                          <a href="${upiUrl}" class="tp-btn-primary" style="padding:5px 10px; font-size:11px; text-decoration:none; display:inline-flex; align-items:center; gap:4px;">
-                            ⚡ Pay UPI
-                          </a>
+                      <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                          ${upiUrl ? `
+                            <a href="${upiUrl}" class="tp-btn-primary" style="padding:5px 10px; font-size:11px; text-decoration:none; display:inline-flex; align-items:center; gap:4px;">
+                              ⚡ Pay UPI
+                            </a>
+                          ` : `
+                            <button type="button" class="tp-btn-secondary" style="padding:5px 10px; font-size:11px; color:var(--teal);" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}', '${p.toId || p.to}')" title="Add ${_esc(p.toName)}'s UPI ID to enable 1-tap payments">
+                              ＋ Add UPI ID
+                            </button>
+                          `}
                           <button type="button" class="tp-btn-secondary" style="padding:5px 8px; font-size:11px;" onclick="window.LM_TripUI.openUpiQrModal('${_esc(p.fromName)}', '${_esc(p.toName)}', ${payAmt}, '${_esc(trip.name)}', '${trip.id}', '${p.toId || p.to}')">
                             📱 QR
                           </button>
@@ -2022,6 +2161,15 @@
       modal.id = 'tp_tripModalOverlay';
       modal.style.zIndex = '99999';
 
+      const hasAdvancedTripOpts = Boolean(
+        (existing?.currency && existing.currency !== 'INR') ||
+        existing?.vehicleId ||
+        existing?.startOdometer !== null && existing?.startOdometer !== undefined ||
+        existing?.endOdometer !== null && existing?.endOdometer !== undefined ||
+        (existing?.status && existing.status !== 'planning') ||
+        existing?.notes
+      );
+
       modal.innerHTML = `
         <div class="modal tp-modal-box" style="max-width:540px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
@@ -2040,26 +2188,8 @@
                 <input id="tp_form_dest" placeholder="e.g. North Goa, India" value="${_esc(existing?.destination || '')}" class="form-input w-full" />
               </div>
               <div>
-                <label class="text-xs font-semibold text-muted">Cover Emoji</label>
-                <input id="tp_form_emoji" placeholder="🏖️" value="${_esc(existing?.coverEmoji || '✈️')}" class="form-input w-full" />
-              </div>
-            </div>
-
-            <!-- CURRENCY & FX RATES -->
-            <div class="tp-modal-grid-2">
-              <div>
-                <label class="text-xs font-semibold text-muted">Trip Currency</label>
-                <select id="tp_form_currency" class="form-input w-full" onchange="window.LM_TripUI._onCurrencyChange()">
-                  ${currencies.map(c => `
-                    <option value="${c}" ${(existing?.currency || 'INR') === c ? 'selected' : ''}>
-                      ${c} (${window.LM_TripService.CURRENCY_SYMBOLS[c] || ''})
-                    </option>
-                  `).join('')}
-                </select>
-              </div>
-              <div id="tp_form_fx_wrap" style="${(existing?.currency && existing.currency !== 'INR') ? '' : 'display:none;'}">
-                <label class="text-xs font-semibold text-muted">FX Rate (₹ per 1 unit)</label>
-                <input type="number" step="0.01" id="tp_form_fx" value="${existing?.exchangeRate || 1}" class="form-input w-full" />
+                <label class="text-xs font-semibold text-muted">Cover Icon</label>
+                <input id="tp_form_emoji" placeholder="🏖️" value="${_esc(existing?.coverEmoji || '✈️')}" class="form-input w-full text-center" />
               </div>
             </div>
 
@@ -2087,53 +2217,74 @@
                 </select>
               </div>
               <div>
-                <label class="text-xs font-semibold text-muted">Status</label>
-                <select id="tp_form_status" class="form-input w-full">
-                  <option value="planning" ${existing?.status === 'planning' ? 'selected' : ''}>Planning</option>
-                  <option value="booked" ${existing?.status === 'booked' ? 'selected' : ''}>Booked / Ready</option>
-                  <option value="ongoing" ${existing?.status === 'ongoing' ? 'selected' : ''}>Ongoing</option>
-                  <option value="completed" ${existing?.status === 'completed' ? 'selected' : ''}>Completed</option>
-                  <option value="wishlist" ${existing?.status === 'wishlist' ? 'selected' : ''}>Dream / Wishlist</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- VEHICLE FLEET SYNC -->
-            <div class="tp-modal-grid-2">
-              <div>
-                <label class="text-xs font-semibold text-muted">Linked Vehicle (Optional)</label>
-                <select id="tp_form_vehicle" class="form-input w-full">
-                  <option value="">None / Public Transport</option>
-                  ${vehicles.map(v => `<option value="${v.id}" ${existing?.vehicleId === v.id ? 'selected' : ''}>${_esc(v.name || 'Vehicle')} (${_esc(v.regNumber || '')})</option>`).join('')}
-                </select>
-              </div>
-              <div class="tp-modal-grid-2" style="gap:8px;">
-                <div>
-                  <label class="text-xs font-semibold text-muted">Start Odo (km)</label>
-                  <input type="number" id="tp_form_odo" placeholder="45200" value="${existing?.startOdometer ?? ''}" class="form-input w-full" />
-                </div>
-                <div>
-                  <label class="text-xs font-semibold text-muted">End Odo (km)</label>
-                  <input type="number" id="tp_form_end_odo" placeholder="45850" value="${existing?.endOdometer ?? ''}" class="form-input w-full" />
-                </div>
+                <label class="text-xs font-semibold text-muted">Total Budget (₹)</label>
+                <input type="number" id="tp_form_budget" placeholder="e.g. 40000" value="${existing?.budgetCap || ''}" class="form-input w-full" />
               </div>
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted">Total Budget Target (₹)</label>
-              <input type="number" id="tp_form_budget" placeholder="e.g. 40000" value="${existing?.budgetCap || ''}" class="form-input w-full" />
-            </div>
-
-            <div>
-              <label class="text-xs font-semibold text-muted">Travelers (for splitting)</label>
+              <label class="text-xs font-semibold text-muted">Travelers (for bill splitting)</label>
               <div id="tp_form_persons" class="space-y-2 mb-2"></div>
               <button type="button" class="tp-btn-secondary" style="font-size:11.5px; padding:4px 10px;" onclick="window.LM_TripUI._addPersonRow()">+ Add Traveler</button>
             </div>
 
-            <div>
-              <label class="text-xs font-semibold text-muted">Notes / Packing / Tips</label>
-              <textarea id="tp_form_notes" rows="2" placeholder="Sunscreen, trekking shoes, hotel check-in info..." class="form-input w-full">${_esc(existing?.notes || '')}</textarea>
-            </div>
+            <details class="tp-optional-details" ${hasAdvancedTripOpts ? 'open' : ''}>
+              <summary class="tp-optional-summary">⚙️ More Options (Currency, Status, Vehicle, Notes)</summary>
+              <div class="space-y-3" style="margin-top:10px;">
+                <div class="tp-modal-grid-2">
+                  <div>
+                    <label class="text-xs font-semibold text-muted">Trip Status</label>
+                    <select id="tp_form_status" class="form-input w-full">
+                      <option value="planning" ${existing?.status === 'planning' ? 'selected' : ''}>Planning</option>
+                      <option value="booked" ${existing?.status === 'booked' ? 'selected' : ''}>Booked / Ready</option>
+                      <option value="ongoing" ${existing?.status === 'ongoing' ? 'selected' : ''}>Ongoing</option>
+                      <option value="completed" ${existing?.status === 'completed' ? 'selected' : ''}>Completed</option>
+                      <option value="wishlist" ${existing?.status === 'wishlist' ? 'selected' : ''}>Dream / Wishlist</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-xs font-semibold text-muted">Trip Currency</label>
+                    <select id="tp_form_currency" class="form-input w-full" onchange="window.LM_TripUI._onCurrencyChange()">
+                      ${currencies.map(c => `
+                        <option value="${c}" ${(existing?.currency || 'INR') === c ? 'selected' : ''}>
+                          ${c} (${window.LM_TripService.CURRENCY_SYMBOLS[c] || ''})
+                        </option>
+                      `).join('')}
+                    </select>
+                  </div>
+                </div>
+
+                <div id="tp_form_fx_wrap" style="${(existing?.currency && existing.currency !== 'INR') ? '' : 'display:none;'}">
+                  <label class="text-xs font-semibold text-muted">FX Rate (₹ per 1 unit)</label>
+                  <input type="number" step="0.01" id="tp_form_fx" value="${existing?.exchangeRate || 1}" class="form-input w-full" />
+                </div>
+
+                <div class="tp-modal-grid-2">
+                  <div>
+                    <label class="text-xs font-semibold text-muted">Linked Vehicle (Optional)</label>
+                    <select id="tp_form_vehicle" class="form-input w-full">
+                      <option value="">None / Public Transport</option>
+                      ${vehicles.map(v => `<option value="${v.id}" ${existing?.vehicleId === v.id ? 'selected' : ''}>${_esc(v.name || 'Vehicle')} (${_esc(v.regNumber || '')})</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="tp-modal-grid-2" style="gap:8px;">
+                    <div>
+                      <label class="text-xs font-semibold text-muted">Start Odo (km)</label>
+                      <input type="number" id="tp_form_odo" placeholder="45200" value="${existing?.startOdometer ?? ''}" class="form-input w-full" />
+                    </div>
+                    <div>
+                      <label class="text-xs font-semibold text-muted">End Odo (km)</label>
+                      <input type="number" id="tp_form_end_odo" placeholder="45850" value="${existing?.endOdometer ?? ''}" class="form-input w-full" />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="text-xs font-semibold text-muted">Notes / Packing / Tips</label>
+                  <textarea id="tp_form_notes" rows="2" placeholder="Sunscreen, trekking shoes, hotel check-in info..." class="form-input w-full">${_esc(existing?.notes || '')}</textarea>
+                </div>
+              </div>
+            </details>
 
             <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
               <button type="button" class="tp-btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
@@ -2259,18 +2410,18 @@
       modal.style.zIndex = '99999';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:480px; width:92vw;">
+        <div class="modal tp-modal-box" style="max-width:480px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
-            <h3 class="modal-title font-bold text-lg">${existing ? '✏️ Edit Seen Spot' : '💡 Add Spot / Idea You Seen'}</h3>
+            <h3 class="modal-title font-bold text-lg">${existing ? '✏️ Edit Place / Idea' : '💡 Add Place or Idea'}</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-3" style="padding:16px;">
+          <div class="modal-body space-y-3 tp-modal-scroll-body" style="padding:16px;">
             <div>
               <label class="text-xs font-semibold text-muted">Spot / Activity Name *</label>
               <input id="tp_wish_title" placeholder="e.g. Cliff Sunset Cafe at Anjuna" value="${_esc(existing?.title || '')}" class="form-input w-full" />
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Category</label>
                 <select id="tp_wish_cat" class="form-input w-full">
@@ -2393,17 +2544,17 @@
       modal.style.zIndex = '99999';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:440px; width:92vw;">
+        <div class="modal tp-modal-box" style="max-width:440px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-lg">📅 Schedule to Itinerary</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-3" style="padding:16px;">
+          <div class="modal-body space-y-3 tp-modal-scroll-body" style="padding:16px;">
             <p style="font-size:13px; color:var(--text-2); margin-bottom:10px;">
               Scheduling: <strong style="color:var(--text);">${_esc(wish.title)}</strong>
             </p>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Assign to Day</label>
                 <select id="tp_sch_day" class="form-input w-full">${dayOptions.join('')}</select>
@@ -2469,18 +2620,18 @@
       modal.style.zIndex = '99999';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:480px; width:92vw;">
+        <div class="modal tp-modal-box" style="max-width:480px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-lg">${existing ? '✏️ Edit Plan Item' : '📋 Add Plan Item'}</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-3" style="padding:16px;">
+          <div class="modal-body space-y-3 tp-modal-scroll-body" style="padding:16px;">
             <div>
               <label class="text-xs font-semibold text-muted">Plan Title *</label>
               <input id="tp_plan_title" placeholder="e.g. Scuba Diving at Grande Island" value="${_esc(existing?.title || '')}" class="form-input w-full" />
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Day</label>
                 <select id="tp_plan_day" class="form-input w-full" onchange="const sd='${_esc(trip.startDate || '')}'; if(sd && window.LM_TripService.computeDayDate){ document.getElementById('tp_plan_date').value = window.LM_TripService.computeDayDate(sd, this.value); }">${dayOptions.join('')}</select>
@@ -2491,7 +2642,7 @@
               </div>
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Time Slot</label>
                 <select id="tp_plan_slot" class="form-input w-full">
@@ -2508,7 +2659,7 @@
               </div>
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Category</label>
                 <select id="tp_plan_cat" class="form-input w-full">
@@ -3249,18 +3400,18 @@
       modal.style.zIndex = '99999';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:460px; width:92vw;">
+        <div class="modal tp-modal-box" style="max-width:460px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-lg">${existing ? '✏️ Edit Travel Document' : '🔒 Add Travel Document'}</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-3" style="padding:16px;">
+          <div class="modal-body space-y-3 tp-modal-scroll-body" style="padding:16px;">
             <div>
               <label class="text-xs font-semibold text-muted">Document / Booking Title *</label>
               <input id="tp_doc_title" placeholder="e.g. Flight to Goa (Air India) / Taj Hotel Voucher" value="${_esc(existing?.title || '')}" class="form-input w-full" />
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Type</label>
                 <select id="tp_doc_type" class="form-input w-full">
@@ -3280,7 +3431,7 @@
               </div>
             </div>
 
-            <div class="grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="tp-modal-grid-2">
               <div>
                 <label class="text-xs font-semibold text-muted">Event Date (Optional)</label>
                 <input type="date" id="tp_doc_date" value="${_esc(existing?.eventDate || '')}" class="form-input w-full" />
@@ -4078,18 +4229,53 @@
     openUpiQrModal: function (fromName, toName, amount, tripName, tripId = null, toId = null) {
       amount = Math.round((Number(amount) || 0) * 100) / 100;
       let vpa = '';
+      let payeeId = toId;
       if (tripId && window.LM_TripService) {
         const trip = window.LM_TripService.getTrip(tripId);
         if (trip) {
           const payee = (trip.persons || []).find(p => p.id === toId || p.name === toName);
-          if (payee && payee.upiId && payee.upiId.trim()) vpa = payee.upiId.trim();
+          if (payee) {
+            payeeId = payee.id;
+            if (payee.upiId && payee.upiId.trim()) vpa = payee.upiId.trim();
+          }
         }
       }
       if (!vpa && typeof toName === 'string' && toName.includes('@')) {
         vpa = toName;
       }
+
+      const modal = document.createElement('div');
+      modal.className = 'modal-overlay';
+      modal.id = 'tp_upiQrModalOverlay';
+      modal.style.zIndex = '99999';
+
       if (!vpa) {
-        vpa = 'payee@upi';
+        modal.innerHTML = `
+          <div class="modal tp-modal-box" style="max-width:360px; width:92vw; text-align:center;">
+            <div class="modal-header">
+              <h3 class="modal-title font-bold text-base">📱 UPI ID Needed</h3>
+              <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
+            </div>
+            <div class="modal-body" style="padding:20px 16px;">
+              <div style="font-size:32px; margin-bottom:8px;">⚡</div>
+              <div style="font-size:14px; font-weight:700; color:var(--text); margin-bottom:6px;">
+                ${_esc(toName)} has no UPI ID saved
+              </div>
+              <p style="font-size:12.5px; color:var(--text-3); margin-bottom:16px;">
+                Add ${_esc(toName)}'s UPI ID to generate a 1-tap payment QR for <strong>${_fmtINR(amount)}</strong>.
+              </p>
+              <div style="display:flex; justify-content:center; gap:8px;">
+                <button type="button" class="tp-btn-secondary" onclick="this.closest('.modal-overlay').remove()">Close</button>
+                ${tripId && payeeId ? `
+                  <button type="button" class="tp-btn-primary" onclick="this.closest('.modal-overlay').remove(); window.LM_TripUI.openAddFriendModal('${tripId}', '${payeeId}')">＋ Add UPI ID</button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        setTimeout(() => modal.classList.add('show'), 10);
+        return;
       }
 
       const note = encodeURIComponent(`${tripName || 'Trip'} split - ${fromName} to ${toName}`);
@@ -4103,13 +4289,8 @@
         qrSvg = `<div style="padding:24px; color:#333; font-size:12px; font-family:var(--font-m);">UPI Pay: ${upiUrl}</div>`;
       }
 
-      const modal = document.createElement('div');
-      modal.className = 'modal-overlay';
-      modal.id = 'tp_upiQrModalOverlay';
-      modal.style.zIndex = '99999';
-
       modal.innerHTML = `
-        <div class="modal" style="max-width:360px; width:92vw; text-align:center;">
+        <div class="modal tp-modal-box" style="max-width:360px; width:92vw; text-align:center;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-base">📱 UPI Settlement QR</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
@@ -4121,7 +4302,7 @@
             <div style="font-size:24px; font-weight:800; color:var(--teal); font-family:var(--font-m); margin-bottom:8px;">
               ${_fmtINR(amount)}
             </div>
-            ${vpa && vpa !== 'payee@upi' ? `<div style="font-size:12px; color:var(--text-2); margin-bottom:12px;">⚡ Payee VPA: <strong>${_esc(vpa)}</strong></div>` : ''}
+            <div style="font-size:12px; color:var(--text-2); margin-bottom:12px;">⚡ Payee VPA: <strong>${_esc(vpa)}</strong></div>
 
             <div style="background:#ffffff; padding:12px; border-radius:12px; display:inline-block; margin-bottom:14px; box-shadow:0 4px 16px rgba(0,0,0,0.2);">
               ${qrSvg}
@@ -4474,7 +4655,10 @@
     },
 
     shareTrip: function (tripId) {
-      this.openWhatsAppShareModal(tripId);
+      const trip = window.LM_TripService.getTrip(tripId);
+      const hasExpenses = trip && window.LM_TripService._collectTripExpenses(trip).length > 0;
+      const hasCompanions = trip && Array.isArray(trip.persons) && trip.persons.length > 1;
+      this.openWhatsAppShareModal(tripId, { mode: (hasExpenses && hasCompanions) ? 'settlement_only' : 'full' });
     },
 
     // ─────────────────────────────────────────────────────────────
@@ -4487,8 +4671,9 @@
       document.getElementById('tp_waShareModalOverlay')?.remove();
       const initialMode = (options && options.mode) || 'full';
       const initialPersonId = (options && options.personId) || '';
+      const initialCompact = Boolean(options && options.compact);
       const persons = Array.isArray(trip.persons) ? trip.persons : [];
-      this._waShareState = { tripId: trip.id, mode: initialMode, personId: initialPersonId };
+      this._waShareState = { tripId: trip.id, mode: initialMode, personId: initialPersonId, compact: initialCompact };
 
       const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
       const modal = document.createElement('div');
@@ -4499,35 +4684,35 @@
       modal.innerHTML = `
         <div class="modal" style="max-width:650px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
-            <h3 class="modal-title font-bold text-lg">💬 Share Trip &amp; Split Details</h3>
+            <h3 class="modal-title font-bold text-lg">💬 Share Trip &amp; Split</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
           <div class="modal-body space-y-3" style="padding:16px; overflow-y:auto; flex:1;">
             <p style="font-size:12.5px; color:var(--text-2); margin-bottom:8px;">
-              Choose a format or select a specific traveler to preview their exact <strong>who needs to pay whom</strong> breakdown, UPI links &amp; itemized shares:
+              Pick what to share — clean, easy-to-read format for WhatsApp or text:
             </p>
 
             <div class="tp-wa-mode-strip" style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
-              <button type="button" class="tp-tab-btn" id="tp_wamode_full" onclick="window.LM_TripUI._switchWhatsAppMode('${trip.id}', 'full')">
-                📊 Full Trip &amp; Audit
-              </button>
               <button type="button" class="tp-tab-btn" id="tp_wamode_settle" onclick="window.LM_TripUI._switchWhatsAppMode('${trip.id}', 'settlement_only')">
-                👥 Who Pays Whom &amp; UPI
+                💸 Who Pays Whom
+              </button>
+              <button type="button" class="tp-tab-btn" id="tp_wamode_full" onclick="window.LM_TripUI._switchWhatsAppMode('${trip.id}', 'full')">
+                📋 Full Summary
               </button>
               <button type="button" class="tp-tab-btn" id="tp_wamode_itin" onclick="window.LM_TripUI._switchWhatsAppMode('${trip.id}', 'itinerary_only')">
-                📅 Itinerary &amp; Docs
+                📅 Plan &amp; Hotels
               </button>
               <button type="button" class="tp-tab-btn" id="tp_wamode_pack" onclick="window.LM_TripUI._switchWhatsAppMode('${trip.id}', 'packing_docs')">
-                🎒 Packing, Docs &amp; Ideas
+                🎒 Packing &amp; Docs
               </button>
             </div>
 
             ${persons.length > 0 ? `
               <div style="margin-bottom:10px;">
-                <div style="font-size:11px; font-weight:700; color:var(--text-3); text-transform:uppercase; margin-bottom:5px;">Target Recipient (Personalized Debt &amp; Share View)</div>
+                <div style="font-size:11px; font-weight:700; color:var(--text-3); text-transform:uppercase; margin-bottom:5px;">Send To (Group or 1-on-1 Message)</div>
                 <div class="tp-wa-person-strip" style="display:flex; gap:6px; flex-wrap:wrap;">
                   <button type="button" class="tp-filter-pill ${!initialPersonId ? 'active' : ''}" data-person-id="" onclick="window.LM_TripUI._switchWhatsAppPerson('${trip.id}', '')">
-                    👥 Full Group Summary
+                    👥 Whole Group
                   </button>
                   ${persons.map(p => `
                     <button type="button" class="tp-filter-pill ${String(initialPersonId) === String(p.id) ? 'active' : ''}" data-person-id="${_esc(p.id)}" onclick="window.LM_TripUI._switchWhatsAppPerson('${trip.id}', '${_esc(p.id)}')">
@@ -4540,12 +4725,15 @@
 
             <div>
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-                <div style="display:flex; gap:6px; align-items:center;">
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                   <button type="button" class="tp-filter-pill active" id="tp_wa_view_rendered_btn" onclick="window.LM_TripUI._toggleSharePreviewMode('rendered')">
-                    👁️ Clickable Links Preview
+                    👁️ Preview
                   </button>
                   <button type="button" class="tp-filter-pill" id="tp_wa_view_raw_btn" onclick="window.LM_TripUI._toggleSharePreviewMode('raw')">
-                    ✏️ Edit Raw Text
+                    ✏️ Edit Text
+                  </button>
+                  <button type="button" class="tp-filter-pill ${initialCompact ? 'active' : ''}" id="tp_wa_compact_btn" onclick="window.LM_TripUI._toggleCompactShare('${trip.id}')" title="Hide long links and itemized expense list for a shorter message">
+                    ✨ Short &amp; Neat
                   </button>
                 </div>
                 <span id="tp_wa_char_count" style="font-size:11px; color:var(--text-3);">0 chars</span>
@@ -4553,7 +4741,7 @@
               <div id="tp_wa_rendered_preview" class="tp-wa-rendered-preview"></div>
               <textarea id="tp_wa_preview_box" class="form-input w-full" rows="12" style="display:none; font-family:var(--font-m); font-size:11.5px; line-height:1.45; white-space:pre-wrap; background:rgba(0,0,0,0.25);" oninput="window.LM_TripUI._syncRawSharePreview()"></textarea>
               <div id="tp_wa_length_hint" style="display:none; font-size:11px; color:var(--amber, #f59e0b); margin-top:4px;">
-                ⚠️ Long report: WhatsApp URL links can truncate very long texts on some devices. Use <strong>Copy</strong>, <strong>Download .txt</strong>, <strong>Split PDF</strong>, or <strong>Share App</strong> to ensure 0 data loss.
+                ⚠️ Long message: Tap <strong>Short &amp; Neat</strong> above, or use <strong>Copy</strong> / <strong>Split PDF</strong> so nothing gets cut off.
               </div>
             </div>
 
@@ -4647,6 +4835,7 @@
       if (!tripId) return;
       const mode = st.mode || 'full';
       const personId = st.personId || '';
+      const compact = Boolean(st.compact);
 
       document.querySelectorAll('.tp-wa-mode-strip .tp-tab-btn').forEach(b => b.classList.remove('active'));
       if (!personId) {
@@ -4659,8 +4848,10 @@
       document.querySelectorAll('.tp-wa-person-strip .tp-filter-pill').forEach(btn => {
         btn.classList.toggle('active', String(btn.getAttribute('data-person-id') || '') === String(personId));
       });
+      document.getElementById('tp_wa_compact_btn')?.classList.toggle('active', compact);
 
-      const text = window.LM_TripService.generateWhatsAppText(tripId, personId ? { personId } : { mode }) || '';
+      const opts = personId ? { personId, compact } : { mode, compact };
+      const text = window.LM_TripService.generateWhatsAppText(tripId, opts) || '';
       const txtBox = document.getElementById('tp_wa_preview_box');
       const renderedEl = document.getElementById('tp_wa_rendered_preview');
       if (txtBox) txtBox.value = text;
@@ -4668,17 +4859,25 @@
       const cnt = document.getElementById('tp_wa_char_count');
       if (cnt) cnt.textContent = `${text.length} characters`;
       const hint = document.getElementById('tp_wa_length_hint');
-      if (hint) hint.style.display = text.length > 3800 ? 'block' : 'none';
+      if (hint) hint.style.display = text.length > 3500 ? 'block' : 'none';
+    },
+
+    _toggleCompactShare: function (tripId) {
+      const cur = this._waShareState || { tripId, mode: 'settlement_only', personId: '', compact: false };
+      this._waShareState = { ...cur, tripId: tripId || cur.tripId, compact: !cur.compact };
+      this._refreshWhatsAppSharePreview();
     },
 
     _switchWhatsAppMode: function (tripId, mode) {
-      this._waShareState = { tripId, mode, personId: '' };
+      const curCompact = Boolean(this._waShareState && this._waShareState.compact);
+      this._waShareState = { tripId, mode, personId: '', compact: curCompact };
       this._refreshWhatsAppSharePreview();
     },
 
     _switchWhatsAppPerson: function (tripId, personId) {
       const curMode = (this._waShareState && this._waShareState.mode) || 'settlement_only';
-      this._waShareState = { tripId, mode: curMode, personId: personId || '' };
+      const curCompact = Boolean(this._waShareState && this._waShareState.compact);
+      this._waShareState = { tripId, mode: curMode, personId: personId || '', compact: curCompact };
       this._refreshWhatsAppSharePreview();
     },
 
@@ -4708,6 +4907,23 @@
     },
 
     _triggerTextDownload: function (content, filename, mimeType = 'text/plain;charset=utf-8') {
+      if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.saveExportFile === 'function') {
+        try {
+          const bytes = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(String(content)) : null;
+          let b64 = '';
+          if (bytes) {
+            let bin = '';
+            for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+            b64 = btoa(bin);
+          } else {
+            b64 = btoa(unescape(encodeURIComponent(String(content))));
+          }
+          const cbId = 'lmExp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          window[cbId] = function () { try { delete window[cbId]; } catch (_) {} };
+          window.AndroidBridge.saveExportFile(b64, filename, mimeType.split(';')[0], false, cbId);
+          return;
+        } catch (e) {}
+      }
       const blob = new Blob([content], { type: mimeType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -4716,7 +4932,7 @@
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 4000);
     },
 
     _copyWhatsAppText: function () {
@@ -4814,11 +5030,14 @@
               </div>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="tp-btn-secondary" onclick="window.LM_TripUI._downloadStatementPDF('${trip.id}', '${focus}')" style="display:inline-flex; align-items:center; gap:6px; color:var(--teal);">
+              <button type="button" class="tp-btn-primary" onclick="window.LM_TripUI._downloadStatementPDF('${trip.id}', '${focus}')" style="display:inline-flex; align-items:center; gap:6px;">
                 <span>⬇️</span> Download PDF
               </button>
-              <button type="button" class="tp-btn-primary" onclick="window.LM_TripUI._printStatementNow()" style="display:inline-flex; align-items:center; gap:6px;">
-                <span>🖨️</span> Print / Save PDF
+              <button type="button" class="tp-btn-secondary" onclick="window.LM_TripUI._shareStatementPDF('${trip.id}', '${focus}')" style="display:inline-flex; align-items:center; gap:6px; color:var(--teal);">
+                <span>📤</span> Share PDF
+              </button>
+              <button type="button" class="tp-btn-secondary" onclick="window.LM_TripUI._printStatementNow()" style="display:inline-flex; align-items:center; gap:6px;">
+                <span>🖨️</span> Print
               </button>
               <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
             </div>
@@ -5331,83 +5550,627 @@
     },
 
     _printStatementNow: function () {
+      if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.printCurrentPage === 'function') {
+        try {
+          window.AndroidBridge.printCurrentPage('LedgerMate Trip Statement');
+          return;
+        } catch (e) {}
+      }
       document.body.classList.add('lm-printing-trip');
       const cleanup = () => document.body.classList.remove('lm-printing-trip');
       window.addEventListener('afterprint', cleanup, { once: true });
-      window.print();
+      try { window.print(); } catch (e) {}
       setTimeout(cleanup, 1200);
     },
 
-    _downloadStatementPDF: async function (tripId, focusMode) {
-      const trip = window.LM_TripService.getTrip(tripId);
-      const contentEl = document.getElementById('tp_printable_statement_content');
-      if (!contentEl) {
-        this._printStatementNow();
-        return;
-      }
+    _pdfSafeText: function (val) {
+      if (val === null || val === undefined) return '';
+      return String(val)
+        .replace(/₹\s*/g, 'Rs. ')
+        .replace(/[→➔]/g, '->')
+        .replace(/·/g, '|')
+        .replace(/[—–]/g, '-')
+        .replace(/[‘’]/g, "'")
+        .replace(/[“”]/g, '"')
+        .replace(/✅/g, '[OK]')
+        .replace(/⬜/g, '[ ]')
+        .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
+        .replace(/[\u2600-\u27BF\uFE00-\uFE0F\u200D]/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    },
 
-      if ((!window.html2canvas || !window.jspdf?.jsPDF) && window.LM_Assets && typeof window.LM_Assets.ensurePdfExportLibs === 'function') {
+    _pdfINR: function (amount) {
+      return this._pdfSafeText(_fmtINR(amount));
+    },
+
+    _ensureJsPdfCtor: async function () {
+      if (window.jspdf && typeof window.jspdf.jsPDF === 'function') {
+        return window.jspdf.jsPDF;
+      }
+      if (window.LM_Assets && typeof window.LM_Assets.loadScript === 'function') {
         try {
-          if (typeof showToast === 'function') showToast('⏳ Preparing PDF exporter...', 'info');
+          await window.LM_Assets.loadScript('./assets/vendor/jspdf.umd.min.js');
+        } catch (e) {}
+      }
+      if ((!window.jspdf || typeof window.jspdf.jsPDF !== 'function') && window.LM_Assets && typeof window.LM_Assets.ensurePdfExportLibs === 'function') {
+        try {
           await window.LM_Assets.ensurePdfExportLibs();
         } catch (e) {}
       }
+      return (window.jspdf && typeof window.jspdf.jsPDF === 'function') ? window.jspdf.jsPDF : null;
+    },
 
+    _buildTripPdfDoc: function (tripId, focusMode) {
       const jsPdfCtor = window.jspdf && window.jspdf.jsPDF;
-      if (typeof window.html2canvas === 'function' && typeof jsPdfCtor === 'function') {
-        const modalEl = contentEl.closest('.tp-statement-modal');
-        const prevOverflow = contentEl.style.overflowY;
-        const prevFlex = contentEl.style.flex;
-        const prevModalMaxH = modalEl ? modalEl.style.maxHeight : '';
-        try {
-          if (typeof showToast === 'function') showToast('📄 Generating PDF document...', 'info');
-          const isLight = document.documentElement.getAttribute('data-theme') === 'light' || document.body.getAttribute('data-theme') === 'light';
-          const bgColor = isLight ? '#ffffff' : '#0f172a';
+      const trip = window.LM_TripService.getTrip(tripId);
+      if (!trip || typeof jsPdfCtor !== 'function') return null;
 
-          contentEl.style.overflowY = 'visible';
-          contentEl.style.flex = 'none';
-          if (modalEl) modalEl.style.maxHeight = 'none';
+      const focus = (focusMode === 'splits' || (!focusMode && this._activeStatementFocus === 'splits')) ? 'splits' : 'full';
+      const fin = window.LM_TripService.getTripFinancials(trip.id);
+      const settlements = window.LM_TripService.calculateSettlements(trip.id);
+      const itinStats = window.LM_TripService.getItineraryStats(trip.id);
+      const packStats = window.LM_TripService.getPackingStats(trip.id);
+      const plans = Array.isArray(trip.plans) ? trip.plans : [];
+      const accommodations = Array.isArray(trip.accommodations) ? trip.accommodations : [];
+      const wishlist = Array.isArray(trip.wishlist) ? trip.wishlist : [];
+      const packingList = Array.isArray(trip.packingList) ? trip.packingList : [];
+      const documents = Array.isArray(trip.documents) ? trip.documents : [];
+      const persons = Array.isArray(trip.persons) ? trip.persons : [];
+      const ledger = window.LM_TripService._collectTripExpenses(trip);
+      const vehicleInfo = window.LM_TripService._getVehicleDisplayInfo(trip);
+      const days = window.LM_TripService.calculateTripDays(trip.startDate, trip.endDate);
 
-          const canvas = await window.html2canvas(contentEl, {
-            scale: 2,
-            backgroundColor: bgColor,
-            useCORS: true,
-            windowWidth: Math.max(contentEl.scrollWidth || 860, 860),
-            windowHeight: contentEl.scrollHeight || undefined
+      const doc = new jsPdfCtor({ orientation: 'p', unit: 'mm', format: 'a4' });
+      const pageW = doc.internal.pageSize.getWidth();
+      const pageH = doc.internal.pageSize.getHeight();
+      const margin = 12;
+      const contentW = pageW - margin * 2;
+      const bottomY = pageH - 16;
+      let y = 12;
+
+      const safe = (v) => this._pdfSafeText(v);
+      const fmtRs = (n) => this._pdfINR(n);
+
+      const ensureSpace = (needed, onNewPage) => {
+        if (y + needed <= bottomY) return false;
+        doc.addPage();
+        y = 14;
+        if (typeof onNewPage === 'function') onNewPage();
+        return true;
+      };
+
+      const drawSectionTitle = (title, rightHint) => {
+        ensureSpace(14);
+        y += 2;
+        doc.setFillColor(241, 245, 249);
+        doc.rect(margin, y, contentW, 7.5, 'F');
+        doc.setFillColor(20, 184, 166);
+        doc.rect(margin, y, 2.2, 7.5, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.setTextColor(15, 23, 42);
+        doc.text(safe(title), margin + 5, y + 5.2);
+        if (rightHint) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8.5);
+          doc.setTextColor(71, 85, 105);
+          doc.text(safe(rightHint), pageW - margin - 2, y + 5.2, { align: 'right' });
+        }
+        y += 10;
+      };
+
+      const drawTable = (cols, rows, footerRow) => {
+        const lineH = 4.1;
+        const drawHeader = () => {
+          doc.setFillColor(30, 41, 59);
+          doc.rect(margin, y, contentW, 7, 'F');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8);
+          doc.setTextColor(255, 255, 255);
+          let cx = margin;
+          cols.forEach(c => {
+            const tx = c.align === 'right' ? (cx + c.w - 2) : (cx + 2);
+            doc.text(safe(c.label), tx, y + 4.8, c.align === 'right' ? { align: 'right' } : undefined);
+            cx += c.w;
           });
-          const imgData = canvas.toDataURL('image/png');
-          const pdf = new jsPdfCtor('p', 'mm', 'a4');
-          const pageWidth = pdf.internal.pageSize.getWidth();
-          const pageHeight = pdf.internal.pageSize.getHeight();
-          const imgWidth = pageWidth - 16;
-          const imgHeight = (canvas.height * imgWidth) / canvas.width;
+          y += 7;
+        };
 
-          let heightLeft = imgHeight;
-          let position = 8;
-          pdf.addImage(imgData, 'PNG', 8, position, imgWidth, imgHeight);
-          heightLeft -= (pageHeight - 16);
+        ensureSpace(14);
+        drawHeader();
 
-          while (heightLeft > 0) {
-            position = heightLeft - imgHeight + 8;
-            pdf.addPage();
-            pdf.addImage(imgData, 'PNG', 8, position, imgWidth, imgHeight);
-            heightLeft -= (pageHeight - 16);
+        rows.forEach((row, rIdx) => {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          const wrappedCells = cols.map((c, cIdx) => {
+            const cellVal = safe(row[cIdx] !== undefined ? row[cIdx] : '');
+            return doc.splitTextToSize(cellVal || '-', Math.max(8, c.w - 4));
+          });
+          const maxLines = Math.max(1, ...wrappedCells.map(lines => lines.length));
+          const rowH = Math.max(6.5, maxLines * lineH + 2.6);
+
+          ensureSpace(rowH, drawHeader);
+
+          if (rIdx % 2 === 1) {
+            doc.setFillColor(248, 250, 252);
+            doc.rect(margin, y, contentW, rowH, 'F');
           }
+          doc.setDrawColor(226, 232, 240);
+          doc.line(margin, y + rowH, margin + contentW, y + rowH);
 
-          const fileBase = (trip?.name || 'Trip').replace(/[^a-z0-9]/gi, '_');
-          const suffix = (focusMode === 'splits' || this._activeStatementFocus === 'splits') ? 'split_settlements' : 'statement';
-          pdf.save(`${fileBase}_${suffix}.pdf`);
-          if (typeof showToast === 'function') showToast('✅ PDF downloaded!', 'success');
-          return;
-        } catch (e) {
-          console.warn('[TripUI] PDF generation fallback to print():', e);
-        } finally {
-          contentEl.style.overflowY = prevOverflow;
-          contentEl.style.flex = prevFlex;
-          if (modalEl) modalEl.style.maxHeight = prevModalMaxH;
+          let cx = margin;
+          cols.forEach((c, cIdx) => {
+            const color = (row._colors && row._colors[cIdx]) || [30, 41, 59];
+            doc.setTextColor(color[0], color[1], color[2]);
+            doc.setFont('helvetica', c.bold ? 'bold' : 'normal');
+            const lines = wrappedCells[cIdx];
+            lines.forEach((ln, li) => {
+              const tx = c.align === 'right' ? (cx + c.w - 2) : (cx + 2);
+              doc.text(ln, tx, y + 4.2 + li * lineH, c.align === 'right' ? { align: 'right' } : undefined);
+            });
+            cx += c.w;
+          });
+          y += rowH;
+        });
+
+        if (footerRow) {
+          ensureSpace(8, drawHeader);
+          doc.setFillColor(241, 245, 249);
+          doc.rect(margin, y, contentW, 7, 'F');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.5);
+          doc.setTextColor(15, 23, 42);
+          let cx = margin;
+          cols.forEach((c, cIdx) => {
+            const tx = c.align === 'right' ? (cx + c.w - 2) : (cx + 2);
+            const val = safe(footerRow[cIdx] || '');
+            if (val) doc.text(val, tx, y + 4.8, c.align === 'right' ? { align: 'right' } : undefined);
+            cx += c.w;
+          });
+          y += 7;
+        }
+        y += 4;
+      };
+
+      // 1. Header Banner
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, pageW, 34, 'F');
+      doc.setFillColor(20, 184, 166);
+      doc.rect(0, 34, pageW, 1.5, 'F');
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.text(safe(trip.name || 'Trip Statement'), margin, 13);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(45, 212, 191);
+      doc.text(focus === 'splits' ? 'SPLIT & SETTLEMENT STATEMENT' : 'COMPLETE TRIP & EXPENSE STATEMENT', margin, 19.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(203, 213, 225);
+      const subMeta = [
+        trip.destination ? `Destination: ${trip.destination}` : '',
+        `${trip.startDate || '?'} to ${trip.endDate || '?'} (${days} ${days === 1 ? 'Day' : 'Days'})`,
+        `${persons.length} Travelers | ${ledger.length} Expenses`
+      ].filter(Boolean).join('  |  ');
+      doc.text(safe(subMeta), margin, 26);
+      doc.text(safe(`Generated: ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`), pageW - margin, 13, { align: 'right' });
+
+      y = 41;
+
+      // 2. KPI Summary Cards
+      const pendingSettlements = settlements.filter(s => s.status !== 'settled');
+      const settledSettlements = settlements.filter(s => s.status === 'settled');
+      const pendingTotal = pendingSettlements.reduce((sum, s) => sum + (Number(s.remainingAmount ?? s.amount) || 0), 0);
+      const settledTotal = settlements.reduce((sum, s) => sum + (Number(s.settledAmount) || (s.status === 'settled' ? (Number(s.amount) || 0) : 0)), 0);
+      let sumPersonPaid = 0;
+      let sumPersonShare = 0;
+      const personFinRows = persons.map(p => {
+        const pf = window.LM_TripService.getPersonFinancials(trip.id, p.id);
+        sumPersonPaid += Number(pf.paidTotal) || 0;
+        sumPersonShare += Number(pf.shareTotal) || 0;
+        return { person: p, pf };
+      });
+      const targetBudget = fin.budgetCap > 0 ? fin.budgetCap : fin.totalPlannedCost;
+
+      const cards = focus === 'splits'
+        ? [
+            { label: 'TOTAL GROUP SPEND', val: fmtRs(fin.totalActualExpenses), sub: `${ledger.length} expenses`, color: [16, 185, 129] },
+            { label: 'TOTAL SPLIT SHARES', val: fmtRs(sumPersonShare), sub: `${persons.length} travelers`, color: [15, 23, 42] },
+            { label: 'PENDING TO SETTLE', val: fmtRs(pendingTotal), sub: `${pendingSettlements.length} pending`, color: pendingTotal > 0 ? [217, 119, 6] : [16, 185, 129] },
+            { label: 'CONFIRMED SETTLED', val: fmtRs(settledTotal), sub: `${settledSettlements.length} settled`, color: [13, 148, 136] }
+          ]
+        : [
+            { label: 'TARGET BUDGET', val: fmtRs(targetBudget), sub: `Planned: ${fmtRs(fin.totalPlannedCost)}`, color: [15, 23, 42] },
+            { label: 'TOTAL SPENT', val: fmtRs(fin.totalActualExpenses), sub: `${fin.budgetUsagePercent || 0}% utilized`, color: [16, 185, 129] },
+            { label: 'BUDGET BALANCE', val: fin.remainingBudget >= 0 ? `+${fmtRs(fin.remainingBudget)}` : `-${fmtRs(Math.abs(fin.remainingBudget))}`, sub: `Avg: ${fmtRs(fin.avgDailySpend || 0)}/day`, color: fin.remainingBudget >= 0 ? [16, 185, 129] : [225, 29, 72] },
+            { label: 'PENDING TO SETTLE', val: fmtRs(pendingTotal), sub: `${pendingSettlements.length} pending`, color: pendingTotal > 0 ? [217, 119, 6] : [16, 185, 129] }
+          ];
+
+      const cardGap = 3.5;
+      const cardW = (contentW - cardGap * 3) / 4;
+      cards.forEach((c, idx) => {
+        const cx = margin + idx * (cardW + cardGap);
+        doc.setDrawColor(203, 213, 225);
+        doc.setFillColor(248, 250, 252);
+        doc.roundedRect(cx, y, cardW, 19, 2, 2, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7);
+        doc.setTextColor(100, 116, 139);
+        doc.text(safe(c.label), cx + 3, y + 5.5);
+        doc.setFontSize(11);
+        doc.setTextColor(c.color[0], c.color[1], c.color[2]);
+        doc.text(safe(c.val), cx + 3, y + 12.2);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(100, 116, 139);
+        doc.text(safe(c.sub), cx + 3, y + 16.5);
+      });
+      y += 23;
+
+      if (vehicleInfo || trip.notes || (trip.currency && trip.currency !== 'INR')) {
+        const metaLines = [];
+        if (trip.currency && trip.currency !== 'INR') {
+          metaLines.push(`Currency: ${trip.currency} (1 ${trip.currency} = Rs. ${trip.exchangeRate || 1})`);
+        }
+        if (vehicleInfo) {
+          let v = `Vehicle: ${vehicleInfo.name}${vehicleInfo.regNumber ? ` (${vehicleInfo.regNumber})` : ''}`;
+          if (vehicleInfo.startOdometer !== null || vehicleInfo.endOdometer !== null) {
+            v += ` | Odo: ${vehicleInfo.startOdometer ?? '?'} -> ${vehicleInfo.endOdometer ?? '?'} km`;
+            if (vehicleInfo.distanceKm !== null) v += ` (${vehicleInfo.distanceKm} km)`;
+          }
+          metaLines.push(v);
+        }
+        if (trip.notes) metaLines.push(`Notes: ${trip.notes}`);
+        const wrappedMeta = doc.splitTextToSize(safe(metaLines.join('  |  ')), contentW - 6);
+        const boxH = wrappedMeta.length * 4.2 + 4;
+        ensureSpace(boxH + 2);
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.roundedRect(margin, y, contentW, boxH, 1.5, 1.5, 'FD');
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(51, 65, 85);
+        wrappedMeta.forEach((ln, idx) => doc.text(ln, margin + 3, y + 4.5 + idx * 4.2));
+        y += boxH + 4;
+      }
+
+      // 3. Who Needs to Pay Whom
+      drawSectionTitle('WHO NEEDS TO PAY WHOM', pendingSettlements.length > 0 ? `${pendingSettlements.length} Pending (${fmtRs(pendingTotal)})` : 'All Settled');
+      if (settlements.length === 0) {
+        ensureSpace(12);
+        doc.setFillColor(236, 253, 245);
+        doc.setDrawColor(167, 243, 208);
+        doc.roundedRect(margin, y, contentW, 10, 1.5, 1.5, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(5, 150, 105);
+        doc.text('All group balances are even - no pending payments!', margin + 4, y + 6.3);
+        y += 14;
+      } else {
+        const settleRows = settlements.map(s => {
+          const isSettled = s.status === 'settled';
+          const isPartial = s.status === 'partial';
+          const remAmt = isSettled ? 0 : (Number(s.remainingAmount ?? s.amount) || 0);
+          const toInfo = [s.toName, s.toUpiId ? `UPI: ${s.toUpiId}` : '', s.toPhone ? `Ph: ${s.toPhone}` : ''].filter(Boolean).join('\n');
+          const statusStr = isSettled
+            ? 'Settled'
+            : (isPartial ? `Partial (${fmtRs(s.settledAmount)} paid)` : `Pending: ${s.fromName} -> ${s.toName}`);
+          const row = [
+            s.fromName + (s.fromPhone ? `\n${s.fromPhone}` : ''),
+            toInfo,
+            fmtRs(s.amount),
+            fmtRs(remAmt),
+            statusStr
+          ];
+          row._colors = {
+            3: isSettled ? [5, 150, 105] : [217, 119, 6],
+            4: isSettled ? [5, 150, 105] : (isPartial ? [2, 132, 199] : [180, 83, 9])
+          };
+          return row;
+        });
+        drawTable([
+          { label: 'Payer', w: 34, bold: true },
+          { label: 'Pay To (UPI / Phone)', w: 52, bold: true },
+          { label: 'Total', w: 24, align: 'right' },
+          { label: 'Due', w: 24, align: 'right', bold: true },
+          { label: 'Status', w: 48 }
+        ], settleRows);
+      }
+
+      // 4. Traveler Balances
+      drawSectionTitle('TRAVELER BALANCES', `${persons.length} Travelers`);
+      const personTableRows = personFinRows.map(({ person: p, pf }) => {
+        const contact = [p.upiId, p.phone].filter(Boolean).join(' | ') || '-';
+        const netStr = pf.isOwed ? `+${fmtRs(pf.netBalance)}` : (pf.owes ? `-${fmtRs(Math.abs(pf.netBalance))}` : 'Rs. 0');
+        const statusStr = pf.isOwed ? `Gets back ${fmtRs(pf.netBalance)}` : (pf.owes ? `Needs to pay ${fmtRs(Math.abs(pf.netBalance))}` : 'Settled');
+        const row = [p.name, contact, fmtRs(pf.paidTotal), fmtRs(pf.shareTotal), netStr, statusStr];
+        row._colors = {
+          2: [5, 150, 105],
+          4: pf.isOwed ? [5, 150, 105] : (pf.owes ? [225, 29, 72] : [100, 116, 139]),
+          5: pf.isOwed ? [5, 150, 105] : (pf.owes ? [225, 29, 72] : [100, 116, 139])
+        };
+        return row;
+      });
+      drawTable([
+        { label: 'Traveler', w: 32, bold: true },
+        { label: 'UPI / Phone', w: 42 },
+        { label: 'Paid', w: 24, align: 'right' },
+        { label: 'Share', w: 24, align: 'right' },
+        { label: 'Net', w: 24, align: 'right', bold: true },
+        { label: 'Status', w: 36, bold: true }
+      ], personTableRows, [
+        'GROUP TOTALS:', '', fmtRs(sumPersonPaid), fmtRs(sumPersonShare), 'Rs. 0',
+        Math.abs(sumPersonPaid - sumPersonShare) <= 0.05 ? 'Balanced' : 'Review Splits'
+      ]);
+
+      // 5. Itemized Expenses
+      drawSectionTitle(`EXPENSE LEDGER (${ledger.length})`, `Total: ${fmtRs(fin.totalActualExpenses)}`);
+      if (ledger.length === 0) {
+        ensureSpace(10);
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text('No expenses recorded yet.', margin + 2, y + 4);
+        y += 10;
+      } else {
+        const expRows = ledger.map(row => {
+          const dtStamp = _formatDateTimeStamp(row.date, row.time, row.createdAt);
+          const fxNote = (row.currency && row.currency !== 'INR' && row.localAmount)
+            ? `\n(${window.LM_TripService.fmtCurrency(row.localAmount, row.currency)})` : '';
+          return [
+            dtStamp,
+            row.title + (row.hasReceipt ? ' [Bill]' : ''),
+            row.category,
+            `${row.paidByName} (${row.paymentMethod})\n${row.splitSummary}`,
+            fmtRs(row.amount) + fxNote
+          ];
+        });
+        drawTable([
+          { label: 'Date & Time', w: 28 },
+          { label: 'Description', w: 44, bold: true },
+          { label: 'Category', w: 24 },
+          { label: 'Paid By & Split', w: 60 },
+          { label: 'Amount', w: 26, align: 'right', bold: true }
+        ], expRows, ['', '', '', 'TOTAL EXPENDITURE:', fmtRs(fin.totalActualExpenses)]);
+      }
+
+      if (focus !== 'splits') {
+        if (accommodations.length > 0) {
+          drawSectionTitle(`HOTELS & STAYS (${accommodations.length})`);
+          const stayRows = accommodations.map(acc => {
+            const af = window.LM_TripService.getAccommodationFinancials(acc);
+            return [
+              `${acc.name}\n${(acc.propertyType || 'hotel').toUpperCase()} | ${(acc.status || 'booked').toUpperCase()}`,
+              `${acc.checkInDate || '?'} -> ${acc.checkOutDate || '?'} (${af.nights}N)\nIn ${acc.checkInTime || '14:00'} | Out ${acc.checkOutTime || '11:00'}`,
+              [acc.phone, acc.address].filter(Boolean).join('\n') || '-',
+              [acc.bookingRef ? `Ref: ${acc.bookingRef}` : '', acc.roomDetails].filter(Boolean).join('\n') || '-',
+              `Total: ${fmtRs(af.totalAmount)}\nPaid: ${fmtRs(af.paidTotal)}\nDue: ${fmtRs(af.balanceDue)}`
+            ];
+          });
+          drawTable([
+            { label: 'Hotel / Stay', w: 38, bold: true },
+            { label: 'Check-In / Out', w: 38 },
+            { label: 'Phone & Address', w: 42 },
+            { label: 'Booking Ref', w: 32 },
+            { label: 'Amounts', w: 32, align: 'right' }
+          ], stayRows);
+        }
+
+        if (plans.length > 0) {
+          drawSectionTitle(`ITINERARY PLAN (${plans.length})`, `${itinStats.visited}/${itinStats.total} Visited`);
+          const planRows = plans.map(p => {
+            const pf = window.LM_TripService.getPlanFinancials(p);
+            const dDate = p.date || window.LM_TripService.computeDayDate(trip.startDate, p.dayNumber || 1);
+            const statusStr = p.status === 'completed' ? 'Visited' : (p.status === 'booked' ? 'Booked' : 'Planned');
+            return [
+              `Day ${p.dayNumber || 1}${dDate ? `\n${dDate}` : ''}`,
+              p.time || p.timeSlot || '-',
+              `${p.title} [${p.category || 'Spot'}]${p.notes ? `\n${p.notes}` : ''}`,
+              [p.location, p.bookingRef ? `Ref: ${p.bookingRef}` : ''].filter(Boolean).join('\n') || '-',
+              `Est: ${fmtRs(pf.estimatedCost)}\nAct: ${fmtRs(pf.actualTotal)}`,
+              statusStr
+            ];
+          });
+          drawTable([
+            { label: 'Day', w: 24, bold: true },
+            { label: 'Time', w: 18 },
+            { label: 'Activity', w: 54, bold: true },
+            { label: 'Location / Ref', w: 40 },
+            { label: 'Cost', w: 26, align: 'right' },
+            { label: 'Status', w: 20 }
+          ], planRows);
+        }
+
+        if (wishlist.length > 0) {
+          drawSectionTitle(`WISHLIST & PLACES (${wishlist.length})`);
+          const wishRows = wishlist.map(w => [
+            w.title + (w.notes ? `\n${w.notes}` : ''),
+            `${w.priority || 'recommended'} | ${w.status === 'scheduled' ? 'In Plan' : 'Idea'}`,
+            w.location || '-',
+            fmtRs(w.estimatedCost || 0)
+          ]);
+          drawTable([
+            { label: 'Spot / Place', w: 66, bold: true },
+            { label: 'Priority', w: 40 },
+            { label: 'Location', w: 50 },
+            { label: 'Est. Cost', w: 26, align: 'right' }
+          ], wishRows);
+        }
+
+        if (packingList.length > 0) {
+          drawSectionTitle(`PACKING CHECKLIST (${packStats.packed}/${packStats.total})`, `${packStats.percent}%`);
+          const packRows = packingList.map(item => [
+            item.packed ? '[OK] Packed' : '[ ] Pending',
+            item.item,
+            item.category || 'general'
+          ]);
+          drawTable([
+            { label: 'Status', w: 30, bold: true },
+            { label: 'Item', w: 110 },
+            { label: 'Category', w: 42 }
+          ], packRows);
+        }
+
+        if (documents.length > 0) {
+          drawSectionTitle(`BOOKING DOCUMENTS (${documents.length})`);
+          const docRows = documents.map(d => {
+            const linked = d.linkedPlanId ? plans.find(p => String(p.id) === String(d.linkedPlanId)) : null;
+            return [
+              d.title + (d.eventDate ? `\n${d.eventDate}${d.eventTime ? ` ${d.eventTime}` : ''}` : '') + (linked ? `\nPlan: ${linked.title}` : ''),
+              (d.type || 'other').toUpperCase(),
+              d.refCode || '-',
+              d.notes || '-'
+            ];
+          });
+          drawTable([
+            { label: 'Document', w: 58, bold: true },
+            { label: 'Type', w: 26 },
+            { label: 'PNR / Ref', w: 38, bold: true },
+            { label: 'Notes', w: 60 }
+          ], docRows);
         }
       }
+
+      // Page footers
+      const totalPages = typeof doc.internal.getNumberOfPages === 'function' ? doc.internal.getNumberOfPages() : 1;
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setDrawColor(226, 232, 240);
+        doc.line(margin, pageH - 11, pageW - margin, pageH - 11);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(100, 116, 139);
+        doc.text(safe(`LedgerMate Trip Statement | ${trip.name || 'Trip'}`), margin, pageH - 6.5);
+        doc.text(`Page ${i} of ${totalPages}`, pageW - margin, pageH - 6.5, { align: 'right' });
+      }
+
+      return doc;
+    },
+
+    _deliverPdfDoc: async function (doc, fileName, action = 'download') {
+      if (!doc) return false;
+
+      if (typeof doc.output !== 'function') {
+        if (typeof doc.save === 'function') doc.save(fileName);
+        return true;
+      }
+
+      const dataUri = doc.output('datauristring');
+      const base64Data = (typeof dataUri === 'string' && dataUri.includes(',')) ? dataUri.split(',')[1] : '';
+
+      if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.saveExportFile === 'function' && base64Data) {
+        return await new Promise((resolve) => {
+          const cbId = 'lmPdf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          window[cbId] = function (respJson) {
+            try { delete window[cbId]; } catch (_) {}
+            try {
+              const resp = JSON.parse(respJson || '{}');
+              if (resp.status === 'success') {
+                if (typeof showToast === 'function') {
+                  showToast(action === 'share' ? '📤 Opening share sheet...' : `✅ PDF saved: ${resp.fileName || fileName}`, 'success');
+                }
+                resolve(true);
+                return;
+              }
+            } catch (_) {}
+            resolve(false);
+          };
+          try {
+            window.AndroidBridge.saveExportFile(base64Data, fileName, 'application/pdf', action === 'share', cbId);
+          } catch (e) {
+            try { delete window[cbId]; } catch (_) {}
+            resolve(false);
+          }
+        });
+      }
+
+      const pdfBlob = doc.output('blob');
+
+      if (action === 'share' && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+        try {
+          const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
+          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+            await navigator.share({ title: fileName, files: [file] });
+            return true;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return true;
+        }
+      }
+
+      // If running inside an older Android WebView APK without saveExportFile, try native share before blob download
+      const isLegacyAndroidWebView = typeof window !== 'undefined' && Boolean(window.AndroidBridge) && typeof window.AndroidBridge.saveExportFile !== 'function';
+      if (isLegacyAndroidWebView && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+        try {
+          const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
+          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+            await navigator.share({ title: fileName, files: [file] });
+            return true;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return true;
+        }
+      }
+
+      if (typeof document !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        const blobUrl = URL.createObjectURL(pdfBlob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = fileName;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_) {} }, 5000);
+        if (typeof showToast === 'function') showToast(`✅ PDF downloaded: ${fileName}`, 'success');
+        return true;
+      }
+
+      if (typeof doc.save === 'function') {
+        doc.save(fileName);
+        if (typeof showToast === 'function') showToast('✅ PDF downloaded!', 'success');
+        return true;
+      }
+      return false;
+    },
+
+    _downloadStatementPDF: async function (tripId, focusMode, action = 'download') {
+      const trip = window.LM_TripService.getTrip(tripId);
+      if (!trip) return;
+
+      if (!window.jspdf || typeof window.jspdf.jsPDF !== 'function') {
+        if (typeof showToast === 'function') showToast('⏳ Preparing PDF exporter...', 'info');
+        await this._ensureJsPdfCtor();
+      }
+
+      const fileBase = (trip.name || 'Trip').replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'Trip';
+      const suffix = (focusMode === 'splits' || this._activeStatementFocus === 'splits') ? 'split_settlements' : 'statement';
+      const fileName = `${fileBase}_${suffix}.pdf`;
+
+      if (window.jspdf && typeof window.jspdf.jsPDF === 'function') {
+        try {
+          const doc = this._buildTripPdfDoc(tripId, focusMode);
+          if (doc) {
+            const ok = await this._deliverPdfDoc(doc, fileName, action);
+            if (ok) return;
+          }
+        } catch (e) {
+          console.warn('[TripUI] Direct vector PDF generation failed, falling back to print:', e);
+        }
+      } else {
+        if (typeof showToast === 'function') showToast('⚠️ PDF engine unavailable offline — opening Print view', 'warning');
+      }
+
       this._printStatementNow();
+    },
+
+    _shareStatementPDF: async function (tripId, focusMode) {
+      return this._downloadStatementPDF(tripId, focusMode, 'share');
     },
 
     // ─────────────────────────────────────────────────────────────
@@ -5684,15 +6447,8 @@
         if (typeof showToast === 'function') showToast('No itinerary items to sync', 'info');
         return;
       }
-      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${(trip.name || 'Trip').replace(/[^a-z0-9]/gi, '_')}_itinerary.ics`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      const filename = `${(trip.name || 'Trip').replace(/[^a-z0-9]/gi, '_')}_itinerary.ics`;
+      this._triggerTextDownload(ics, filename, 'text/calendar;charset=utf-8');
       if (typeof showToast === 'function') showToast('📅 Calendar .ics downloaded! Tap to sync with Google/Apple Calendar', 'success');
     },
 
@@ -5713,19 +6469,19 @@
       modal.style.zIndex = '99999';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:500px; width:94vw;">
+        <div class="modal tp-modal-box" style="max-width:500px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-lg">📦 Export &amp; Share Trip</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-3" style="padding:16px;">
+          <div class="modal-body space-y-3 tp-modal-scroll-body" style="padding:16px;">
             <p style="font-size:12.5px; color:var(--text-2); margin:0 0 8px;">
-              Export <strong>${_esc(trip.name)}</strong> with all itinerary plans, wishlist ideas, packing list, documents, vehicle odometer, expenses &amp; settlements:
+              Export <strong>${_esc(trip.name)}</strong> with all itinerary plans, places, packing list, documents, vehicle odometer, expenses &amp; settlements:
             </p>
 
             <div style="display:grid; gap:8px;">
               <button type="button" class="tp-btn-primary" style="justify-content:space-between; padding:10px 14px; text-align:left;" onclick="window.LM_TripUI._downloadTripPackage('${trip.id}')">
-                <span>📦 <strong>Portable Trip Package (.lm_trip)</strong><br/><span style="font-size:11px; opacity:0.85; font-weight:400;">Complete JSON backup &amp; companion import file (all tabs &amp; attachments)</span></span>
+                <span>📦 <strong>Trip Backup File (.lm_trip)</strong><br/><span style="font-size:11px; opacity:0.85; font-weight:400;">Full backup file companions can import into LedgerMate</span></span>
                 <span>⬇️</span>
               </button>
 
@@ -5838,12 +6594,12 @@
       modal.style.zIndex = '99999';
 
       modal.innerHTML = `
-        <div class="modal" style="max-width:460px; width:92vw;">
+        <div class="modal tp-modal-box" style="max-width:460px; width:94vw; max-height:90vh; display:flex; flex-direction:column;">
           <div class="modal-header">
             <h3 class="modal-title font-bold text-lg">📥 Import Trip Package</h3>
             <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
           </div>
-          <div class="modal-body space-y-4" style="padding:16px;">
+          <div class="modal-body space-y-4 tp-modal-scroll-body" style="padding:16px;">
             <p style="font-size:12.5px; color:var(--text-2); margin-bottom:10px;">
               Select a <strong>.lm_trip</strong> or JSON file exported by a travel companion to import or merge their itinerary, packing list, documents, and expenses.
             </p>

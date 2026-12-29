@@ -1216,7 +1216,7 @@ require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripUI.js'));
     assert(previewHtml.includes('<a href="https://') && previewHtml.includes('tp-share-clickable-link'), 'Share modal formatter must convert URLs into clickable <a> hyperlinks');
     shareModal.remove();
 
-    // Printable / PDF Modal: Verify Splits focus mode renders detailed tables
+    // Printable / PDF Modal: Verify Splits focus mode renders detailed tables & Share PDF action
     window.LM_TripUI.openPrintableStatementModal(trip.id, { focus: 'splits' });
     const stmtModal = document.getElementById('tp_statementModalOverlay');
     assert(stmtModal, 'Statement modal must open');
@@ -1224,7 +1224,184 @@ require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripUI.js'));
     assert(stmtModal.innerHTML.includes('GROUP TOTALS:'), 'PDF statement must show GROUP TOTALS reconciliation row');
     assert(stmtModal.innerHTML.includes('Partial: ₹400 paid'), 'PDF statement must show partial settlement details');
     assert(stmtModal.innerHTML.includes('jeeva@okaxis'), 'PDF statement must display creditor UPI ID');
+    assert(stmtModal.innerHTML.includes('_shareStatementPDF'), 'PDF statement modal must include Share PDF button');
     stmtModal.remove();
+  });
+
+  await suite.it('Vector PDF Export & Neat WhatsApp Compact Format: generates valid PDF without html2canvas and keeps WhatsApp text clean', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Munnar Tea Escape',
+      destination: 'Munnar, Kerala',
+      startDate: '2026-12-26',
+      endDate: '2026-12-28',
+      budgetCap: 25000,
+      notes: 'Carry warm jackets for morning mist',
+      persons: [
+        { id: 'm1', name: 'Jeeva', phone: '9876543210', upiId: 'jeeva@upi', isMainUser: true },
+        { id: 'm2', name: 'Divya', phone: '9988776655', upiId: 'divya@oksbi' },
+        { id: 'm3', name: 'Suresh' }
+      ]
+    });
+
+    await window.LM_TripService.addAccommodation(trip.id, {
+      name: 'Tea County Resort',
+      checkInDate: '2026-12-26',
+      checkOutDate: '2026-12-28',
+      phone: '04865-230460',
+      bookingRef: 'TCR-882',
+      totalAmount: 9000
+    });
+    await window.LM_TripService.addPlanItem(trip.id, {
+      dayNumber: 1,
+      time: '09:00',
+      title: 'Eravikulam National Park',
+      location: 'Rajamalai',
+      estimatedCost: 1500
+    });
+    await window.LM_TripService.addGeneralExpense(trip.id, {
+      title: 'Resort & Cab Advance',
+      amount: 6000,
+      date: '2026-12-26',
+      time: '10:30',
+      paidBy: 'm1',
+      sharedWith: ['m1', 'm2', 'm3']
+    });
+    await window.LM_TripService.addPackingItem(trip.id, { item: 'Sweater', category: 'clothing', packed: true });
+    await window.LM_TripService.addDocument(trip.id, { title: 'Resort Voucher', type: 'hotel', refCode: 'TCR-882' });
+
+    // 1. Neat & simple WhatsApp text (no heavy divider bars or corporate jargon)
+    const cleanGroupMsg = window.LM_TripService.generateWhatsAppText(trip.id, { mode: 'settlement_only' });
+    assert(!cleanGroupMsg.includes('━━━━'), 'WhatsApp text must not contain heavy divider bars');
+    assert(!cleanGroupMsg.includes('Executive Travel & Financial Audit Report'), 'WhatsApp text must avoid corporate jargon');
+    assert(cleanGroupMsg.includes('*WHO NEEDS TO PAY WHOM*') && cleanGroupMsg.includes('*EACH PERSON SUMMARY*'), 'WhatsApp split message must use clear plain-language sections');
+    assert(cleanGroupMsg.includes('Equal (All 3 · ₹2,000 each)'), 'Equal splits must be summarized cleanly without repeating every member');
+
+    // 2. Compact WhatsApp mode hides itemized expenses & long pay links
+    const compactMsg = window.LM_TripService.generateWhatsAppText(trip.id, { mode: 'settlement_only', compact: true });
+    assert(compactMsg.includes('*Divya* needs to pay *₹2,000* to *Jeeva*'), 'Compact WhatsApp message must retain exact payment instructions');
+    assert(compactMsg.includes('UPI: jeeva@upi'), 'Compact WhatsApp message must keep UPI ID');
+    assert(!compactMsg.includes('pay=upi'), 'Compact WhatsApp message must omit long query URLs');
+    assert(!compactMsg.includes('*EXPENSES ('), 'Compact WhatsApp message must omit itemized expense dump');
+
+    // Share modal includes Short & Neat compact toggle
+    window.LM_TripUI.openWhatsAppShareModal(trip.id, { mode: 'settlement_only' });
+    const shareOv = document.getElementById('tp_waShareModalOverlay');
+    assert(shareOv && shareOv.innerHTML.includes('tp_wa_compact_btn'), 'Share modal must expose Short & Neat toggle');
+    window.LM_TripUI._toggleCompactShare(trip.id);
+    const previewVal = document.getElementById('tp_wa_preview_box')?.value || '';
+    assert(!previewVal.includes('pay=upi'), 'Toggling Short & Neat must update preview to compact output');
+    shareOv.remove();
+
+    // 3. Real jsPDF Vector PDF generation (no html2canvas required)
+    const fs = require('fs');
+    const path = require('path');
+    const prevJsPdf = window.jspdf;
+    const prevHtml2Canvas = window.html2canvas;
+    const prevAndroid = window.AndroidBridge;
+    try {
+      const jspdfLib = require(path.resolve(__dirname, '../assets/vendor/jspdf.umd.min.js'));
+      window.jspdf = jspdfLib;
+      delete window.html2canvas; // Prove PDF export works 100% without html2canvas
+
+      const fullDoc = window.LM_TripUI._buildTripPdfDoc(trip.id, 'full');
+      assert(fullDoc, '_buildTripPdfDoc must build full PDF using jsPDF');
+      const fullRaw = fullDoc.output();
+      assert(fullRaw.startsWith('%PDF-'), 'Full PDF output must be a valid %PDF document');
+      assert(fullRaw.includes('Munnar Tea Escape') && fullRaw.includes('Rs. 6,000'), 'Full PDF must contain trip title and sanitized Rs. currency amounts');
+      assert(!fullRaw.includes('₹'), 'PDF output must not contain raw unrenderable ₹ glyph');
+
+      const splitDoc = window.LM_TripUI._buildTripPdfDoc(trip.id, 'splits');
+      assert(splitDoc, '_buildTripPdfDoc must build splits PDF using jsPDF');
+      const splitRaw = splitDoc.output();
+      assert(splitRaw.startsWith('%PDF-') && splitRaw.includes('SPLIT & SETTLEMENT STATEMENT'), 'Splits PDF must be a valid %PDF settlement statement');
+
+      // Verify AndroidBridge.saveExportFile delivery path on APK
+      let bridgedFile = null;
+      window.AndroidBridge = {
+        saveExportFile: (b64, fileName, mime, shareSheet, cbId) => {
+          bridgedFile = { b64Len: (b64 || '').length, fileName, mime, shareSheet };
+          if (cbId && typeof window[cbId] === 'function') {
+            window[cbId](JSON.stringify({ status: 'success', fileName }));
+          }
+        }
+      };
+      await window.LM_TripUI._downloadStatementPDF(trip.id, 'splits');
+      assert(bridgedFile && bridgedFile.b64Len > 500 && bridgedFile.fileName === 'Munnar_Tea_Escape_split_settlements.pdf' && bridgedFile.mime === 'application/pdf', 'PDF download must deliver valid base64 PDF to AndroidBridge.saveExportFile');
+    } finally {
+      window.jspdf = prevJsPdf;
+      window.html2canvas = prevHtml2Canvas;
+      window.AndroidBridge = prevAndroid;
+    }
+
+    // 4. Android MainActivity.java must expose DownloadListener, saveExportFile & printCurrentPage
+    const mainJava = fs.readFileSync(path.resolve(__dirname, '../android/app/src/main/java/com/jeeva/ledgermate/MainActivity.java'), 'utf8');
+    assert(mainJava.includes('setDownloadListener') && mainJava.includes('saveExportFile') && mainJava.includes('printCurrentPage'), 'Android MainActivity.java must handle blob downloads, native export saving, and WebView printing');
+  });
+
+  await suite.it('Mobile Comfort, Plain UI, Touch Reordering & UPI Safety Guard: works cleanly across devices', async () => {
+    // 1. Empty trip shows Quick Start 3-step guide + clean workspace header with More menu
+    const freshTrip = await window.LM_TripService.createTrip({
+      name: 'Hampi Heritage Walk',
+      destination: 'Hampi',
+      startDate: '2026-12-28',
+      endDate: '2026-12-30',
+      persons: [
+        { id: 'h1', name: 'Me', isMainUser: true },
+        { id: 'h2', name: 'Vikram' } // Intentionally no upiId
+      ]
+    });
+
+    const wsCont = document.createElement('div');
+    window.LM_TripUI.activeTripId = freshTrip.id;
+    window.LM_TripUI.renderTripWorkspace(freshTrip.id, wsCont);
+    assert(wsCont.innerHTML.includes('Quick Start') && wsCont.innerHTML.includes('tp_more_dropdown'), 'Workspace must show Quick Start on fresh trip and group secondary actions into More menu');
+    assert(wsCont.innerHTML.includes('Budget Left'), 'KPIs must use plain-language labels');
+
+    // 2. Touch reordering (movePlanOrder up/down)
+    const p1 = await window.LM_TripService.addPlanItem(freshTrip.id, { title: 'Virupaksha Temple', dayNumber: 1 });
+    const p2 = await window.LM_TripService.addPlanItem(freshTrip.id, { title: 'Vittala Temple', dayNumber: 1 });
+    const movedUp = await window.LM_TripService.movePlanOrder(freshTrip.id, p2.id, 'up');
+    assert.strictEqual(movedUp, true, 'movePlanOrder must swap plan up');
+    const reordered = window.LM_TripService.getTrip(freshTrip.id).plans;
+    assert.strictEqual(reordered[0].id, p2.id, 'Vittala Temple must now be first on Day 1');
+
+    const itinCont = document.createElement('div');
+    window.LM_TripUI.renderItineraryTab(window.LM_TripService.getTrip(freshTrip.id), itinCont);
+    assert(itinCont.innerHTML.includes('_movePlanStep') && itinCont.innerHTML.includes('Optimize Order'), 'Itinerary tab must render touch ▲/▼ reorder buttons and Optimize Order');
+
+    // 3. Analytics mobile cards + responsive modals
+    const anaCont = document.createElement('div');
+    window.LM_TripUI.renderAnalyticsTab(window.LM_TripService.getTrip(freshTrip.id), anaCont);
+    assert(anaCont.innerHTML.includes('tp-mobile-variance-cards') && anaCont.innerHTML.includes('Plan Cost Breakdown'), 'Analytics must render mobile variance cards alongside table');
+
+    window.LM_TripUI.openAddTripModal();
+    const tripMdl = document.getElementById('tp_tripModalOverlay');
+    assert(tripMdl && tripMdl.innerHTML.includes('tp-optional-details'), 'Add Trip modal must group advanced fields under More Options');
+    tripMdl.remove();
+
+    window.LM_TripUI.openAddPlanModal(freshTrip.id);
+    const planMdl = document.getElementById('tp_planModalOverlay');
+    assert(planMdl && planMdl.innerHTML.includes('tp-modal-box') && planMdl.innerHTML.includes('tp-modal-scroll-body'), 'Add Plan modal must use responsive scrollable modal wrapper');
+    planMdl.remove();
+
+    // 4. UPI Safety Guard when payee has no upiId (never fallback to trip.settle@upi or payee@upi)
+    await window.LM_TripService.addGeneralExpense(freshTrip.id, {
+      title: 'Auto Rickshaw',
+      amount: 400,
+      paidBy: 'h2',
+      sharedWith: ['h1', 'h2']
+    });
+    const noUpiUrl = window.LM_TripService.getUpiIntentUrl(freshTrip.id, 'h2', 200, freshTrip.name, 'h1');
+    assert.strictEqual(noUpiUrl, '', 'getUpiIntentUrl must return empty string when payee has no UPI ID instead of dummy VPA');
+
+    const splitCont = document.createElement('div');
+    window.LM_TripUI.renderSplitTab(window.LM_TripService.getTrip(freshTrip.id), splitCont);
+    assert(splitCont.innerHTML.includes('Add UPI ID') && !splitCont.innerHTML.includes('trip.settle@upi'), 'Split card must prompt to Add UPI ID when missing instead of fake VPA');
+
+    window.LM_TripUI.openUpiQrModal('Me', 'Vikram', 200, freshTrip.name, freshTrip.id, 'h2');
+    const qrModal = document.getElementById('tp_upiQrModalOverlay');
+    assert(qrModal && qrModal.innerHTML.includes('UPI ID Needed') && !qrModal.innerHTML.includes('payee@upi'), 'QR modal must ask to add UPI ID rather than rendering fake payee@upi QR');
+    qrModal.remove();
   });
 
   suite.summary();

@@ -34,6 +34,9 @@ import android.os.Looper;
 import android.os.Message;
 import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
@@ -485,6 +488,40 @@ public class MainActivity extends AppCompatActivity {
 
         // Native Android Bridge for Web Notifications, Stocks & Gold Rates
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
+
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+            if (url == null || url.trim().isEmpty()) return;
+            String inferredName = "LedgerMate_Export";
+            if (contentDisposition != null && !contentDisposition.isEmpty()) {
+                Matcher m = Pattern.compile("filename\\*?=(?:UTF-8'')?\"?([^\";\\r\\n]+)\"?", Pattern.CASE_INSENSITIVE).matcher(contentDisposition);
+                if (m.find() && m.group(1) != null && !m.group(1).trim().isEmpty()) {
+                    inferredName = m.group(1).trim();
+                }
+            }
+            final String safeMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType.split(";")[0].trim() : "application/octet-stream";
+            if ("application/pdf".equalsIgnoreCase(safeMime) && !inferredName.toLowerCase().endsWith(".pdf")) {
+                inferredName += ".pdf";
+            }
+            final String finalName = inferredName;
+            if (url.startsWith("data:")) {
+                int comma = url.indexOf(',');
+                if (comma > 0) {
+                    String b64 = url.substring(comma + 1);
+                    new AndroidBridge().saveExportFile(b64, finalName, safeMime, false, "");
+                }
+                return;
+            }
+            if (url.startsWith("blob:")) {
+                String js = "(async function(){try{var r=await fetch(" + JSONObject.quote(url) + ");var b=await r.blob();var rd=new FileReader();rd.onloadend=function(){var res=rd.result||'';var idx=res.indexOf(',');if(idx>0&&window.AndroidBridge&&window.AndroidBridge.saveExportFile){window.AndroidBridge.saveExportFile(res.slice(idx+1)," + JSONObject.quote(finalName) + "," + JSONObject.quote(safeMime) + ",false,'');}};rd.readAsDataURL(b);}catch(e){}})();";
+                webView.evaluateJavascript(js, null);
+                return;
+            }
+            try {
+                Intent ext = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                ext.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(ext);
+            } catch (Exception ignored) {}
+        });
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -2947,6 +2984,118 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void openPdfUrl(String url, String title) {
             launchPdfViewerIntent(url, title);
+        }
+
+        @JavascriptInterface
+        public void saveExportFile(String base64Content, String fileName, String mimeType, boolean openShareSheet, String callbackId) {
+            executorService.execute(() -> {
+                try {
+                    if (base64Content == null || base64Content.trim().isEmpty()) {
+                        if (callbackId != null && !callbackId.isEmpty()) sendError(callbackId, "Empty file content");
+                        return;
+                    }
+                    String rawName = (fileName != null && !fileName.trim().isEmpty()) ? fileName.trim() : ("LedgerMate_Export_" + System.currentTimeMillis());
+                    String safeName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+                    String safeMime = (mimeType != null && !mimeType.trim().isEmpty()) ? mimeType.split(";")[0].trim() : "application/octet-stream";
+                    byte[] bytes = Base64.decode(base64Content, Base64.DEFAULT);
+
+                    // 1. Write to app cache/exports/ so FileProvider can safely share or view it
+                    File exportDir = new File(getCacheDir(), "exports");
+                    if (!exportDir.exists()) exportDir.mkdirs();
+                    File cacheFile = new File(exportDir, safeName);
+                    try (FileOutputStream fos = new FileOutputStream(cacheFile)) {
+                        fos.write(bytes);
+                        fos.flush();
+                    }
+
+                    // 2. Also save to user-visible Downloads when downloading (not solely sharing)
+                    if (!openShareSheet) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            try {
+                                ContentValues cv = new ContentValues();
+                                cv.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                                cv.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                                cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/LedgerMate");
+                                cv.put(MediaStore.Downloads.IS_PENDING, 1);
+                                Uri dlUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                                if (dlUri != null) {
+                                    try (OutputStream out = getContentResolver().openOutputStream(dlUri)) {
+                                        if (out != null) {
+                                            out.write(bytes);
+                                            out.flush();
+                                        }
+                                    }
+                                    cv.clear();
+                                    cv.put(MediaStore.Downloads.IS_PENDING, 0);
+                                    getContentResolver().update(dlUri, cv, null, null);
+                                }
+                            } catch (Exception ignored) {}
+                        } else {
+                            try {
+                                File dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                                if (dlDir != null && (dlDir.exists() || dlDir.mkdirs()) && dlDir.canWrite()) {
+                                    File dlFile = new File(dlDir, safeName);
+                                    try (FileOutputStream dfos = new FileOutputStream(dlFile)) {
+                                        dfos.write(bytes);
+                                        dfos.flush();
+                                    }
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                    }
+
+                    Uri shareUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", cacheFile);
+                    runOnUiThread(() -> {
+                        try {
+                            if (openShareSheet) {
+                                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                                shareIntent.setType(safeMime);
+                                shareIntent.putExtra(Intent.EXTRA_STREAM, shareUri);
+                                shareIntent.putExtra(Intent.EXTRA_SUBJECT, safeName);
+                                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(Intent.createChooser(shareIntent, "Share " + safeName));
+                            } else {
+                                Toast.makeText(MainActivity.this, "Saved to Downloads: " + safeName, Toast.LENGTH_LONG).show();
+                                if ("application/pdf".equalsIgnoreCase(safeMime)) {
+                                    try {
+                                        Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                                        viewIntent.setDataAndType(shareUri, "application/pdf");
+                                        viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                                        if (viewIntent.resolveActivity(getPackageManager()) != null) {
+                                            startActivity(Intent.createChooser(viewIntent, "Open PDF"));
+                                        }
+                                    } catch (Exception ignored) {}
+                                }
+                            }
+                        } catch (Exception ignored) {}
+                    });
+
+                    if (callbackId != null && !callbackId.isEmpty()) {
+                        JSONObject resp = new JSONObject();
+                        resp.put("status", "success");
+                        resp.put("fileName", safeName);
+                        returnToJs(callbackId, resp.toString());
+                    }
+                } catch (Exception e) {
+                    if (callbackId != null && !callbackId.isEmpty()) {
+                        sendError(callbackId, "Export failed: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void printCurrentPage(String jobTitle) {
+            runOnUiThread(() -> {
+                try {
+                    if (webView == null) return;
+                    PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                    if (pm == null) return;
+                    String title = (jobTitle != null && !jobTitle.trim().isEmpty()) ? jobTitle.trim() : "LedgerMate Statement";
+                    PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(title);
+                    pm.print(title, adapter, new PrintAttributes.Builder().build());
+                } catch (Exception ignored) {}
+            });
         }
 
         @JavascriptInterface

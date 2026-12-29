@@ -582,7 +582,7 @@
       };
     },
 
-    generatePersonSettlementWhatsAppMessage: function (tripId, personId) {
+    generatePersonSettlementWhatsAppMessage: function (tripId, personId, options = {}) {
       const trip = this.getTrip(tripId);
       if (!trip) return '';
 
@@ -590,107 +590,107 @@
       const person = persons.find(p => String(p.id) === String(personId));
       if (!person) return '';
 
+      const compact = Boolean(options && options.compact);
       const pf = this.getPersonFinancials(tripId, personId);
       const settlements = this.calculateSettlements(tripId);
       const allExpenses = this._collectTripExpenses(trip);
 
       const resolveName = (pid) => this._resolvePersonName(trip, pid);
-
       const msgTs = (e) => [e.date || '—', e.time || ''].filter(Boolean).join(' ');
       const resolvePerson = (pid) => persons.find(p => String(p.id) === String(pid) || (p.name && p.name.toLowerCase() === String(pid).toLowerCase()));
 
-      // What this person owes to others
       const debtsToPay = settlements.filter(s => String(s.fromId) === String(personId) || String(s.from) === String(person.name) || String(s.from) === String(personId));
-      // What others owe to this person
       const creditsToReceive = settlements.filter(s => String(s.toId) === String(personId) || String(s.to) === String(person.name) || String(s.to) === String(personId));
 
       const pendingToPay = debtsToPay.reduce((sum, d) => sum + (d.status === 'settled' ? 0 : (Number(d.remainingAmount ?? d.amount) || 0)), 0);
       const pendingToReceive = creditsToReceive.reduce((sum, c) => sum + (c.status === 'settled' ? 0 : (Number(c.remainingAmount ?? c.amount) || 0)), 0);
 
-      let msg = `👋 *Hey ${person.name}!*\n`;
-      msg += `Here is your personal spending & debt settlement summary for *${trip.name}* (${trip.destination || 'Unspecified'}):\n`;
-      msg += `📅 *Dates:* ${trip.startDate || '?'} → ${trip.endDate || '?'}\n`;
+      let msg = `Hi *${person.name}*,\n`;
+      msg += `Here is your split summary for *${trip.name}*${trip.destination ? ` (${trip.destination})` : ''}:\n`;
+      msg += `📅 ${trip.startDate || '?'} to ${trip.endDate || '?'}\n`;
       if (trip.currency && trip.currency !== 'INR') {
-        msg += `💱 *Currency:* ${trip.currency} (1 = ₹${trip.exchangeRate || 1})\n`;
+        msg += `💱 Currency: ${trip.currency} (1 = ₹${trip.exchangeRate || 1})\n`;
       }
-      msg += `\n💰 *Total You Paid:* ${_fmtINR(pf.totalPaid)}\n`;
-      msg += `📊 *Your Calculated Share:* ${_fmtINR(pf.totalShare)}\n`;
+      msg += `\n• You paid: *${_fmtINR(pf.totalPaid)}*\n`;
+      msg += `• Your share: *${_fmtINR(pf.totalShare)}*\n`;
 
       if (pf.netBalance > 0.01) {
-        msg += `🟢 *Net Position:* You are owed *${_fmtINR(pf.netBalance)}*`;
+        msg += `• *Balance: You get back ${_fmtINR(pf.netBalance)}*`;
         if (Math.abs(pendingToReceive - pf.netBalance) > 0.01 && pendingToReceive > 0) {
           msg += ` (Pending: *${_fmtINR(pendingToReceive)}*)`;
         }
         msg += `\n\n`;
         if (creditsToReceive.length) {
-          msg += `*WHO NEEDS TO PAY YOU:*\n`;
+          msg += `*WHO NEEDS TO PAY YOU*\n`;
           creditsToReceive.forEach((c, idx) => {
             const remAmt = Number(c.remainingAmount ?? c.amount) || 0;
             const settledAmt = Number(c.settledAmount) || 0;
             if (c.status === 'settled') {
-              msg += `${idx + 1}. *${c.fromName}* ➔ *You*: ${_fmtINR(c.amount)} ✅ [SETTLED${c.settledAt ? ` on ${String(c.settledAt).slice(0, 10)}` : ''}]\n`;
+              msg += `${idx + 1}. *${c.fromName}* paid *${_fmtINR(c.amount)}* to *You* ✅ Settled${c.settledAt ? ` (${String(c.settledAt).slice(0, 10)})` : ''}\n`;
             } else if (c.status === 'partial') {
-              msg += `${idx + 1}. *${c.fromName}* needs to pay *${_fmtINR(remAmt)}* to *You* 🔄 [PARTIAL: ${_fmtINR(settledAmt)} paid of ${_fmtINR(c.amount)}]\n`;
+              msg += `${idx + 1}. *${c.fromName}* needs to pay *${_fmtINR(remAmt)}* to *You*\n   (Partial: ${_fmtINR(settledAmt)} paid of ${_fmtINR(c.amount)})\n`;
             } else {
-              msg += `${idx + 1}. *${c.fromName}* needs to pay *${_fmtINR(c.amount)}* to *You* ⏳ [PENDING]\n`;
+              msg += `${idx + 1}. *${c.fromName}* needs to pay *${_fmtINR(c.amount)}* to *You*\n`;
             }
           });
         }
       } else if (pf.netBalance < -0.01) {
-        msg += `🔴 *Net Position:* You owe *${_fmtINR(Math.abs(pf.netBalance))}*`;
+        msg += `• *Balance: You owe ${_fmtINR(Math.abs(pf.netBalance))}*`;
         if (pendingToPay >= 0 && Math.abs(pendingToPay - Math.abs(pf.netBalance)) > 0.01) {
-          msg += ` (Remaining Due: *${_fmtINR(pendingToPay)}*)`;
+          msg += ` (Left to pay: *${_fmtINR(pendingToPay)}*)`;
         }
         msg += `\n\n`;
         if (debtsToPay.length) {
-          msg += `*WHO YOU NEED TO PAY:*\n`;
+          msg += `*WHO YOU NEED TO PAY*\n`;
           debtsToPay.forEach((d, idx) => {
             const toP = resolvePerson(d.toId || d.to);
             const remAmt = d.status === 'partial' ? (Number(d.remainingAmount) || 0) : (Number(d.amount) || 0);
             const settledAmt = Number(d.settledAmount) || 0;
             if (d.status === 'settled') {
-              msg += `${idx + 1}. *You* ➔ *${d.toName}*: ${_fmtINR(d.amount)} ✅ [SETTLED${d.settledAt ? ` on ${String(d.settledAt).slice(0, 10)}` : ''}]\n`;
+              msg += `${idx + 1}. Paid *${_fmtINR(d.amount)}* to *${d.toName}* ✅ Settled${d.settledAt ? ` (${String(d.settledAt).slice(0, 10)})` : ''}\n`;
             } else if (d.status === 'partial') {
-              msg += `${idx + 1}. Pay *${_fmtINR(remAmt)}* to *${d.toName}* 🔄 [PARTIAL: ${_fmtINR(settledAmt)} paid of ${_fmtINR(d.amount)}]\n`;
+              msg += `${idx + 1}. Pay *${_fmtINR(remAmt)}* to *${d.toName}*\n   (Partial: ${_fmtINR(settledAmt)} paid of ${_fmtINR(d.amount)})\n`;
             } else {
-              msg += `${idx + 1}. Pay *${_fmtINR(d.amount)}* to *${d.toName}* ⏳ [PENDING]\n`;
+              msg += `${idx + 1}. Pay *${_fmtINR(d.amount)}* to *${d.toName}*\n`;
             }
             if (d.status !== 'settled') {
-              const contactBits = [toP?.upiId ? `⚡ UPI ID: ${toP.upiId}` : '', toP?.phone ? `📱 ${toP.phone}` : ''].filter(Boolean).join(' · ');
+              const contactBits = [toP?.upiId ? `UPI: ${toP.upiId}` : '', toP?.phone ? `Ph: ${toP.phone}` : ''].filter(Boolean).join(' | ');
               if (contactBits) msg += `   ${contactBits}\n`;
-              const payAmt = remAmt > 0 ? remAmt : d.amount;
-              const payLink = this.getShareablePayUrl(tripId, d.toId || d.to, payAmt, trip.name, person.name);
-              if (payLink) {
-                msg += `   💳 1-Tap Pay (${_fmtINR(payAmt)}):\n   ${payLink}\n`;
-              } else {
-                msg += `   💡 Tip: Add ${d.toName}'s UPI ID in Trip Companions to get a 1-tap Pay link\n`;
+              if (!compact) {
+                const payAmt = remAmt > 0 ? remAmt : d.amount;
+                const payLink = this.getShareablePayUrl(tripId, d.toId || d.to, payAmt, trip.name, person.name);
+                if (payLink) {
+                  msg += `   Pay link (${_fmtINR(payAmt)}): ${payLink}\n`;
+                }
               }
             }
           });
         }
       } else {
-        msg += `✅ *All Settled:* Your balance is zero!\n`;
+        msg += `• *Balance: All settled (₹0)* ✅\n`;
       }
 
-      const relevantExpenses = allExpenses.filter(e => {
-        const isPayer = String(e.paidBy) === String(person.id) || String(e.paidBy).toLowerCase() === person.name.toLowerCase();
-        const isShared = (e.sharedWithIds || []).some(id => String(id) === String(person.id)) ||
-          (e.splitDetails && e.splitDetails[person.id] !== undefined);
-        return isPayer || isShared;
-      });
-
-      if (relevantExpenses.length > 0) {
-        msg += `\n🧾 *Your Expense Breakdown (${relevantExpenses.length} items):*\n`;
-        relevantExpenses.forEach((e, idx) => {
-          const fxStr = (e.currency && e.currency !== 'INR' && e.localAmount) ? ` (${_fmtCurrency(e.localAmount, e.currency)})` : '';
+      if (!compact) {
+        const relevantExpenses = allExpenses.filter(e => {
           const isPayer = String(e.paidBy) === String(person.id) || String(e.paidBy).toLowerCase() === person.name.toLowerCase();
-          const myShare = _round2(Number((e.splitAmounts && e.splitAmounts[person.id]) || 0));
-          const roleNote = `${isPayer ? 'You paid' : `Paid by ${resolveName(e.paidBy)}`} · Your Share: ${_fmtINR(myShare)}`;
-          msg += `${idx + 1}. [${msgTs(e)}] *${e.title}* — *${_fmtINR(e.amount)}*${fxStr} (${roleNote})\n`;
+          const isShared = (e.sharedWithIds || []).some(id => String(id) === String(person.id)) ||
+            (e.splitDetails && e.splitDetails[person.id] !== undefined);
+          return isPayer || isShared;
         });
+
+        if (relevantExpenses.length > 0) {
+          msg += `\n*YOUR EXPENSES (${relevantExpenses.length})*\n`;
+          relevantExpenses.forEach((e, idx) => {
+            const fxStr = (e.currency && e.currency !== 'INR' && e.localAmount) ? ` (${_fmtCurrency(e.localAmount, e.currency)})` : '';
+            const isPayer = String(e.paidBy) === String(person.id) || String(e.paidBy).toLowerCase() === person.name.toLowerCase();
+            const myShare = _round2(Number((e.splitAmounts && e.splitAmounts[person.id]) || 0));
+            const roleNote = `${isPayer ? 'You paid' : `Paid by ${resolveName(e.paidBy)}`} · Your Share: ${_fmtINR(myShare)}`;
+            msg += `${idx + 1}. *${e.title}* — *${_fmtINR(e.amount)}*${fxStr} (${msgTs(e)})\n   ${roleNote}\n`;
+          });
+        }
       }
 
-      msg += `\n_Generated via LedgerMate Travel Financial Intelligence_ ✈️`;
+      msg += `\n_Shared from LedgerMate_`;
       return msg;
     },
 
@@ -1963,13 +1963,14 @@
 
     getUpiIntentUrl: function (fromNameOrTripId, toNameOrId, amount, tripName = '', fromNameHint = '') {
       amount = _round2(amount);
+      if (amount <= 0) return '';
       let toName = toNameOrId;
       let fromName = fromNameHint || fromNameOrTripId;
       let tName = tripName;
 
       // If first argument is a trip ID
       const trip = this.getTrip(fromNameOrTripId);
-      let upiPa = 'trip.settle@upi';
+      let upiPa = '';
       if (trip) {
         tName = trip.name;
         const target = (trip.persons || []).find(p => p.id === toNameOrId || p.name === toNameOrId);
@@ -1984,8 +1985,10 @@
           fromName = 'Trip Partner';
         }
       } else if (typeof toNameOrId === 'string' && toNameOrId.includes('@')) {
-        upiPa = toNameOrId;
+        upiPa = toNameOrId.trim();
       }
+
+      if (!upiPa) return '';
 
       const note = encodeURIComponent(`Settlement: ${tName || 'Trip'} - ${fromName} to ${toName}`);
       const cleanName = encodeURIComponent(toName || 'Trip Partner');
@@ -2748,7 +2751,19 @@
         return parts.length ? `Shares (${parts.join(', ')})` : 'By shares';
       }
       if (persons.length > 0 && activeIds.length >= persons.length) {
+        const firstVal = Number(splits[activeIds[0]]) || 0;
+        const allSame = activeIds.every(pid => Math.abs((Number(splits[pid]) || 0) - firstVal) <= 0.05);
+        if (allSame && firstVal > 0) {
+          return `Equal (All ${persons.length} · ${_fmtINR(firstVal)} each)`;
+        }
         return `Equal (All ${persons.length}${activePairs.length ? ` · ${activePairs.join(', ')}` : ''})`;
+      }
+      if (activeIds.length > 1) {
+        const firstVal = Number(splits[activeIds[0]]) || 0;
+        const allSame = activeIds.every(pid => Math.abs((Number(splits[pid]) || 0) - firstVal) <= 0.05);
+        if (allSame && firstVal > 0) {
+          return `Equal (${activeIds.map(resolveName).join(', ')} · ${_fmtINR(firstVal)} each)`;
+        }
       }
       return activePairs.length ? `Equal (${activePairs.join(', ')})` : 'Equal split';
     },
@@ -2889,10 +2904,11 @@
       if (!trip) return '';
 
       if (options && options.personId) {
-        return this.generatePersonSettlementWhatsAppMessage(tripId, options.personId);
+        return this.generatePersonSettlementWhatsAppMessage(tripId, options.personId, options);
       }
 
       const mode = (options && options.mode) ? options.mode : 'full'; // 'full' | 'settlement_only' | 'itinerary_only' | 'packing_docs'
+      const compact = Boolean(options && options.compact);
       const fin = this.getTripFinancials(tripId);
       const days = this.calculateTripDays(trip.startDate, trip.endDate);
       const persons = trip.persons || [];
@@ -2908,55 +2924,165 @@
       const packStats = this.getPackingStats(tripId);
 
       const modeLabels = {
-        car: '🚗 Car / Roadtrip', bike: '🏍️ Motorcycle Ride', flight: '✈️ Flight Trip',
-        train: '🚆 Train Journey', bus: '🚌 Bus Trip', mixed: '🗺️ Multi-Mode Trip'
+        car: 'Car', bike: 'Bike', flight: 'Flight',
+        train: 'Train', bus: 'Bus', mixed: 'Multi-mode'
       };
       const slotLabels = {
-        morning: '🌅 Morning', afternoon: '☀️ Afternoon', evening: '🌇 Evening', night: '🌙 Night', all_day: '🌤️ All Day'
+        morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night', all_day: 'All Day'
       };
       const prioLabels = {
-        must_do: '🔥 Must Do', recommended: '⭐ Recommended', backup: '📌 Backup Spot'
-      };
-      const catEmojis = {
-        Sightseeing: '📸', Food: '🍽️', Dining: '🍽️', Transport: '🚕', Stay: '🏨',
-        Hotel: '🏨', Activity: '🎢', Shopping: '🛍️', Fuel: '⛽', Tickets: '🎟️', Spot: '📍'
+        must_do: 'Must Do', recommended: 'Recommended', backup: 'Backup'
       };
       const fullRouteUrl = plans.length > 0 ? this.buildMultiStopRouteUrl(plans) : '';
-      const divider = '━━━━━━━━━━━━━━━━━━━━';
 
       const appendTripHeader = (subtitle) => {
-        let h = `${trip.coverEmoji || '✈️'} *${trip.name}*\n`;
-        h += `✨ _${subtitle}_\n`;
-        h += `${divider}\n`;
-        h += `📍 *Destination:* ${trip.destination || 'Unspecified'}\n`;
-        h += `🗓️ *Dates:* ${trip.startDate || '?'} → ${trip.endDate || '?'} (${days} ${days === 1 ? 'Day' : 'Days'})\n`;
-        h += `🏷️ *Status:* ${(trip.status || 'planning').toUpperCase()} · ${modeLabels[trip.travelMode] || trip.travelMode || '🗺️ Trip'}\n`;
-        if (trip.currency && trip.currency !== 'INR') {
-          h += `💱 *Currency:* ${trip.currency} (1 ${trip.currency} = ₹${trip.exchangeRate || 1})\n`;
+        let h = `${trip.coverEmoji || '✈️'} *${trip.name}* — ${subtitle}\n`;
+        h += `📅 ${trip.startDate || '?'} to ${trip.endDate || '?'} (${days} ${days === 1 ? 'Day' : 'Days'})`;
+        if (trip.destination) h += ` · 📍 ${trip.destination}`;
+        h += `\n`;
+        if (persons.length > 0) {
+          h += `👥 ${persons.map(p => p.name).join(', ')}\n`;
         }
-        h += `👥 *Travelers (${persons.length}):* ${persons.map(p => `${p.avatarEmoji || '👤'} ${p.name}`).join(', ')}\n`;
-        if (vehicleInfo) {
-          let vLine = `🚘 *Vehicle:* ${vehicleInfo.name}${vehicleInfo.regNumber ? ` (${vehicleInfo.regNumber})` : ''}`;
+        if (!compact && mode === 'full') {
+          h += `🚦 Travel: ${modeLabels[trip.travelMode] || trip.travelMode || 'Trip'} (${(trip.status || 'planning').toUpperCase()})\n`;
+        }
+        if (trip.currency && trip.currency !== 'INR') {
+          h += `💱 Currency: ${trip.currency} (1 ${trip.currency} = ₹${trip.exchangeRate || 1})\n`;
+        }
+        if (vehicleInfo && (mode === 'full' || mode === 'itinerary_only')) {
+          let vLine = `🚗 Vehicle: ${vehicleInfo.name}${vehicleInfo.regNumber ? ` (${vehicleInfo.regNumber})` : ''}`;
           if (vehicleInfo.startOdometer !== null || vehicleInfo.endOdometer !== null) {
-            vLine += ` · 📟 Odo: ${vehicleInfo.startOdometer ?? '?'} → ${vehicleInfo.endOdometer ?? '?'} km`;
-            if (vehicleInfo.distanceKm !== null) vLine += ` (*${vehicleInfo.distanceKm} km*)`;
+            vLine += ` · Odo: ${vehicleInfo.startOdometer ?? '?'} → ${vehicleInfo.endOdometer ?? '?'} km`;
+            if (vehicleInfo.distanceKm !== null) vLine += ` (${vehicleInfo.distanceKm} km)`;
           }
           h += `${vLine}\n`;
         }
-        if (fullRouteUrl && mode !== 'settlement_only') {
-          h += `🧭 *Full Trip Google Maps Route:*\n${fullRouteUrl}\n`;
+        if (fullRouteUrl && mode !== 'settlement_only' && !compact) {
+          h += `🧭 Full Trip Google Maps Route: ${fullRouteUrl}\n`;
         }
-        if (trip.notes) {
-          h += `🗒️ *Trip Notes:* ${trip.notes}\n`;
+        if (trip.notes && !compact) {
+          h += `📝 Note: ${trip.notes}\n`;
         }
-        h += `${divider}\n\n`;
+        h += `\n`;
         return h;
       };
 
+      const appendPersonBalancesSection = () => {
+        if (!persons.length) return '';
+        let s = `*EACH PERSON SUMMARY*\n`;
+        persons.forEach(p => {
+          const pf = this.getPersonFinancials(tripId, p.id);
+          let balText = 'Settled (₹0)';
+          if (pf.netBalance > 0.01) balText = `*Gets back ${_fmtINR(pf.netBalance)}*`;
+          else if (pf.netBalance < -0.01) balText = `*Needs to pay ${_fmtINR(Math.abs(pf.netBalance))}*`;
+          s += `• *${p.name}*: Paid ${_fmtINR(pf.totalPaid)} | Share ${_fmtINR(pf.totalShare)} → ${balText}\n`;
+        });
+        s += `\n`;
+        return s;
+      };
+
+      const appendSettlementsSection = (includeUpi) => {
+        let s = '';
+        if (settlements.length > 0) {
+          const pendingTransfers = settlements.filter(st => st.status !== 'settled');
+          const settledTransfers = settlements.filter(st => st.status === 'settled');
+          const totalPendingAmt = pendingTransfers.reduce((acc, st) => acc + (Number(st.remainingAmount ?? st.amount) || 0), 0);
+
+          s += `*WHO NEEDS TO PAY WHOM*\n`;
+          if (pendingTransfers.length > 0) {
+            s += `Pending: ${pendingTransfers.length} payment${pendingTransfers.length === 1 ? '' : 's'} (Total ${_fmtINR(totalPendingAmt)})`;
+          } else {
+            s += `All settled!`;
+          }
+          if (settledTransfers.length > 0) s += ` · ${settledTransfers.length} settled`;
+          s += `\n\n`;
+
+          settlements.forEach((st, idx) => {
+            const remAmt = st.status === 'partial' ? (Number(st.remainingAmount) || 0) : (Number(st.amount) || 0);
+            const settledAmt = Number(st.settledAmount) || 0;
+            const contactBits = [st.toUpiId ? `UPI: ${st.toUpiId}` : '', st.toPhone ? `Ph: ${st.toPhone}` : ''].filter(Boolean).join(' | ');
+
+            if (st.status === 'settled') {
+              s += `${idx + 1}. *${st.fromName}* paid *${_fmtINR(st.amount)}* to *${st.toName}* ✅ Settled${st.settledAt ? ` (${String(st.settledAt).slice(0, 10)})` : ''}\n`;
+            } else if (st.status === 'partial') {
+              s += `${idx + 1}. *${st.fromName}* needs to pay *${_fmtINR(remAmt)}* to *${st.toName}*\n`;
+              s += `   [PARTIAL: Paid ${_fmtINR(settledAmt)} of ${_fmtINR(st.amount)}]\n`;
+            } else {
+              s += `${idx + 1}. *${st.fromName}* needs to pay *${_fmtINR(st.amount)}* to *${st.toName}*\n`;
+            }
+            if (st.status !== 'settled' && contactBits) {
+              s += `   ${contactBits}\n`;
+            }
+            if (includeUpi && !compact && st.status !== 'settled') {
+              const payAmt = remAmt > 0 ? remAmt : st.amount;
+              const sharePayUrl = this.getShareablePayUrl(tripId, st.toId || st.to, payAmt, trip.name, st.fromName);
+              if (sharePayUrl) {
+                s += `   Pay link (${_fmtINR(payAmt)}): ${sharePayUrl}\n`;
+              }
+            }
+          });
+        } else {
+          s += `*WHO NEEDS TO PAY WHOM*\n🎉 Everyone is even — no pending payments!\n`;
+        }
+        s += `\n`;
+        return s;
+      };
+
+      const appendItemizedExpensesSection = () => {
+        if (compact) return '';
+        if (!allExpenses.length) return `*EXPENSES*\nNo expenses added yet.\n\n`;
+        let s = `*EXPENSES (${allExpenses.length})*\n`;
+        allExpenses.forEach((e, idx) => {
+          const fxStr = (e.currency && e.currency !== 'INR' && e.localAmount) ? ` (${_fmtCurrency(e.localAmount, e.currency)})` : '';
+          const receiptStr = e.hasReceipt ? ' 📎' : '';
+          const dtStr = [e.date || '', e.time || ''].filter(Boolean).join(' ');
+          s += `${idx + 1}. *${e.title}* — *${_fmtINR(e.amount)}*${fxStr}${receiptStr}${dtStr ? ` (${dtStr})` : ''}\n`;
+          s += `   Paid by ${e.paidByName} (${e.paymentMethod}) · ${e.splitSummary}\n`;
+        });
+        s += `\n`;
+        return s;
+      };
+
+      const appendAccommodationsSection = (includeFinancials) => {
+        if (!accommodations.length) return `*HOTELS & STAYS*\nNo stays added yet.\n\n`;
+        let s = `*HOTELS & STAYS (${accommodations.length})*\n`;
+        const mealLabels = {
+          room_only: 'Room Only', breakfast: 'Breakfast', half_board: 'Half Board',
+          full_board: 'Full Board', all_inclusive: 'All Inclusive'
+        };
+        accommodations.forEach((acc, idx) => {
+          const af = this.getAccommodationFinancials(acc);
+          const fxTotal = (acc.currency && acc.currency !== 'INR' && acc.localAmount) ? ` (${_fmtCurrency(acc.localAmount, acc.currency)})` : '';
+          s += `${idx + 1}. *${acc.name}* (${af.nights} ${af.nights === 1 ? 'Night' : 'Nights'})\n`;
+          s += `   Check-in: ${acc.checkInDate || '?'} (${acc.checkInTime || '14:00'}) · Check-out: ${acc.checkOutDate || '?'} (${acc.checkOutTime || '11:00'})\n`;
+          if (acc.phone) s += `   Ph: ${acc.phone}${acc.alternatePhone ? ` / ${acc.alternatePhone}` : ''}${acc.contactName ? ` (${acc.contactName})` : ''}\n`;
+          if (acc.address) s += `   Address: ${acc.address}\n`;
+          if (acc.bookingRef) s += `   Booking Ref: ${acc.bookingRef}\n`;
+          if (acc.roomDetails || acc.mealPlan) {
+            s += `   Room: ${acc.roomDetails || 'Standard'} · ${mealLabels[acc.mealPlan] || acc.mealPlan || 'Room Only'}\n`;
+          }
+          if (includeFinancials || af.totalAmount > 0) {
+            s += `   Cost: *${_fmtINR(af.totalAmount)}*${fxTotal}`;
+            if (includeFinancials) {
+              s += ` · Paid: ${_fmtINR(af.paidTotal)} · Due: *${_fmtINR(af.balanceDue)}*`;
+            }
+            s += `\n`;
+          }
+          if (!compact) {
+            const stayMapUrl = this.getMapsUrl({ mapUrl: acc.mapUrl, location: acc.address, title: acc.name, lat: acc.lat, lng: acc.lng });
+            if (stayMapUrl) s += `   Map: ${stayMapUrl}\n`;
+            if (acc.attachmentUrl) s += `   Voucher: ${this._formatAttachmentDisplay(acc.attachmentUrl)}\n`;
+          }
+          if (acc.notes) s += `   Note: ${acc.notes}\n`;
+        });
+        s += `\n`;
+        return s;
+      };
+
       const appendItinerarySection = (includeFinancials) => {
-        let s = `🗺️ *ITINERARY SCHEDULE* (${itinStats.visited}/${itinStats.total} visited · ${itinStats.percent}%)\n`;
+        let s = `*ITINERARY PLAN* (${itinStats.visited}/${itinStats.total} done)\n`;
         if (!plans.length) {
-          s += `_No itinerary plans added yet._\n\n`;
+          s += `No plans added yet.\n\n`;
           return s;
         }
         const dayGroups = new Map();
@@ -2972,282 +3098,142 @@
           if (dNum !== curDay) {
             curDay = dNum;
             const dDate = plan.date || _computeDayDateISO(trip.startDate, dNum);
-            s += `\n📅 *DAY ${curDay}${dDate ? ` · ${dDate}` : ''}*\n`;
-            const dayRouteUrl = this.buildMultiStopRouteUrl(dayGroups.get(dNum) || []);
-            if (dayRouteUrl) {
-              s += `🛣️ *Day ${curDay} Route Map:*\n${dayRouteUrl}\n`;
+            s += `\n📅 *Day ${curDay}${dDate ? ` (${dDate})` : ''}*\n`;
+            if (!compact) {
+              const dayRouteUrl = this.buildMultiStopRouteUrl(dayGroups.get(dNum) || []);
+              if (dayRouteUrl) s += `   Route Map: ${dayRouteUrl}\n`;
             }
           }
           const isDone = plan.status === 'completed' || plan.status === 'visited';
-          const statusMark = isDone ? '✅ Visited' : (plan.status === 'booked' ? '🎫 Booked' : '⏳ Planned');
-          const cIcon = catEmojis[plan.category] || '📌';
+          const statusMark = isDone ? '✅' : (plan.status === 'booked' ? '🎫' : '•');
           const slotStr = plan.timeSlot ? (slotLabels[plan.timeSlot] || plan.timeSlot) : '';
-          const timeParts = [slotStr, plan.time ? `⏰ ${plan.time}` : ''].filter(Boolean).join(' · ');
-          s += `• ${cIcon} *${plan.title}* [${statusMark}]${timeParts ? `\n  🕒 ${timeParts}` : ''}\n`;
-          if (plan.location) s += `  📍 Location: ${plan.location}\n`;
-          const planMapUrl = this.getMapsUrl(plan);
-          if (planMapUrl) s += `  🗺️ Google Maps: ${planMapUrl}\n`;
-          if (plan.bookingRef) s += `  🎫 Booking Ref: ${plan.bookingRef}\n`;
+          const timeParts = [plan.time || '', slotStr].filter(Boolean).join(' · ');
+          s += `${statusMark} *${plan.title}*${timeParts ? ` (${timeParts})` : ''}\n`;
+          if (plan.location) s += `   Location: ${plan.location}\n`;
+          if (plan.bookingRef) s += `   Ref: ${plan.bookingRef}\n`;
           if (includeFinancials) {
             const pf = this.getPlanFinancials(plan);
             if (pf.estimatedCost > 0 || pf.actualTotal > 0) {
-              s += `  💵 Est: ${_fmtINR(pf.estimatedCost)} · Actual: *${_fmtINR(pf.actualTotal)}*\n`;
+              s += `   Est: ${_fmtINR(pf.estimatedCost)} · Spent: *${_fmtINR(pf.actualTotal)}*\n`;
             }
           } else if (Number(plan.estimatedCost) > 0) {
-            s += `  💵 Est. Cost: ${_fmtINR(plan.estimatedCost)}\n`;
+            s += `   Est: ${_fmtINR(plan.estimatedCost)}\n`;
           }
-          if (plan.notes) s += `  📝 Notes: ${plan.notes}\n`;
+          if (!compact) {
+            const planMapUrl = this.getMapsUrl(plan);
+            if (planMapUrl) s += `   Map: ${planMapUrl}\n`;
+          }
+          if (plan.notes) s += `   Note: ${plan.notes}\n`;
         });
         s += `\n`;
         return s;
       };
 
       const appendWishlistSection = () => {
-        let s = `💡 *DISCOVERED & WISHLIST SPOTS* (${wishlist.length})\n`;
-        if (!wishlist.length) {
-          s += `_No wishlist spots saved._\n\n`;
-          return s;
-        }
+        if (!wishlist.length) return `*PLACES & IDEAS*\nNo saved ideas yet.\n\n`;
+        let s = `*PLACES & IDEAS (${wishlist.length})*\n`;
         wishlist.forEach((w, idx) => {
-          const prio = prioLabels[w.priority] || '⭐ Recommended';
-          const statusTag = w.status === 'scheduled' ? '✅ Added to Itinerary' : '💭 Saved Idea';
-          s += `${idx + 1}. 🌟 *${w.title}* [${w.category || 'Spot'}] · ${prio} · ${statusTag}\n`;
-          if (w.location) s += `   📍 Location: ${w.location}\n`;
-          const wMapUrl = this.getMapsUrl(w);
-          if (wMapUrl) s += `   🗺️ Google Maps: ${wMapUrl}\n`;
-          const cleanSourceUrl = this._normalizeWebUrl(w.sourceUrl);
-          if (cleanSourceUrl && cleanSourceUrl !== wMapUrl) s += `   🔗 Inspiration Link: ${cleanSourceUrl}\n`;
-          if (Number(w.estimatedCost) > 0) s += `   💵 Est. Cost: ${_fmtINR(w.estimatedCost)}\n`;
-          if (w.notes) s += `   📝 Notes: ${w.notes}\n`;
+          const prio = prioLabels[w.priority] || 'Recommended';
+          s += `${idx + 1}. *${w.title}* (${prio})${w.location ? ` · ${w.location}` : ''}\n`;
+          if (!compact) {
+            const wMapUrl = this.getMapsUrl(w);
+            if (wMapUrl) s += `   Map: ${wMapUrl}\n`;
+            const cleanSourceUrl = this._normalizeWebUrl(w.sourceUrl);
+            if (cleanSourceUrl && cleanSourceUrl !== wMapUrl) s += `   Link: ${cleanSourceUrl}\n`;
+          }
+          if (Number(w.estimatedCost) > 0) s += `   Est: ${_fmtINR(w.estimatedCost)}\n`;
+          if (w.notes) s += `   Note: ${w.notes}\n`;
         });
         s += `\n`;
         return s;
       };
 
       const appendPackingSection = () => {
-        let s = `🎒 *PACKING CHECKLIST* (${packStats.packed}/${packStats.total} packed · ${packStats.percent}%)\n`;
-        if (!packingList.length) {
-          s += `_No packing items added._\n\n`;
-          return s;
-        }
+        if (!packingList.length) return `*PACKING LIST*\nNo items added yet.\n\n`;
+        let s = `*PACKING LIST* (${packStats.packed}/${packStats.total} packed)\n`;
         packingList.forEach(item => {
-          s += `• ${item.packed ? '✅' : '⬜'} ${item.item} (${item.category || 'general'})\n`;
-        });
-        s += `\n`;
-        return s;
-      };
-
-      const appendAccommodationsSection = (includeFinancials) => {
-        let s = `🏨 *ACCOMMODATIONS & STAYS* (${accommodations.length})\n`;
-        if (!accommodations.length) {
-          s += `_No hotel/stay bookings added._\n\n`;
-          return s;
-        }
-        const mealLabels = {
-          room_only: 'Room Only', breakfast: 'Breakfast Included', half_board: 'Half Board (B+D)',
-          full_board: 'Full Board', all_inclusive: 'All Inclusive'
-        };
-        accommodations.forEach((acc, idx) => {
-          const af = this.getAccommodationFinancials(acc);
-          const fxTotal = (acc.currency && acc.currency !== 'INR' && acc.localAmount) ? ` (${_fmtCurrency(acc.localAmount, acc.currency)})` : '';
-          s += `${idx + 1}. 🏨 *${acc.name}* [${(acc.propertyType || 'hotel').toUpperCase()} · ${(acc.status || 'booked').toUpperCase()}]\n`;
-          s += `   📅 Stay: ${acc.checkInDate || '?'} → ${acc.checkOutDate || '?'} (${af.nights} ${af.nights === 1 ? 'Night' : 'Nights'})\n`;
-          s += `   ⏰ Check-in: ${acc.checkInTime || '14:00'} · Check-out: ${acc.checkOutTime || '11:00'}\n`;
-          if (acc.phone) s += `   📞 Mobile: ${acc.phone}${acc.alternatePhone ? ` / ${acc.alternatePhone}` : ''}${acc.contactName ? ` (${acc.contactName})` : ''}\n`;
-          if (acc.address) s += `   📍 Address: ${acc.address}\n`;
-          const stayMapUrl = this.getMapsUrl({ mapUrl: acc.mapUrl, location: acc.address, title: acc.name, lat: acc.lat, lng: acc.lng });
-          if (stayMapUrl) s += `   🗺️ Google Maps: ${stayMapUrl}\n`;
-          if (acc.bookingRef) s += `   🎫 Booking Ref: ${acc.bookingRef}\n`;
-          if (acc.roomDetails || acc.mealPlan) {
-            s += `   🛏️ Room: ${acc.roomDetails || 'Standard'} · 🍽️ ${mealLabels[acc.mealPlan] || acc.mealPlan || 'Room Only'}\n`;
-          }
-          if (includeFinancials || af.totalAmount > 0) {
-            s += `   💰 Total: *${_fmtINR(af.totalAmount)}*${fxTotal}`;
-            if (includeFinancials) {
-              s += ` · Paid: ${_fmtINR(af.paidTotal)} · Due: *${_fmtINR(af.balanceDue)}* (${af.paymentStatus.toUpperCase()})`;
-            }
-            s += `\n`;
-          }
-          if (acc.attachmentUrl) s += `   📎 Voucher: ${this._formatAttachmentDisplay(acc.attachmentUrl)}\n`;
-          if (acc.notes) s += `   📝 Notes: ${acc.notes}\n`;
+          s += `${item.packed ? '✅' : '⬜'} ${item.item}\n`;
         });
         s += `\n`;
         return s;
       };
 
       const appendDocumentsSection = () => {
-        let s = `🔒 *BOOKING DOCUMENTS & CONTACTS* (${documents.length})\n`;
-        if (!documents.length) {
-          s += `_No documents saved._\n\n`;
-          return s;
-        }
+        if (!documents.length) return `*BOOKINGS & DOCUMENTS*\nNo documents saved yet.\n\n`;
+        let s = `*BOOKINGS & DOCUMENTS (${documents.length})*\n`;
         documents.forEach((doc, idx) => {
-          s += `${idx + 1}. 📑 *${doc.title}* [${(doc.type || 'other').toUpperCase()}]`;
+          s += `${idx + 1}. *${doc.title}*`;
           if (doc.refCode) s += ` · Ref: ${doc.refCode}`;
-          if (doc.eventDate) s += ` · 📅 ${doc.eventDate}${doc.eventTime ? ` ${doc.eventTime}` : ''}`;
+          if (doc.eventDate) s += ` · ${doc.eventDate}${doc.eventTime ? ` ${doc.eventTime}` : ''}`;
           s += `\n`;
           if (doc.linkedPlanId) {
             const lp = plans.find(p => String(p.id) === String(doc.linkedPlanId));
-            if (lp) s += `   🗺️ Linked Plan: ${lp.title} (Day ${lp.dayNumber || 1})\n`;
+            if (lp) s += `   For: ${lp.title} (Day ${lp.dayNumber || 1})\n`;
           }
-          if (doc.notes) s += `   📝 ${doc.notes}\n`;
-          if (doc.attachmentUrl) {
-            s += `   📎 Attachment: ${this._formatAttachmentDisplay(doc.attachmentUrl)}\n`;
-          }
-        });
-        s += `\n`;
-        return s;
-      };
-
-      const appendSettlementsSection = (includeUpi) => {
-        let s = '';
-        if (settlements.length > 0) {
-          const pendingTransfers = settlements.filter(st => st.status !== 'settled');
-          const settledTransfers = settlements.filter(st => st.status === 'settled');
-          const totalPendingAmt = pendingTransfers.reduce((acc, st) => acc + (Number(st.remainingAmount ?? st.amount) || 0), 0);
-
-          s += `💸 *WHO NEEDS TO PAY WHOM (DEBT SETTLEMENTS):*\n`;
-          s += `📌 Pending: *${pendingTransfers.length}* transfer(s) totalling *${_fmtINR(totalPendingAmt)}*`;
-          if (settledTransfers.length > 0) s += ` · Settled: *${settledTransfers.length}*`;
-          s += `\n\n`;
-
-          settlements.forEach((st, idx) => {
-            const remAmt = st.status === 'partial' ? (Number(st.remainingAmount) || 0) : (Number(st.amount) || 0);
-            const settledAmt = Number(st.settledAmount) || 0;
-            const contactBits = [st.toUpiId ? `⚡ UPI: ${st.toUpiId}` : '', st.toPhone ? `📱 ${st.toPhone}` : ''].filter(Boolean).join(' · ');
-
-            if (st.status === 'settled') {
-              s += `${idx + 1}. ✅ *${st.fromName}* ➔ *${st.toName}*: *${_fmtINR(st.amount)}* [SETTLED${st.settledAt ? ` · ${String(st.settledAt).slice(0, 10)}` : ''}]\n`;
-            } else if (st.status === 'partial') {
-              s += `${idx + 1}. 👉 *${st.fromName}* needs to pay *${_fmtINR(remAmt)}* to *${st.toName}* 🔄 [PARTIAL: Paid ${_fmtINR(settledAmt)} of ${_fmtINR(st.amount)}]\n`;
-            } else {
-              s += `${idx + 1}. 👉 *${st.fromName}* needs to pay *${_fmtINR(st.amount)}* to *${st.toName}* ⏳ [PENDING]\n`;
-            }
-            if (st.status !== 'settled' && contactBits) {
-              s += `   Pay To: ${contactBits}\n`;
-            }
-            if (includeUpi && st.status !== 'settled') {
-              const payAmt = remAmt > 0 ? remAmt : st.amount;
-              const sharePayUrl = this.getShareablePayUrl(tripId, st.toId || st.to, payAmt, trip.name, st.fromName);
-              if (sharePayUrl) {
-                s += `   💳 1-Tap Pay (${_fmtINR(payAmt)}):\n   ${sharePayUrl}\n`;
-              }
-            }
-          });
-        } else {
-          s += `🎉 *All group expenses are completely balanced and settled (₹0 pending)!*\n`;
-        }
-        s += `\n`;
-        return s;
-      };
-
-      const appendItemizedExpensesSection = () => {
-        if (!allExpenses.length) return `📝 *ITEMIZED EXPENSE LEDGER:* _No expenses logged yet._\n\n`;
-        let s = `📝 *ITEMIZED EXPENSE LEDGER (${allExpenses.length} transactions):*\n`;
-        allExpenses.forEach((e, idx) => {
-          const fxStr = (e.currency && e.currency !== 'INR' && e.localAmount) ? ` (${_fmtCurrency(e.localAmount, e.currency)})` : '';
-          const receiptStr = e.hasReceipt ? ' 📎' : '';
-          const dtStr = [e.date || '—', e.time || ''].filter(Boolean).join(' ');
-          s += `${idx + 1}. [${dtStr}] *${e.title}* [${e.category}] — *${_fmtINR(e.amount)}*${fxStr}${receiptStr}\n`;
-          s += `   💳 Paid by *${e.paidByName}* via ${e.paymentMethod} · ${e.splitSummary}\n`;
+          if (doc.notes) s += `   Note: ${doc.notes}\n`;
+          if (doc.attachmentUrl) s += `   File: ${this._formatAttachmentDisplay(doc.attachmentUrl)}\n`;
         });
         s += `\n`;
         return s;
       };
 
       if (mode === 'settlement_only') {
-        let text = appendTripHeader('Group Settlement & Math Summary');
-
-        text += `💰 *FINANCIAL OVERVIEW:*\n`;
-        text += `• Total Group Spend: *${_fmtINR(fin.totalActualExpenses)}*\n`;
-        text += `• Total Expenses Logged: *${allExpenses.length}*\n\n`;
-
+        let text = appendTripHeader('Expense Split');
+        text += `💰 Total Spent: *${_fmtINR(fin.totalActualExpenses)}* (${allExpenses.length} expense${allExpenses.length === 1 ? '' : 's'})\n\n`;
         text += appendSettlementsSection(true);
-
-        text += `⚖️ *WHO PAID, SHARE & NET BALANCES:*\n`;
-        persons.forEach(p => {
-          const pf = this.getPersonFinancials(tripId, p.id);
-          const sign = pf.netBalance >= 0 ? '+' : '';
-          const statusEmoji = pf.netBalance > 0.01 ? '🟢 Gets back' : (pf.netBalance < -0.01 ? '🔴 Needs to pay' : '✅ Settled');
-          const contactBits = [p.phone ? `📱 ${p.phone}` : '', p.upiId ? `⚡ ${p.upiId}` : ''].filter(Boolean).join(' · ');
-          text += `• *${p.name}:* Paid ${_fmtINR(pf.totalPaid)} (${pf.expensesCount} items) · Share ${_fmtINR(pf.totalShare)} ➔ *${sign}${_fmtINR(pf.netBalance)}* (${statusEmoji})${contactBits ? ` [${contactBits}]` : ''}\n`;
-        });
-        text += `\n`;
-
+        text += appendPersonBalancesSection();
         text += appendItemizedExpensesSection();
-        text += `_Generated via LedgerMate Travel Financial Intelligence_ 🌴`;
+        text += `_Shared from LedgerMate_`;
         return text;
       }
 
       if (mode === 'itinerary_only') {
-        let text = appendTripHeader('Complete Itinerary & Travel Guide');
+        let text = appendTripHeader('Trip Plan & Stays');
         if (accommodations.length > 0) text += appendAccommodationsSection(false);
         text += appendItinerarySection(false);
-        if (documents.length > 0) text += appendDocumentsSection();
-        if (wishlist.length > 0) text += appendWishlistSection();
-        text += `_Generated via LedgerMate Travel Financial Intelligence_ 🌴`;
+        if (documents.length > 0 && !compact) text += appendDocumentsSection();
+        if (wishlist.length > 0 && !compact) text += appendWishlistSection();
+        text += `_Shared from LedgerMate_`;
         return text;
       }
 
       if (mode === 'packing_docs') {
-        let text = appendTripHeader('Packing Checklist, Docs & Ideas');
+        let text = appendTripHeader('Packing & Bookings');
         if (accommodations.length > 0) text += appendAccommodationsSection(false);
         text += appendPackingSection();
         text += appendDocumentsSection();
-        text += appendWishlistSection();
-        text += `_Generated via LedgerMate Travel Financial Intelligence_ 🌴`;
+        if (wishlist.length > 0 && !compact) text += appendWishlistSection();
+        text += `_Shared from LedgerMate_`;
         return text;
       }
 
-      // Default: Mode 'full' — includes 100% of Trip Data
-      let text = appendTripHeader('Executive Travel & Financial Audit Report');
-
-      text += `💰 *EXECUTIVE FINANCIAL SUMMARY:*\n`;
-      text += `• Target Budget: *${_fmtINR(fin.budgetCap || fin.totalPlannedCost)}*\n`;
-      text += `• Planned Itinerary & Stays: *${_fmtINR(fin.totalPlannedCost)}*\n`;
-      text += `• Total Spent: *${_fmtINR(fin.totalActualExpenses)}* (Plans: ${_fmtINR(fin.totalPlanExpenses)} · Stays: ${_fmtINR(fin.totalAccommodationExpenses || 0)} · General: ${_fmtINR(fin.totalGeneralExpenses)})\n`;
-      text += `• Remaining Safe Balance: *${_fmtINR(fin.remainingBudget)}* (${fin.budgetUsagePercent}% used)\n`;
-      text += `• Plan Variance: *${fin.plannedVariance >= 0 ? `+${_fmtINR(fin.plannedVariance)} under` : `-${_fmtINR(Math.abs(fin.plannedVariance))} over`}*\n`;
-      if (fin.dailyBudgetCap > 0) {
-        text += `• Daily Burn Cap: *${_fmtINR(fin.dailyBudgetCap)}/day* · Avg Spend: *${_fmtINR(fin.avgDailySpend)}/day* · Projected: *${_fmtINR(fin.projectedTotal)}*\n`;
+      // Default: Mode 'full' — complete trip details, formatted cleanly without jargon or clutter
+      let text = appendTripHeader('Trip Summary');
+      text += `*SPENDING OVERVIEW*\n`;
+      if (fin.budgetCap > 0) text += `• Budget: ${_fmtINR(fin.budgetCap)}\n`;
+      text += `• Total Spent: *${_fmtINR(fin.totalActualExpenses)}*\n`;
+      if (fin.budgetCap > 0) {
+        text += `• Balance: ${fin.remainingBudget >= 0 ? `*${_fmtINR(fin.remainingBudget)} left*` : `*${_fmtINR(Math.abs(fin.remainingBudget))} over*`} (${fin.budgetUsagePercent}% used)\n`;
       }
-      text += `\n`;
-
-      if (fin.categoryBreakdown && Object.keys(fin.categoryBreakdown).length > 0) {
-        text += `📊 *SPENDING BY CATEGORY:*\n`;
-        Object.keys(fin.categoryBreakdown).forEach(cat => {
-          const item = fin.categoryBreakdown[cat];
-          text += `• ${cat}: *${_fmtINR(item.actual || 0)}* (Planned: ${_fmtINR(item.planned || 0)})\n`;
-        });
-        text += `\n`;
+      if (!compact && fin.categoryBreakdown && Object.keys(fin.categoryBreakdown).length > 0) {
+        const catStr = Object.keys(fin.categoryBreakdown)
+          .filter(cat => (fin.categoryBreakdown[cat].actual || 0) > 0)
+          .map(cat => `${cat}: ${_fmtINR(fin.categoryBreakdown[cat].actual || 0)}`)
+          .join(' · ');
+        if (catStr) text += `• By Category: ${catStr}\n`;
       }
-
-      text += `💳 *WHO PAID WHAT:*\n`;
-      persons.forEach(p => {
-        const pf = this.getPersonFinancials(tripId, p.id);
-        const contactBits = [p.phone ? `📱 ${p.phone}` : '', p.upiId ? `⚡ ${p.upiId}` : ''].filter(Boolean).join(' · ');
-        text += `• *${p.name}:* ${_fmtINR(pf.totalPaid)} (${pf.expensesCount} expenses)${contactBits ? ` [${contactBits}]` : ''}\n`;
-      });
-      text += `\n`;
-
-      text += `⚖️ *INDIVIDUAL SHARE & NET BALANCES:*\n`;
-      persons.forEach(p => {
-        const pf = this.getPersonFinancials(tripId, p.id);
-        const sign = pf.netBalance >= 0 ? '+' : '';
-        const statusEmoji = pf.netBalance > 0.01 ? '🟢 Gets back' : (pf.netBalance < -0.01 ? '🔴 Needs to pay' : '✅ Settled');
-        text += `• *${p.name}:* Paid ${_fmtINR(pf.totalPaid)} · Share ${_fmtINR(pf.totalShare)} ➔ *${sign}${_fmtINR(pf.netBalance)}* (${statusEmoji})\n`;
-      });
       text += `\n`;
 
       text += appendSettlementsSection(true);
+      text += appendPersonBalancesSection();
       text += appendItemizedExpensesSection();
-      text += appendAccommodationsSection(true);
-      text += appendItinerarySection(true);
-      text += appendWishlistSection();
-      text += appendPackingSection();
-      text += appendDocumentsSection();
+      if (accommodations.length > 0) text += appendAccommodationsSection(true);
+      if (plans.length > 0) text += appendItinerarySection(true);
+      if (!compact && wishlist.length > 0) text += appendWishlistSection();
+      if (!compact && packingList.length > 0) text += appendPackingSection();
+      if (!compact && documents.length > 0) text += appendDocumentsSection();
 
-      text += `_Report generated via LedgerMate Travel Financial Intelligence_ 🌴`;
+      text += `_Shared from LedgerMate_`;
       return text;
     },
 
@@ -4439,6 +4425,29 @@
 
       await this.saveTripToDB(trip);
       return { success: true, trip };
+    },
+
+    movePlanOrder: async function (tripId, planId, direction = 'up') {
+      const trip = this.getTrip(tripId);
+      if (!trip) throw new Error('Trip not found');
+      const plans = Array.isArray(trip.plans) ? trip.plans : [];
+      const idx = plans.findIndex(p => String(p.id) === String(planId));
+      if (idx < 0) return false;
+      const targetDay = plans[idx].dayNumber || 1;
+      const dayIndices = [];
+      plans.forEach((p, i) => {
+        if ((p.dayNumber || 1) === targetDay) dayIndices.push(i);
+      });
+      const posInDay = dayIndices.indexOf(idx);
+      const swapPos = direction === 'down' ? posInDay + 1 : posInDay - 1;
+      if (swapPos < 0 || swapPos >= dayIndices.length) return false;
+      const swapIdx = dayIndices[swapPos];
+      const temp = plans[idx];
+      plans[idx] = plans[swapIdx];
+      plans[swapIdx] = temp;
+      trip.updatedAt = new Date().toISOString();
+      await this.saveTripToDB(trip);
+      return true;
     },
 
     WMO_WEATHER_MAP: WMO_WEATHER_MAP
