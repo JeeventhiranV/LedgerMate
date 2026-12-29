@@ -3183,6 +3183,18 @@
   color: #0369a1;
   border-color: #38bdf8;
 }
+.tp-friend-settled-note {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--teal, #00d4b4);
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+[data-theme="light"] .tp-friend-settled-note {
+  border-top-color: rgba(15, 23, 42, 0.1);
+}
 
 .tp-share-clickable-link {
   color: var(--teal, #00f0ff);

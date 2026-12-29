@@ -1642,6 +1642,7 @@
       const isBalanced = Math.abs(sumPaid - sumShares) <= 0.05 && Math.abs(totalSpend - sumPaid) <= 0.05;
       const pendingTransfers = payments.filter(p => p.status !== 'settled');
       const pendingTotal = pendingTransfers.reduce((s, p) => s + (Number(p.remainingAmount ?? p.amount) || 0), 0);
+      const settledTotal = payments.reduce((s, p) => s + (Number(p.settledAmount) || (p.status === 'settled' ? (Number(p.amount) || 0) : 0)), 0);
 
       const logFilter = this.splitLogFilter || 'all';
       const filteredExpenses = allExpenses
@@ -1707,7 +1708,7 @@
             <div class="tp-kpi-card">
               <span class="tp-kpi-label">Pending to Settle</span>
               <span class="tp-kpi-value" style="color:${pendingTotal > 0 ? 'var(--amber, #f59e0b)' : 'var(--emerald)'}; font-size:16px;">${_fmtINR(pendingTotal)}</span>
-              <span class="tp-kpi-sub">${pendingTransfers.length} pending transfer(s)</span>
+              <span class="tp-kpi-sub">${pendingTransfers.length} pending${settledTotal > 0.01 ? ` · ${_fmtINR(settledTotal)} settled` : ''}</span>
             </div>
           </div>
 
@@ -1738,6 +1739,10 @@
                   } else {
                     balanceBadge = `<span class="tp-balance-pill settled" title="Even / Settled">₹0 (Settled)</span>`;
                   }
+                  const settledParts = [
+                    pf.settledPaid > 0.01 ? `Settled paid ${_fmtINR(pf.settledPaid)}` : '',
+                    pf.settledReceived > 0.01 ? `Collected ${_fmtINR(pf.settledReceived)}` : ''
+                  ].filter(Boolean).join(' · ');
 
                   return `
                     <div class="tp-friend-card">
@@ -1777,6 +1782,7 @@
                           <span class="tp-fin-label">Net Balance</span>
                           ${balanceBadge}
                         </div>
+                        ${settledParts ? `<div class="tp-friend-settled-note">✓ ${_esc(settledParts)}</div>` : ''}
                       </div>
 
                       <div class="tp-friend-footer">
@@ -5447,6 +5453,10 @@
                 <tbody>
                   ${personFinRows.map(({ person: p, pf }) => {
                     const contactText = [p.upiId, p.phone].filter(Boolean).join(' · ') || '—';
+                    const settledNote = [
+                      pf.settledPaid > 0.01 ? `Paid ${_fmtINR(pf.settledPaid)}` : '',
+                      pf.settledReceived > 0.01 ? `Collected ${_fmtINR(pf.settledReceived)}` : ''
+                    ].filter(Boolean).join(', ');
                     const actionLabel = pf.isOwed
                       ? `🟢 Gets Back ${_fmtINR(pf.netBalance)}`
                       : (pf.owes ? `🔴 Needs to Pay ${_fmtINR(Math.abs(pf.netBalance))}` : '✅ Even / Settled');
@@ -5468,7 +5478,7 @@
                           ${pf.isOwed ? `+${_fmtINR(pf.netBalance)}` : (pf.owes ? `-${_fmtINR(Math.abs(pf.netBalance))}` : '₹0')}
                         </td>
                         <td style="padding:8px 12px; border:1px solid var(--border); font-size:11.5px; font-weight:600; color:${pf.isOwed ? 'var(--emerald)' : (pf.owes ? 'var(--rose)' : 'var(--text-3)')};">
-                          ${actionLabel}
+                          ${actionLabel}${settledNote ? `<div style="font-size:10.5px; font-weight:500; color:var(--text-3);">${_esc(settledNote)}</div>` : ''}
                         </td>
                       </tr>
                     `;
@@ -6110,8 +6120,11 @@
       drawSectionTitle('TRAVELER BALANCES', `${persons.length} Travelers`);
       const personTableRows = personFinRows.map(({ person: p, pf }) => {
         const contact = [p.upiId, p.phone].filter(Boolean).join(' | ') || '-';
+        const settledSuffix = pf.settledPaid > 0.01
+          ? ` (Paid ${fmtRs(pf.settledPaid)})`
+          : (pf.settledReceived > 0.01 ? ` (Coll. ${fmtRs(pf.settledReceived)})` : '');
         const netStr = pf.isOwed ? `+${fmtRs(pf.netBalance)}` : (pf.owes ? `-${fmtRs(Math.abs(pf.netBalance))}` : 'Rs. 0');
-        const statusStr = pf.isOwed ? `Gets back ${fmtRs(pf.netBalance)}` : (pf.owes ? `Needs to pay ${fmtRs(Math.abs(pf.netBalance))}` : 'Settled');
+        const statusStr = (pf.isOwed ? `Gets back ${fmtRs(pf.netBalance)}` : (pf.owes ? `Needs to pay ${fmtRs(Math.abs(pf.netBalance))}` : 'Settled')) + settledSuffix;
         const row = [p.name, contact, fmtRs(pf.paidTotal), fmtRs(pf.shareTotal), netStr, statusStr];
         row._colors = {
           2: [5, 150, 105],

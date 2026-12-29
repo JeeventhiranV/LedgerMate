@@ -1504,5 +1504,78 @@ require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripUI.js'));
     }
   });
 
+  await suite.it('Traveler Directory & Personal Balances: live sync with partial/full settlements, flipped expenses & WhatsApp/PDF', async () => {
+    const trip = await window.LM_TripService.createTrip({
+      name: 'Munnar Sync Check',
+      startDate: '2026-12-28',
+      endDate: '2026-12-30',
+      persons: [
+        { id: 'ms_me', name: 'Jeeva', isMainUser: true },
+        { id: 'ms_bob', name: 'Bob' }
+      ]
+    });
+
+    // 1. Jeeva pays ₹2,000 shared 50/50 -> Jeeva +₹1,000, Bob -₹1,000
+    await window.LM_TripService.addGeneralExpense(trip.id, {
+      title: 'Cottage',
+      amount: 2000,
+      paidBy: 'ms_me',
+      sharedWith: ['ms_me', 'ms_bob']
+    });
+
+    // 2. Partial collection ₹400 -> Traveler Directory updates live to +₹600 / -₹600 with settled pill
+    await window.LM_TripService.updateSettlementPayment(trip.id, 'ms_bob', 'ms_me', 400, {
+      incremental: true,
+      totalExpected: 1000
+    });
+    let pfMe = window.LM_TripService.getPersonFinancials(trip.id, 'ms_me');
+    let pfBob = window.LM_TripService.getPersonFinancials(trip.id, 'ms_bob');
+    assert.strictEqual(pfMe.rawNetBalance, 1000);
+    assert.strictEqual(pfMe.settledReceived, 400);
+    assert.strictEqual(pfMe.netBalance, 600, 'Jeeva netBalance must drop to ₹600 after ₹400 partial collection');
+    assert.strictEqual(pfBob.settledPaid, 400);
+    assert.strictEqual(pfBob.netBalance, -600, 'Bob netBalance must update to -₹600 after ₹400 partial payment');
+
+    const splitDirEl = document.createElement('div');
+    window.LM_TripUI.renderSplitTab(window.LM_TripService.getTrip(trip.id), splitDirEl);
+    assert(splitDirEl.innerHTML.includes('+₹600 (Gets back)') && splitDirEl.innerHTML.includes('-₹600 (Owes group)'), 'Traveler Directory must show live +₹600 and -₹600 balances');
+    assert(splitDirEl.innerHTML.includes('Collected ₹400') && splitDirEl.innerHTML.includes('Settled paid ₹400'), 'Traveler cards must show settled transfer pills');
+
+    // Companion with recorded settlement cannot be accidentally deleted
+    let delErr = null;
+    try {
+      await window.LM_TripService.deletePerson(trip.id, 'ms_bob');
+    } catch (e) { delErr = e; }
+    assert(delErr && delErr.message.includes('recorded settlement'), 'deletePerson must block removing companion with active settlement');
+
+    // 3. markAllSettled settles remaining ₹600 while preserving prior payments[], and updates Directory + WhatsApp to ₹0 Settled
+    await window.LM_TripService.markAllSettled(trip.id);
+    const curTrip = window.LM_TripService.getTrip(trip.id);
+    assert.strictEqual(curTrip.settlements[0].payments.length, 1, 'markAllSettled must preserve prior installment log');
+
+    pfMe = window.LM_TripService.getPersonFinancials(trip.id, 'ms_me');
+    pfBob = window.LM_TripService.getPersonFinancials(trip.id, 'ms_bob');
+    assert.strictEqual(pfMe.netBalance, 0, 'Jeeva balance must become ₹0 after full settlement');
+    assert.strictEqual(pfBob.netBalance, 0, 'Bob balance must become ₹0 after full settlement');
+
+    const splitSettledEl = document.createElement('div');
+    window.LM_TripUI.renderSplitTab(curTrip, splitSettledEl);
+    assert(splitSettledEl.innerHTML.includes('₹0 (Settled)'), 'Traveler Directory must display ₹0 (Settled) after settling');
+
+    const waBob = window.LM_TripService.generatePersonSettlementWhatsAppMessage(trip.id, 'ms_bob');
+    assert(waBob.includes('All settled (₹0)'), 'WhatsApp summary must report All settled (₹0) after full settlement');
+
+    // 4. Post-settlement direction flip: Bob now pays ₹3,000 hotel shared 50/50 -> Jeeva owes Bob ₹1,500
+    await window.LM_TripService.addGeneralExpense(trip.id, {
+      title: 'Luxury Hotel',
+      amount: 3000,
+      paidBy: 'ms_bob',
+      sharedWith: ['ms_me', 'ms_bob']
+    });
+    const flipped = window.LM_TripService.calculateSettlements(trip.id);
+    const pendingFlip = flipped.find(s => s.status !== 'settled');
+    assert(pendingFlip && pendingFlip.fromId === 'ms_me' && pendingFlip.toId === 'ms_bob' && pendingFlip.remainingAmount === 1500, 'Post-settlement hotel expense must accurately flip debt to Jeeva -> Bob ₹1,500');
+  });
+
   suite.summary();
 })();

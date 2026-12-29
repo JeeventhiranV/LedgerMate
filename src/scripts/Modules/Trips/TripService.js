@@ -507,12 +507,24 @@
         throw new Error('Trip must have at least one traveler');
       }
 
-      // Check if person has paid any expenses (plan, accommodation, general)
+      // Check if person has paid any expenses (plan, accommodation, general) or active settlements
       const allExpenses = this._getAllRawExpenseObjects(trip);
 
-      const hasPaid = allExpenses.some(e => String(e.paidBy) === String(personId));
+      const hasPaid = allExpenses.some(e => String(this._resolvePersonId(trip, e.paidBy)) === String(personId));
       if (hasPaid) {
         throw new Error('Cannot remove companion who has logged expenses. Reassign or delete their expenses first.');
+      }
+
+      const hasRecordedSettlement = (trip.settlements || []).some(s => {
+        if (!s || s.status === 'uncollected') return false;
+        const confirmed = Number(s.confirmedAmount ?? s.amount) || 0;
+        if (confirmed <= 0.01) return false;
+        const fId = String(this._resolvePersonId(trip, s.fromId || s.from));
+        const tId = String(this._resolvePersonId(trip, s.toId || s.to));
+        return fId === String(personId) || tId === String(personId);
+      });
+      if (hasRecordedSettlement) {
+        throw new Error('Cannot remove companion with recorded settlement payments. Undo their settlements first.');
       }
 
       trip.persons = trip.persons.filter(p => String(p.id) !== String(personId));
@@ -532,7 +544,12 @@
 
       // Remove from settlements if any
       if (Array.isArray(trip.settlements)) {
-        trip.settlements = trip.settlements.filter(s => String(s.from) !== String(personId) && String(s.to) !== String(personId));
+        trip.settlements = trip.settlements.filter(s =>
+          String(s.from) !== String(personId) &&
+          String(s.to) !== String(personId) &&
+          String(s.fromId || '') !== String(personId) &&
+          String(s.toId || '') !== String(personId)
+        );
       }
 
       await this.saveTripToDB(trip);
@@ -541,7 +558,7 @@
 
     getPersonFinancials: function (tripId, personId) {
       const trip = this.getTrip(tripId);
-      if (!trip) return { totalPaid: 0, paidTotal: 0, totalShare: 0, shareTotal: 0, netBalance: 0, isOwed: false, owes: false, isEven: true, expensesCount: 0 };
+      if (!trip) return { totalPaid: 0, paidTotal: 0, totalShare: 0, shareTotal: 0, rawNetBalance: 0, settledPaid: 0, settledReceived: 0, netBalance: 0, isOwed: false, owes: false, isEven: true, expensesCount: 0 };
 
       const allExpenses = this._getAllRawExpenseObjects(trip);
 
@@ -565,15 +582,33 @@
         }
       });
 
+      let settledPaid = 0;
+      let settledReceived = 0;
+      (trip.settlements || []).forEach(s => {
+        if (!s || (s.status !== 'collected' && s.status !== 'settled' && s.status !== 'partial')) return;
+        const transferred = Number(s.confirmedAmount ?? s.amount) || 0;
+        if (transferred <= 0.01) return;
+        const fId = String(this._resolvePersonId(trip, s.fromId || s.from));
+        const tId = String(this._resolvePersonId(trip, s.toId || s.to));
+        if (fId === resolvedPid) settledPaid += transferred;
+        if (tId === resolvedPid) settledReceived += transferred;
+      });
+
       totalPaid = _round2(totalPaid);
       totalShare = _round2(totalShare);
-      const netBalance = _round2(totalPaid - totalShare);
+      settledPaid = _round2(settledPaid);
+      settledReceived = _round2(settledReceived);
+      const rawNetBalance = _round2(totalPaid - totalShare);
+      const netBalance = _round2(rawNetBalance + settledPaid - settledReceived);
 
       return {
         totalPaid: totalPaid,
         paidTotal: totalPaid,
         totalShare: totalShare,
         shareTotal: totalShare,
+        rawNetBalance: rawNetBalance,
+        settledPaid: settledPaid,
+        settledReceived: settledReceived,
         netBalance: netBalance,
         isOwed: netBalance > 0.01,
         owes: netBalance < -0.01,
@@ -613,16 +648,20 @@
       }
       msg += `\n• You paid: *${_fmtINR(pf.totalPaid)}*\n`;
       msg += `• Your share: *${_fmtINR(pf.totalShare)}*\n`;
+      if (pf.settledPaid > 0.01) {
+        msg += `• Already settled (paid): *${_fmtINR(pf.settledPaid)}*\n`;
+      }
+      if (pf.settledReceived > 0.01) {
+        msg += `• Already collected: *${_fmtINR(pf.settledReceived)}*\n`;
+      }
 
       if (pf.netBalance > 0.01) {
-        msg += `• *Balance: You get back ${_fmtINR(pf.netBalance)}*`;
-        if (Math.abs(pendingToReceive - pf.netBalance) > 0.01 && pendingToReceive > 0) {
-          msg += ` (Pending: *${_fmtINR(pendingToReceive)}*)`;
-        }
-        msg += `\n\n`;
-        if (creditsToReceive.length) {
+        msg += `• *Remaining Balance: You get back ${_fmtINR(pf.netBalance)}*\n\n`;
+        const pendingCredits = creditsToReceive.filter(c => c.status !== 'settled');
+        const listToShow = pendingCredits.length ? creditsToReceive : [];
+        if (listToShow.length) {
           msg += `*WHO NEEDS TO PAY YOU*\n`;
-          creditsToReceive.forEach((c, idx) => {
+          listToShow.forEach((c, idx) => {
             const remAmt = Number(c.remainingAmount ?? c.amount) || 0;
             const settledAmt = Number(c.settledAmount) || 0;
             if (c.status === 'settled') {
@@ -635,11 +674,7 @@
           });
         }
       } else if (pf.netBalance < -0.01) {
-        msg += `• *Balance: You owe ${_fmtINR(Math.abs(pf.netBalance))}*`;
-        if (pendingToPay >= 0 && Math.abs(pendingToPay - Math.abs(pf.netBalance)) > 0.01) {
-          msg += ` (Left to pay: *${_fmtINR(pendingToPay)}*)`;
-        }
-        msg += `\n\n`;
+        msg += `• *Remaining Balance: You owe ${_fmtINR(Math.abs(pf.netBalance))}*\n\n`;
         if (debtsToPay.length) {
           msg += `*WHO YOU NEED TO PAY*\n`;
           debtsToPay.forEach((d, idx) => {
@@ -1721,6 +1756,22 @@
         }
       });
 
+      // Apply recorded settlements so remaining transfers reflect post-settlement balances & flipped directions
+      const pairSettlementMap = {};
+      const recordedTransfers = [];
+      (trip.settlements || []).forEach(x => {
+        if (!x || (x.status !== 'collected' && x.status !== 'settled' && x.status !== 'partial')) return;
+        const fromPid = String(this._resolvePersonId(trip, x.fromId || x.from));
+        const toPid = String(this._resolvePersonId(trip, x.toId || x.to));
+        const confirmed = _round2(Number(x.confirmedAmount ?? x.amount) || 0);
+        if (confirmed <= 0.01) return;
+        if (totals[fromPid] !== undefined) totals[fromPid] += confirmed;
+        if (totals[toPid] !== undefined) totals[toPid] -= confirmed;
+        const key = `${fromPid}=>${toPid}`;
+        pairSettlementMap[key] = { record: x, confirmed, used: false };
+        recordedTransfers.push({ key, fromPid, toPid, record: x, confirmed });
+      });
+
       const debtors = [];
       const creditors = [];
 
@@ -1738,27 +1789,19 @@
       while (i < debtors.length && j < creditors.length) {
         const d = debtors[i];
         const c = creditors[j];
-        const amt = _round2(Math.min(d.balance, c.balance));
-
+        const remAmt = _round2(Math.min(d.balance, c.balance));
         const settlementId = `settle_${d.id}_${c.id}`;
-        const existingRecord = (trip.settlements || []).find(x =>
-          (x.id === settlementId) ||
-          (String(x.fromId || x.from) === String(d.id) && String(x.toId || x.to) === String(c.id)) ||
-          (x.from === d.name && x.to === c.name)
-        );
-        const isRecordSettled = existingRecord && (existingRecord.status === 'collected' || existingRecord.status === 'settled' || existingRecord.status === 'partial');
-        const settledAmount = isRecordSettled
-          ? _round2(Number(existingRecord.confirmedAmount ?? existingRecord.amount ?? amt) || 0)
-          : 0;
-        const isSettled = isRecordSettled && (settledAmount >= amt - 0.01 || (existingRecord.confirmedAmount === undefined && existingRecord.amount === undefined));
-        const remainingAmount = isSettled ? 0 : _round2(Math.max(0, amt - settledAmount));
-        const payAmt = remainingAmount > 0 ? remainingAmount : amt;
+        const key = `${d.id}=>${c.id}`;
+        const matched = pairSettlementMap[key];
+        const settledAmount = matched ? matched.confirmed : 0;
+        if (matched) matched.used = true;
+        const totalPairAmt = _round2(remAmt + settledAmount);
 
         const fromPerson = persons.find(p => String(p.id) === String(d.id));
         const toPerson = persons.find(p => String(p.id) === String(c.id));
 
         payments.push({
-          id: settlementId,
+          id: matched?.record?.id || settlementId,
           from: d.name || d.id,
           to: c.name || c.id,
           fromId: d.id,
@@ -1769,21 +1812,49 @@
           fromUpiId: (fromPerson && fromPerson.upiId) || '',
           toPhone: (toPerson && toPerson.phone) || '',
           toUpiId: (toPerson && toPerson.upiId) || '',
-          amount: amt,
+          amount: totalPairAmt,
           settledAmount: settledAmount,
-          remainingAmount: remainingAmount,
-          payments: Array.isArray(existingRecord?.payments) ? existingRecord.payments.slice() : [],
-          settledAt: existingRecord ? (existingRecord.settledAt || null) : null,
-          upiUrl: this.getUpiIntentUrl(trip.id, c.id, payAmt, trip.name, d.name),
-          status: isSettled ? 'settled' : (settledAmount > 0.01 ? 'partial' : 'pending')
+          remainingAmount: remAmt,
+          payments: Array.isArray(matched?.record?.payments) ? matched.record.payments.slice() : [],
+          settledAt: matched?.record?.settledAt || null,
+          upiUrl: this.getUpiIntentUrl(trip.id, c.id, remAmt, trip.name, d.name),
+          status: settledAmount > 0.01 ? 'partial' : 'pending'
         });
 
-        d.balance = _round2(d.balance - amt);
-        c.balance = _round2(c.balance - amt);
+        d.balance = _round2(d.balance - remAmt);
+        c.balance = _round2(c.balance - remAmt);
 
         if (d.balance <= 0.01) i++;
         if (c.balance <= 0.01) j++;
       }
+
+      // Preserve fully settled (or previously paid) transfers so Undo & audit trail remain visible
+      recordedTransfers.forEach(({ key, fromPid, toPid, record, confirmed }) => {
+        if (pairSettlementMap[key]?.used) return;
+        const fromPerson = persons.find(p => String(p.id) === String(fromPid));
+        const toPerson = persons.find(p => String(p.id) === String(toPid));
+        if (!fromPerson || !toPerson) return;
+        payments.push({
+          id: record.id || `settle_${fromPerson.id}_${toPerson.id}`,
+          from: fromPerson.name || fromPerson.id,
+          to: toPerson.name || toPerson.id,
+          fromId: fromPerson.id,
+          toId: toPerson.id,
+          fromName: fromPerson.name,
+          toName: toPerson.name,
+          fromPhone: fromPerson.phone || '',
+          fromUpiId: fromPerson.upiId || '',
+          toPhone: toPerson.phone || '',
+          toUpiId: toPerson.upiId || '',
+          amount: confirmed,
+          settledAmount: confirmed,
+          remainingAmount: 0,
+          payments: Array.isArray(record.payments) ? record.payments.slice() : [],
+          settledAt: record.settledAt || null,
+          upiUrl: '',
+          status: 'settled'
+        });
+      });
 
       return payments;
     },
@@ -2041,18 +2112,27 @@
       if (!trip) throw new Error('Trip not found');
 
       const nowIso = new Date().toISOString();
+      const existingList = Array.isArray(trip.settlements) ? trip.settlements : [];
       const payments = this.calculateSettlements(tripId);
-      trip.settlements = payments.map(p => ({
-        id: p.id,
-        from: p.from,
-        to: p.to,
-        fromId: p.fromId,
-        toId: p.toId,
-        amount: p.amount,
-        confirmedAmount: p.amount,
-        status: 'collected',
-        settledAt: nowIso
-      }));
+      trip.settlements = payments.map(p => {
+        const prev = existingList.find(x =>
+          x.id === p.id ||
+          (String(x.fromId || x.from) === String(p.fromId) && String(x.toId || x.to) === String(p.toId))
+        );
+        return {
+          id: p.id,
+          from: p.from,
+          to: p.to,
+          fromId: p.fromId,
+          toId: p.toId,
+          amount: p.amount,
+          confirmedAmount: p.amount,
+          payments: Array.isArray(prev?.payments) ? prev.payments : (Array.isArray(p.payments) ? p.payments : []),
+          linkedTxId: prev?.linkedTxId || null,
+          status: 'collected',
+          settledAt: prev?.settledAt || nowIso
+        };
+      });
 
       await this.saveTripToDB(trip);
       return trip.settlements;
@@ -3072,7 +3152,11 @@
           let balText = 'Settled (₹0)';
           if (pf.netBalance > 0.01) balText = `*Gets back ${_fmtINR(pf.netBalance)}*`;
           else if (pf.netBalance < -0.01) balText = `*Needs to pay ${_fmtINR(Math.abs(pf.netBalance))}*`;
-          s += `• *${p.name}*: Paid ${_fmtINR(pf.totalPaid)} | Share ${_fmtINR(pf.totalShare)} → ${balText}\n`;
+          const settledBits = [
+            pf.settledPaid > 0.01 ? `Settled paid ${_fmtINR(pf.settledPaid)}` : '',
+            pf.settledReceived > 0.01 ? `Collected ${_fmtINR(pf.settledReceived)}` : ''
+          ].filter(Boolean).join(', ');
+          s += `• *${p.name}*: Paid ${_fmtINR(pf.totalPaid)} | Share ${_fmtINR(pf.totalShare)}${settledBits ? ` | ${settledBits}` : ''} → ${balText}\n`;
         });
         s += `\n`;
         return s;
