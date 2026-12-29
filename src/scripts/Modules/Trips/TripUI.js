@@ -1820,9 +1820,36 @@
                 const isSettled = p.status === 'settled';
                 const isPartial = p.status === 'partial';
                 const payAmt = isPartial ? p.remainingAmount : p.amount;
-                const upiUrl = window.LM_TripService.getUpiIntentUrl(trip.id, p.toId || p.to, payAmt, trip.name, p.fromName);
+                const fromKey = p.fromId || p.from;
+                const toKey = p.toId || p.to;
+                const fromPersonObj = (trip.persons || []).find(x => String(x.id) === String(fromKey) || x.name === fromKey);
+                const toPersonObj = (trip.persons || []).find(x => String(x.id) === String(toKey) || x.name === toKey);
+                const isMainReceiver = Boolean(toPersonObj?.isMainUser || toKey === 'p_me' || toKey === 'user_self');
+                const isMainPayer = Boolean(fromPersonObj?.isMainUser || fromKey === 'p_me' || fromKey === 'user_self');
+                const upiUrl = window.LM_TripService.getUpiIntentUrl(trip.id, toKey, payAmt, trip.name, p.fromName);
                 const statusPillCls = isSettled ? 'settled' : (isPartial ? 'partial' : 'pending');
-                const statusPillLabel = isSettled ? 'SETTLED' : (isPartial ? 'PARTIAL PAID' : 'NEEDS TO PAY');
+                const statusPillLabel = isSettled
+                  ? 'SETTLED'
+                  : (isPartial
+                    ? (isMainReceiver ? 'PARTIAL COLLECTED' : 'PARTIAL PAID')
+                    : (isMainReceiver ? 'TO COLLECT' : (isMainPayer ? 'YOU OWE' : 'NEEDS TO PAY')));
+                const settledPct = p.amount > 0 ? Math.min(100, Math.round((Number(p.settledAmount || 0) / p.amount) * 100)) : 0;
+                const instList = Array.isArray(p.payments) ? p.payments : [];
+                const instHtml = instList.length > 0 ? `
+                  <div class="tp-settlement-installments">
+                    ${instList.map(inst => `
+                      <span class="tp-settle-inst-chip">
+                        <span>✓ ${_fmtINR(inst.amount)} · ${_esc(inst.mode || 'UPI')}${inst.date ? ` · ${_esc(inst.date)}` : ''}</span>
+                        <button type="button" onclick="window.LM_TripUI.deleteSettlementInstallment('${trip.id}', '${_esc(fromKey)}', '${_esc(toKey)}', '${_esc(inst.id)}')" title="Undo this entry">×</button>
+                      </span>
+                    `).join('')}
+                  </div>
+                ` : '';
+
+                const partialBtnLabel = isMainReceiver ? '🪙 Part Collect' : '🪙 Part Pay';
+                const fullBtnLabel = isPartial
+                  ? (isMainReceiver ? `✅ Collect Bal (${_fmtINR(payAmt)})` : `✅ Pay Bal (${_fmtINR(payAmt)})`)
+                  : (isMainReceiver ? '✅ Collect Full' : '✅ Mark Full Paid');
 
                 return `
                   <div class="tp-settlement-card ${statusPillCls}">
@@ -1830,7 +1857,7 @@
                       <div style="min-width:0;">
                         <span class="tp-settlement-status-pill ${statusPillCls}">${statusPillLabel}</span>
                         <div style="font-size:13.5px; font-weight:700; color:var(--text); margin-top:5px;">
-                          ${_esc(p.fromName)} <span style="color:var(--text-3); font-weight:500;">${isSettled ? 'paid' : 'needs to pay'}</span> <span style="color:var(--teal);">${_esc(p.toName)}</span>
+                          ${_esc(p.fromName)} <span style="color:var(--text-3); font-weight:500;">${isSettled ? 'paid' : (isMainReceiver ? 'owes' : 'needs to pay')}</span> <span style="color:var(--teal);">${_esc(p.toName)}</span>
                         </div>
                         ${(p.toUpiId || p.toPhone) && !isSettled ? `
                           <div style="font-size:11px; color:var(--text-3); margin-top:3px; display:flex; gap:8px; flex-wrap:wrap;">
@@ -1841,40 +1868,62 @@
                       </div>
                       <div style="text-align:right; flex-shrink:0;">
                         <div style="font-family:var(--font-m); font-size:16px; font-weight:800; color:${isSettled ? 'var(--emerald)' : 'var(--teal)'};">
-                          ${_fmtINR(payAmt)}
+                          ${isSettled ? _fmtINR(p.amount) : _fmtINR(payAmt)}
                         </div>
-                        ${isPartial ? `<div style="font-size:10.5px; color:var(--text-3);">of ${_fmtINR(p.amount)} (${_fmtINR(p.settledAmount)} paid)</div>` : ''}
+                        ${isPartial ? `<div style="font-size:10.5px; color:var(--text-3);">left of ${_fmtINR(p.amount)} · ${_fmtINR(p.settledAmount)} done</div>` : (isSettled ? `<div style="font-size:10.5px; color:var(--emerald);">Full settled</div>` : '')}
                       </div>
                     </div>
+
+                    ${isPartial ? `
+                      <div class="tp-settlement-prog-wrap">
+                        <div class="tp-settlement-prog">
+                          <div class="tp-settlement-prog-fill" style="width:${settledPct}%;"></div>
+                        </div>
+                        <span class="tp-settlement-prog-txt">${settledPct}% ${isMainReceiver ? 'collected' : 'paid'}</span>
+                      </div>
+                    ` : ''}
+
+                    ${instHtml}
+
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-top:10px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.08);">
                       ${isSettled ? `
                         <span style="font-size:11.5px; font-weight:700; color:var(--emerald);">
                           ✅ Confirmed Settled${p.settledAt ? ` · ${_esc(_formatDateTimeStamp('', '', p.settledAt))}` : ''}
                         </span>
-                        <button type="button" class="tp-btn-secondary" style="padding:3px 8px; font-size:10.5px;" onclick="window.LM_TripUI.resetSettlement('${trip.id}', '${p.fromId || p.from}', '${p.toId || p.to}')">
+                        <button type="button" class="tp-btn-secondary" style="padding:3px 8px; font-size:10.5px;" onclick="window.LM_TripUI.resetSettlement('${trip.id}', '${_esc(fromKey)}', '${_esc(toKey)}')">
                           ↩ Undo
                         </button>
                       ` : `
-                      <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
                           ${upiUrl ? `
                             <a href="${upiUrl}" class="tp-btn-primary" style="padding:5px 10px; font-size:11px; text-decoration:none; display:inline-flex; align-items:center; gap:4px;">
                               ⚡ Pay UPI
                             </a>
                           ` : `
-                            <button type="button" class="tp-btn-secondary" style="padding:5px 10px; font-size:11px; color:var(--teal);" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}', '${p.toId || p.to}')" title="Add ${_esc(p.toName)}'s UPI ID to enable 1-tap payments">
+                            <button type="button" class="tp-btn-secondary" style="padding:5px 10px; font-size:11px; color:var(--teal);" onclick="window.LM_TripUI.openAddFriendModal('${trip.id}', '${_esc(toKey)}')" title="Add ${_esc(p.toName)}'s UPI ID to enable 1-tap payments">
                               ＋ Add UPI ID
                             </button>
                           `}
-                          <button type="button" class="tp-btn-secondary" style="padding:5px 8px; font-size:11px;" onclick="window.LM_TripUI.openUpiQrModal('${_esc(p.fromName)}', '${_esc(p.toName)}', ${payAmt}, '${_esc(trip.name)}', '${trip.id}', '${p.toId || p.to}')">
+                          <button type="button" class="tp-btn-secondary" style="padding:5px 8px; font-size:11px;" onclick="window.LM_TripUI.openUpiQrModal('${_esc(p.fromName)}', '${_esc(p.toName)}', ${payAmt}, '${_esc(trip.name)}', '${trip.id}', '${_esc(toKey)}')">
                             📱 QR
                           </button>
-                          <button type="button" class="tp-btn-secondary" style="padding:5px 8px; font-size:11px;" onclick="window.LM_TripUI.sendFriendSettlementWhatsApp('${trip.id}', '${p.fromId || p.from}')" title="Send reminder to ${_esc(p.fromName)}">
+                          <button type="button" class="tp-btn-secondary" style="padding:5px 8px; font-size:11px;" onclick="window.LM_TripUI.sendFriendSettlementWhatsApp('${trip.id}', '${_esc(fromKey)}')" title="Send reminder to ${_esc(p.fromName)}">
                             💬 Remind
                           </button>
                         </div>
-                        <button class="tp-btn-secondary" style="padding:5px 10px; font-size:11px;" onclick="window.LM_TripUI.confirmSettlement('${trip.id}', '${p.fromId || p.from}', '${p.toId || p.to}', ${payAmt}, ${isPartial ? 'true' : 'false'})">
-                          ${isPartial ? `Mark ${_fmtINR(payAmt)} Paid` : 'Mark Paid'}
-                        </button>
+                        <div class="tp-settlement-actions-col">
+                          <button type="button" class="tp-btn-partial" onclick="window.LM_TripUI.openPartialSettlementModal('${trip.id}', '${_esc(fromKey)}', '${_esc(toKey)}')" title="Record a partial payment or collection">
+                            ${partialBtnLabel}
+                          </button>
+                          <button type="button" class="tp-btn-secondary" style="padding:5px 10px; font-size:11px; font-weight:700;" onclick="window.LM_TripUI.confirmSettlement('${trip.id}', '${_esc(fromKey)}', '${_esc(toKey)}', ${payAmt}, ${isPartial ? 'true' : 'false'})">
+                            ${fullBtnLabel}
+                          </button>
+                          ${isPartial ? `
+                            <button type="button" class="tp-btn-secondary" style="padding:5px 8px; font-size:10.5px;" onclick="window.LM_TripUI.resetSettlement('${trip.id}', '${_esc(fromKey)}', '${_esc(toKey)}')" title="Reset all partial entries">
+                              ↩
+                            </button>
+                          ` : ''}
+                        </div>
                       `}
                     </div>
                   </div>
@@ -4553,6 +4602,181 @@
         showToast(linkToCentralLedger ? '✅ Settlement confirmed & recorded in Ledger!' : '✅ Settlement marked paid!', 'success');
       }
       this.renderTripWorkspace(tripId);
+    },
+
+    deleteSettlementInstallment: async function (tripId, fromId, toId, entryId) {
+      await window.LM_TripService.deleteSettlementInstallment(tripId, fromId, toId, entryId);
+      if (typeof showToast === 'function') {
+        showToast('↩ Partial entry undone & balance updated', 'info');
+      }
+      this.renderTripWorkspace(tripId);
+    },
+
+    openPartialSettlementModal: function (tripId, fromId, toId) {
+      const trip = window.LM_TripService.getTrip(tripId);
+      if (!trip) return;
+      const payments = window.LM_TripService.calculateSettlements(tripId);
+      const settlement = payments.find(p =>
+        (String(p.fromId || p.from) === String(fromId) && String(p.toId || p.to) === String(toId)) ||
+        (p.from === fromId && p.to === toId)
+      );
+      if (!settlement) {
+        if (typeof showToast === 'function') showToast('Settlement balance not found', 'error');
+        return;
+      }
+
+      const fromP = (trip.persons || []).find(p => String(p.id) === String(fromId) || p.name === fromId);
+      const toP = (trip.persons || []).find(p => String(p.id) === String(toId) || p.name === toId);
+      const isMainPayer = Boolean(fromP?.isMainUser || fromId === 'p_me' || fromId === 'user_self');
+      const isMainReceiver = Boolean(toP?.isMainUser || toId === 'p_me' || toId === 'user_self');
+
+      const totalDue = Number(settlement.amount) || 0;
+      const paidSoFar = Number(settlement.settledAmount) || 0;
+      const remainingDue = settlement.status === 'partial' ? Number(settlement.remainingAmount || 0) : totalDue;
+      const accounts = (typeof window !== 'undefined' && window.state?.dropdowns?.accounts?.length)
+        ? window.state.dropdowns.accounts
+        : ['Bank', 'Cash'];
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      const q25 = Math.max(1, Math.round(remainingDue * 0.25));
+      const q50 = Math.max(1, Math.round(remainingDue * 0.5));
+      const defaultAmt = remainingDue > 1 ? Math.round(remainingDue * 0.5) : remainingDue;
+
+      const existing = document.getElementById('tp_partialSettleOverlay');
+      if (existing) existing.remove();
+
+      const modal = document.createElement('div');
+      modal.className = 'modal-overlay show';
+      modal.id = 'tp_partialSettleOverlay';
+      modal.innerHTML = `
+        <div class="modal tp-modal-box" style="max-width:460px;">
+          <div class="modal-header">
+            <h3 class="modal-title font-bold text-sm">
+              🪙 ${isMainReceiver ? 'Partial Collection' : 'Partial Payment'} — ${_esc(settlement.fromName)} → ${_esc(settlement.toName)}
+            </h3>
+            <button type="button" class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button>
+          </div>
+          <div class="modal-body tp-modal-scroll-body">
+            <div class="tp-partial-summary-grid">
+              <div>
+                <div class="tp-ps-lbl">Total Split</div>
+                <div class="tp-ps-val">${_fmtINR(totalDue)}</div>
+              </div>
+              <div>
+                <div class="tp-ps-lbl">${isMainReceiver ? 'Collected' : 'Paid'} So Far</div>
+                <div class="tp-ps-val" style="color:var(--emerald);">${_fmtINR(paidSoFar)}</div>
+              </div>
+              <div>
+                <div class="tp-ps-lbl">Remaining</div>
+                <div class="tp-ps-val" style="color:var(--teal);">${_fmtINR(remainingDue)}</div>
+              </div>
+            </div>
+
+            <form id="tp_partialSettleForm" class="space-y-4">
+              <div>
+                <label class="form-label">Amount ${isMainReceiver ? 'Collected' : 'Paid'} Now (₹) *</label>
+                <input id="tp_ps_amt" type="number" step="0.01" min="0.01" max="${remainingDue}" class="form-input" value="${defaultAmt}" required />
+                <div class="tp-ps-chips">
+                  <button type="button" class="tp-btn-secondary tp-ps-chip" data-ps-amt="${q25}">25% (${_fmtINR(q25)})</button>
+                  <button type="button" class="tp-btn-secondary tp-ps-chip" data-ps-amt="${q50}">50% (${_fmtINR(q50)})</button>
+                  <button type="button" class="tp-btn-secondary tp-ps-chip" data-ps-amt="${remainingDue}">Full (${_fmtINR(remainingDue)})</button>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div>
+                  <label class="form-label">Date</label>
+                  <input id="tp_ps_date" type="date" class="form-input" value="${todayStr}" />
+                </div>
+                <div>
+                  <label class="form-label">Mode</label>
+                  <select id="tp_ps_mode" class="form-input">
+                    <option value="UPI">UPI / GPay / PhonePe</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="form-label">Note (Optional)</label>
+                <input id="tp_ps_note" class="form-input" placeholder="e.g. Sent half via GPay, rest tomorrow" />
+              </div>
+
+              ${(isMainPayer || isMainReceiver) ? `
+                <div class="tp-ps-ledger-box">
+                  <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12.5px; font-weight:600; color:var(--text);">
+                    <input type="checkbox" id="tp_ps_link_tx" checked />
+                    <span>💰 Record in Central Transactions Ledger</span>
+                  </label>
+                  <div id="tp_ps_acct_wrap" style="margin-top:8px;">
+                    <label class="form-label" style="font-size:11px;">Account</label>
+                    <select id="tp_ps_acct" class="form-input">
+                      ${accounts.map(a => `<option value="${_esc(a)}">${_esc(a)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+              ` : ''}
+
+              <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+                <button type="button" class="tp-btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
+                <button type="submit" class="tp-btn-primary">✅ Save ${isMainReceiver ? 'Collection' : 'Payment'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(modal);
+
+      modal.querySelectorAll('[data-ps-amt]')?.forEach?.(btn => {
+        btn.onclick = () => {
+          const inp = document.getElementById('tp_ps_amt');
+          if (inp) inp.value = btn.getAttribute('data-ps-amt');
+        };
+      });
+      const linkCb = document.getElementById('tp_ps_link_tx');
+      const acctWrap = document.getElementById('tp_ps_acct_wrap');
+      if (linkCb && acctWrap) {
+        linkCb.onchange = () => { acctWrap.style.display = linkCb.checked ? 'block' : 'none'; };
+      }
+
+      const formEl = document.getElementById('tp_partialSettleForm');
+      if (formEl) {
+        formEl.onsubmit = async (e) => {
+          e.preventDefault();
+          const rawAmt = parseFloat(document.getElementById('tp_ps_amt')?.value || '0');
+          if (!rawAmt || rawAmt <= 0 || rawAmt > remainingDue + 0.01) {
+            if (typeof showToast === 'function') showToast(`Enter an amount between ₹1 and ${_fmtINR(remainingDue)}`, 'error');
+            return;
+          }
+          const amt = Math.min(remainingDue, Number(rawAmt.toFixed(2)));
+          const dateVal = document.getElementById('tp_ps_date')?.value || todayStr;
+          const modeVal = document.getElementById('tp_ps_mode')?.value || 'UPI';
+          const noteVal = document.getElementById('tp_ps_note')?.value || '';
+          const linkTx = Boolean(document.getElementById('tp_ps_link_tx')?.checked);
+          const acctVal = document.getElementById('tp_ps_acct')?.value || 'Bank';
+
+          await window.LM_TripService.updateSettlementPayment(tripId, fromId, toId, amt, {
+            incremental: true,
+            totalExpected: totalDue,
+            date: dateVal,
+            paymentMode: modeVal,
+            note: noteVal,
+            linkToCentralLedger: linkTx,
+            account: acctVal
+          });
+
+          const left = Math.max(0, Number((remainingDue - amt).toFixed(2)));
+          if (typeof showToast === 'function') {
+            showToast(left <= 0.01
+              ? '✅ Full balance settled!'
+              : `🪙 Recorded ${_fmtINR(amt)} (${_fmtINR(left)} remaining)`, 'success');
+          }
+          modal.remove();
+          this.renderTripWorkspace(tripId);
+        };
+      }
     },
 
     // ─────────────────────────────────────────────────────────────

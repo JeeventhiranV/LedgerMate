@@ -1772,6 +1772,7 @@
           amount: amt,
           settledAmount: settledAmount,
           remainingAmount: remainingAmount,
+          payments: Array.isArray(existingRecord?.payments) ? existingRecord.payments.slice() : [],
           settledAt: existingRecord ? (existingRecord.settledAt || null) : null,
           upiUrl: this.getUpiIntentUrl(trip.id, c.id, payAmt, trip.name, d.name),
           status: isSettled ? 'settled' : (settledAmount > 0.01 ? 'partial' : 'pending')
@@ -1844,28 +1845,57 @@
       if (!trip) throw new Error('Trip not found');
 
       if (!Array.isArray(trip.settlements)) trip.settlements = [];
+      const computed = this.calculateSettlements(tripId);
+      const matchedComputed = computed.find(p =>
+        (String(p.fromId || p.from) === String(fromId) && String(p.toId || p.to) === String(toId)) ||
+        (p.from === fromId && p.to === toId) ||
+        (p.id === `settle_${fromId}_${toId}`)
+      );
+
       let s = trip.settlements.find(x =>
         (x.from === fromId && x.to === toId) ||
         (x.fromId === fromId && x.toId === toId) ||
         (x.id === `settle_${fromId}_${toId}`)
       );
       const amtNum = _round2(Number(confirmedAmount) || 0);
-      if (!s) {
-        s = { id: `settle_${fromId}_${toId}`, from: fromId, to: toId, fromId: fromId, toId: toId, amount: amtNum, confirmedAmount: 0, status: 'uncollected' };
-        trip.settlements.push(s);
-      }
+      const expectedTotal = _round2(Math.max(
+        Number(s?.amount) || 0,
+        Number(options.totalExpected) || 0,
+        matchedComputed ? (Number(matchedComputed.amount) || 0) : 0,
+        amtNum
+      ));
 
-      if (options.incremental && (s.status === 'collected' || s.status === 'settled' || s.status === 'partial')) {
+      if (!s) {
+        s = {
+          id: `settle_${fromId}_${toId}`,
+          from: fromId,
+          to: toId,
+          fromId: fromId,
+          toId: toId,
+          amount: expectedTotal,
+          confirmedAmount: 0,
+          payments: [],
+          status: 'uncollected'
+        };
+        trip.settlements.push(s);
+      } else {
+        s.amount = expectedTotal;
+      }
+      if (!Array.isArray(s.payments)) s.payments = [];
+
+      if (options.incremental) {
         s.confirmedAmount = _round2((Number(s.confirmedAmount) || 0) + amtNum);
-        s.amount = Math.max(Number(s.amount) || 0, s.confirmedAmount);
+        if (s.confirmedAmount > s.amount) s.amount = s.confirmedAmount;
       } else {
         s.confirmedAmount = amtNum;
         if (!s.amount || amtNum > s.amount) s.amount = amtNum;
       }
-      s.status = s.confirmedAmount >= (s.amount || amtNum) - 0.01 ? 'collected' : (s.confirmedAmount > 0 ? 'partial' : 'uncollected');
-      if (s.status === 'collected') s.settledAt = new Date().toISOString();
+      const isComplete = s.confirmedAmount >= (s.amount || amtNum) - 0.01;
+      s.status = isComplete ? 'collected' : (s.confirmedAmount > 0.01 ? 'partial' : 'uncollected');
+      s.settledAt = isComplete ? new Date().toISOString() : null;
 
       // Interlink with Central Ledger / Bank Account if requested
+      let linkedTxId = null;
       if (options.linkToCentralLedger && amtNum > 0 && typeof window !== 'undefined' && window.LM_InterlinkEngine && typeof window.LM_InterlinkEngine.recordInterlinkedTx === 'function') {
         try {
           const fromPerson = (trip.persons || []).find(p => p.id === fromId || p.name === fromId);
@@ -1905,15 +1935,77 @@
               }
             };
             const rec = await window.LM_InterlinkEngine.recordInterlinkedTx(interlinkParams);
-            if (rec && rec.id) s.linkedTxId = rec.id;
+            if (rec && rec.id) {
+              linkedTxId = rec.id;
+              s.linkedTxId = rec.id;
+            }
           }
         } catch (e) {
           console.warn('[TripService] Settlement interlink failed:', e);
         }
       }
 
+      if (amtNum > 0) {
+        const entry = {
+          id: 'spay_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          amount: amtNum,
+          date: options.date || _todayISO(),
+          account: options.linkToCentralLedger ? (options.account || 'Bank') : '',
+          mode: options.paymentMode || 'UPI',
+          note: (options.note || '').trim(),
+          linkedTxId: linkedTxId,
+          createdAt: new Date().toISOString()
+        };
+        if (options.incremental) {
+          s.payments.push(entry);
+        } else {
+          s.payments = [entry];
+        }
+      }
+
       await this.saveTripToDB(trip);
       return s;
+    },
+
+    deleteSettlementInstallment: async function (tripId, fromId, toId, entryId) {
+      const trip = this.getTrip(tripId);
+      if (!trip) throw new Error('Trip not found');
+      if (!Array.isArray(trip.settlements)) return false;
+
+      const target = trip.settlements.find(x =>
+        (x.from === fromId && x.to === toId) ||
+        (x.fromId === fromId && x.toId === toId) ||
+        (x.id === `settle_${fromId}_${toId}`)
+      );
+      if (!target || !Array.isArray(target.payments)) return false;
+
+      const entry = target.payments.find(p => String(p.id) === String(entryId));
+      if (!entry) return false;
+
+      if (entry.linkedTxId && window.LM_InterlinkEngine?.revertInterlinkedTx) {
+        try {
+          await window.LM_InterlinkEngine.revertInterlinkedTx(entry.linkedTxId, true);
+        } catch (e) {
+          console.warn('[TripService] Error rolling back installment linked tx:', e);
+        }
+      }
+
+      target.payments = target.payments.filter(p => String(p.id) !== String(entryId));
+      target.confirmedAmount = _round2(Math.max(0, (Number(target.confirmedAmount) || 0) - (Number(entry.amount) || 0)));
+      if (target.linkedTxId === entry.linkedTxId) {
+        const lastWithTx = [...target.payments].reverse().find(p => p.linkedTxId);
+        target.linkedTxId = lastWithTx ? lastWithTx.linkedTxId : null;
+      }
+
+      if (target.confirmedAmount <= 0.01 && target.payments.length === 0) {
+        trip.settlements = trip.settlements.filter(x => x !== target);
+      } else {
+        target.settledAt = null;
+        target.status = target.confirmedAmount >= (target.amount || 0) - 0.01 ? 'collected' : 'partial';
+      }
+
+      await this.saveTripToDB(trip);
+      return true;
     },
 
     resetSettlementPayment: async function (tripId, fromId, toId) {
@@ -1926,11 +2018,16 @@
         (x.fromId === fromId && x.toId === toId) ||
         (x.id === `settle_${fromId}_${toId}`)
       );
-      if (target && target.linkedTxId && window.LM_InterlinkEngine?.revertInterlinkedTx) {
-        try {
-          await window.LM_InterlinkEngine.revertInterlinkedTx(target.linkedTxId, true);
-        } catch (e) {
-          console.warn('[TripService] Error rolling back settlement linked tx:', e);
+      if (target && window.LM_InterlinkEngine?.revertInterlinkedTx) {
+        const txIds = new Set();
+        if (target.linkedTxId) txIds.add(target.linkedTxId);
+        (target.payments || []).forEach(p => { if (p && p.linkedTxId) txIds.add(p.linkedTxId); });
+        for (const txId of txIds) {
+          try {
+            await window.LM_InterlinkEngine.revertInterlinkedTx(txId, true);
+          } catch (e) {
+            console.warn('[TripService] Error rolling back settlement linked tx:', e);
+          }
         }
       }
 

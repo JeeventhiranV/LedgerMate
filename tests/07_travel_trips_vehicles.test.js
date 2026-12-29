@@ -1404,5 +1404,105 @@ require(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripUI.js'));
     qrModal.remove();
   });
 
+  await suite.it('Partial Settlement & Collection: installment tracking, progress bar, modal chips, and single-entry undo', async () => {
+    const ledgerTxs = [];
+    const revertedTxIds = [];
+    const prevInterlink = window.LM_InterlinkEngine;
+    window.LM_InterlinkEngine = {
+      recordInterlinkedTx: async (params) => {
+        const tx = { id: `tx_ps_${ledgerTxs.length + 1}`, ...params };
+        ledgerTxs.push(tx);
+        return tx;
+      },
+      revertInterlinkedTx: async (txId) => {
+        revertedTxIds.push(txId);
+      }
+    };
+
+    try {
+      const trip = await window.LM_TripService.createTrip({
+        name: 'Coorg Coffee Break',
+        startDate: '2026-12-28',
+        endDate: '2026-12-30',
+        persons: [
+          { id: 'c_me', name: 'Jeeva', isMainUser: true, upiId: 'jeeva@upi' },
+          { id: 'c_bob', name: 'Bob', phone: '9876543210' }
+        ]
+      });
+
+      // Jeeva pays ₹2,000 shared equally -> Bob owes Jeeva ₹1,000
+      await window.LM_TripService.addGeneralExpense(trip.id, {
+        title: 'Homestay',
+        amount: 2000,
+        paidBy: 'c_me',
+        sharedWith: ['c_me', 'c_bob']
+      });
+
+      const splitBefore = document.createElement('div');
+      window.LM_TripUI.renderSplitTab(window.LM_TripService.getTrip(trip.id), splitBefore);
+      assert(splitBefore.innerHTML.includes('Part Collect') && splitBefore.innerHTML.includes('Collect Full'), 'Split card must expose both Part Collect and Collect Full choices');
+
+      // Partial collection modal inspection
+      window.LM_TripUI.openPartialSettlementModal(trip.id, 'c_bob', 'c_me');
+      const psModal = document.getElementById('tp_partialSettleOverlay');
+      assert(psModal && psModal.innerHTML.includes('Partial Collection') && psModal.innerHTML.includes('data-ps-amt='), 'Partial modal must render Partial Collection title and quick percentage chips');
+      psModal.remove();
+
+      // Step 1: Collect ₹400 partial out of ₹1,000
+      await window.LM_TripService.updateSettlementPayment(trip.id, 'c_bob', 'c_me', 400, {
+        incremental: true,
+        totalExpected: 1000,
+        date: '2026-12-29',
+        paymentMode: 'UPI',
+        note: 'First GPay part',
+        linkToCentralLedger: true,
+        account: 'HDFC'
+      });
+
+      let computed = window.LM_TripService.calculateSettlements(trip.id);
+      assert.strictEqual(computed[0].status, 'partial', 'First ₹400 out of ₹1,000 must stay partial');
+      assert.strictEqual(computed[0].settledAmount, 400);
+      assert.strictEqual(computed[0].remainingAmount, 600);
+      assert.strictEqual(computed[0].payments.length, 1);
+
+      const splitPartial = document.createElement('div');
+      window.LM_TripUI.renderSplitTab(window.LM_TripService.getTrip(trip.id), splitPartial);
+      assert(splitPartial.innerHTML.includes('PARTIAL COLLECTED') && splitPartial.innerHTML.includes('tp-settlement-prog') && splitPartial.innerHTML.includes('deleteSettlementInstallment'), 'Partial split card must display PARTIAL COLLECTED badge, progress bar & installment undo chip');
+
+      // Step 2: Collect remaining ₹600 -> fully settled
+      await window.LM_TripService.updateSettlementPayment(trip.id, 'c_bob', 'c_me', 600, {
+        incremental: true,
+        totalExpected: 1000,
+        date: '2026-12-30',
+        paymentMode: 'Cash',
+        linkToCentralLedger: true,
+        account: 'Cash'
+      });
+      computed = window.LM_TripService.calculateSettlements(trip.id);
+      assert.strictEqual(computed[0].status, 'settled', 'Collecting remaining ₹600 must settle in full');
+      assert.strictEqual(computed[0].settledAmount, 1000);
+      assert.strictEqual(computed[0].remainingAmount, 0);
+      assert.strictEqual(computed[0].payments.length, 2);
+      assert.strictEqual(ledgerTxs.length, 2);
+
+      // Step 3: Undo ONLY the second installment -> back to ₹400 partial & ₹600 remaining
+      const secondId = computed[0].payments[1].id;
+      await window.LM_TripService.deleteSettlementInstallment(trip.id, 'c_bob', 'c_me', secondId);
+      computed = window.LM_TripService.calculateSettlements(trip.id);
+      assert.strictEqual(computed[0].status, 'partial');
+      assert.strictEqual(computed[0].settledAmount, 400);
+      assert.strictEqual(computed[0].remainingAmount, 600);
+      assert.strictEqual(revertedTxIds.length, 1);
+
+      // Step 4: Full resetSettlementPayment reverts remaining first tx too
+      await window.LM_TripService.resetSettlementPayment(trip.id, 'c_bob', 'c_me');
+      computed = window.LM_TripService.calculateSettlements(trip.id);
+      assert.strictEqual(computed[0].status, 'pending');
+      assert.strictEqual(revertedTxIds.length, 2, 'Resetting settlement must revert all linked installment transactions');
+    } finally {
+      window.LM_InterlinkEngine = prevInterlink;
+    }
+  });
+
   suite.summary();
 })();
