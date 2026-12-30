@@ -7265,7 +7265,7 @@ function renderHeroCard() {
   let mode = state.heroBalanceMode;
   if (!mode) {
     try { mode = localStorage.getItem('lm_hero_balance_mode'); } catch (e) {}
-    mode = mode || 'net_worth';
+    mode = mode || 'liquid';
     state.heroBalanceMode = mode;
   }
 
@@ -7470,8 +7470,6 @@ function renderKPIs() {
   try { renderHeroCard(); } catch (e) { console.warn('[LM] renderHeroCard error:', e); }
   const k = calculateKPIs();
   const row = document.getElementById("kpiCards");
-  if (!row) return;
-
   const balanceColor    = k.balance    >= 0 ? 'var(--teal)'    : 'var(--rose)';
   const profitColor     = k.profitLoss >= 0 ? 'var(--emerald)' : 'var(--rose)';
   const profitType      = k.profitLoss >= 0 ? 'green'          : 'red';
@@ -7494,7 +7492,43 @@ function renderKPIs() {
     ? `Net Gain: ${fmtINR(k.totalNetGain)} 🔍`
     : `${k.savingsRate}% saved · Details 🔍`;
 
-  row.innerHTML = `
+  // Populate clean-slate Money Flow card
+  const flowBarsEl = document.getElementById('dashFlowBars');
+  const flowLblEl = document.getElementById('dashFlowPeriodLabel');
+  if (flowLblEl) {
+    flowLblEl.textContent = k.days >= 365 ? 'Last 12 months' : `Last ${k.days} days`;
+  }
+  if (flowBarsEl) {
+    const maxFlow = Math.max(1, k.income || 0, k.expense || 0);
+    const inPct = Math.round(((k.income || 0) / maxFlow) * 100);
+    const outPct = Math.round(((k.expense || 0) / maxFlow) * 100);
+    const saved = k.profitLoss || 0;
+    const savedColor = saved >= 0 ? 'var(--emerald)' : 'var(--rose)';
+    flowBarsEl.innerHTML = `
+      <div class="lm-flow-grid">
+        <div class="lm-flow-col" onclick="window.LM_filterTxByType('in')" title="View earned transactions">
+          <div class="lm-flow-col-top">
+            <span class="lm-flow-col-lbl">Earned</span>
+            <span class="lm-flow-col-val tabular-nums" style="color:var(--emerald);">${fmtINR(k.income)}</span>
+          </div>
+          <div class="lm-flow-track"><div class="lm-flow-fill is-in" style="width:${inPct}%;"></div></div>
+        </div>
+        <div class="lm-flow-col" onclick="window.LM_filterTxByType('out')" title="View expenses">
+          <div class="lm-flow-col-top">
+            <span class="lm-flow-col-lbl">Spent</span>
+            <span class="lm-flow-col-val tabular-nums" style="color:var(--rose);">${fmtINR(k.expense)}</span>
+          </div>
+          <div class="lm-flow-track"><div class="lm-flow-fill is-out" style="width:${outPct}%;"></div></div>
+        </div>
+      </div>
+      <div class="lm-flow-net-row" onclick="window.openProfitLossBreakdownModal?.()" title="View cashflow & P&L breakdown">
+        <span>${saved >= 0 ? 'Saved' : 'Net Deficit'}: <strong class="tabular-nums" style="color:${savedColor};">${fmtINR(Math.abs(saved))}</strong></span>
+        <span class="lm-flow-rate-pill">${k.savingsRate || 0}% saved</span>
+      </div>`;
+  }
+
+  if (row) {
+    row.innerHTML = `
   ${kpiCard("Balance",     fmtINR(k.balance),            "All accounts · View txns", "blue",     balanceColor, "window.LM_filterTxByAccount('ALL')")}
   ${kpiCard("Income",      fmtINR(k.income),             k.days + " days · Filter",   "green",    'var(--emerald)', "window.LM_filterTxByType('in')")}
   ${kpiCard("Expense",     fmtINR(k.expense),            k.days + " days · Filter",   "red",      'var(--rose)', "window.LM_filterTxByType('out')")}
@@ -7502,104 +7536,87 @@ function renderKPIs() {
   ${kpiCard("Forecast",    fmtINR(k.expenseForecast),    "Next 30 days · Summary",    "teal",     'var(--gold)', "showPage('monthly-summary')")}
 `;
 
-  const nextKpis = { Balance: k.balance, Income: k.income, Expense: k.expense, 'Profit/Loss': k.profitLoss, Forecast: k.expenseForecast };
-  const prevKpis = row._lmPrevKpis || null;
-  row._lmPrevKpis = nextKpis;
-  const reducedMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!reducedMotion && typeof window !== 'undefined' && typeof window.LM_animateValue === 'function' && typeof requestAnimationFrame === 'function') {
-    Object.keys(nextKpis).forEach((key) => {
-      const targetVal = Number(nextKpis[key]) || 0;
-      const startVal = prevKpis ? (Number(prevKpis[key]) || 0) : (targetVal !== 0 ? Math.round(targetVal * 0.78) : 0);
-      if (startVal !== targetVal) {
-        const spanEl = row.querySelector('[data-kpi-value="' + key + '"]');
-        if (spanEl) window.LM_animateValue(spanEl, startVal, targetVal, prevKpis ? 480 : 580, true);
-      }
-    });
+    const nextKpis = { Balance: k.balance, Income: k.income, Expense: k.expense, 'Profit/Loss': k.profitLoss, Forecast: k.expenseForecast };
+    const prevKpis = row._lmPrevKpis || null;
+    row._lmPrevKpis = nextKpis;
+    const reducedMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reducedMotion && typeof window !== 'undefined' && typeof window.LM_animateValue === 'function' && typeof requestAnimationFrame === 'function') {
+      Object.keys(nextKpis).forEach((key) => {
+        const targetVal = Number(nextKpis[key]) || 0;
+        const startVal = prevKpis ? (Number(prevKpis[key]) || 0) : (targetVal !== 0 ? Math.round(targetVal * 0.78) : 0);
+        if (startVal !== targetVal) {
+          const spanEl = row.querySelector('[data-kpi-value="' + key + '"]');
+          if (spanEl) window.LM_animateValue(spanEl, startVal, targetVal, prevKpis ? 480 : 580, true);
+        }
+      });
+    }
   }
 
-  /* Top Categories */
+  /* Top Categories (clean 4-row breakdown on Home) */
 const topCatEl = document.getElementById("topCategories");
 const colors = [
-  "#3b82f6", // blue
-  "#10b981", // green
+  "#38bdf8", // sky
+  "#10b981", // emerald
   "#f59e0b", // amber
-  "#ef4444", // red
+  "#f43f5e", // rose
   "#a855f7", // purple
 ];
 
 let index = 0;
 
-topCatEl.innerHTML = k.topCategories
-  .map(cat => {
-    const color   = colors[index++ % colors.length];
-    const amount  = cat.amount;
-    const percent = k.expense > 0 ? ((amount / k.expense) * 100).toFixed(1) : '0.0';
-    const safeCatAttr = escapeHtml(cat.category).replace(/'/g, "\\'");
+if (topCatEl) {
+  const topList = (k.topCategories || []).slice(0, 4);
+  if (!topList.length) {
+    topCatEl.innerHTML = `<div class="lm-home-empty-note">No expenses logged for this period yet.</div>`;
+  } else {
+    topCatEl.innerHTML = topList
+      .map(cat => {
+        const color   = colors[index++ % colors.length];
+        const amount  = cat.amount;
+        const percent = k.expense > 0 ? ((amount / k.expense) * 100).toFixed(0) : '0';
+        const safeCatAttr = escapeHtml(cat.category).replace(/'/g, "\\'");
 
-    return `
-      <div class="glass rounded-md p-2 mb-2"
-           onclick="window.LM_filterTxByCategory('${safeCatAttr}')"
-           style="background:linear-gradient(135deg, ${color}22, ${color}15); border:1px solid ${color}33; cursor:pointer;"
-           title="Click to view all ${escapeHtml(cat.category)} transactions">
-
-        <div class="flex justify-between mb-1">
-          <span style="color: var(--text); font-weight:600; font-size:14px;">
-            ${escapeHtml(cat.category)}
-          </span>
-          <span style="color: var(--text); font-weight:600;">
-            ${fmtINR(amount)}
-          </span>
-        </div>
-
-        <div class="flex justify-between text-[11px] text-muted mb-1">
-          <span>${percent}%</span>
-          <span>Total: ${fmtINR(k.expense)}</span>
-        </div>
-
-        <div class="w-full bg-gray-300 dark:bg-gray-700 h-2 rounded overflow-hidden">
-          <div class="anim-bar lm-bar-gpu h-2 rounded"
-               data-bar-pct="${percent}"
-               style="width:${percent}%; transform:scaleX(0); transform-origin:left center; transition:transform 0.52s cubic-bezier(0.16, 1, 0.3, 1); background:${color};">
+        return `
+          <div class="lm-flow-cat-row"
+               onclick="window.LM_filterTxByCategory('${safeCatAttr}')"
+               title="View ${escapeHtml(cat.category)} transactions">
+            <div class="lm-flow-cat-meta">
+              <span class="lm-flow-cat-name">
+                <i class="lm-flow-cat-dot" style="background:${color};"></i>
+                ${escapeHtml(cat.category)}
+              </span>
+              <span class="lm-flow-cat-amt tabular-nums">${fmtINR(amount)} <em>${percent}%</em></span>
+            </div>
+            <div class="lm-flow-cat-bar-bg">
+              <div class="anim-bar lm-bar-gpu lm-flow-cat-bar"
+                   data-bar-pct="${percent}"
+                   style="width:${percent}%; transform:scaleX(0); transform-origin:left center; transition:transform 0.45s cubic-bezier(0.16, 1, 0.3, 1); background:${color};">
+              </div>
+            </div>
           </div>
-        </div>
+        `;
+      }).join("");
 
-      </div>
-    `;
-  }).join("");
-
-// Animate category bars after paint on GPU (scaleX)
-const _animateBars = () => {
-  topCatEl.querySelectorAll('[data-bar-pct]').forEach(b => {
-    b.style.transform = 'scaleX(1)';
-  });
-};
-if (typeof requestAnimationFrame === 'function') {
-  requestAnimationFrame(() => requestAnimationFrame(_animateBars));
-} else {
-  setTimeout(_animateBars, 80);
+    const _animateBars = () => {
+      topCatEl.querySelectorAll('[data-bar-pct]').forEach(b => {
+        b.style.transform = 'scaleX(1)';
+      });
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(_animateBars));
+    } else {
+      setTimeout(_animateBars, 80);
+    }
+  }
 }
 
-
-  /* Forecast */
-  document.getElementById("forecastExpense").innerText = fmtINR(k.expenseForecast);
-  document.getElementById("forecastIncome").innerText = fmtINR(k.expenseForecast / 0.8);
-
-  /* Accounts */
-  // document.getElementById("accountSummary").innerHTML = k.accountSummary
-  //   .map(
-  //     (a) => `
-  //     <div class="glass rounded-md p-2 flex justify-between text-sm" style="color: var(--text);">
-  //       <span>${a.account}</span>
-  //       <span>${fmtINR(a.balance)}</span>
-  //     </div>`
-  //   )
-  //   .join("");
-
-  /* Stats */
-  document.getElementById("totalTx").innerText = state.transactions.length;
-  document.getElementById("avgDailyIncome").innerText = fmtINR(k.avgDailyIncome);
-  document.getElementById("avgDailyExpense").innerText = fmtINR(k.avgDailyExpense);
-  document.getElementById("savingsRate").innerText = k.savingsRate + "%";
+  const _setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
+  _setTxt("forecastExpense", fmtINR(k.expenseForecast));
+  _setTxt("forecastIncome", fmtINR(k.expenseForecast / 0.8));
+  _setTxt("totalTx", state.transactions.length);
+  _setTxt("avgDailyIncome", fmtINR(k.avgDailyIncome));
+  _setTxt("avgDailyExpense", fmtINR(k.avgDailyExpense));
+  _setTxt("savingsRate", k.savingsRate + "%");
   renderAccountSummaries();
 
   /* New dashboard widgets */
