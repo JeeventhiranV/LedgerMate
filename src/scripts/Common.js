@@ -7341,13 +7341,18 @@ function renderHeroCard() {
     txtEl.textContent = `${delta >= 0 ? '+' : ''}${typeof fmtINR === 'function' ? fmtINR(Math.abs(delta)) : ('₹' + Math.abs(delta))} (${pct}%) MoM`;
   }
 
-  // Update Hero Value & Label
+  // Update Hero Value & Label (preserve nested #dashHeroPrivacyBtn)
+  const lblTextEl = document.getElementById('dashHeroLabelText');
   const lblEl = document.getElementById('dashHeroLabel');
   const valEl = document.getElementById('dashHeroValue');
   const subEl = document.getElementById('dashHeroSub');
   const targetVal = mode === 'liquid' ? liquidBalance : netWorth;
 
-  if (lblEl) lblEl.textContent = mode === 'liquid' ? 'LIQUID OPERATING BALANCE' : 'TOTAL NET WORTH';
+  if (lblTextEl) {
+    lblTextEl.textContent = mode === 'liquid' ? 'SPENDABLE CASH' : 'TOTAL NET WORTH';
+  } else if (lblEl) {
+    lblEl.textContent = mode === 'liquid' ? 'SPENDABLE CASH' : 'TOTAL NET WORTH';
+  }
   if (valEl) {
     valEl.dataset.amount = targetVal;
     valEl.style.color = targetVal >= 0 ? 'var(--teal)' : 'var(--rose)';

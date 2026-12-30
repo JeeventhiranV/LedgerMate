@@ -36,6 +36,7 @@
         'dashQuickActionsWrap',
         'cardOptimizerWidgetWrap',
         'dashCcUrgentBanner',
+        'dashPeriodBar',
         'kpiCards',
         'dashChartsSection',
         'healthScoreWidget',
@@ -58,6 +59,7 @@
         'dashNwSparklineSection'
       ],
       analytics: [
+        'dashPeriodBar',
         'healthScoreWidget',
         'dashChartsSection',
         'dashTopCategoriesForecastSection',
@@ -74,6 +76,7 @@
       'dashQuickActionsWrap',
       'cardOptimizerWidgetWrap',
       'dashCcUrgentBanner',
+      'dashPeriodBar',
       'kpiCards',
       'healthScoreWidget',
       'dashInterlinkSection',
@@ -309,16 +312,21 @@
         ? `<div class="dash-briefing-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border,rgba(255,255,255,0.08));"><span style="font-size:11px;color:var(--text-3);font-weight:600;">1-Tap Actions:</span>${inlineActions.join('')}</div>`
         : '';
 
+      var safeBadgeEl = document.getElementById('dashHeroSafeSpendPill');
+      if (safeBadgeEl) {
+        safeBadgeEl.innerHTML = `<span style="opacity:0.85;">Safe to spend:</span> <strong style="color:${safeStatusColor};">${safeDailyStr}</strong>` + (duesCount > 0 ? ` · <span style="color:${dueBadgeColor};">${duesCount} due</span>` : ' · <span style="color:var(--emerald);">All clear</span>');
+      }
+
       var html = `
         <div class="dash-briefing-card card">
           <div class="dash-briefing-header">
             <div class="dash-briefing-title-wrap">
               <span class="live-radar-dot"></span>
-              <span class="dash-briefing-head-title">${timeGreeting} Briefing · ${dateStr}</span>
+              <span class="dash-briefing-head-title">Today's Financial Check</span>
             </div>
             <div class="dash-briefing-meta">
               <span class="dash-briefing-tag" style="background:rgba(0, 240, 255, 0.08); color:var(--teal); border:1px solid rgba(0, 240, 255, 0.2);">
-                Liquid: ${_fmtINR(liquidTotal)}
+                ${dateStr}
               </span>
             </div>
           </div>
@@ -599,17 +607,8 @@
     // 🎯 INTERACTIVE DRILLDOWNS
     // ─────────────────────────────────────────────────────────────
     initInteractiveDrilldowns: function () {
-      var el = document.getElementById('dashTelemLiquid');
-      var telemLiquid = (el && typeof el.closest === 'function') ? el.closest('.dash-telem-item') : null;
-      if (telemLiquid) {
-        telemLiquid.onclick = function () {
-          window.LM_DashboardUpgrade.setViewMode('daily');
-          var accSec = document.getElementById('dashAccountSummariesSection');
-          if (accSec && typeof accSec.scrollIntoView === 'function') {
-            accSec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          }
-        };
-      }
+      // Telemetry strip items navigate directly via semantic handlers in index.html
+      // (Liquid Cash -> Transactions, Stocks -> Stocks, Assets -> Wealth, Liabilities -> Loans).
     },
 
     // ─────────────────────────────────────────────────────────────

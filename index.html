@@ -686,16 +686,7 @@
             <h1 class="page-title">Financial Overview</h1>
           </div>
           <div class="page-header-right">
-            <!-- 📅 Range Filter Pills -->
-            <div class="range-pills fade-up fade-up-2" id="rangePillsNew">
-              <button class="range-pill" id="btn-7">7d</button>
-              <button class="range-pill active" id="btn-30">30d</button>
-              <button class="range-pill" id="btn-90">90d</button>
-              <button class="range-pill" id="btn-365">1y</button>
-              <button class="range-pill" id="btn-custom">Custom</button>
-            </div>
-
-            <!-- 🛠️ Quick Tools: Balance Privacy Mode (Right Side) -->
+            <!-- 🛠️ Quick Tools: Balance Privacy Mode (Right Side on Desktop) -->
             <div class="overview-quick-tools" id="overviewQuickTools">
               <button id="btnPrivacyToggle" class="overview-tool-btn privacy-toggle-btn" title="Toggle Balance Privacy (Stealth Mode)" onclick="window.LM_togglePrivacyMode()" aria-label="Privacy Mode">
                 <span class="privacy-btn-icon">👁️</span>
@@ -705,51 +696,18 @@
                   <span id="dashPrivacySwitchText">OFF</span>
                 </div>
               </button>
+              <button type="button" class="overview-tool-btn" onclick="openDashboardCustomizer()" title="Show or hide dashboard sections">
+                <span>🎛️</span>
+                <span class="overview-tool-label">Customize</span>
+              </button>
             </div>
           </div>
-          <!-- CUSTOM RANGE -->
-          <div id="customRangeInputs" class="grid-2 fade-up fade-up-2" style="display:none; margin-top:10px; width:100%;">
-            <input type="date" id="customStart" class="form-input">
-            <input type="date" id="customEnd" class="form-input">
-          </div>
-        </div>  
-
-        <!-- 🎯 SMART VIEW FOCUS DOCK (SEGMENTED VIEW SWITCHER) -->
-        <div class="dash-focus-dock-wrap fade-up fade-up-1" id="dashFocusDockWrap">
-          <div class="dash-focus-dock" id="dashViewModeDock" role="tablist" aria-label="Dashboard Focus Views">
-            <button class="dash-focus-pill active" data-view="executive" onclick="window.LM_DashboardUpgrade?.setViewMode('executive')" role="tab" aria-selected="true">
-              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="target" data-size="13"></span>
-              <span class="df-label">Executive</span>
-            </button>
-            <button class="dash-focus-pill" data-view="daily" onclick="window.LM_DashboardUpgrade?.setViewMode('daily')" role="tab" aria-selected="false">
-              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="zap" data-size="13"></span>
-              <span class="df-label">Daily Pulse</span>
-            </button>
-            <button class="dash-focus-pill" data-view="wealth" onclick="window.LM_DashboardUpgrade?.setViewMode('wealth')" role="tab" aria-selected="false">
-              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="gem" data-size="13"></span>
-              <span class="df-label">Wealth &amp; Balance</span>
-            </button>
-            <button class="dash-focus-pill" data-view="analytics" onclick="window.LM_DashboardUpgrade?.setViewMode('analytics')" role="tab" aria-selected="false">
-              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="analytics" data-size="13"></span>
-              <span class="df-label">Analytics</span>
-            </button>
-            <button class="dash-focus-pill" data-view="all" onclick="window.LM_DashboardUpgrade?.setViewMode('all')" role="tab" aria-selected="false">
-              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="globe" data-size="13"></span>
-              <span class="df-label">All</span>
-            </button>
-          </div>
         </div>
-
-        <!-- 🌅 SMART DAILY FINANCIAL BRIEFING STRIP -->
-        <div id="dashDailyBriefing" class="fade-up fade-up-1" style="margin-bottom:16px;"></div>
 
         <!-- 🚀 PROGRESSIVE FIRST-TIME ONBOARDING WIZARD -->
         <div id="dashOnboardingWrap" class="fade-up fade-up-1" style="display:none; margin-bottom:16px;"></div>
 
-        <!-- 🌴 DASHBOARD 2.0: ACTIVE TRAVEL COMPANION DOCK -->
-        <div id="dashActiveTripSection" class="fade-up fade-up-1" style="display:none; margin-bottom:16px;"></div>
-
-        <!-- 👑 EXECUTIVE MASTER FINANCIAL HERO CARD -->
+        <!-- 👑 ZONE 1: MASTER FINANCIAL HERO CARD (FIRST ABOVE THE FOLD) -->
         <div id="dashHeroCard" class="dash-hero-card fade-up fade-up-1">
           <div class="dash-hero-glass-mesh"></div>
           <div class="dash-hero-content">
@@ -757,7 +715,7 @@
               <div class="dash-hero-badge-wrap">
                 <span class="dash-hero-badge">
                   <span class="live-radar-dot"></span>
-                  <span id="dashHeroBadgeText">EXECUTIVE OVERVIEW</span>
+                  <span id="dashHeroBadgeText">FINANCIAL SNAPSHOT</span>
                 </span>
                 <span id="dashHeroGrowthPill" class="dash-growth-pill up">
                   <span class="growth-icon" id="dashHeroGrowthIcon">▲</span>
@@ -767,7 +725,7 @@
               <div class="dash-hero-switch-wrap">
                 <div class="dash-hero-segmented-pill" id="dashHeroModeToggle">
                   <button type="button" class="dash-hero-pill-btn active" id="btnHeroNetWorth" onclick="window.LM_setHeroMode('net_worth')">Net Worth</button>
-                  <button type="button" class="dash-hero-pill-btn" id="btnHeroLiquid" onclick="window.LM_setHeroMode('liquid')">Liquid Cash</button>
+                  <button type="button" class="dash-hero-pill-btn" id="btnHeroLiquid" onclick="window.LM_setHeroMode('liquid')">Spendable</button>
                 </div>
               </div>
             </div>
@@ -775,7 +733,7 @@
             <div class="dash-hero-main">
               <div class="dash-hero-val-block">
                 <div class="dash-hero-label dash-hero-label-row" id="dashHeroLabel">
-                  <span>TOTAL NET WORTH</span>
+                  <span id="dashHeroLabelText">TOTAL NET WORTH</span>
                   <button type="button" class="dash-hero-privacy-btn" id="dashHeroPrivacyBtn" onclick="window.LM_togglePrivacyMode?.()" aria-label="Toggle balance privacy" title="Tap to hide or show balances">
                     <span class="privacy-eye-show">👁️ Hide</span>
                     <span class="privacy-eye-mask">🙈 Hidden</span>
@@ -786,6 +744,9 @@
                 </div>
                 <div class="dash-hero-sub" id="dashHeroSub">
                   Assets (Investments &amp; Stocks) minus Liabilities (Loans)
+                </div>
+                <div class="dash-hero-safe-pill tabular-nums" id="dashHeroSafeSpendPill">
+                  <span>Checking daily spend buffer…</span>
                 </div>
               </div>
               <div class="dash-hero-sparkline-wrap" id="dashHeroSparklineWrap">
@@ -827,7 +788,7 @@
           </div>
         </div>
 
-        <!-- ⚡ DASHBOARD QUICK ACTION SPEED DIAL -->
+        <!-- ⚡ ZONE 2: QUICK ACTIONS + CONTEXTUAL ALERTS -->
         <div class="dash-quick-actions-wrap fade-up fade-up-2" id="dashQuickActionsWrap">
           <button class="dash-action-btn primary-action expense" onclick="openAddTransactionModal({type:'out'})" title="Log an expense">
             <span class="dash-action-icon expense" data-lm-icon="arrow-up-right" data-size="18"></span>
@@ -876,11 +837,53 @@
           </button>
         </div>
 
-        <!-- 💡 SMART CREDIT CARD ARBITRAGE & CASHBACK RECOMMENDATIONS -->
+        <!-- 🎯 ZONE 3: INTUITIVE VIEW FOCUS TABS -->
+        <div class="dash-focus-dock-wrap fade-up fade-up-2" id="dashFocusDockWrap">
+          <div class="dash-focus-dock" id="dashViewModeDock" role="tablist" aria-label="Dashboard Views">
+            <button class="dash-focus-pill active" data-view="executive" onclick="window.LM_DashboardUpgrade?.setViewMode('executive')" role="tab" aria-selected="true">
+              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="target" data-size="13"></span>
+              <span class="df-label">Overview</span>
+            </button>
+            <button class="dash-focus-pill" data-view="daily" onclick="window.LM_DashboardUpgrade?.setViewMode('daily')" role="tab" aria-selected="false">
+              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="zap" data-size="13"></span>
+              <span class="df-label">Activity &amp; Bills</span>
+            </button>
+            <button class="dash-focus-pill" data-view="wealth" onclick="window.LM_DashboardUpgrade?.setViewMode('wealth')" role="tab" aria-selected="false">
+              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="gem" data-size="13"></span>
+              <span class="df-label">Wealth &amp; Debt</span>
+            </button>
+            <button class="dash-focus-pill" data-view="analytics" onclick="window.LM_DashboardUpgrade?.setViewMode('analytics')" role="tab" aria-selected="false">
+              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="analytics" data-size="13"></span>
+              <span class="df-label">Insights</span>
+            </button>
+            <button class="dash-focus-pill" data-view="all" onclick="window.LM_DashboardUpgrade?.setViewMode('all')" role="tab" aria-selected="false">
+              <span class="df-icon lm-ico-badge lm-ico-sm" data-lm-icon="globe" data-size="13"></span>
+              <span class="df-label">All</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 🚨 URGENT DUES, TRIP COMPANION & DAILY FINANCIAL CHECK -->
+        <div id="dashCcUrgentBanner" class="fade-up fade-up-2" style="display:none; margin-bottom:14px;"></div>
+        <div id="dashActiveTripSection" class="fade-up fade-up-2" style="display:none; margin-bottom:14px;"></div>
+        <div id="dashDailyBriefing" class="fade-up fade-up-2" style="margin-bottom:14px;"></div>
         <div id="cardOptimizerWidgetWrap" class="fade-up fade-up-2" style="margin-bottom:14px;"></div>
 
-        <!-- 🚨 URGENT CREDIT CARD DUES ALERT BANNER -->
-        <div id="dashCcUrgentBanner" class="fade-up fade-up-2" style="display:none; margin-bottom:14px;"></div>
+        <!-- 📅 ZONE 4: CONTEXTUAL CASHFLOW PERIOD BAR + KPI SUMMARY -->
+        <div class="dash-period-bar fade-up fade-up-2" id="dashPeriodBar">
+          <div class="dash-period-bar-title">Cashflow &amp; Period</div>
+          <div class="range-pills" id="rangePillsNew">
+            <button class="range-pill" id="btn-7">7d</button>
+            <button class="range-pill active" id="btn-30">30d</button>
+            <button class="range-pill" id="btn-90">90d</button>
+            <button class="range-pill" id="btn-365">1y</button>
+            <button class="range-pill" id="btn-custom">Custom</button>
+          </div>
+          <div id="customRangeInputs" class="grid-2" style="display:none; margin-top:8px; width:100%;">
+            <input type="date" id="customStart" class="form-input">
+            <input type="date" id="customEnd" class="form-input">
+          </div>
+        </div>
 
         <!-- KPI GRID (REPLACES SCROLL CARDS) -->
         <div id="kpiCards" class="kpi-grid fade-up fade-up-3">
@@ -1046,19 +1049,21 @@
       </div>
     </div>
 
-    <div class="forecast-card">
-      <div class="forecast-label">Projected Expense</div>
-      <div id="forecastExpense" class="forecast-val" style="color:var(--rose)">₹0</div>
-    </div>
+    <div class="dash-forecast-strip">
+      <div class="forecast-card">
+        <div class="forecast-label">Projected Spend</div>
+        <div id="forecastExpense" class="forecast-val tabular-nums" style="color:var(--rose)">₹0</div>
+      </div>
 
-    <div class="forecast-card">
-      <div class="forecast-label">Required Income</div>
-      <div id="forecastIncome" class="forecast-val" style="color:var(--emerald)">₹0</div>
-    </div>
+      <div class="forecast-card">
+        <div class="forecast-label">Needed Income</div>
+        <div id="forecastIncome" class="forecast-val tabular-nums" style="color:var(--emerald)">₹0</div>
+      </div>
 
-    <div class="forecast-card">
-      <div class="forecast-label">Projected Savings</div>
-      <div id="forecastSavings" class="forecast-val" style="color:var(--teal)">₹0</div>
+      <div class="forecast-card">
+        <div class="forecast-label">Projected Savings</div>
+        <div id="forecastSavings" class="forecast-val tabular-nums" style="color:var(--teal)">₹0</div>
+      </div>
     </div>
 
     <!-- STATS -->
@@ -1134,6 +1139,14 @@
             <button class="section-action" id="openBudgets1" onclick="showBudgetsModal()">Manage →</button>
           </div>
           <div class="budget-list" id="budgetOverview"></div>
+        </div>
+
+        <!-- CUSTOMIZE HOME FOOTER ACTION -->
+        <div class="dash-customize-footer fade-up fade-up-5">
+          <button type="button" class="dash-customize-footer-btn" onclick="openDashboardCustomizer()">
+            <span>🎛️</span>
+            <span>Customize Dashboard Sections</span>
+          </button>
         </div>
 
       </div><!-- /dashboard -->

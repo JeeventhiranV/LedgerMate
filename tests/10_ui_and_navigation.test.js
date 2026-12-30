@@ -175,6 +175,14 @@ require(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'));
     assert(respCss.includes('body.lm-subpage-active #mobileBackBtn'), 'responsive-upgrades.css must reveal #mobileBackBtn on subpages');
     assert(respCss.includes('#page-savings-goals > .fade-up-1') && respCss.includes('.lm-dup-page-title'), 'responsive-upgrades.css must hide all duplicate page titles on mobile');
     assert(respCss.includes('.bnav-item.active .bnav-icon'), 'responsive-upgrades.css must render Material 3 active capsule pill on #bottomNav');
+
+    // Verify 5-Zone Dashboard Restructure & Bug Fixes
+    assert(html.includes('id="dashHeroLabelText"') && html.includes('id="dashHeroSafeSpendPill"') && html.includes('id="dashPeriodBar"'), 'Dashboard must place Hero first with safe-spend pill and contextual period bar');
+    assert(html.includes('dash-forecast-strip') && html.includes('openDashboardCustomizer()'), 'Dashboard must render compact forecast strip and customize footer');
+    const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
+    assert(commonCode.includes("document.getElementById('dashHeroLabelText')"), 'renderHeroCard must update #dashHeroLabelText without erasing privacy toggle');
+    const dashUpCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/DashboardUpgrade.js'), 'utf8');
+    assert(dashUpCode.includes("'dashPeriodBar'"), 'DashboardUpgrade view filter must manage #dashPeriodBar visibility');
   });
 
   suite.summary();
