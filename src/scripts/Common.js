@@ -2199,7 +2199,11 @@ function _localDateISO(d) {
 
 function renderCashflow(){
   if (typeof Chart === 'undefined') return;
-  const mode = state.cashflowMode || 'balance';
+  const mode = state.cashflowMode || 'inout';
+  const btnBal = document.getElementById('btnCfBalance');
+  const btnInOut = document.getElementById('btnCfInOut');
+  if (btnBal) btnBal.classList.toggle('active', mode === 'balance');
+  if (btnInOut) btnInOut.classList.toggle('active', mode === 'inout');
   const ctx = document.getElementById('cashflowChart')?.getContext('2d');
   if (!ctx) return;
 
@@ -7991,6 +7995,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function renderBudgetOverview() {
   const wrap = document.getElementById('budgetOverview');
+  if (!wrap) return;
   const month = new Date().toISOString().slice(0,7);
   const monthBudgets = state.budgets.filter(b=>b.month===month);
   if (!monthBudgets.length) {
@@ -8347,38 +8352,28 @@ function renderHealthScore() {
   const fmt = (n) => typeof fmtINR === 'function' ? fmtINR(n) : ('₹' + Math.round(n).toLocaleString('en-IN'));
 
   wrap.innerHTML = `
-    <div class="chart-card" style="padding:20px;">
-      <div class="chart-card-title" style="margin-bottom:16px;">
-        <span style="color:var(--teal)">●</span> Financial Health Score
-        <span style="font-size:11px;color:var(--text-3);margin-left:auto;">savings · debt · emergency · budgets</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;">
-
-        <div style="position:relative;width:130px;height:130px;flex-shrink:0;">
-          <svg width="130" height="130" style="transform:rotate(-90deg);">
-            <circle cx="65" cy="65" r="${R}" fill="none" stroke="var(--bg3)" stroke-width="10"/>
-            <circle cx="65" cy="65" r="${R}" fill="none" stroke="${h.color}" stroke-width="10"
-              stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
-              stroke-linecap="round" style="transition:stroke-dashoffset 1s ease; filter:drop-shadow(0 0 6px ${h.color});"/>
-          </svg>
-          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-            <div style="font-family:var(--font-m);font-size:30px;font-weight:700;color:${h.color};">${h.score}</div>
-            <div style="font-size:11px;color:var(--text-3);font-weight:600;">${h.grade}</div>
-          </div>
+    <div class="lm-health-inner">
+      <div class="lm-health-ring-box">
+        <svg width="116" height="116" style="transform:rotate(-90deg);">
+          <circle cx="58" cy="58" r="${R}" fill="none" stroke="var(--bg3)" stroke-width="10"/>
+          <circle cx="58" cy="58" r="${R}" fill="none" stroke="${h.color}" stroke-width="10"
+            stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
+            stroke-linecap="round" style="transition:stroke-dashoffset 0.9s ease;"/>
+        </svg>
+        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+          <div class="tabular-nums" style="font-size:25px;font-weight:800;color:${h.color};line-height:1;">${h.score}</div>
+          <div style="font-size:10.5px;color:var(--text-3);font-weight:600;margin-top:2px;">${h.grade}</div>
         </div>
-
-        <div style="flex:1;min-width:180px;">
-          ${_healthBar('Savings Rate', h.savingsPts, 30, h.savingsRate + '%')}
-          ${_healthBar('Debt-to-Income', h.debtPts, 25, h.totalDebt > 0 ? (h.dtiPct > 0 ? h.dtiPct + '% DTI' : fmt(h.totalDebt) + ' debt') : 'Debt-free')}
-          ${_healthBar('Emergency Fund', h.emergencyPts, 25, h.totalSavings > 0 ? (h.monthsCovered > 0 ? h.monthsCovered.toFixed(1) + ' mo runway' : fmt(h.totalSavings) + ' saved') : 'No buffer')}
-          ${_healthBar('Budget Adherence', h.budgetPts, 20, h.budgetStatus || (h.budgetPts >= 16 ? 'On Track' : h.budgetPts >= 10 ? 'Moderate' : 'Over Budget'))}
-        </div>
-
       </div>
-      <div style="margin-top:14px;padding:9px 12px;background:rgba(0,0,0,0.22);border:1px solid var(--border);border-radius:10px;font-size:11.5px;color:var(--text-2);display:flex;align-items:center;gap:6px;">
-        <span>${tipText}</span>
+
+      <div style="flex:1;min-width:170px;">
+        ${_healthBar('Savings Rate', h.savingsPts, 30, h.savingsRate + '%')}
+        ${_healthBar('Debt Ratio', h.debtPts, 25, h.totalDebt > 0 ? (h.dtiPct > 0 ? h.dtiPct + '% DTI' : fmt(h.totalDebt) + ' debt') : 'Debt-free')}
+        ${_healthBar('Runway', h.emergencyPts, 25, h.totalSavings > 0 ? (h.monthsCovered > 0 ? h.monthsCovered.toFixed(1) + ' mo' : fmt(h.totalSavings)) : 'No buffer')}
+        ${_healthBar('Budgets', h.budgetPts, 20, h.budgetStatus || (h.budgetPts >= 16 ? 'On Track' : h.budgetPts >= 10 ? 'Moderate' : 'Over Budget'))}
       </div>
-    </div>`;
+    </div>
+    <div class="lm-health-tip">${tipText}</div>`;
 }
 
 function _healthBar(label, pts, max, detail) {

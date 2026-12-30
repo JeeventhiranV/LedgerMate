@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="google" content="notranslate">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://content.googleapis.com;">
 <title>LedgerMate - Personal Finance</title>
 <!-- Last-page resume: redirect before any CSS/JS loads so there is no flash -->
@@ -118,7 +119,7 @@
       </div>
     </div>
     <div class="lm-loader-brand">
-      <div class="lm-loader-title">Ledger<span class="lm-loader-title-mate">Mate</span></div>
+      <div class="lm-loader-title notranslate" translate="no">Ledger<span class="lm-loader-title-mate">Mate</span></div>
       <div class="lm-loader-pill">
         <span class="lm-loader-pill-dot"></span>
         <span>Secure Financial Intelligence Vault</span>
@@ -172,7 +173,7 @@
     <!-- Header -->
     <div class="login-header">
       <div class="login-logo-wrap" data-lm-icon="brand" data-size="34"></div>
-      <div class="login-app-name">Ledger<em>Mate</em></div>
+      <div class="login-app-name notranslate" translate="no">Ledger<em>Mate</em></div>
       <div class="login-tagline">Personal Finance · Cloud Sync</div>
     </div>
 
@@ -221,7 +222,7 @@
       <div class="sidebar-logo-icon" data-lm-icon="brand" data-size="24"></div>
       <div style="flex: 1; min-width: 0;">
         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0;">
-          <div class="sidebar-logo-text">LedgerMate</div>
+          <div class="sidebar-logo-text notranslate" translate="no">LedgerMate</div>
           <span id="sidebarAppVersion" class="sidebar-version-badge" title="App Version · Tap to check for updates" onclick="event.stopPropagation(); window.LM_AppUpdateService ? window.LM_AppUpdateService.checkForUpdates(true) : null">v1.0.0</span>
         </div>
         <div class="sidebar-logo-sub" id="sidebarUserName">Loading…</div>
@@ -566,7 +567,7 @@
       <div class="topbar-brand-wrap">
         <div class="topbar-brand-title">
           <span class="topbar-brand-icon" data-lm-icon="brand" data-size="22"></span>
-          <span class="topbar-brand-name">Ledger<em>Mate</em></span>
+          <span class="topbar-brand-name notranslate" translate="no">Ledger<em>Mate</em></span>
           <div class="lm-mobile-title-stack">
             <span class="lm-mobile-top-title" id="lmMobileTopTitle">Home</span>
             <span class="lm-mobile-top-sub" id="lmMobileTopSub"></span>
@@ -677,14 +678,14 @@
     <!-- PAGE CONTENT -->
     <div id="pageContent">
 
-      <!-- ─── DASHBOARD PAGE (CLEAN-SLATE 5-BLOCK HOME) ─────── -->
+      <!-- ─── DASHBOARD PAGE (FLAGSHIP 7-CARD ANDROID HOME + CHARTS HUB) ─────── -->
       <div id="page-dashboard" class="active-page lm-home-redesign">
 
         <!-- First-Time Empty Workspace Guide (auto-hidden once populated) -->
         <div id="dashOnboardingWrap" class="fade-up fade-up-1" style="display:none; margin-bottom:14px;"></div>
 
         <div class="lm-home-layout">
-          <!-- BLOCK 1: CLEAN BALANCE CARD + 4 QUICK ACTIONS -->
+          <!-- CARD 1: HERO BALANCE + 14-DAY SPARKLINE + 2x4 APP LAUNCH DOCK -->
           <section class="lm-bal-card lm-area-balance fade-up fade-up-1" id="dashHeroCard" aria-label="Balance Overview">
             <div class="lm-bal-top">
               <div class="lm-bal-mode-pills" id="dashHeroModeToggle" role="tablist" aria-label="Balance view">
@@ -697,17 +698,28 @@
               </button>
             </div>
 
-            <div class="lm-bal-label" id="dashHeroLabel">
-              <span id="dashHeroLabelText">SPENDABLE CASH</span>
+            <div class="lm-bal-main-row">
+              <div class="lm-bal-main-left">
+                <div class="lm-bal-label" id="dashHeroLabel">
+                  <span id="dashHeroLabelText">SPENDABLE CASH</span>
+                </div>
+                <div class="lm-bal-val kpi-value acc-bal tabular-nums" id="dashHeroValue" data-amount="0" onclick="window.LM_togglePrivacyMode?.()" title="Tap to hide or show balance">
+                  ₹0
+                </div>
+                <div class="lm-bal-meta-row">
+                  <div class="lm-bal-meta" id="dashHeroSub">Across accounts</div>
+                  <span id="dashHeroGrowthPill"></span>
+                </div>
+              </div>
+              <div class="lm-hero-spark-box" aria-hidden="true">
+                <canvas id="dashHeroSparklineCanvas"></canvas>
+              </div>
             </div>
-            <div class="lm-bal-val kpi-value acc-bal tabular-nums" id="dashHeroValue" data-amount="0" onclick="window.LM_togglePrivacyMode?.()" title="Tap to hide or show balance">
-              ₹0
-            </div>
-            <div class="lm-bal-meta" id="dashHeroSub">Across accounts</div>
+
             <div class="lm-bal-safe-row tabular-nums" id="dashHeroSafeSpendPill"></div>
 
-            <!-- 4 Clean Thumb-Reach Primary Actions -->
-            <div class="lm-home-actions" id="dashQuickActionsWrap">
+            <!-- 2x4 Thumb-Friendly Quick Actions & App Launch Dock -->
+            <div class="lm-home-actions lm-home-actions-8" id="dashQuickActionsWrap">
               <button type="button" class="lm-qa-item is-expense" onclick="openAddTransactionModal({type:'out'})" title="Add Expense">
                 <span class="lm-qa-circle" data-lm-icon="arrow-up-right" data-size="18"></span>
                 <span class="lm-qa-lbl">Expense</span>
@@ -724,17 +736,36 @@
                 <span class="lm-qa-circle" data-lm-icon="scan" data-size="18"></span>
                 <span class="lm-qa-lbl">Scan Bill</span>
               </button>
+              <button type="button" class="lm-qa-item is-cards" onclick="showPage('credit-cards')" title="Credit Cards &amp; Bills">
+                <span class="lm-qa-circle" data-lm-icon="credit-card" data-size="18"></span>
+                <span class="lm-qa-lbl">Cards</span>
+              </button>
+              <button type="button" class="lm-qa-item is-wealth" onclick="showPage('wealth')" title="Wealth &amp; Portfolio">
+                <span class="lm-qa-circle" data-lm-icon="trending-up" data-size="18"></span>
+                <span class="lm-qa-lbl">Wealth</span>
+              </button>
+              <button type="button" class="lm-qa-item is-trips" onclick="showPage('trips')" title="Trip Planner &amp; Splits">
+                <span class="lm-qa-circle" data-lm-icon="plane" data-size="18"></span>
+                <span class="lm-qa-lbl">Trips</span>
+              </button>
+              <button type="button" class="lm-qa-item is-apps" onclick="showPage('modules')" title="All Apps &amp; Tools">
+                <span class="lm-qa-circle" data-lm-icon="sparkles" data-size="18"></span>
+                <span class="lm-qa-lbl">All Apps</span>
+              </button>
             </div>
           </section>
 
-          <!-- BLOCK 2: NEEDS ATTENTION CAROUSEL -->
-          <section class="lm-home-attention lm-area-attention fade-up fade-up-1" id="dashAttentionWrap" aria-label="Needs Attention"></section>
+          <!-- CARD 2: NEEDS ATTENTION CAROUSEL + CREDIT CARD UTILIZATION PULSE -->
+          <section class="lm-home-attention lm-area-attention fade-up fade-up-1" id="dashAttentionSection" aria-label="Needs Attention and Card Pulse">
+            <div id="dashAttentionWrap"></div>
+            <div id="dashCardPulseWrap"></div>
+          </section>
 
-          <!-- BLOCK 3: MONTHLY MONEY FLOW + TOP SPENDING -->
-          <section class="lm-home-card lm-flow-card lm-area-flow fade-up fade-up-2" id="dashFlowCard" aria-label="Monthly Money Flow">
+          <!-- CARD 3: MONEY FLOW + INTERACTIVE 3-TAB CHARTS HUB -->
+          <section class="lm-home-card lm-flow-card lm-area-flow fade-up fade-up-2" id="dashFlowCard" aria-label="Money Flow and Interactive Charts">
             <div class="lm-flow-head">
               <div>
-                <h2 class="lm-home-sec-title">Money Flow</h2>
+                <h2 class="lm-home-sec-title">Money Flow &amp; Analytics</h2>
                 <div class="lm-flow-sub" id="dashFlowPeriodLabel">Last 30 days</div>
               </div>
               <div class="range-pills lm-flow-period-pills" id="rangePillsNew">
@@ -754,6 +785,45 @@
               <div class="lm-skeleton lm-skel-card" style="height:74px;"></div>
             </div>
 
+            <!-- Interactive 3-Tab Chart Hub Switcher -->
+            <div class="lm-chart-tabs" role="tablist" aria-label="Dashboard chart views">
+              <button type="button" class="lm-chart-tab-btn active" data-chart-tab="cashflow" role="tab" aria-selected="true" onclick="window.LM_DashboardUpgrade?.switchDashChartTab('cashflow')">Cashflow</button>
+              <button type="button" class="lm-chart-tab-btn" data-chart-tab="ring" role="tab" aria-selected="false" onclick="window.LM_DashboardUpgrade?.switchDashChartTab('ring')">Spending Ring</button>
+              <button type="button" class="lm-chart-tab-btn" data-chart-tab="trend" role="tab" aria-selected="false" onclick="window.LM_DashboardUpgrade?.switchDashChartTab('trend')">6-Mo Trend</button>
+            </div>
+
+            <div id="dashChartPanelCashflow" class="lm-chart-panel">
+              <div class="lm-chart-panel-bar">
+                <span class="lm-chart-panel-hint">Daily income vs spending</span>
+                <div class="lm-mini-toggle">
+                  <button type="button" class="active" id="btnCfInOut" onclick="window.LM_setCashflowMode?.('inout')">In / Out</button>
+                  <button type="button" id="btnCfBalance" onclick="window.LM_setCashflowMode?.('balance')">Net Line</button>
+                </div>
+              </div>
+              <div class="lm-chart-canvas-wrap">
+                <canvas id="cashflowChart"></canvas>
+              </div>
+            </div>
+
+            <div id="dashChartPanelRing" class="lm-chart-panel" style="display:none;">
+              <div class="lm-doughnut-box">
+                <canvas id="categoryDoughnut"></canvas>
+                <div class="doughnut-center" aria-hidden="true">
+                  <div class="doughnut-center-val tabular-nums" id="doughnutCenterVal">₹0</div>
+                  <div class="doughnut-center-lbl" id="doughnutCenterLbl">Spent</div>
+                </div>
+              </div>
+            </div>
+
+            <div id="dashChartPanelTrend" class="lm-chart-panel" style="display:none;">
+              <div class="lm-chart-panel-bar">
+                <span class="lm-chart-panel-hint">6-month income vs spending comparison</span>
+              </div>
+              <div class="lm-chart-canvas-wrap">
+                <canvas id="dashMonthlyTrendChart"></canvas>
+              </div>
+            </div>
+
             <div class="lm-flow-cats-wrap">
               <div class="lm-flow-cats-head">
                 <span>Top Spending Categories</span>
@@ -763,7 +833,33 @@
             </div>
           </section>
 
-          <!-- BLOCK 4: YOUR ACCOUNTS (HORIZONTAL SWIPE WALLETS) -->
+          <!-- CARD 4: FINANCIAL HEALTH SCORE + TABBED BUDGETS & SAVINGS GOALS -->
+          <section class="lm-home-card lm-health-card lm-area-health fade-up fade-up-2" id="dashHealthGoalsCard" aria-label="Financial Health, Budgets and Goals">
+            <div class="lm-home-sec-head">
+              <h2 class="lm-home-sec-title">Health &amp; Trackers</h2>
+              <button type="button" class="lm-home-text-btn" onclick="openModal('budgetModal')">Manage Budgets →</button>
+            </div>
+
+            <div id="healthScoreWidget"></div>
+
+            <div class="lm-tracker-box">
+              <div class="lm-tracker-head">
+                <div class="lm-tracker-tabs" role="tablist" aria-label="Budget and Goals Trackers">
+                  <button type="button" class="lm-tracker-tab-btn active" data-tracker-tab="budgets" role="tab" aria-selected="true" onclick="window.LM_DashboardUpgrade?.switchHealthGoalTab('budgets')">Budgets</button>
+                  <button type="button" class="lm-tracker-tab-btn" data-tracker-tab="goals" role="tab" aria-selected="false" onclick="window.LM_DashboardUpgrade?.switchHealthGoalTab('goals')">Savings Goals</button>
+                </div>
+                <button type="button" class="lm-home-text-btn" onclick="showPage('savings-goals')">All Goals →</button>
+              </div>
+              <div id="dashTrackerPanelBudgets">
+                <div id="budgetOverview"></div>
+              </div>
+              <div id="dashTrackerPanelGoals" style="display:none;">
+                <div id="dashSavingsGoalsList"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- CARD 5: YOUR ACCOUNTS (HORIZONTAL SWIPE WALLETS) -->
           <section class="lm-home-card lm-wallets-card lm-area-wallets fade-up fade-up-2" id="dashAccountSummariesSection" aria-label="Your Accounts">
             <div class="lm-home-sec-head">
               <h2 class="lm-home-sec-title">Your Accounts</h2>
@@ -772,7 +868,10 @@
             <div id="accountSummaries" class="lm-wallets-rail"></div>
           </section>
 
-          <!-- BLOCK 5: RECENT ACTIVITY (MAX 5 ROWS) -->
+          <!-- CARD 6: PORTFOLIO ASSET MIX & LOANS SNAPSHOT -->
+          <section class="lm-home-snapshot lm-area-snapshot fade-up fade-up-3" id="dashWealthLoanSnapshot" aria-label="Wealth and Loans Summary"></section>
+
+          <!-- CARD 7: RECENT ACTIVITY (MAX 5 ROWS) -->
           <section class="lm-home-card lm-activity-card lm-area-activity fade-up fade-up-3" id="dashRecentActivitySection" aria-label="Recent Activity">
             <div class="lm-home-sec-head">
               <h2 class="lm-home-sec-title">Recent Activity</h2>
@@ -781,8 +880,15 @@
             <div id="dashRecentActivityList" class="lm-activity-list"></div>
           </section>
 
-          <!-- COMPACT PORTFOLIO & DEBT SNAPSHOT -->
-          <section class="lm-home-snapshot lm-area-snapshot fade-up fade-up-3" id="dashWealthLoanSnapshot" aria-label="Wealth and Loans Summary"></section>
+          <!-- ECOSYSTEM QUICK PILLS -->
+          <nav class="lm-eco-footer lm-area-footer fade-up fade-up-3" aria-label="Quick Modules">
+            <button type="button" class="lm-eco-pill" onclick="showPage('subscriptions')">🔁 Recurring</button>
+            <button type="button" class="lm-eco-pill" onclick="showPage('vehicles')">🚗 Vehicles</button>
+            <button type="button" class="lm-eco-pill" onclick="showPage('loans')">🏦 Loans</button>
+            <button type="button" class="lm-eco-pill" onclick="showPage('tax-planner')">🧾 Tax Planner</button>
+            <button type="button" class="lm-eco-pill" onclick="showPage('essentials')">📌 Essentials</button>
+            <button type="button" class="lm-eco-pill" onclick="showPage('modules')">✨ All Modules →</button>
+          </nav>
         </div>
 
       </div><!-- /dashboard -->

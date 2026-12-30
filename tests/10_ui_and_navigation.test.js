@@ -176,14 +176,15 @@ require(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'));
     assert(respCss.includes('#page-savings-goals > .fade-up-1') && respCss.includes('.lm-dup-page-title'), 'responsive-upgrades.css must hide all duplicate page titles on mobile');
     assert(respCss.includes('.bnav-item.active .bnav-icon'), 'responsive-upgrades.css must render Material 3 active capsule pill on #bottomNav');
 
-    // Verify Clean-Slate 5-Block Dashboard Architecture
-    assert(html.includes('lm-home-redesign') && html.includes('lm-bal-card') && html.includes('dashAttentionWrap'), 'Dashboard must render clean-slate Balance Card and Needs Attention rail');
-    assert(html.includes('dashFlowCard') && html.includes('lm-wallets-rail') && html.includes('dashWealthLoanSnapshot'), 'Dashboard must render Money Flow, horizontal Account Wallets & Wealth/Loans snapshot');
-    assert(html.includes('id="dashHeroLabelText"') && html.includes('id="dashHeroSafeSpendPill"'), 'Balance card must include #dashHeroLabelText and #dashHeroSafeSpendPill');
+    // Verify Flagship 7-Card Dashboard & Interactive Charts Hub
+    assert(html.includes('lm-home-redesign') && html.includes('lm-bal-card') && html.includes('dashAttentionWrap'), 'Dashboard must render Balance Card and Needs Attention rail');
+    assert(html.includes('dashFlowCard') && html.includes('dashMonthlyTrendChart') && html.includes('categoryDoughnut') && html.includes('cashflowChart'), 'Dashboard must provide Interactive Charts Hub with Cashflow, Spending Ring & 6-Mo Trend');
+    assert(html.includes('dashHealthGoalsCard') && html.includes('dashSavingsGoalsList') && html.includes('dashWealthLoanSnapshot'), 'Dashboard must render Financial Health, Budgets/Goals & Asset Mix snapshot');
+    assert(html.includes('translate="no"') && html.includes('notranslate'), 'Brand splash and headers must prevent auto-translation corruption');
     const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
     assert(commonCode.includes("document.getElementById('dashHeroLabelText')") && commonCode.includes('dashFlowBars'), 'Common.js must update #dashHeroLabelText and populate #dashFlowBars');
     const dashUpCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/DashboardUpgrade.js'), 'utf8');
-    assert(dashUpCode.includes('renderAttentionRail') && dashUpCode.includes('renderWealthLoanSnapshot'), 'DashboardUpgrade must drive Needs Attention carousel and Wealth/Loans snapshot');
+    assert(dashUpCode.includes('switchDashChartTab') && dashUpCode.includes('renderHomeTrendChart') && dashUpCode.includes('renderCardPulse'), 'DashboardUpgrade must drive segmented chart hub, 6-mo trend & credit card pulse');
   });
 
   suite.summary();

@@ -417,16 +417,17 @@
 .lm-loader-title {
   font-size: 24px;
   font-weight: 800;
-  letter-spacing: -0.5px;
+  letter-spacing: 0;
   color: #ffffff;
   margin-bottom: 6px;
-  font-family: var(--font-h, sans-serif);
+  font-family: var(--font-h, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
 }
 
 .lm-loader-title .lm-loader-title-mate {
-  background: linear-gradient(135deg, #00d4b4, #7c3aed);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--teal, #00d4b4);
+  background: none;
+  -webkit-background-clip: initial;
+  -webkit-text-fill-color: initial;
 }
 
 [data-theme="light"] .lm-loader-title {
