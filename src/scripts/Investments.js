@@ -388,7 +388,7 @@
 
           <!-- ─── Header ─── -->
           <div class="inv-header">
-            <div class="inv-title-area">
+            <div class="inv-title-area lm-dup-page-title">
               <h1><span>📊</span> Investment Portfolio &amp; Wealth Engine</h1>
               <p>Track Mutual Funds, FDs, RDs, Gold, PPF &amp; Compound Wealth Projections</p>
             </div>

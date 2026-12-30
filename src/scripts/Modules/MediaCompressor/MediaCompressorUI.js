@@ -119,7 +119,7 @@
       <div class="mc-wrapper">
         <!-- Header -->
         <div class="mc-header">
-          <div class="mc-header-left">
+          <div class="mc-header-left lm-dup-page-title">
             <div class="mc-header-icon">🗜️</div>
             <div>
               <h1 class="mc-title">Media Compressor</h1>

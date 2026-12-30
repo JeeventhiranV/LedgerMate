@@ -138,11 +138,19 @@
     var isTotalPlPositive = summary.totalPortfolioPL >= 0;
     var isDayChangePositive = summary.todayChangeAmount >= 0;
 
+    if (window._currentActivePage === 'stocks' && typeof window.LM_setMobileTopbarContext === 'function') {
+      window.LM_setMobileTopbarContext({
+        title: (portfolio && portfolio.name) ? portfolio.name : 'Stock Portfolio',
+        sub: marketStatus && marketStatus.status ? 'NSE ' + marketStatus.status : '',
+        subpage: true
+      });
+    }
+
     var html = `
       <div class="stocks-container fade-in">
         <!-- ── Header Banner ── -->
         <div class="stocks-header">
-          <div class="stocks-header-title-group">
+          <div class="stocks-header-title-group lm-dup-page-title">
             <h1>
               <span>📈 Indian Stock Portfolio</span>
               <span class="market-badge ${marketStatus.isOpen ? 'live' : 'closed'}">

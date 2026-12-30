@@ -297,7 +297,7 @@ function showEssentialsPage() {
 
   page.innerHTML = `
     <div class="page-header fade-up fade-up-1">
-      <div>
+      <div class="page-header-left lm-dup-page-title">
         <div class="page-greeting">Your financial health check</div>
         <h1 class="page-title">Essentials <em>&amp; Goals</em></h1>
       </div>

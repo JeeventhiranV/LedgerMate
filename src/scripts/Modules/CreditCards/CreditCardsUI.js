@@ -180,7 +180,7 @@
 
           <!-- ─── Header ─── -->
           <div class="cc-header">
-            <div class="cc-title-area">
+            <div class="cc-title-area lm-dup-page-title">
               <h1><span>💳</span> Credit Cards &amp; Dues</h1>
               <p>Real-time billing cycles, 50-day interest-free grace periods, smart perks &amp; reminders</p>
             </div>

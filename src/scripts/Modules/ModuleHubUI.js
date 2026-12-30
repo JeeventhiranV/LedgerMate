@@ -1363,7 +1363,7 @@
           <div class="mod-hero-card">
             <div class="mod-hero-glow" aria-hidden="true"></div>
             <div class="mod-hub-header">
-              <div class="mod-hub-header-left">
+              <div class="mod-hub-header-left lm-dup-page-title">
                 <div class="mod-hub-avatar">` + _hubIcon('modules', '⊞', { size: 24 }) + `</div>
                 <div>
                   <div class="mod-hero-eyebrow">

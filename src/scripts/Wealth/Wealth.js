@@ -577,7 +577,7 @@ function showWealthPage() {
 
   page.innerHTML = `
     <div class="page-header fade-up fade-up-1">
-      <div class="page-header-left">
+      <div class="page-header-left lm-dup-page-title">
         <div class="page-greeting">Track your portfolio</div>
         <h1 class="page-title">Wealth <em>Manager</em></h1>
       </div>

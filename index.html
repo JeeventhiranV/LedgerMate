@@ -560,11 +560,17 @@
     <!-- TOPBAR -->
     <header id="topbar">
       <button id="menuBtn" onclick="toggleSidebar()" aria-label="Toggle menu"><span data-lm-icon="menu" data-size="18"></span></button>
+      <button id="mobileBackBtn" type="button" class="lm-mobile-back-btn" onclick="window.LM_handleMobileTopBack?.()" aria-label="Back" style="display:none;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+      </button>
       <div class="topbar-brand-wrap">
         <div class="topbar-brand-title">
           <span class="topbar-brand-icon" data-lm-icon="brand" data-size="22"></span>
           <span class="topbar-brand-name">Ledger<em>Mate</em></span>
-          <span class="lm-mobile-top-title" id="lmMobileTopTitle">Home</span>
+          <div class="lm-mobile-title-stack">
+            <span class="lm-mobile-top-title" id="lmMobileTopTitle">Home</span>
+            <span class="lm-mobile-top-sub" id="lmMobileTopSub"></span>
+          </div>
         </div>
         <div class="topbar-status-pill">
           <span class="topbar-status-dot"></span>
@@ -644,6 +650,9 @@
               <span class="lm-ico-badge lm-ico-sm" data-lm-icon="download" data-size="13"></span><span>Install App</span>
             </button>
             <div class="topbar-user-menu-divider"></div>
+            <button class="topbar-user-menu-item" onclick="window.location.href='./study/index.html'">
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="book" data-size="13"></span><span>Study Hub &amp; Learning</span>
+            </button>
             <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); window.LM_HelpModal?.openFAQ()">
               <span class="lm-ico-badge lm-ico-sm" data-lm-icon="help-circle" data-size="13"></span><span>Knowledge Base &amp; FAQ</span>
             </button>
@@ -1242,11 +1251,11 @@
       <!-- ─── TRANSACTIONS PAGE ───────────────────────── -->
         <div id="page-transactions" style="display:none;">
           <div class="fade-up fade-up-1 page-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
-            <div>
+            <div class="page-header-left">
               <div class="page-greeting">Smart Financial Tracking</div>
               <h1 class="page-title">Master Transactions Ledger</h1>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="lm-tx-page-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button type="button" class="lm-btn lm-btn-primary" onclick="openAddTransactionModal()">+ Add Transaction</button>
               <button type="button" class="lm-btn lm-btn-secondary" onclick="window.LM_StatementParser && window.LM_StatementParser.openFilePicker()" title="Upload monthly PDF, Word (.docx), Excel (.xlsx), or CSV statement">📄 Import Statement</button>
               <button type="button" class="lm-btn lm-btn-secondary" onclick="window.exportTransactionsCSV && window.exportTransactionsCSV()" title="Export filtered or full transactions to CSV">📥 Export CSV</button>
@@ -1362,7 +1371,7 @@
 <!-- ─── LOANS PAGE ───────────────────────── -->
         <div id="page-loans" style="display:none;">
          <div class="fade-up fade-up-5">
-          <div>
+          <div class="lm-dup-page-title">
       <div class="page-greeting">Track bank EMIs &amp; personal borrowing</div>
       <h1 class="page-title">Loans &amp; EMIs</h1>
          </div> 
@@ -1811,27 +1820,50 @@ function showPage(page, skipHistory) {
   }
   const _mobileTitles = {
     dashboard: 'Home',
-    transactions: 'Ledger',
+    transactions: 'Activity',
     modules: 'Modules',
     loans: 'Loans & EMIs',
     trips: 'Trips & Splits',
     'credit-cards': 'Credit Cards',
     budgets: 'Budgets',
     subscriptions: 'Subscriptions',
-    stocks: 'Stocks',
-    wealth: 'Wealth & Assets',
-    gold: 'Gold & Silver',
-    goals: 'Goals',
+    stocks: 'Stock Portfolio',
+    wealth: 'Wealth Manager',
+    essentials: 'Essentials & Goals',
+    investments: 'Investments',
+    vehicles: 'Vehicle Garage',
+    business: 'Business Hub',
+    'media-compressor': 'Media Compressor',
+    gold: 'Gold Rates',
+    goals: 'Savings Goals',
+    'savings-goals': 'Savings Goals',
+    'wealth-goals': 'Wealth & Goals',
+    'tax-planner': 'Tax Planner',
+    'fy-summary': 'FY Summary',
+    'spending-heatmap': 'Spending Heatmap',
+    'views-browser': 'Study Materials',
+    'cash-flow-calendar': 'Cash Flow',
+    'debt-payoff': 'Debt Payoff',
+    templates: 'Templates',
+    'month-comparison': 'Month Compare',
+    'emergency-fund': 'Emergency Fund',
     analytics: 'Analytics',
     alerts: 'Alerts',
     accounts: 'Accounts',
     settings: 'Settings',
     reminders: 'Reminders'
   };
-  const _topTitleEl = document.getElementById('lmMobileTopTitle');
-  if (_topTitleEl) {
-    _topTitleEl.textContent = _mobileTitles[page] || String(page || 'Home').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const _topLevelTabs = { dashboard: true, transactions: true, modules: true, loans: true };
+  let _defaultSub = '';
+  if (page === 'dashboard') {
+    const greetEl = document.getElementById('greeting');
+    _defaultSub = (greetEl && greetEl.textContent) ? greetEl.textContent.trim() : '';
   }
+  window.LM_setMobileTopbarContext?.({
+    title: _mobileTitles[page] || String(page || 'Home').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+    sub: _defaultSub,
+    subpage: !_topLevelTabs[page]
+  });
   try { window.LM_Haptic?.selection?.(); } catch (_) {}
 
   // 2. Sidebar active
@@ -1844,7 +1876,7 @@ function showPage(page, skipHistory) {
   }
 
   // 3. Bottom nav active (Unified mobile navigation)
-  const mainPages = ['dashboard', 'transactions', 'modules', 'loans', 'stocks', 'gold'];
+  const mainPages = ['dashboard', 'transactions', 'modules', 'loans'];
   document.querySelectorAll('.bnav-item').forEach(i => i.classList.remove('active'));
   if (mainPages.includes(page)) {
     const bnav = document.getElementById('bnav-' + page);
@@ -2584,6 +2616,29 @@ function setGreeting() {
     try { window.AndroidBridge?.notifyAppReady?.(); } catch (e) {}
   };
 
+  window.LM_setMobileTopbarContext = function (opts) {
+    if (!opts) return;
+    const titleEl = document.getElementById('lmMobileTopTitle');
+    const subEl = document.getElementById('lmMobileTopSub');
+    if (titleEl && typeof opts.title === 'string') titleEl.textContent = opts.title;
+    if (subEl && typeof opts.sub === 'string') subEl.textContent = opts.sub;
+    if (typeof opts.subpage === 'boolean' && document.body) {
+      document.body.classList.toggle('lm-subpage-active', opts.subpage);
+      document.body.classList.toggle('lm-home-active', !opts.subpage && window._currentActivePage === 'dashboard');
+    }
+  };
+
+  window.LM_handleMobileTopBack = function () {
+    try { window.LM_Haptic?.selection?.(); } catch (_) {}
+    if (window._currentActivePage === 'trips' && document.querySelector('#page-trips .tp-workspace-header')) {
+      if (window.LM_TripUI && typeof window.LM_TripUI.renderDirectory === 'function') {
+        window.LM_TripUI.renderDirectory();
+        return 'handled';
+      }
+    }
+    return window.LM_handleAndroidBack ? window.LM_handleAndroidBack() : 'exit';
+  };
+
   /* ── Native Android Hardware Back Stack Handler ─────────────────── */
   window.LM_handleAndroidBack = function () {
     try {
@@ -2606,6 +2661,10 @@ function setGreeting() {
         if (closeBtn) { closeBtn.click(); return 'handled'; }
         openModal.classList.remove('show', 'open');
         if (openModal.style && openModal.style.display === 'flex') openModal.style.display = 'none';
+        return 'handled';
+      }
+      if (window._currentActivePage === 'trips' && document.querySelector('#page-trips .tp-workspace-header') && window.LM_TripUI?.renderDirectory) {
+        window.LM_TripUI.renderDirectory();
         return 'handled';
       }
       if (Array.isArray(_lmRouteStack) && _lmRouteStack.length > 1) {

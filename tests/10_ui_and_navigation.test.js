@@ -145,5 +145,37 @@ require(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'));
     assert(!document.getElementById('adminPanelOverlay'), 'Overlay must be removed upon close');
   });
 
+  // ── Native Android Top App Bar & Duplicate Title Suppression ───────────
+  await suite.it('Android App Bar & Zero-Duplication Headers: Topbar back routing, module tagging & M3 nav CSS', () => {
+    const html = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
+    assert(html.includes('id="mobileBackBtn"'), 'Topbar must include #mobileBackBtn for child page navigation');
+    assert(html.includes('id="lmMobileTopSub"'), 'Topbar must include #lmMobileTopSub for contextual subtitles');
+    assert(html.includes('LM_setMobileTopbarContext') && html.includes('LM_handleMobileTopBack'), 'index.html must expose Android topbar context & back helpers');
+
+    const moduleFiles = [
+      'src/scripts/Modules/CreditCards/CreditCardsUI.js',
+      'src/scripts/Modules/Stocks/StockPortfolioUI.js',
+      'src/scripts/Investments.js',
+      'src/scripts/Modules/Vehicles/VehicleUI.js',
+      'src/scripts/Modules/MediaCompressor/MediaCompressorUI.js',
+      'src/scripts/Modules/ModuleHubUI.js',
+      'src/scripts/Wealth/Wealth.js',
+      'src/scripts/Wealth/Essentials.js',
+      'src/scripts/Modules/Trips/TripUI.js'
+    ];
+    moduleFiles.forEach(rel => {
+      const code = fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
+      assert(code.includes('lm-dup-page-title'), `${rel} must mark duplicate module title blocks for mobile suppression`);
+    });
+
+    const tripCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Modules/Trips/TripUI.js'), 'utf8');
+    assert(tripCode.includes('lm-desktop-only-back') && tripCode.includes('LM_setMobileTopbarContext'), 'TripUI must sync active trip title to Android topbar and avoid duplicate mobile back button');
+
+    const respCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/responsive-upgrades.css'), 'utf8');
+    assert(respCss.includes('body.lm-subpage-active #mobileBackBtn'), 'responsive-upgrades.css must reveal #mobileBackBtn on subpages');
+    assert(respCss.includes('#page-savings-goals > .fade-up-1') && respCss.includes('.lm-dup-page-title'), 'responsive-upgrades.css must hide all duplicate page titles on mobile');
+    assert(respCss.includes('.bnav-item.active .bnav-icon'), 'responsive-upgrades.css must render Material 3 active capsule pill on #bottomNav');
+  });
+
   suite.summary();
 })();

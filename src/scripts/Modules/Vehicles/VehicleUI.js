@@ -108,8 +108,8 @@
       var html = `
         <div class="vehicles-dashboard-container" style="max-width:1120px;margin:0 auto;padding:16px 14px 40px;">
           <!-- ── GARAGE SWITCHER & HEADER ── -->
-          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
-            <div>
+          <div class="veh-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+            <div class="veh-title-area lm-dup-page-title">
               <div style="display:flex;align-items:center;gap:8px;">
                 <span style="font-size:26px;">🏍️</span>
                 <h1 style="font-size:22px;font-weight:800;color:var(--text,#f8fafc);margin:0;letter-spacing:-0.02em;">

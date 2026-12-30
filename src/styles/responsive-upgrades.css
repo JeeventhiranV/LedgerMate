@@ -7266,3 +7266,228 @@ body.privacy-mode .privacy-eye-show {
     transition: transform 0.1s cubic-bezier(0.16, 1, 0.3, 1);
   }
 }
+
+/* ==========================================================================
+   PHASES 1-5: NATIVE ANDROID TOP APP BAR, ZERO DUPLICATE TITLES & M3 SHELL
+   ========================================================================== */
+
+.lm-mobile-back-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text, #f8fafc);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  margin-left: -4px;
+}
+.lm-mobile-back-btn:active {
+  background: rgba(148, 163, 184, 0.14);
+}
+.lm-mobile-title-stack {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  line-height: 1.15;
+}
+.lm-mobile-top-sub {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3, #94a3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lm-mobile-top-sub:empty {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* 1. Native Android Top App Bar Behavior */
+  .lm-mobile-title-stack {
+    display: flex;
+    max-width: 48vw;
+  }
+  .lm-mobile-top-title {
+    display: block;
+    font-size: 16.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    max-width: 100%;
+  }
+  #topbar .topbar-switch-btn {
+    display: none !important;
+  }
+
+  /* Sub-page routing: Back Arrow replaces Hamburger + Brand Emblem */
+  body.lm-subpage-active #menuBtn,
+  body.lm-subpage-active .topbar-brand-icon,
+  body:not(.lm-home-active) .topbar-brand-icon {
+    display: none !important;
+  }
+  body.lm-subpage-active #mobileBackBtn {
+    display: inline-flex !important;
+  }
+
+  /* 2. Suppress ALL Duplicate In-Page H1 Titles & Eyebrow Headings */
+  .page-header-left,
+  .page-title,
+  .page-greeting,
+  .lm-dup-page-title,
+  .lm-desktop-only-back,
+  #page-analytics .page-header > div:first-child,
+  #page-gold .page-header,
+  #page-savings-goals > .fade-up-1,
+  #page-tax-planner > .fade-up-1,
+  #page-subscriptions > .fade-up-1,
+  #page-fy-summary > .fade-up-1,
+  #page-spending-heatmap > .fade-up-1,
+  #page-views-browser > .fade-up-1,
+  #page-cash-flow-calendar > .fade-up-1,
+  #page-debt-payoff > .fade-up-1,
+  #page-templates > .fade-up-1,
+  #page-month-comparison > .fade-up-1,
+  #page-emergency-fund > .fade-up-1,
+  #page-wealth-goals > .fade-up-1 {
+    display: none !important;
+  }
+
+  /* Hide redundant per-module Privacy switches on mobile (Home Hero & Profile already provide it) */
+  #page-dashboard .overview-quick-tools,
+  #page-credit-cards .privacy-toggle-btn,
+  #page-stocks .privacy-toggle-btn,
+  #page-wealth .overview-quick-tools {
+    display: none !important;
+  }
+
+  /* 3. Convert Wrapped Page Headers into Compact Single-Row Action Chip Bars */
+  #page-dashboard .page-header,
+  #page-transactions .page-header,
+  #page-analytics .page-header,
+  #page-wealth .page-header,
+  #page-essentials .page-header,
+  .cc-header,
+  .stocks-header,
+  .inv-header,
+  .veh-header,
+  .mc-header,
+  .mod-hub-header,
+  .tp-hero-top {
+    margin-bottom: 10px !important;
+    gap: 8px !important;
+  }
+  .lm-tx-page-actions,
+  .cc-header-actions,
+  .stocks-header-actions,
+  .inv-header-actions,
+  #page-wealth .page-header-right,
+  #page-trips .tp-hero-top > div:last-child,
+  .tp-workspace-actions {
+    width: 100% !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch !important;
+    gap: 8px !important;
+    padding: 2px 0 !important;
+    justify-content: flex-start !important;
+  }
+  .lm-tx-page-actions::-webkit-scrollbar,
+  .cc-header-actions::-webkit-scrollbar,
+  .stocks-header-actions::-webkit-scrollbar,
+  .inv-header-actions::-webkit-scrollbar,
+  #page-wealth .page-header-right::-webkit-scrollbar,
+  #page-trips .tp-hero-top > div:last-child::-webkit-scrollbar,
+  .tp-workspace-actions::-webkit-scrollbar {
+    display: none !important;
+  }
+  .lm-tx-page-actions > *,
+  .cc-header-actions > *,
+  .stocks-header-actions > *,
+  .inv-header-actions > *,
+  #page-wealth .page-header-right > *,
+  #page-trips .tp-hero-top > div:last-child > *,
+  .tp-workspace-actions > * {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  /* 4. Unify Edge-to-Edge Screen Gutters (Eliminate Double Container Padding) */
+  #pageContent {
+    padding: 10px 14px calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .vehicles-dashboard-container,
+  .tp-page-container,
+  .stocks-container,
+  .biz-container,
+  .inv-container,
+  .cc-container,
+  .mod-hub-container,
+  .mc-wrapper {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  /* 5. Native Android Section Subheaders */
+  .section-heading {
+    margin-top: 16px !important;
+    margin-bottom: 8px !important;
+  }
+  .section-title,
+  .chart-card-title {
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.01em !important;
+    color: var(--text, #f8fafc) !important;
+  }
+  .section-title .dot {
+    width: 6px !important;
+    height: 6px !important;
+  }
+
+  /* 6. Material 3 Bottom Navigation Capsule Pill */
+  #bottomNav {
+    height: calc(62px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-top: 6px !important;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+    border-top: 1px solid var(--border, rgba(148, 163, 184, 0.14)) !important;
+  }
+  .bnav-item {
+    gap: 3px !important;
+  }
+  .bnav-item .bnav-icon {
+    position: relative;
+    width: 50px !important;
+    height: 28px !important;
+    border-radius: 999px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .bnav-item.active .bnav-icon {
+    background: rgba(56, 189, 248, 0.16) !important;
+  }
+  [data-theme="light"] .bnav-item.active .bnav-icon {
+    background: rgba(2, 132, 199, 0.13) !important;
+  }
+}
+
+@media (hover: none) {
+  .dash-action-btn:hover,
+  .bnav-item:hover,
+  .kpi-card:hover,
+  .tx-card:hover,
+  .mod-card:hover {
+    transform: none !important;
+  }
+}

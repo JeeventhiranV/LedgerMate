@@ -159,12 +159,20 @@
         filtered = filtered.filter(t => t.completed || t.status === 'completed');
       }
 
+      if (window._currentActivePage === 'trips' && typeof window.LM_setMobileTopbarContext === 'function') {
+        window.LM_setMobileTopbarContext({
+          title: 'Trips & Splits',
+          sub: totalTrips > 0 ? totalTrips + (totalTrips === 1 ? ' trip' : ' trips') : '',
+          subpage: true
+        });
+      }
+
       container.innerHTML = `
         <div class="tp-page-container fade-up fade-up-1">
           <!-- HERO OVERVIEW BANNER -->
           <div class="tp-hero-banner">
             <div class="tp-hero-top">
-              <div class="tp-hero-title-wrap">
+              <div class="tp-hero-title-wrap lm-dup-page-title">
                 <div class="tp-hero-icon">✈️</div>
                 <div>
                   <h1 class="tp-hero-title">Trip <em>Planner</em> &amp; Financials</h1>
@@ -342,12 +350,20 @@
       let guideDismissed = false;
       try { guideDismissed = localStorage.getItem('lm_trip_guide_dismissed_' + trip.id) === '1'; } catch (_) {}
 
+      if (window._currentActivePage === 'trips' && typeof window.LM_setMobileTopbarContext === 'function') {
+        window.LM_setMobileTopbarContext({
+          title: trip.name || 'Trip Details',
+          sub: (trip.destination ? trip.destination + ' · ' : '') + days + 'd',
+          subpage: true
+        });
+      }
+
       container.innerHTML = `
         <div class="tp-page-container fade-up fade-up-1">
           <!-- WORKSPACE HEADER -->
           <div class="tp-workspace-header">
             <div class="tp-workspace-top">
-              <button class="tp-back-btn" onclick="window.LM_TripUI.renderDirectory()">
+              <button class="tp-back-btn lm-desktop-only-back" onclick="window.LM_TripUI.renderDirectory()">
                 <span>←</span> All Trips
               </button>
               <div class="tp-workspace-actions">
@@ -382,7 +398,7 @@
               <div class="tp-hero-icon tp-workspace-emoji">${trip.coverEmoji || '🏖️'}</div>
               <div style="flex:1; min-width:200px;">
                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <h1 class="tp-hero-title" style="font-size:clamp(18px, 3vw, 22px); margin:0;">${_esc(trip.name)}</h1>
+                  <h1 class="tp-hero-title lm-dup-page-title" style="font-size:clamp(18px, 3vw, 22px); margin:0;">${_esc(trip.name)}</h1>
                   <span class="tp-status-pill tp-status-${trip.status || 'planning'}">${_esc(trip.status || 'planning')}</span>
                   ${trip.currency && trip.currency !== 'INR' ? `<span class="tp-currency-pill" style="background:rgba(0,240,255,0.12); color:var(--teal); font-size:11px; padding:2px 8px; border-radius:12px; font-weight:600; display:inline-flex; align-items:center; gap:4px;">💱 ${trip.currency} (1 = ₹${trip.exchangeRate || 1}) <button type="button" onclick="window.LM_TripUI.refreshLiveFX('${trip.id}')" style="background:none; border:none; color:var(--teal); cursor:pointer; padding:0 2px; font-size:11px;" title="Refresh live market FX rate">🔄</button></span>` : ''}
                 </div>
