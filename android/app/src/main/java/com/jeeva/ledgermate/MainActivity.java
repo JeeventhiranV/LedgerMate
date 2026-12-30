@@ -32,8 +32,6 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
 import android.os.Message;
 import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
@@ -1967,21 +1965,6 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public boolean isScreenSecuritySupported() {
             return true;
-        }
-
-        @JavascriptInterface
-        @SuppressWarnings("deprecation")
-        public void vibrate(final int durationMs) {
-            try {
-                final int clampedMs = Math.max(5, Math.min(durationMs, 120));
-                Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-                if (vibrator == null || !vibrator.hasVibrator()) return;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator.vibrate(VibrationEffect.createOneShot(clampedMs, VibrationEffect.DEFAULT_AMPLITUDE));
-                } else {
-                    vibrator.vibrate(clampedMs);
-                }
-            } catch (Exception ignored) {}
         }
 
         @JavascriptInterface

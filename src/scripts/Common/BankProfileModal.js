@@ -9,21 +9,10 @@
 (function () {
   'use strict';
 
-  // ── Fallback Haptic Safety Net (in case BankProfileModal is loaded standalone) ──
+  // ── Silent No-Op Haptic Stub (in case BankProfileModal is loaded standalone) ──
   if (typeof window !== 'undefined' && !window.LM_Haptic) {
     (function (g) {
-      function _v(p) {
-        try {
-          if (g.localStorage && g.localStorage.getItem('lm_haptic_enabled') === 'false') return false;
-          if (g.AndroidBridge && typeof g.AndroidBridge.vibrate === 'function') {
-            g.AndroidBridge.vibrate(Array.isArray(p) ? (p[0] || 15) : (Number(p) || 15)); return true;
-          }
-          if (g.AndroidInterface && typeof g.AndroidInterface.vibrate === 'function') {
-            g.AndroidInterface.vibrate(Array.isArray(p) ? (p[0] || 15) : (Number(p) || 15)); return true;
-          }
-          var nav = g.navigator || (typeof navigator !== 'undefined' ? navigator : null);
-          if (nav && typeof nav.vibrate === 'function') return nav.vibrate(p);
-        } catch (e) {}
+      function _v() {
         return false;
       }
       var b = {

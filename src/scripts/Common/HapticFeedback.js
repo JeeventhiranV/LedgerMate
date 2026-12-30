@@ -16,42 +16,8 @@
   'use strict';
   if (typeof global === 'undefined') return;
 
-  function _vibrateRaw(pattern) {
-    try {
-      // Check user preference
-      if (global.localStorage && global.localStorage.getItem('lm_haptic_enabled') === 'false') {
-        return false;
-      }
-
-      // 1. Android WebView Native Bridge
-      if (global.AndroidBridge && typeof global.AndroidBridge.vibrate === 'function') {
-        var duration = Array.isArray(pattern) ? (pattern[0] || 15) : (Number(pattern) || 15);
-        global.AndroidBridge.vibrate(duration);
-        return true;
-      }
-      if (global.AndroidInterface && typeof global.AndroidInterface.vibrate === 'function') {
-        var duration2 = Array.isArray(pattern) ? (pattern[0] || 15) : (Number(pattern) || 15);
-        global.AndroidInterface.vibrate(duration2);
-        return true;
-      }
-
-      // 2. iOS WebKit message handler bridge (if embedded in native container)
-      if (global.webkit && global.webkit.messageHandlers && global.webkit.messageHandlers.haptic && typeof global.webkit.messageHandlers.haptic.postMessage === 'function') {
-        global.webkit.messageHandlers.haptic.postMessage(pattern);
-        return true;
-      }
-
-      // 3. Standard W3C Vibration API (Modern Android Browsers, Chrome, Firefox)
-      var nav = global.navigator || (typeof navigator !== 'undefined' ? navigator : null);
-      if (nav && typeof nav.vibrate === 'function') {
-        if (nav.userActivation && !nav.userActivation.hasBeenActive) {
-          return false;
-        }
-        return nav.vibrate(pattern);
-      }
-    } catch (e) {
-      // Silent fail on permission restrictions or iframe policy blocks
-    }
+  function _vibrateRaw() {
+    // Haptic vibration intentionally disabled
     return false;
   }
 
@@ -117,24 +83,10 @@
 
     // ── Diagnostic & Settings Utilities ──
     isSupported: function () {
-      try {
-        var nav = global.navigator || (typeof navigator !== 'undefined' ? navigator : null);
-        return !!(
-          (global.AndroidBridge && typeof global.AndroidBridge.vibrate === 'function') ||
-          (global.AndroidInterface && typeof global.AndroidInterface.vibrate === 'function') ||
-          (global.webkit && global.webkit.messageHandlers && global.webkit.messageHandlers.haptic) ||
-          (nav && typeof nav.vibrate === 'function')
-        );
-      } catch (e) {
-        return false;
-      }
+      return false;
     },
     isEnabled: function () {
-      try {
-        return global.localStorage ? global.localStorage.getItem('lm_haptic_enabled') !== 'false' : true;
-      } catch (e) {
-        return true;
-      }
+      return false;
     },
     setEnabled: function (enabled) {
       try {

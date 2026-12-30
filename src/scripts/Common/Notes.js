@@ -2153,16 +2153,9 @@ function addResponsiveNotesStyles() {
   `;
   document.head.appendChild(style);
 }
-function triggerHaptic(type = 'light') {
-  if (!('vibrate' in navigator)) return;
-
-  if (type === 'light') {
-    navigator.vibrate(10);
-  } else if (type === 'medium') {
-    navigator.vibrate(30);
-  } else if (type === 'heavy') {
-    navigator.vibrate([20, 10, 20]);
-  }
+function triggerHaptic() {
+  // Haptic feedback removed
+  return;
 }
 function addSwipeListeners() {
   if (!isMobileView) return;
