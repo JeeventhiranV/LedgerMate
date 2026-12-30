@@ -1250,6 +1250,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        dispatchLifecycleEvent("resume");
         if (pendingInstallApk != null && pendingInstallApk.exists()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (getPackageManager().canRequestPackageInstalls()) {
@@ -3500,12 +3501,6 @@ public class MainActivity extends AppCompatActivity {
                 );
             }
         });
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        dispatchLifecycleEvent("resume");
     }
 
     @Override
