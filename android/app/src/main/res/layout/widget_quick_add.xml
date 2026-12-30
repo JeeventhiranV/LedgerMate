@@ -11,10 +11,12 @@
         android:id="@+id/qaAddExpenseBtn"
         android:layout_width="0dp"
         android:layout_height="match_parent"
+        android:layout_marginEnd="6dp"
         android:layout_weight="1"
+        android:background="@drawable/widget_pill_green"
         android:gravity="center"
         android:text="+ Expense"
-        android:textColor="#10B981"
+        android:textColor="#34D399"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -22,9 +24,11 @@
         android:id="@+id/qaStudyBtn"
         android:layout_width="0dp"
         android:layout_height="match_parent"
+        android:layout_marginStart="6dp"
         android:layout_weight="1"
+        android:background="@drawable/widget_pill_cyan"
         android:gravity="center"
-        android:text="📚 Study"
+        android:text="Study Hub"
         android:textColor="#38BDF8"
         android:textSize="13sp"
         android:textStyle="bold" />

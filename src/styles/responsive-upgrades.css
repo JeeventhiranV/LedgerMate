@@ -7491,3 +7491,63 @@ body.privacy-mode .privacy-eye-show {
     transform: none !important;
   }
 }
+
+/* 7. Offline Banner, Soft Keyboard Avoidance & Low-RAM Optimization */
+.lm-offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 14px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.14);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.28);
+}
+[data-theme="light"] .lm-offline-banner {
+  color: #92400e;
+  background: #fef3c7;
+  border-bottom-color: rgba(217, 119, 6, 0.25);
+}
+.lm-offline-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+  flex-shrink: 0;
+}
+
+/* Keep fixed chrome below the Android soft keyboard when typing */
+body.lm-keyboard-open #bottomNav,
+body.lm-keyboard-open #fabAddTx,
+body.lm-keyboard-open #voiceTxBtn {
+  transform: translateY(120%) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: transform 0.16s ease, opacity 0.12s ease !important;
+}
+
+/* Prevent diagonal horizontal pill swipes from triggering Android SwipeRefreshLayout */
+.range-pills,
+.loan-workspace-tabs,
+.tp-tab-bar,
+.dash-focus-dock,
+.lm-tx-page-actions,
+.cc-header-actions,
+.stocks-header-actions,
+.inv-header-actions,
+.tp-workspace-actions {
+  touch-action: pan-x;
+}
+
+/* Adaptive low-RAM Android performance tier: replace heavy GPU backdrop blur with solid surfaces */
+html.lm-reduced-effects #bottomNav,
+html.lm-reduced-effects #topbar,
+html.lm-reduced-effects .modal-overlay,
+html.lm-reduced-effects .lm-dialog-overlay,
+html.lm-reduced-effects .kpi-card,
+html.lm-reduced-effects .dash-hero-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

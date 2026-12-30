@@ -2,7 +2,7 @@
     <shortcut
         android:shortcutId="add_expense"
         android:enabled="true"
-        android:icon="@drawable/ic_stat_ledgermate"
+        android:icon="@drawable/ic_shortcut_add"
         android:shortcutShortLabel="@string/shortcut_add_expense_short"
         android:shortcutLongLabel="@string/shortcut_add_expense_long">
         <intent
@@ -14,7 +14,7 @@
     <shortcut
         android:shortcutId="credit_cards"
         android:enabled="true"
-        android:icon="@drawable/ic_stat_ledgermate"
+        android:icon="@drawable/ic_shortcut_cards"
         android:shortcutShortLabel="@string/shortcut_cards_short"
         android:shortcutLongLabel="@string/shortcut_cards_long">
         <intent
@@ -26,7 +26,7 @@
     <shortcut
         android:shortcutId="loans"
         android:enabled="true"
-        android:icon="@drawable/ic_stat_ledgermate"
+        android:icon="@drawable/ic_shortcut_loans"
         android:shortcutShortLabel="@string/shortcut_loans_short"
         android:shortcutLongLabel="@string/shortcut_loans_long">
         <intent
@@ -50,7 +50,7 @@
     <shortcut
         android:shortcutId="study_hub"
         android:enabled="true"
-        android:icon="@drawable/ic_stat_ledgermate"
+        android:icon="@drawable/ic_shortcut_study"
         android:shortcutShortLabel="@string/shortcut_study_short"
         android:shortcutLongLabel="@string/shortcut_study_long">
         <intent

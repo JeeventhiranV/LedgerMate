@@ -17,6 +17,8 @@
 -keep public class com.jeeva.ledgermate.ExactAlarmReceiver { *; }
 -keep public class com.jeeva.ledgermate.NotificationActionReceiver { *; }
 -keep public class com.jeeva.ledgermate.LedgerMateDuesWidget { *; }
+-keep public class com.jeeva.ledgermate.LedgerMateQuickAddWidget { *; }
+-keep public class com.jeeva.ledgermate.UpiNotificationListener { *; }
 -keep public class com.jeeva.ledgermate.NotificationHelper { *; }
 -keep public class com.jeeva.ledgermate.NotificationScheduler { *; }
 

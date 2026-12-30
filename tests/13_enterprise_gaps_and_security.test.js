@@ -334,6 +334,15 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(responsiveCss.includes('lmBottomSheetUp') && responsiveCss.includes('tabular-nums'), 'responsive-upgrades.css must style mobile bottom sheets and tabular numeric alignment');
     assert(indexHtml.includes('lmMobileTopTitle') && !indexHtml.includes('void pageEl.offsetWidth'), 'index.html must show dynamic mobile topbar title without blocking layout reflow');
     assert(commonCode.includes('atxInlineVoiceBtn') && commonCode.includes('LM_toggleDashMoreActions'), 'Common.js must include inline Quick Log voice input and collapsible mobile quick actions');
+
+    // Verify Android native architecture & lifecycle hardening
+    assert(mainActivityJava.includes('getDeviceTelemetry') && mainActivityJava.includes('registerNetworkMonitor') && mainActivityJava.includes('recreate()'), 'MainActivity.java must expose device telemetry, live NetworkCallback monitor & safe WebView render-process recreate recovery');
+    assert(mainActivityJava.includes('lm:native:lifecycle') && mainActivityJava.includes('webView.destroy()'), 'MainActivity.java must dispatch foreground/background lifecycle events and clean up WebView in onDestroy');
+    const proguardRules = fs.readFileSync(path.resolve(ROOT, 'android/app/proguard-rules.pro'), 'utf8');
+    assert(proguardRules.includes('LedgerMateQuickAddWidget') && proguardRules.includes('UpiNotificationListener'), 'proguard-rules.pro must preserve all widgets and UpiNotificationListener');
+    assert(fs.existsSync(path.resolve(ROOT, 'android/app/src/main/res/values-v31/styles.xml')), 'Android 12+ splash style resource must exist');
+    assert(fs.existsSync(path.resolve(ROOT, 'android/app/src/main/res/drawable/ic_shortcut_add.xml')), 'Shortcut vector drawables must exist');
+    assert(indexHtml.includes('lmOfflineBanner') && indexHtml.includes('lm-keyboard-open') && responsiveCss.includes('lm-reduced-effects'), 'Shell must handle offline banner, soft keyboard avoidance, and low-RAM adaptive performance');
   });
 
   // ── 14. Self-Service Profile & Account Security Management Audit ─────────

@@ -2,6 +2,7 @@ package com.jeeva.ledgermate;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.ActivityManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -140,6 +141,8 @@ public class MainActivity extends AppCompatActivity {
     private String pendingDeepLinkRoute = null;
     private String pendingSharedDocumentJson = null;
     private volatile String lastSyncedDuesPayload = null;
+    private ConnectivityManager.NetworkCallback nativeNetworkCallback = null;
+    private volatile boolean lastKnownNetworkOnline = true;
     private static final String THEME_PREFS = "lm_native_ui_prefs";
     private static final String KEY_THEME_IS_DARK = "lm_native_theme_is_dark";
     private static final String KEY_SCREEN_SECURE = "lm_screen_secure";
@@ -403,11 +406,14 @@ public class MainActivity extends AppCompatActivity {
             useBundledOfflineShell = true;
         }
 
-        // Initialize Background Reminder Services (WorkManager + Daily Alarm)
-        try {
-            BootReceiver.schedulePeriodicReminderWork(this);
-            AlarmReceiver.scheduleDailyReminderAlarm(this);
-        } catch (Exception ignored) {}
+        // Initialize Background Reminder Services off the main thread to avoid cold-boot StrictMode/ANR jank
+        executorService.execute(() -> {
+            try {
+                BootReceiver.schedulePeriodicReminderWork(MainActivity.this);
+                AlarmReceiver.scheduleDailyReminderAlarm(MainActivity.this);
+            } catch (Exception ignored) {}
+        });
+        registerNetworkMonitor();
 
         FrameLayout rootContainer = new FrameLayout(this);
         int coldBg = Color.parseColor(isDarkTheme ? "#0A0F1A" : "#F8FAFC");
@@ -621,10 +627,16 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && webView != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     runOnUiThread(() -> {
                         try {
-                            webView.reload();
+                            if (webView != null) {
+                                ViewGroup parent = (ViewGroup) webView.getParent();
+                                if (parent != null) parent.removeView(webView);
+                                webView.destroy();
+                                webView = null;
+                            }
+                            recreate();
                         } catch (Exception ignored) {}
                     });
                     return true;
@@ -1083,7 +1095,7 @@ public class MainActivity extends AppCompatActivity {
                 byte[] buf = new byte[16384];
                 int read;
                 long total = 0;
-                final long MAX_BYTES = 12L * 1024L * 1024L;
+                final long MAX_BYTES = 8L * 1024L * 1024L;
                 try (InputStream is = getContentResolver().openInputStream(uri)) {
                     if (is == null) return;
                     while ((read = is.read(buf)) != -1) {
@@ -1092,10 +1104,12 @@ public class MainActivity extends AppCompatActivity {
                         bos.write(buf, 0, read);
                     }
                 }
+                byte[] rawBytes = bos.toByteArray();
+                bos.reset();
                 JSONObject payload = new JSONObject();
                 payload.put("name", name);
                 payload.put("mimeType", mime);
-                payload.put("base64", Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP));
+                payload.put("base64", Base64.encodeToString(rawBytes, Base64.NO_WRAP));
                 final String jsonArg = payload.toString();
 
                 runOnUiThread(() -> {
@@ -1105,7 +1119,7 @@ public class MainActivity extends AppCompatActivity {
                         pendingSharedDocumentJson = jsonArg;
                     }
                 });
-            } catch (Exception ignored) {}
+            } catch (Throwable ignored) {}
         });
     }
 
@@ -2224,6 +2238,24 @@ public class MainActivity extends AppCompatActivity {
                 return obj.toString();
             } catch (Exception e) {
                 return "{\"versionCode\":1,\"versionName\":\"1.0.0\"}";
+            }
+        }
+
+        @JavascriptInterface
+        public String getDeviceTelemetry() {
+            try {
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                boolean lowRam = am != null && am.isLowRamDevice();
+                JSONObject info = new JSONObject();
+                info.put("sdkInt", Build.VERSION.SDK_INT);
+                info.put("manufacturer", Build.MANUFACTURER != null ? Build.MANUFACTURER : "");
+                info.put("model", Build.MODEL != null ? Build.MODEL : "");
+                info.put("isLowRamDevice", lowRam);
+                info.put("versionCode", getInstalledVersionCode());
+                info.put("isNetworkOnline", isNetworkAvailable());
+                return info.toString();
+            } catch (Exception e) {
+                return "{\"isLowRamDevice\":false,\"isNetworkOnline\":true}";
             }
         }
 
@@ -3420,9 +3452,66 @@ public class MainActivity extends AppCompatActivity {
         return "application/octet-stream";
     }
 
+    private void registerNetworkMonitor() {
+        lastKnownNetworkOnline = isNetworkAvailable();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            nativeNetworkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    if (!lastKnownNetworkOnline) {
+                        lastKnownNetworkOnline = true;
+                        dispatchNetworkEvent(true);
+                    }
+                }
+
+                @Override
+                public void onLost(Network network) {
+                    boolean onlineNow = isNetworkAvailable();
+                    if (lastKnownNetworkOnline != onlineNow) {
+                        lastKnownNetworkOnline = onlineNow;
+                        dispatchNetworkEvent(onlineNow);
+                    }
+                }
+            };
+            cm.registerDefaultNetworkCallback(nativeNetworkCallback);
+        } catch (Exception ignored) {}
+    }
+
+    private void dispatchNetworkEvent(final boolean online) {
+        mainHandler.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('lm:native:network',{detail:{online:" + online + "}}));",
+                        null
+                );
+            }
+        });
+    }
+
+    private void dispatchLifecycleEvent(final String stateName) {
+        mainHandler.post(() -> {
+            if (webView != null && webView.getUrl() != null) {
+                webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('lm:native:lifecycle',{detail:{state:" + JSONObject.quote(stateName) + "}}));",
+                        null
+                );
+            }
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        dispatchLifecycleEvent("resume");
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
+        dispatchLifecycleEvent("pause");
         try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
     }
 
@@ -3436,8 +3525,26 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         try {
+            if (nativeNetworkCallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm != null) cm.unregisterNetworkCallback(nativeNetworkCallback);
+                nativeNetworkCallback = null;
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (webView != null) {
+                ViewGroup parent = (ViewGroup) webView.getParent();
+                if (parent != null) parent.removeView(webView);
+                webView.stopLoading();
+                webView.setWebChromeClient(null);
+                webView.removeAllViews();
+                webView.destroy();
+                webView = null;
+            }
+        } catch (Exception ignored) {}
+        try {
             mainHandler.removeCallbacksAndMessages(null);
-            executorService.shutdown();
+            executorService.shutdownNow();
         } catch (Exception ignored) {}
     }
 

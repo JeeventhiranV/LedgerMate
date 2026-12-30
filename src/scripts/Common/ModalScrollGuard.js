@@ -48,6 +48,10 @@
     '.bnav-more-drawer.open',
     '#commandPaletteModal.open',
     '#commandPaletteModal.show',
+    '.lm-dialog-overlay',
+    '.loan-modal-overlay',
+    '.atx-overlay.show',
+    '.bp-overlay',
     '#helpFeedbackOverlay',
     '#syncHealthOverlay',
     '[data-lm-subsheet="1"]'
@@ -140,6 +144,8 @@
     try {
       var winY = global.scrollY || global.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
       if (winY > 2) return true;
+      var pc = document.getElementById('pageContent');
+      if (pc && pc.scrollTop > 2) return true;
     } catch (e) {}
 
     var el = target.nodeType === 1 ? target : target.parentElement;

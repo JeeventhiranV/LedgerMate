@@ -668,6 +668,12 @@
       </div>
     </header>
 
+    <!-- NATIVE OFFLINE STATUS BANNER -->
+    <div id="lmOfflineBanner" class="lm-offline-banner" role="status" aria-live="polite" style="display:none;">
+      <span class="lm-offline-dot"></span>
+      <span>Offline Mode — Changes saved locally &amp; will sync automatically</span>
+    </div>
+
     <!-- PAGE CONTENT -->
     <div id="pageContent">
 
@@ -2702,6 +2708,76 @@ function setGreeting() {
       try { window.AndroidBridge?.setPullRefreshComplete?.(); } catch (e) {}
     }
   };
+
+  /* ── Native Android Adaptive Performance, Offline & Keyboard Shell ── */
+  (function initNativeAndroidShellIntegrations() {
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.getDeviceTelemetry === 'function') {
+        const raw = window.AndroidBridge.getDeviceTelemetry();
+        const tel = raw ? JSON.parse(raw) : null;
+        if (tel && (tel.isLowRamDevice || (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 2))) {
+          document.documentElement.classList.add('lm-reduced-effects');
+        }
+        if (tel && tel.isNetworkOnline === false) {
+          const banner = document.getElementById('lmOfflineBanner');
+          if (banner) banner.style.display = 'flex';
+        }
+      } else if (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 2) {
+        document.documentElement.classList.add('lm-reduced-effects');
+      }
+    } catch (_) {}
+
+    const syncOfflineBanner = (online) => {
+      const banner = document.getElementById('lmOfflineBanner');
+      if (!banner) return;
+      const isOnline = typeof online === 'boolean' ? online : (typeof navigator !== 'undefined' ? navigator.onLine !== false : true);
+      banner.style.display = isOnline ? 'none' : 'flex';
+    };
+    window.addEventListener('online', () => syncOfflineBanner(true));
+    window.addEventListener('offline', () => syncOfflineBanner(false));
+    window.addEventListener('lm:native:network', (ev) => syncOfflineBanner(ev?.detail?.online));
+    syncOfflineBanner();
+
+    // Soft-keyboard avoidance: hide fixed bottom nav / FABs when keyboard opens or text input focused
+    let baseHeight = window.innerHeight || 0;
+    const setKeyboardOpen = (open) => {
+      if (document.body) document.body.classList.toggle('lm-keyboard-open', !!open);
+    };
+    document.addEventListener('focusin', (e) => {
+      const t = e.target;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'radio' && t.type !== 'range' && t.type !== 'button' && t.type !== 'submit') {
+        setKeyboardOpen(true);
+        setTimeout(() => {
+          try { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+        }, 120);
+      }
+    }, true);
+    document.addEventListener('focusout', () => {
+      setTimeout(() => {
+        const ae = document.activeElement;
+        const stillText = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox' && ae.type !== 'radio';
+        if (!stillText) setKeyboardOpen(false);
+      }, 90);
+    }, true);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        if (window.visualViewport.height > baseHeight) baseHeight = window.visualViewport.height;
+        const shrunk = baseHeight - window.visualViewport.height > 140;
+        const ae = document.activeElement;
+        const inputFocused = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+        setKeyboardOpen(shrunk || inputFocused);
+      });
+    }
+
+    // Native foreground resume reconciliation (UPI drafts + cloud delta sync)
+    window.addEventListener('lm:native:lifecycle', (ev) => {
+      if (ev?.detail?.state === 'resume') {
+        syncOfflineBanner();
+        try { window.LM_NotificationBridge?.reconcilePendingNativeActions?.(); } catch (_) {}
+        try { window.LM_UpiCapture?.pollDrafts?.(); } catch (_) {}
+      }
+    });
+  })();
 
   /* Emergency boot watchdog: only intervenes if boot genuinely stalls > 9s so user NEVER hits a blank/frozen screen */
   setTimeout(function _lmBootWatchdog() {
