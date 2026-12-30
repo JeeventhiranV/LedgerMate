@@ -1017,11 +1017,12 @@
               <h1 class="page-title">Master Transactions Ledger</h1>
             </div>
             <div class="lm-tx-page-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="lm-btn lm-btn-primary" onclick="openAddTransactionModal()">+ Add Transaction</button>
-              <button type="button" class="lm-btn lm-btn-secondary" onclick="window.LM_StatementParser && window.LM_StatementParser.openFilePicker()" title="Upload monthly PDF, Word (.docx), Excel (.xlsx), or CSV statement">📄 Import Statement</button>
-              <button type="button" class="lm-btn lm-btn-secondary" onclick="window.exportTransactionsCSV && window.exportTransactionsCSV()" title="Export filtered or full transactions to CSV">📥 Export CSV</button>
-              <button type="button" class="lm-btn lm-btn-secondary" onclick="window.openBalanceReconcileModal && window.openBalanceReconcileModal()" title="Compare Ledger Account Balance vs Bank Closing Balance">⚖️ Reconcile Balance</button>
-              <button type="button" class="lm-btn lm-btn-secondary" onclick="window.LM_CategoryRules && window.LM_CategoryRules.showRulesModal()" title="Automate category assignment">🏷️ Category Rules</button>
+              <button type="button" class="lm-btn lm-btn-primary lm-pressable" onclick="openAddTransactionModal()">+ Add Transaction</button>
+              <button type="button" class="lm-btn lm-btn-secondary lm-pressable" onclick="window.LM_StatementParser && window.LM_StatementParser.openFilePicker()" title="Upload monthly PDF, Word (.docx), Excel (.xlsx), or CSV statement">📄 Import Statement</button>
+              <button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" onclick="window.exportTransactionsCSV && window.exportTransactionsCSV()" title="Export filtered or full transactions to CSV">📥 Export CSV</button>
+              <button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" onclick="window.openBalanceReconcileModal && window.openBalanceReconcileModal()" title="Compare Ledger Account Balance vs Bank Closing Balance">⚖️ Reconcile Balance</button>
+              <button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" onclick="window.LM_CategoryRules && window.LM_CategoryRules.showRulesModal()" title="Automate category assignment">🏷️ Category Rules</button>
+              <button type="button" class="lm-btn lm-btn-secondary lm-mobile-only-more lm-pressable" onclick="window.LM_openTxMoreSheet && window.LM_openTxMoreSheet()" aria-label="More Transaction Tools">⋮ More</button>
             </div>
           </div>
 
@@ -1029,6 +1030,15 @@
           <div id="txLedgerSummaryStrip" class="tx-summary-strip fade-up fade-up-1" aria-live="polite"></div>
 
        <div class="lm-card w-full text-left rounded-xl tx-ledger-card" id="toggleRecentTxCard">
+
+  <!-- MOBILE NATIVE FILTER CHIP RAIL (Flipkart / Amazon style bottom-sheet filters) -->
+  <div id="lmTxFilterChipRail" class="lm-filter-chip-rail" role="toolbar" aria-label="Transaction Filters">
+    <button type="button" class="lm-filter-chip lm-pressable" id="chipTxPeriod" data-filter-select="txPeriodFilter">📅 <span>This Month</span> ▾</button>
+    <button type="button" class="lm-filter-chip lm-pressable" id="chipTxAccount" data-filter-select="accountFilter">🏦 <span>All Accounts</span> ▾</button>
+    <button type="button" class="lm-filter-chip lm-pressable" id="chipTxCat" data-filter-select="txCatFilter">🏷️ <span>Category</span> ▾</button>
+    <button type="button" class="lm-filter-chip lm-pressable" id="chipTxSort" data-filter-select="txSortSelect">↕️ <span>Newest</span> ▾</button>
+    <button type="button" class="lm-filter-chip lm-pressable" id="chipTxBulk">☑️ <span>Select</span></button>
+  </div>
 
   <!-- TOP TOOLBAR: PERIOD + FILTERS + SORT + BULK TOGGLE -->
   <div class="tx-toolbar-row">
@@ -1556,7 +1566,7 @@ function updateFabVisibility(page) {
 ───────────────────────────────────────────── */
 var _lmRouteStack = [];
 function showPage(page, skipHistory) {
-  try { window.LM_Haptic?.light(); } catch (e) {}
+  try { window.LM_EnterpriseUI?.closeBottomSheet?.(); } catch (e) {}
   if (typeof window.closeSidebar === 'function') window.closeSidebar();
   updateFabVisibility(page);
   // 1. Show / hide pages with strict class & style enforcement
@@ -1567,8 +1577,10 @@ function showPage(page, skipHistory) {
       if (_lmRouteStack.length > 20) _lmRouteStack.shift();
     }
   }
+  const _tabSet = { dashboard: 1, transactions: 1, modules: 1, loans: 1 };
+  const _enterCls = _tabSet[page] ? 'lm-page-enter-tab' : 'lm-page-enter-drill';
   document.querySelectorAll('[id^="page-"]').forEach(p => {
-    p.classList.remove('active-page');
+    p.classList.remove('active-page', 'lm-page-enter-tab', 'lm-page-enter-drill');
     p.style.display = 'none';
   });
   const pageEl = document.getElementById('page-' + page);
@@ -1576,7 +1588,9 @@ function showPage(page, skipHistory) {
     pageEl.classList.add('active-page');
     pageEl.style.display = 'block';
     pageEl.classList.remove('page-enter');
-    requestAnimationFrame(() => pageEl.classList.add('page-enter'));
+    requestAnimationFrame(() => {
+      pageEl.classList.add('page-enter', _enterCls);
+    });
     if (window.LM_attachScrollObserver) setTimeout(window.LM_attachScrollObserver, 60);
   }
   const _mobileTitles = {
@@ -1928,6 +1942,7 @@ function setGreeting() {
   <script defer src="./src/scripts/Core/BudgetService.js"></script>
   <script defer src="./src/scripts/Common/ModalScrollGuard.js"></script>
   <script defer src="./src/scripts/Common/ModalController.js"></script>
+  <script defer src="./src/scripts/Core/EnterpriseUI.js"></script>
   <script defer src="./src/scripts/Common.js"></script>
   <!-- CloudSync: cloud save/load — after Common.js so FinalJson is available -->
   <script defer src="./src/scripts/CloudSync.js"></script>

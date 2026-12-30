@@ -2534,10 +2534,12 @@ async function handleDeleteTx(id) {
     }
   }
 
-  const okConfirm = window.LM_Dialog?.confirm
-    ? await window.LM_Dialog.confirm('Delete this transaction?', { title: 'Delete Transaction', confirmText: 'Delete', danger: true })
-    : confirm('Are you sure you want to delete this transaction?');
-  if (!okConfirm) return;
+  if (opts?.skipConfirm !== true && isInterlinked) {
+    const okConfirm = window.LM_Dialog?.confirm
+      ? await window.LM_Dialog.confirm('Delete this transaction?', { title: 'Delete Transaction', confirmText: 'Delete', danger: true })
+      : confirm('Are you sure you want to delete this transaction?');
+    if (!okConfirm) return;
+  }
   try {
     const deletedTx = (state.transactions || []).find((x) => x.id === id);
     await del('transactions', id);
@@ -2545,24 +2547,28 @@ async function handleDeleteTx(id) {
     if (window._lmTxLedgerState?.selectedIds) window._lmTxLedgerState.selectedIds.delete(id);
     renderAll();
     autoBackup();
-    try { window.LM_Haptic?.success(); } catch (err) {}
 
-    if (typeof window.showUndoToast === 'function' && deletedTx) {
-      window.showUndoToast('Transaction deleted', async () => {
-        try {
-          await put('transactions', deletedTx);
-          state.transactions.push(deletedTx);
-          if (window.LM_CloudSync && typeof window.LM_CloudSync.removeTombstone === 'function') {
-            window.LM_CloudSync.removeTombstone('transactions', deletedTx.id);
-          }
-          renderAll();
-          autoBackup();
-          if (window.showToast) window.showToast('Transaction restored!', 'success');
-        } catch (restoreErr) {
-          console.error('[LM] Failed to undo transaction delete:', restoreErr);
-          if (window.showToast) window.showToast('Failed to restore transaction', 'error');
+    const restoreFn = async () => {
+      try {
+        await put('transactions', deletedTx);
+        state.transactions.push(deletedTx);
+        if (window.LM_CloudSync && typeof window.LM_CloudSync.removeTombstone === 'function') {
+          window.LM_CloudSync.removeTombstone('transactions', deletedTx.id);
         }
-      }, 6000);
+        renderAll();
+        autoBackup();
+        if (window.LM_EnterpriseUI?.snackbar) window.LM_EnterpriseUI.snackbar('Transaction restored', { tone: 'success' });
+        else if (window.showToast) window.showToast('Transaction restored!', 'success');
+      } catch (restoreErr) {
+        console.error('[LM] Failed to undo transaction delete:', restoreErr);
+        if (window.showToast) window.showToast('Failed to restore transaction', 'error');
+      }
+    };
+
+    if (deletedTx && window.LM_EnterpriseUI?.snackbar) {
+      window.LM_EnterpriseUI.snackbar('Transaction deleted', { actionLabel: 'UNDO', onAction: restoreFn, duration: 5200 });
+    } else if (typeof window.showUndoToast === 'function' && deletedTx) {
+      window.showUndoToast('Transaction deleted', restoreFn, 6000);
     } else {
       showToast('Transaction deleted!', 'success');
     }
@@ -3528,6 +3534,7 @@ function openAddTransactionModal(prefill = {}) {
               <input id="tx_amount" type="number" step="0.01" min="0.01" inputmode="decimal"
                      class="atx-amount-input" placeholder="0.00"
                      value="${prefill.amount || ''}" required autofocus style="flex:1;" />
+              <button type="button" class="atx-chip" title="Voice Entry" aria-label="Voice Entry" style="flex-shrink:0;padding:7px 10px;" onclick="document.getElementById('voiceTxBtn')?.click()">🎙️</button>
             </div>
             <div id="atxFxPreview" style="display:none;font-size:11px;color:var(--teal);margin:-6px 0 8px;font-family:var(--font-m);"></div>
             <!-- Quick chips -->

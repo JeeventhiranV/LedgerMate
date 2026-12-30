@@ -18,6 +18,29 @@
 
   var _isOpen = false;
   var _selectedIdx = 0;
+  var _activeScope = 'all';
+  var RECENT_KEY = 'lm_recent_searches_v1';
+
+  function _getRecentSearches() {
+    try {
+      var arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+      return Array.isArray(arr) ? arr.slice(0, 6) : [];
+    } catch (_) { return []; }
+  }
+
+  function _saveRecentSearch(q) {
+    var clean = String(q || '').trim();
+    if (!clean || clean.length < 2) return;
+    try {
+      var arr = _getRecentSearches().filter(function (x) { return x.toLowerCase() !== clean.toLowerCase(); });
+      arr.unshift(clean);
+      localStorage.setItem(RECENT_KEY, JSON.stringify(arr.slice(0, 6)));
+    } catch (_) {}
+  }
+
+  function _clearRecentSearches() {
+    try { localStorage.removeItem(RECENT_KEY); } catch (_) {}
+  }
 
   var STATIC_COMMANDS = [
     // Executive Hub & Financial Statements
@@ -349,59 +372,124 @@
     if (!el) {
       el = document.createElement('div');
       el.id = 'lm-command-palette';
-      el.style.cssText = `
-        position: fixed; inset: 0; background: var(--lm-surface-overlay, rgba(5,7,20,0.82));
-        backdrop-filter: blur(10px); z-index: var(--lm-z-command, 500); display: none;
-        align-items: flex-start; justify-content: center;
-        padding: max(6vh, 24px) 16px 16px;
-      `;
+      el.className = 'lm-cmd-overlay';
       document.body.appendChild(el);
     }
 
+    var scopes = [
+      { id: 'all', label: 'All' },
+      { id: 'TRANSACTIONS', label: 'Activity' },
+      { id: 'STOCKS', label: 'Stocks' },
+      { id: 'CARDS', label: 'Cards' },
+      { id: 'NAV', label: 'Modules' }
+    ];
+
     el.innerHTML = `
-      <div style="
-        background: var(--bg2, #0d122b); border: 1px solid var(--border, rgba(255,255,255,0.08));
-        border-radius: var(--lm-radius-lg, 16px); max-width: 620px; width: 100%; max-height: 85vh;
-        display: flex; flex-direction: column; box-shadow: 0 25px 60px rgba(0,0,0,0.8);
-        overflow: hidden; color: var(--text-1, #f8fafc); font-family: var(--lm-font-sans, Inter, sans-serif);
-      ">
-        <div style="padding: 14px 18px; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)); display: flex; align-items: center; gap: 12px;">
-          <span style="font-size: 18px; color: var(--teal, #00f0ff); flex-shrink: 0;">⚡</span>
-          <input type="text" id="lm-cmd-input" placeholder="Type a command, search, math (25000*0.18), or +500 Coffee..." style="
-            flex: 1; background: transparent; border: none; outline: none; font-size: 15px;
-            color: var(--text-1, #f8fafc); font-family: inherit; min-width: 0;
-          " autocomplete="off"/>
-          <button id="lm-cmd-esc-btn" style="
-            background: rgba(255,255,255,0.06); border: 1px solid var(--border, rgba(255,255,255,0.1));
-            padding: 3px 8px; border-radius: 6px; color: var(--text-2, #94a3b8); font-size: 11px; cursor: pointer;
-          ">ESC</button>
+      <div class="lm-cmd-box">
+        <div class="lm-cmd-header">
+          <button type="button" id="lm-cmd-back-btn" class="lm-cmd-icon-btn" aria-label="Close search">←</button>
+          <input type="text" id="lm-cmd-input" class="lm-cmd-input" placeholder="Search transactions, stocks, cards, or type +500 Coffee..." autocomplete="off"/>
+          <button type="button" id="lm-cmd-clear-btn" class="lm-cmd-icon-btn" style="display:none;" aria-label="Clear search">✕</button>
+          <button type="button" id="lm-cmd-voice-btn" class="lm-cmd-icon-btn lm-cmd-mic-btn" title="Voice Entry" aria-label="Voice entry">🎙️</button>
+          <button type="button" id="lm-cmd-esc-btn" class="lm-cmd-esc-pill">ESC</button>
         </div>
 
-        <div id="lm-cmd-list" style="flex: 1; max-height: min(54vh, 400px); overflow-y: auto; padding: 8px; -webkit-overflow-scrolling: touch;"></div>
+        <div class="lm-cmd-scope-bar" id="lm-cmd-scopes" role="tablist" aria-label="Search scope">
+          ${scopes.map(s => `<button type="button" class="lm-cmd-scope-chip${_activeScope === s.id ? ' active' : ''}" data-scope="${s.id}">${s.label}</button>`).join('')}
+        </div>
 
-        <div style="
-          padding: 10px 18px; background: rgba(255,255,255,0.02); border-top: 1px solid var(--border, rgba(255,255,255,0.06));
-          font-size: 11px; color: var(--text-3, #64748b); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
-        ">
-          <span>Navigate: <kbd style="color:var(--text-2,#94a3b8);">↑</kbd> <kbd style="color:var(--text-2,#94a3b8);">↓</kbd> · Select: <kbd style="color:var(--text-2,#94a3b8);">↵</kbd></span>
-          <span>Fast Add: <code style="color:var(--teal,#00f0ff);">+1500 Consulting</code> or <code style="color:var(--rose,#f43f5e);">-450 Lunch</code></span>
+        <div id="lm-cmd-recent-wrap" class="lm-cmd-recent-wrap"></div>
+
+        <div id="lm-cmd-list" class="lm-cmd-list"></div>
+
+        <div class="lm-cmd-footer">
+          <span>Navigate: <kbd>↑</kbd> <kbd>↓</kbd> · Select: <kbd>↵</kbd></span>
+          <span>Fast Add: <code>+1500 Consulting</code> or <code>-450 Lunch</code></span>
         </div>
       </div>
     `;
 
     var input = document.getElementById('lm-cmd-input');
+    var clearBtn = document.getElementById('lm-cmd-clear-btn');
+    var voiceBtn = document.getElementById('lm-cmd-voice-btn');
+    var recentWrap = document.getElementById('lm-cmd-recent-wrap');
     var listEl = document.getElementById('lm-cmd-list');
     document.getElementById('lm-cmd-esc-btn').onclick = close;
+    document.getElementById('lm-cmd-back-btn').onclick = close;
+
+    if (clearBtn) {
+      clearBtn.onclick = function () {
+        input.value = '';
+        _selectedIdx = 0;
+        updateList();
+        input.focus();
+      };
+    }
+    if (voiceBtn) {
+      voiceBtn.onclick = function () {
+        close();
+        var vBtn = document.getElementById('voiceTxBtn');
+        if (vBtn) vBtn.click();
+      };
+    }
+
+    el.querySelectorAll('.lm-cmd-scope-chip').forEach(function (chip) {
+      chip.onclick = function () {
+        _activeScope = chip.dataset.scope || 'all';
+        el.querySelectorAll('.lm-cmd-scope-chip').forEach(function (c) {
+          c.classList.toggle('active', c === chip);
+        });
+        _selectedIdx = 0;
+        updateList();
+      };
+    });
+
+    function renderRecent() {
+      if (!recentWrap) return;
+      var q = (input.value || '').trim();
+      var recents = _getRecentSearches();
+      if (q || !recents.length) {
+        recentWrap.style.display = 'none';
+        return;
+      }
+      recentWrap.style.display = 'block';
+      recentWrap.innerHTML =
+        '<div class="lm-cmd-recent-head"><span>Recent Searches</span><button type="button" id="lm-cmd-clear-recent">Clear</button></div>' +
+        '<div class="lm-cmd-recent-chips">' +
+        recents.map(r => '<button type="button" class="lm-cmd-recent-chip" data-rq="' + r.replace(/"/g, '&quot;') + '">🕒 ' + r.replace(/</g, '&lt;') + '</button>').join('') +
+        '</div>';
+      var clr = document.getElementById('lm-cmd-clear-recent');
+      if (clr) {
+        clr.onclick = function () { _clearRecentSearches(); renderRecent(); };
+      }
+      recentWrap.querySelectorAll('.lm-cmd-recent-chip').forEach(function (btn) {
+        btn.onclick = function () {
+          input.value = btn.dataset.rq || '';
+          _selectedIdx = 0;
+          updateList();
+          input.focus();
+        };
+      });
+    }
 
     function updateList() {
       var query = input.value;
+      if (clearBtn) clearBtn.style.display = query ? 'inline-flex' : 'none';
+      renderRecent();
+
       var items = getSuggestions(query);
+      if (_activeScope !== 'all') {
+        items = items.filter(function (it) {
+          if (_activeScope === 'NAV') return it.group === 'NAV' || it.group === 'TOOLS' || it.group === 'REPORTS' || it.group === 'SETTINGS';
+          return it.group === _activeScope || it.group === 'MATH' || it.group === 'QUICK ADD' || it.group === 'COPILOT';
+        });
+      }
       if (_selectedIdx >= items.length) _selectedIdx = 0;
 
       const _escCmd = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       if (!items.length) {
         listEl.innerHTML = `
-          <div style="padding: 24px 16px; text-align: center; color: var(--text-3, #64748b); font-size: 13px;">
+          <div style="padding: 28px 16px; text-align: center; color: var(--text-3, #64748b); font-size: 13px;">
             No matching commands or records found for "${_escCmd(query)}"
           </div>
         `;
@@ -414,23 +502,16 @@
         return '<span style="font-size: 18px; flex-shrink: 0;">' + item.icon + '</span>';
       };
       listEl.innerHTML = items.map((item, idx) => `
-        <div class="lm-cmd-item ${idx === _selectedIdx ? 'selected' : ''}" data-idx="${idx}" style="
-          padding: 10px 14px; border-radius: 10px; display: flex; align-items: center; gap: 12px; cursor: pointer;
-          background: ${idx === _selectedIdx ? 'rgba(0,240,255,0.12)' : 'transparent'};
-          border: ${idx === _selectedIdx ? '1px solid rgba(0,240,255,0.25)' : '1px solid transparent'};
-          margin-bottom: 2px;
-        ">
+        <div class="lm-cmd-item lm-pressable ${idx === _selectedIdx ? 'selected' : ''}" data-idx="${idx}">
           ${_renderCmdIcon(item)}
-          <div style="flex: 1; overflow: hidden;">
-            <div style="display:flex; align-items:center; gap:8px;">
-              <span style="font-size: 13px; font-weight: 600; color: var(--text, #fff); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                ${_escCmd(item.title)}
-              </span>
-              ${item.group ? `<span style="font-size: 9px; font-weight:700; padding:1px 5px; border-radius:4px; background:rgba(255,255,255,0.06); color:var(--text-3,#64748b);">${_escCmd(item.group)}</span>` : ''}
+          <div class="lm-cmd-item-body">
+            <div class="lm-cmd-item-top">
+              <span class="lm-cmd-item-title">${_escCmd(item.title)}</span>
+              ${item.group ? `<span class="lm-cmd-item-badge">${_escCmd(item.group)}</span>` : ''}
             </div>
-            <div style="font-size: 11px; color: var(--text-2, #94a3b8); margin-top: 1px;">${_escCmd(item.desc)}</div>
+            <div class="lm-cmd-item-desc">${_escCmd(item.desc)}</div>
           </div>
-          ${idx === _selectedIdx ? '<span style="font-size: 12px; color: var(--teal, #00f0ff); font-weight: 700;">↵</span>' : ''}
+          ${idx === _selectedIdx ? '<span class="lm-cmd-enter">↵</span>' : ''}
         </div>
       `).join('');
 
@@ -439,9 +520,10 @@
         activeItem.scrollIntoView({ block: 'nearest' });
       }
 
-      listEl.querySelectorAll('.lm-cmd-item').forEach(el => {
-        el.onclick = function () {
+      listEl.querySelectorAll('.lm-cmd-item').forEach(elItem => {
+        elItem.onclick = function () {
           var idx = parseInt(this.dataset.idx, 10);
+          _saveRecentSearch(input.value);
           close();
           items[idx]?.action?.();
         };
@@ -469,6 +551,7 @@
       } else if (e.key === 'Enter') {
         e.preventDefault();
         if (items[_selectedIdx]) {
+          _saveRecentSearch(input.value);
           close();
           items[_selectedIdx].action?.();
         }

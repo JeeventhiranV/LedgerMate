@@ -171,15 +171,16 @@
                 <span class="bpm-switch-label">${document.body.classList.contains('privacy-mode') ? 'ON' : 'OFF'}</span>
               </div>
             </button>
-            <button class="btn-stock-secondary" id="btnRefreshPrices" onclick="window.LM_StockPortfolioUI.handleRefreshPrices()">
+            <button class="btn-stock-secondary lm-pressable" id="btnRefreshPrices" onclick="window.LM_StockPortfolioUI.handleRefreshPrices()">
               <span class="spin-icon">🔄</span> Refresh Prices
             </button>
-            <button class="btn-stock-secondary" id="btnImportCas" onclick="window.LM_BrokerCASImporter?.showImportModal()" title="Import Zerodha/Groww Tradebook, CDSL/CAMS CAS or Form 26AS CSV">
+            <button class="btn-stock-secondary lm-desktop-only-action" id="btnImportCas" onclick="window.LM_BrokerCASImporter?.showImportModal()" title="Import Zerodha/Groww Tradebook, CDSL/CAMS CAS or Form 26AS CSV">
               <span>📥</span> Import CAS / 26AS
             </button>
-            <button class="btn-stock-primary" onclick="window.LM_StockPortfolioUI.openAddTransactionModal()">
+            <button class="btn-stock-primary lm-pressable" onclick="window.LM_StockPortfolioUI.openAddTransactionModal()">
               <span>+</span> Add Stock / Tx
             </button>
+            <button type="button" class="btn-stock-secondary lm-mobile-only-more lm-pressable" onclick="window.LM_openStocksMoreSheet && window.LM_openStocksMoreSheet()" aria-label="More Stock Tools">⋮</button>
           </div>
         </div>
 
@@ -527,6 +528,32 @@
                         + New Order
                       </button>
                     </div>
+                    <div class="groww-tx-mobile-list">
+                      ${txs.length > 0 ? txs.slice().reverse().map(function (tx) {
+                        var gross = tx.quantity * tx.price;
+                        var charges = (Number(tx.brokerage) || 0) + (Number(tx.taxes) || 0);
+                        var net = tx.transaction_type === 'BUY' ? (gross + charges) : (gross - charges);
+                        var isBuy = tx.transaction_type === 'BUY';
+                        return `
+                          <div class="lm-stock-mobile-row lm-pressable">
+                            <div class="lm-smr-left">
+                              <div class="lm-smr-top">
+                                <span class="tx-badge-${(tx.transaction_type || 'buy').toLowerCase()}">${tx.transaction_type}</span>
+                                <span class="lm-smr-qty tabular-nums">${calc.formatQty(tx.quantity)} @ ${calc.formatINR(tx.price)}</span>
+                              </div>
+                              <div class="lm-smr-sub">${tx.transaction_date}${charges > 0 ? ' · Charges ' + calc.formatINR(charges) : ''}</div>
+                            </div>
+                            <div class="lm-smr-right">
+                              <strong class="tabular-nums" style="color:${isBuy ? 'var(--text,#f8fafc)' : '#10b981'};">${calc.formatINR(net)}</strong>
+                              <div class="lm-smr-actions">
+                                <button type="button" class="btn-stock-mini" title="Edit transaction" onclick="window.LM_StockPortfolioUI.openEditTransactionModal('${tx.id}')">✏️</button>
+                                <button type="button" class="btn-stock-mini danger" title="Delete transaction" onclick="window.LM_StockPortfolioUI.confirmDeleteTransaction('${tx.id}')">✕</button>
+                              </div>
+                            </div>
+                          </div>
+                        `;
+                      }).join('') : `<div class="lm-home-empty-note">No transactions found</div>`}
+                    </div>
                     <div class="groww-tx-table-wrap" style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
                       <table class="groww-tx-table">
                         <thead>
@@ -648,7 +675,33 @@
         </button>
       </div>
 
-      <!-- Transaction Table -->
+      <!-- Mobile Zero-Table Kite/Groww Scannable Trade Cards -->
+      <div class="lm-stock-mobile-cards">
+        ${filtered.length > 0 ? filtered.map(function (tx) {
+          var isBuy = tx.transaction_type === 'BUY';
+          return `
+            <div class="lm-stock-mobile-row lm-pressable">
+              <div class="lm-smr-left">
+                <div class="lm-smr-top">
+                  <strong>${tx.symbol}</strong>
+                  <span class="stock-badge-${tx.exchange.toLowerCase()}">${tx.exchange}</span>
+                  <span class="tx-badge-${tx.transaction_type.toLowerCase()}">${tx.transaction_type}</span>
+                </div>
+                <div class="lm-smr-sub">${tx.transaction_date} · ${calc.formatQty(tx.quantity)} qty @ ${calc.formatINR(tx.price)}</div>
+              </div>
+              <div class="lm-smr-right">
+                <strong class="tabular-nums" style="color:${isBuy ? 'var(--text,#f8fafc)' : '#10b981'};">${calc.formatINR(tx.net_amount)}</strong>
+                <div class="lm-smr-actions">
+                  <button type="button" class="btn-stock-mini" title="Edit transaction" onclick="window.LM_StockPortfolioUI.openEditTransactionModal('${tx.id}')">✏️</button>
+                  <button type="button" class="btn-stock-mini danger" title="Delete transaction" onclick="window.LM_StockPortfolioUI.confirmDeleteTransaction('${tx.id}')">✕</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('') : `<div class="lm-home-empty-note">No matching trades</div>`}
+      </div>
+
+      <!-- Transaction Table (Desktop) -->
       <div class="stocks-table-container">
         <table class="stocks-table">
           <thead>

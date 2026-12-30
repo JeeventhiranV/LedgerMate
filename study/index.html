@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="google" content="notranslate"/>
 <script>(function(){try{var k=['ledgerMate_theme','prep_theme','sr_theme','dsa_theme','ql_theme','react_prep_theme','theme'];for(var i=0;i<k.length;i++){var t=localStorage.getItem(k[i]);if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);break;}}}catch(e){}})();</script>
 <!-- <title>Study Resources Hub</title> -->
 <script>try { localStorage.setItem('lm_last_page', 'study'); } catch (e) {}</script>
@@ -68,7 +69,7 @@ if ('serviceWorker' in navigator) {
     </button>
     <a href="index.html" class="topbar-brand" title="Study Resources Hub">
       <span class="topbar-brand-icon lm-ico-badge lm-ico-sm" data-lm-icon="book" data-size="16"></span>
-      <span class="topbar-brand-text">Study Hub</span>
+      <span class="topbar-brand-text notranslate" translate="no">Study Hub</span>
     </a>
   </div>
   <div class="topbar-right">
@@ -3136,7 +3137,7 @@ function renderMistakeQueueWidget() {
       <div style="display:flex;align-items:center;gap:12px;">
         <div style="width:40px;height:40px;border-radius:10px;background:rgba(244,63,94,0.15);border:1px solid rgba(244,63,94,0.3);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🔥</div>
         <div>
-          <div style="font-size:13.5px;font-weight:700;color:#f8fafc;display:flex;align-items:center;gap:8px;">
+          <div style="font-size:13.5px;font-weight:700;color:var(--text,#f8fafc);display:flex;align-items:center;gap:8px;">
             <span>Daily Spaced Revision Queue</span>
             <span style="font-size:10.5px;background:rgba(244,63,94,0.2);color:#f43f5e;border:1px solid rgba(244,63,94,0.4);border-radius:10px;padding:1px 7px;font-weight:700;">
               ${stats.dueCount} Due Today
@@ -3176,7 +3177,7 @@ function renderContinueReadingWidget() {
       <div style="display:flex;align-items:center;gap:12px;">
         <div style="width:40px;height:40px;border-radius:10px;background:rgba(79,142,247,0.15);border:1px solid rgba(79,142,247,0.3);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">📖</div>
         <div>
-          <div style="font-size:13.5px;font-weight:700;color:#f8fafc;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="font-size:13.5px;font-weight:700;color:var(--text,#f8fafc);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span>Resume Reading: ${lastPdf.title}</span>
             <span style="font-size:10.5px;background:rgba(79,142,247,0.2);color:#4f8ef7;border:1px solid rgba(79,142,247,0.4);border-radius:10px;padding:1px 7px;font-weight:700;">
               Page ${lastPdf.lastPage} of ${lastPdf.totalPages} (${lastPdf.pct}%)
@@ -3199,5 +3200,25 @@ function renderContinueReadingWidget() {
 window.addEventListener('lm_pdf_reading_updated', renderContinueReadingWidget);
 renderContinueReadingWidget();
 </script>
+
+<!-- Udemy-Style Mobile Bottom Navigation -->
+<nav id="studyMobileBottomNav" class="study-bnav" aria-label="Study Hub Navigation">
+  <button type="button" class="study-bnav-btn active" onclick="window.scrollTo({top:0,behavior:'smooth'})">
+    <span data-lm-icon="compass" data-size="18"></span>
+    <span>Explore</span>
+  </button>
+  <button type="button" class="study-bnav-btn" onclick="window.StudySpotlight ? window.StudySpotlight.open() : document.getElementById('searchInput')?.focus()">
+    <span data-lm-icon="search" data-size="18"></span>
+    <span>Search</span>
+  </button>
+  <button type="button" class="study-bnav-btn" onclick="window.StudyMistakeVault?.showSprintModal ? window.StudyMistakeVault.showSprintModal() : window.StudySRS?.openReviewModal?.()">
+    <span data-lm-icon="zap" data-size="18"></span>
+    <span>Practice</span>
+  </button>
+  <a href="../index.html" class="study-bnav-btn" onclick="try{localStorage.setItem('lm_last_page','main');}catch(e){}">
+    <span data-lm-icon="wallet" data-size="18"></span>
+    <span>Finance</span>
+  </a>
+</nav>
 </body>
 </html>
