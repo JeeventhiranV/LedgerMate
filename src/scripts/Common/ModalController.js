@@ -204,16 +204,103 @@
         el.classList.remove('modal-closing');
       }
     }
+    try { if (typeof window !== 'undefined' && window.LM_Haptic?.selection) window.LM_Haptic.selection(); } catch (_) {}
     return _origModalOpen.call(this, id);
   };
+
+  /* ── Native Bottom Sheet Swipe-Down-to-Dismiss Gestures (Mobile) ── */
+  function setupNativeSheetGestures() {
+    if (typeof document === 'undefined' || !document.addEventListener) return;
+    let activeCard = null;
+    let activeOverlay = null;
+    let startY = 0;
+    let deltaY = 0;
+    let dragging = false;
+
+    const CLOSE_DRAG_THRESHOLD = 88;
+    const HEADER_SEL = '.modal-header, .loan-modal-header, .lm-dialog-card, .bnav-more-header, .bp-header';
+    const CARD_SEL = '.modal, .modal-box, .loan-modal-box, .tp-modal-box, .lm-dialog-card';
+    const OVERLAY_SEL = '.modal-overlay, .lm-dialog-overlay';
+
+    document.addEventListener('touchstart', (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      const target = e.target;
+      const header = target && target.closest ? target.closest(HEADER_SEL) : null;
+      if (!header) return;
+      if (target.closest('button, a, input, select, textarea')) return;
+      const card = header.closest(CARD_SEL);
+      const overlay = header.closest(OVERLAY_SEL);
+      if (!card || !overlay) return;
+      const body = card.querySelector('.modal-body, .loan-modal-body, .tp-modal-scroll-body');
+      if (body && body.scrollTop > 2) return;
+      activeCard = card;
+      activeOverlay = overlay;
+      startY = e.touches[0].clientY;
+      deltaY = 0;
+      dragging = false;
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!activeCard || !e.touches || e.touches.length !== 1) return;
+      const diff = e.touches[0].clientY - startY;
+      if (diff > 6) {
+        dragging = true;
+        deltaY = Math.min(diff, 360);
+        activeCard.style.transition = 'none';
+        activeCard.style.transform = `translate3d(0, ${deltaY}px, 0)`;
+      }
+    }, { passive: true });
+
+    const finishDrag = () => {
+      if (!activeCard) return;
+      const card = activeCard;
+      const overlay = activeOverlay;
+      activeCard = null;
+      activeOverlay = null;
+      if (!dragging) return;
+      dragging = false;
+
+      if (deltaY > CLOSE_DRAG_THRESHOLD) {
+        card.style.transition = 'transform 0.18s cubic-bezier(0.4, 0, 1, 1)';
+        card.style.transform = 'translate3d(0, 100%, 0)';
+        try { if (typeof window !== 'undefined' && window.LM_Haptic?.light) window.LM_Haptic.light(); } catch (_) {}
+        setTimeout(() => {
+          card.style.transition = '';
+          card.style.transform = '';
+          if (overlay && overlay.id) {
+            const closeBtn = overlay.querySelector('.modal-close, .loan-modal-close-btn, #lmDlgCancel, [aria-label="Close"]');
+            if (closeBtn) closeBtn.click();
+            else if (window.LM_ModalController) window.LM_ModalController.close(overlay.id);
+            else overlay.classList.remove('show', 'open');
+          } else if (overlay) {
+            overlay.classList.remove('show', 'open');
+          }
+        }, 165);
+      } else {
+        card.style.transition = 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1)';
+        card.style.transform = 'translate3d(0, 0, 0)';
+        setTimeout(() => {
+          card.style.transition = '';
+          card.style.transform = '';
+        }, 230);
+      }
+    };
+
+    document.addEventListener('touchend', finishDrag, { passive: true });
+    document.addEventListener('touchcancel', finishDrag, { passive: true });
+  }
 
   // Attach global keyboard and backdrop listeners in browser
   if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('keydown', e => ModalController.handleKeyDown(e));
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => ModalController.attachBackdropListeners());
+      document.addEventListener('DOMContentLoaded', () => {
+        ModalController.attachBackdropListeners();
+        setupNativeSheetGestures();
+      });
     } else {
       ModalController.attachBackdropListeners();
+      setupNativeSheetGestures();
     }
     window.LM_ModalController = ModalController;
   }

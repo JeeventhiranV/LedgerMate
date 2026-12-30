@@ -2626,11 +2626,21 @@ async function recordLoanRepaymentTransaction(loan, repayment) {
   return tx.id;
 }
 
+async function _wealthConfirm(message, title = 'Confirm Action', danger = true) {
+  try {
+    if (typeof window !== 'undefined' && window.LM_Haptic?.warning && danger) window.LM_Haptic.warning();
+  } catch (_) {}
+  if (typeof window !== 'undefined' && window.LM_Dialog && typeof window.LM_Dialog.confirm === 'function') {
+    return Boolean(await window.LM_Dialog.confirm(message, { title, confirmText: danger ? 'Delete' : 'Confirm', danger }));
+  }
+  return typeof confirm === 'function' ? Boolean(confirm(message)) : true;
+}
+
 // Delete repayment record (+ reverse linked transaction if present)
 async function deleteLoanRepayment(loanId, repId) {
   const loan = (state.loans || []).find(l => String(l.id) === String(loanId));
   if (!loan || !Array.isArray(loan.repayments)) return;
-  if (!confirm('Delete this repayment record?')) return;
+  if (!(await _wealthConfirm('Delete this repayment record and revert any linked transaction?', 'Delete Repayment'))) return;
 
   const targetRep = loan.repayments.find(r => String(r.id) === String(repId));
   loan.repayments = loan.repayments.filter(r => String(r.id) !== String(repId));
@@ -2660,7 +2670,7 @@ async function deleteLoanRepayment(loanId, repId) {
 async function deleteLoanById(loanId) {
   const loan = (state.loans || []).find(l => String(l.id) === String(loanId));
   if (!loan) return;
-  if (!confirm(`Delete loan for ${loan.person}?`)) return;
+  if (!(await _wealthConfirm(`Delete loan for ${loan.person} and its linked payment entries?`, 'Delete Personal Loan'))) return;
 
   await del('loans', loan.id);
   state.loans = state.loans.filter(l => l.id !== loan.id);
@@ -3638,7 +3648,7 @@ async function takeNetWorthSnapshot() {
 }
 
 async function deleteNetWorthSnapshot(id) {
-  if (!confirm('Delete this snapshot?')) return;
+  if (!(await _wealthConfirm('Delete this Net Worth snapshot?', 'Delete Snapshot'))) return;
   try {
     await del('net_worth_snapshots', Number(id));
     state.net_worth_snapshots = state.net_worth_snapshots.filter(s=>String(s.id)!==String(id));
@@ -4121,7 +4131,7 @@ function openEditAssetModal(id) {
 }
 
 async function deleteAsset(id) {
-  if (!confirm('Delete this asset?')) return;
+  if (!(await _wealthConfirm('Delete this asset from your Wealth portfolio?', 'Delete Asset'))) return;
   try {
     await del('investments', Number(id));
     state.investments = state.investments.filter(a=>String(a.id)!==String(id));
@@ -4640,7 +4650,7 @@ function openEditLiabilityModal(id) {
 }
 
 async function deleteLiability(id) {
-  if (!confirm('Delete this Bank / EMI loan and its linked EMI entries?')) return;
+  if (!(await _wealthConfirm('Delete this Bank / EMI loan and its linked EMI entries?', 'Delete EMI Loan'))) return;
   try {
     const existing = (state.emi_loans || []).find(l => String(l.id) === String(id));
     if (existing && Array.isArray(existing.emiHistory)) {
@@ -4990,7 +5000,7 @@ function openAddSIPModal() {
 }
 
 async function deleteSIPItem(id) {
-  if (!confirm('Remove this SIP instrument?')) return;
+  if (!(await _wealthConfirm('Remove this SIP instrument from your plan?', 'Remove SIP'))) return;
   await del('sip_plan', Number(id));
   state.sip_plan = state.sip_plan.filter(i=>String(i.id)!==String(id));
   switchWealthTab('allocation');

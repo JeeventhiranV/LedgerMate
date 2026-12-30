@@ -564,6 +564,7 @@
         <div class="topbar-brand-title">
           <span class="topbar-brand-icon" data-lm-icon="brand" data-size="22"></span>
           <span class="topbar-brand-name">Ledger<em>Mate</em></span>
+          <span class="lm-mobile-top-title" id="lmMobileTopTitle">Home</span>
         </div>
         <div class="topbar-status-pill">
           <span class="topbar-status-dot"></span>
@@ -758,8 +759,14 @@
 
             <div class="dash-hero-main">
               <div class="dash-hero-val-block">
-                <div class="dash-hero-label" id="dashHeroLabel">TOTAL NET WORTH</div>
-                <div class="dash-hero-val kpi-value acc-bal" id="dashHeroValue" data-amount="0">
+                <div class="dash-hero-label dash-hero-label-row" id="dashHeroLabel">
+                  <span>TOTAL NET WORTH</span>
+                  <button type="button" class="dash-hero-privacy-btn" id="dashHeroPrivacyBtn" onclick="window.LM_togglePrivacyMode?.()" aria-label="Toggle balance privacy" title="Tap to hide or show balances">
+                    <span class="privacy-eye-show">👁️ Hide</span>
+                    <span class="privacy-eye-mask">🙈 Hidden</span>
+                  </button>
+                </div>
+                <div class="dash-hero-val kpi-value acc-bal tabular-nums" id="dashHeroValue" data-amount="0" onclick="window.LM_togglePrivacyMode?.()" title="Tap to toggle balance privacy" style="cursor:pointer;">
                   ₹0
                 </div>
                 <div class="dash-hero-sub" id="dashHeroSub">
@@ -824,29 +831,33 @@
             <span class="dash-action-icon" style="background:rgba(79,142,247,0.15);color:#4f8ef7;" data-lm-icon="users" data-size="18"></span>
             <span class="dash-action-label">Split Bill</span>
           </button>
-          <button class="dash-action-btn" onclick="window.LM_MonteCarloFIRE?.openFIREModal()" title="Simulate Financial Independence (FIRE)">
+          <button class="dash-action-btn lm-mobile-extra-action" onclick="window.LM_MonteCarloFIRE?.openFIREModal()" title="Simulate Financial Independence (FIRE)">
             <span class="dash-action-icon" style="background:rgba(139,92,246,0.15);color:#8b5cf6;" data-lm-icon="dice" data-size="18"></span>
             <span class="dash-action-label">FIRE Sim</span>
           </button>
-          <button class="dash-action-btn" onclick="openAddTransactionModal({type:'transfer'})" title="Transfer between accounts">
+          <button class="dash-action-btn lm-mobile-extra-action" onclick="openAddTransactionModal({type:'transfer'})" title="Transfer between accounts">
             <span class="dash-action-icon transfer" data-lm-icon="repeat" data-size="18"></span>
             <span class="dash-action-label">Transfer</span>
           </button>
-          <button class="dash-action-btn" onclick="showPage('stocks');setTimeout(()=>window.LM_StockPortfolioUI?.openAddTransactionModal(),100)" title="Log stock buy/sell order">
+          <button class="dash-action-btn lm-mobile-extra-action" onclick="showPage('stocks');setTimeout(()=>window.LM_StockPortfolioUI?.openAddTransactionModal(),100)" title="Log stock buy/sell order">
             <span class="dash-action-icon stocks" data-lm-icon="trending-up" data-size="18"></span>
             <span class="dash-action-label">Stocks</span>
           </button>
-          <button class="dash-action-btn" onclick="showPage('credit-cards')" title="Manage credit cards & bill dues">
+          <button class="dash-action-btn lm-mobile-extra-action" onclick="showPage('credit-cards')" title="Manage credit cards & bill dues">
             <span class="dash-action-icon cards" data-lm-icon="credit-card" data-size="18"></span>
             <span class="dash-action-label">Cards</span>
           </button>
-          <button class="dash-action-btn" onclick="window.LM_CommandPalette?.open()" title="Ask LedgerMate AI or quick jump (Ctrl+K)">
+          <button class="dash-action-btn lm-mobile-extra-action" onclick="window.LM_CommandPalette?.open()" title="Ask LedgerMate AI or quick jump (Ctrl+K)">
             <span class="dash-action-icon" style="background:rgba(56,189,248,0.15);color:#38bdf8;" data-lm-icon="sparkles" data-size="18"></span>
             <span class="dash-action-label">Ask AI</span>
           </button>
-          <button class="dash-action-btn" onclick="window.LM_ProtectionVault?.openModal('insurance')" title="Insurance adequacy, Nominees & Emergency ICE Dossier">
+          <button class="dash-action-btn lm-mobile-extra-action" onclick="window.LM_ProtectionVault?.openModal('insurance')" title="Insurance adequacy, Nominees & Emergency ICE Dossier">
             <span class="dash-action-icon" style="background:rgba(20,184,166,0.15);color:#14b8a6;" data-lm-icon="shield-check" data-size="18"></span>
             <span class="dash-action-label">ICE Vault</span>
+          </button>
+          <button type="button" class="dash-action-btn dash-more-tools-btn" id="dashMoreToolsBtn" onclick="window.LM_toggleDashMoreActions?.()" aria-expanded="false" title="Show or hide more quick tools">
+            <span class="dash-action-icon" style="background:rgba(148,163,184,0.16);color:var(--text-2);" data-lm-icon="more" data-size="18"></span>
+            <span class="dash-action-label" id="dashMoreToolsLabel">More (6)</span>
           </button>
         </div>
 
@@ -1795,10 +1806,33 @@ function showPage(page, skipHistory) {
     pageEl.classList.add('active-page');
     pageEl.style.display = 'block';
     pageEl.classList.remove('page-enter');
-    void pageEl.offsetWidth; // force reflow for smooth re-entry
-    pageEl.classList.add('page-enter');
+    requestAnimationFrame(() => pageEl.classList.add('page-enter'));
     if (window.LM_attachScrollObserver) setTimeout(window.LM_attachScrollObserver, 60);
   }
+  const _mobileTitles = {
+    dashboard: 'Home',
+    transactions: 'Ledger',
+    modules: 'Modules',
+    loans: 'Loans & EMIs',
+    trips: 'Trips & Splits',
+    'credit-cards': 'Credit Cards',
+    budgets: 'Budgets',
+    subscriptions: 'Subscriptions',
+    stocks: 'Stocks',
+    wealth: 'Wealth & Assets',
+    gold: 'Gold & Silver',
+    goals: 'Goals',
+    analytics: 'Analytics',
+    alerts: 'Alerts',
+    accounts: 'Accounts',
+    settings: 'Settings',
+    reminders: 'Reminders'
+  };
+  const _topTitleEl = document.getElementById('lmMobileTopTitle');
+  if (_topTitleEl) {
+    _topTitleEl.textContent = _mobileTitles[page] || String(page || 'Home').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  }
+  try { window.LM_Haptic?.selection?.(); } catch (_) {}
 
   // 2. Sidebar active
   if (window.LM_SidebarNav && typeof window.LM_SidebarNav.syncActiveRoute === 'function') {

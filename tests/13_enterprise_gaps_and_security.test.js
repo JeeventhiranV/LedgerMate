@@ -322,6 +322,18 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(indexHtml.includes('lm-skel-card'), 'index.html must include initial skeleton placeholders');
     const mainActivityJava = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/MainActivity.java'), 'utf8');
     assert(mainActivityJava.includes('SwipeRefreshLayout') && mainActivityJava.includes('notifyAppReady') && mainActivityJava.includes('serveBundledAssetIfAvailable'), 'MainActivity.java must implement native splash overlay, SwipeRefreshLayout & bundled offline fallback');
+    assert(mainActivityJava.includes('public void vibrate(') && mainActivityJava.includes('KEY_SCREEN_SECURE') && mainActivityJava.includes('useBundledOfflineShell = true'), 'MainActivity.java must expose native vibrate bridge, persisted FLAG_SECURE & bundled-first boot');
+
+    const manifestXml = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+    assert(manifestXml.includes('android.permission.VIBRATE'), 'AndroidManifest.xml must declare VIBRATE permission for haptics');
+
+    const modalCtrlCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/ModalController.js'), 'utf8');
+    assert(modalCtrlCode.includes('setupNativeSheetGestures') && modalCtrlCode.includes('LM_Haptic'), 'ModalController must wire swipe-down sheet dismiss & haptics');
+
+    const responsiveCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/responsive-upgrades.css'), 'utf8');
+    assert(responsiveCss.includes('lmBottomSheetUp') && responsiveCss.includes('tabular-nums'), 'responsive-upgrades.css must style mobile bottom sheets and tabular numeric alignment');
+    assert(indexHtml.includes('lmMobileTopTitle') && !indexHtml.includes('void pageEl.offsetWidth'), 'index.html must show dynamic mobile topbar title without blocking layout reflow');
+    assert(commonCode.includes('atxInlineVoiceBtn') && commonCode.includes('LM_toggleDashMoreActions'), 'Common.js must include inline Quick Log voice input and collapsible mobile quick actions');
   });
 
   // ── 14. Self-Service Profile & Account Security Management Audit ─────────

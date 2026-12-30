@@ -32,6 +32,20 @@
       .replace(/'/g, '&#39;');
   }
 
+  function _tpNotify(msg, type = 'error') {
+    if (typeof showToast === 'function') showToast(msg, type);
+    else if (typeof window !== 'undefined' && window.LM_Dialog?.alert) window.LM_Dialog.alert(msg);
+    else if (typeof alert === 'function') alert(msg);
+  }
+
+  async function _tpConfirm(message, title = 'Confirm Action', danger = true) {
+    try { if (typeof window !== 'undefined' && window.LM_Haptic?.warning && danger) window.LM_Haptic.warning(); } catch (_) {}
+    if (typeof window !== 'undefined' && window.LM_Dialog && typeof window.LM_Dialog.confirm === 'function') {
+      return Boolean(await window.LM_Dialog.confirm(message, { title, confirmText: danger ? 'Confirm' : 'Continue', danger }));
+    }
+    return typeof confirm === 'function' ? Boolean(confirm(message)) : true;
+  }
+
   function _todayLocalISO() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -892,7 +906,7 @@
     },
 
     movePlanToWishlist: async function (tripId, planId) {
-      if (!confirm('Move this item back to your Seen & Wishlist places?')) return;
+      if (!(await _tpConfirm('Move this item back to your Seen & Wishlist places?', 'Move to Wishlist', false))) return;
       const res = await window.LM_TripService.convertPlanToWishlist(tripId, planId);
       if (res) {
         if (typeof showToast === 'function') showToast('Moved to Seen & Wishlist spots! 💡', 'success');
@@ -1620,14 +1634,14 @@
     },
 
     resetSettlement: async function (tripId, fromId, toId) {
-      if (!confirm('Reset this settlement back to Pending? If it was linked to your central ledger, that transaction will also be reverted.')) return;
+      if (!(await _tpConfirm('Reset this settlement back to Pending? If it was linked to your central ledger, that transaction will also be reverted.', 'Reset Settlement'))) return;
       await window.LM_TripService.resetSettlementPayment(tripId, fromId, toId);
       if (typeof showToast === 'function') showToast('Settlement reset to pending.', 'info');
       this.renderTripWorkspace(tripId);
     },
 
     resetAllSettlements: async function (tripId) {
-      if (!confirm('Undo all settlements for this trip back to Pending? Any linked ledger entries will be reverted.')) return;
+      if (!(await _tpConfirm('Undo all settlements for this trip back to Pending? Any linked ledger entries will be reverted.', 'Undo All Settlements'))) return;
       await window.LM_TripService.resetAllSettlements(tripId);
       if (typeof showToast === 'function') showToast('All settlements reset to pending.', 'info');
       this.renderTripWorkspace(tripId);
@@ -2162,7 +2176,7 @@
     deleteFriend: async function (tripId, personId) {
       const trip = window.LM_TripService.getTrip(tripId);
       const person = (trip?.persons || []).find(p => p.id === personId);
-      if (!confirm(`Remove "${person?.name || 'companion'}" from this trip?`)) return;
+      if (!(await _tpConfirm(`Remove "${person?.name || 'companion'}" from this trip?`, 'Remove Traveler'))) return;
 
       try {
         await window.LM_TripService.deletePerson(tripId, personId);
@@ -2183,7 +2197,7 @@
     sendFriendSettlementWhatsApp: function (tripId, personId) {
       const msg = window.LM_TripService.generatePersonSettlementWhatsAppMessage(tripId, personId);
       if (!msg) {
-        alert('Could not generate settlement reminder.');
+        _tpNotify('Could not generate settlement reminder.');
         return;
       }
       const trip = window.LM_TripService.getTrip(tripId);
@@ -2426,7 +2440,7 @@
     _saveTripModal: async function (existingId) {
       const name = document.getElementById('tp_form_name')?.value.trim();
       if (!name) {
-        alert('Please enter a trip name');
+        _tpNotify('Please enter a trip name');
         return;
       }
 
@@ -2482,12 +2496,12 @@
 
         document.getElementById('tp_tripModalOverlay')?.remove();
       } catch (err) {
-        alert('Error saving trip: ' + err.message);
+        _tpNotify('Error saving trip: ' + err.message);
       }
     },
 
     deleteTrip: async function (tripId) {
-      if (!confirm('Are you sure you want to delete this trip and all its plans?')) return;
+      if (!(await _tpConfirm('Are you sure you want to delete this trip and all its plans?', 'Delete Trip'))) return;
       await window.LM_TripService.deleteTripFromDB(tripId);
       this.renderDirectory();
     },
@@ -2583,7 +2597,7 @@
 
     _saveWishModal: async function (tripId, wishId) {
       const title = document.getElementById('tp_wish_title')?.value.trim();
-      if (!title) { alert('Please enter a spot name'); return; }
+      if (!title) { _tpNotify('Please enter a spot name'); return; }
 
       const category = document.getElementById('tp_wish_cat')?.value || 'Sightseeing';
       const priority = document.getElementById('tp_wish_prio')?.value || 'recommended';
@@ -2618,7 +2632,7 @@
     },
 
     deleteWish: async function (tripId, wishId) {
-      if (!confirm('Remove this spot from your wishlist?')) return;
+      if (!(await _tpConfirm('Remove this spot from your wishlist?', 'Remove Wishlist Spot'))) return;
       await window.LM_TripService.deleteWishlistItem(tripId, wishId);
       this.renderTripWorkspace(tripId);
     },
@@ -2821,7 +2835,7 @@
 
     _savePlanModal: async function (tripId, planId) {
       const title = document.getElementById('tp_plan_title')?.value.trim();
-      if (!title) { alert('Please enter a plan title'); return; }
+      if (!title) { _tpNotify('Please enter a plan title'); return; }
 
       const dayNumber = Number(document.getElementById('tp_plan_day')?.value) || 1;
       const date = document.getElementById('tp_plan_date')?.value || '';
@@ -2856,7 +2870,7 @@
     },
 
     deletePlan: async function (tripId, planId) {
-      if (!confirm('Delete this itinerary plan?')) return;
+      if (!(await _tpConfirm('Delete this itinerary plan?', 'Delete Plan'))) return;
       await window.LM_TripService.deletePlanItem(tripId, planId, true);
       this.renderTripWorkspace(tripId);
     },
@@ -2977,7 +2991,7 @@
       const checkedIds = checkedChecks.map(chk => chk.value);
 
       if (!checkedIds.length) {
-        alert('Please select at least one traveler to split this expense with.');
+        _tpNotify('Please select at least one traveler to split this expense with.');
         return null;
       }
 
@@ -3000,11 +3014,11 @@
         });
         sumExact = Math.round(sumExact * 100) / 100;
         if (Math.abs(sumExact - amount) > 0.01) {
-          alert(`The sum of exact shares (₹${sumExact}) must match total amount (₹${amount})!`);
+          _tpNotify(`The sum of exact shares (₹${sumExact}) must match total amount (₹${amount})!`);
           return null;
         }
         if (!sharedWith.length) {
-          alert('Please enter a positive exact amount for at least one selected traveler.');
+          _tpNotify('Please enter a positive exact amount for at least one selected traveler.');
           return null;
         }
       } else if (splitType === 'shares') {
@@ -3019,7 +3033,7 @@
           }
         });
         if (!sharedWith.length) {
-          alert('Please allocate positive shares to at least one selected traveler.');
+          _tpNotify('Please allocate positive shares to at least one selected traveler.');
           return null;
         }
       } else {
@@ -3174,7 +3188,7 @@
       const title = document.getElementById('tp_pexp_title')?.value.trim();
       const amount = Number(document.getElementById('tp_pexp_amount')?.value);
       if (!title || !amount || amount <= 0) {
-        alert('Please enter a valid description and positive amount');
+        _tpNotify('Please enter a valid description and positive amount');
         return;
       }
 
@@ -3218,7 +3232,7 @@
     },
 
     deletePlanExpense: async function (tripId, planId, expId) {
-      if (!confirm('Delete this expense?')) return;
+      if (!(await _tpConfirm('Delete this plan expense?', 'Delete Expense'))) return;
       await window.LM_TripService.deletePlanExpense(tripId, planId, expId, true);
       this.renderTripWorkspace(tripId);
     },
@@ -3370,7 +3384,7 @@
       const title = document.getElementById('tp_gexp_title')?.value.trim();
       const amount = Number(document.getElementById('tp_gexp_amount')?.value);
       if (!title || !amount || amount <= 0) {
-        alert('Please enter a description and amount');
+        _tpNotify('Please enter a description and amount');
         return;
       }
 
@@ -3441,7 +3455,7 @@
     },
 
     deleteGeneralExpense: async function (tripId, expId) {
-      if (!confirm('Delete this expense?')) return;
+      if (!(await _tpConfirm('Delete this expense and revert linked ledger entry?', 'Delete Expense'))) return;
       await window.LM_TripService.deleteGeneralExpense(tripId, expId, true);
       this.renderTripWorkspace(tripId);
     },
@@ -3457,7 +3471,7 @@
         }
         this.renderTripWorkspace(tripId);
       } catch (err) {
-        alert('Error applying preset: ' + err.message);
+        _tpNotify('Error applying preset: ' + err.message);
       }
     },
 
@@ -3579,7 +3593,7 @@
 
     _saveDocModal: async function (tripId, docId) {
       const title = document.getElementById('tp_doc_title')?.value.trim();
-      if (!title) { alert('Please enter a document title'); return; }
+      if (!title) { _tpNotify('Please enter a document title'); return; }
 
       const type = document.getElementById('tp_doc_type')?.value || 'other';
       const refCode = document.getElementById('tp_doc_code')?.value.trim() || '';
@@ -3600,7 +3614,7 @@
     },
 
     deleteDoc: async function (tripId, docId) {
-      if (!confirm('Remove this document from locker?')) return;
+      if (!(await _tpConfirm('Remove this document from locker?', 'Delete Document'))) return;
       await window.LM_TripService.deleteDocument(tripId, docId);
       this.renderTripWorkspace(tripId);
     },
@@ -4051,12 +4065,12 @@
 
     _saveStayModal: async function (tripId, stayId) {
       const name = document.getElementById('tp_stay_name')?.value.trim();
-      if (!name) { alert('Please enter a hotel or accommodation name'); return; }
+      if (!name) { _tpNotify('Please enter a hotel or accommodation name'); return; }
 
       const checkInDate = document.getElementById('tp_stay_from')?.value || '';
       const checkOutDate = document.getElementById('tp_stay_to')?.value || checkInDate;
       if (checkInDate && checkOutDate && checkOutDate < checkInDate) {
-        alert('Check-out date cannot be before check-in date');
+        _tpNotify('Check-out date cannot be before check-in date');
         return;
       }
 
@@ -4122,12 +4136,12 @@
         this.activeTab = 'stays';
         this.renderTripWorkspace(tripId);
       } catch (err) {
-        alert(err.message || 'Failed to save accommodation');
+        _tpNotify(err.message || 'Failed to save accommodation');
       }
     },
 
     deleteStay: async function (tripId, stayId) {
-      if (!confirm('Delete this hotel stay and its logged payments?')) return;
+      if (!(await _tpConfirm('Delete this hotel stay and its logged payments?', 'Delete Stay'))) return;
       await window.LM_TripService.deleteAccommodation(tripId, stayId, true);
       this.renderTripWorkspace(tripId);
     },
@@ -4265,7 +4279,7 @@
       const title = document.getElementById('tp_sexp_title')?.value.trim();
       const amount = Number(document.getElementById('tp_sexp_amount')?.value);
       if (!title || !amount || amount <= 0) {
-        alert('Please enter a valid description and positive amount');
+        _tpNotify('Please enter a valid description and positive amount');
         return;
       }
 
@@ -4301,7 +4315,7 @@
     },
 
     deleteStayExpense: async function (tripId, stayId, expId) {
-      if (!confirm('Delete this stay payment?')) return;
+      if (!(await _tpConfirm('Delete this stay payment?', 'Delete Payment'))) return;
       await window.LM_TripService.deleteAccommodationExpense(tripId, stayId, expId, true);
       this.renderTripWorkspace(tripId);
     },
@@ -4913,7 +4927,7 @@
     },
 
     markAllSettled: async function (tripId) {
-      if (!confirm('Mark all group debts as settled?')) return;
+      if (!(await _tpConfirm('Mark all group debts as settled?', 'Settle All Debts', false))) return;
       await window.LM_TripService.markAllSettled(tripId);
       this.renderTripWorkspace(tripId);
     },
@@ -6518,7 +6532,7 @@
       const resetVisitStatus = document.getElementById('tp_clone_reset_vis')?.checked ?? true;
 
       if (!name) {
-        alert('Please enter a name for the cloned trip.');
+        _tpNotify('Please enter a name for the cloned trip.');
         return;
       }
 
@@ -6700,7 +6714,7 @@
       const title = (document.getElementById(titleInputId)?.value || '').trim();
       const query = loc || title;
       if (!query) {
-        alert('Please enter a location or spot title first to find it on Google Maps.');
+        _tpNotify('Please enter a location or spot title first to find it on Google Maps.', 'info');
         return;
       }
       const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
@@ -6926,7 +6940,7 @@
           this.activeTripId = imported.id;
           this.renderTripWorkspace(imported.id);
         } catch (err) {
-          alert('Failed to import trip: ' + err.message);
+          _tpNotify('Failed to import trip: ' + err.message);
         }
       };
       reader.readAsText(file);
@@ -7350,7 +7364,7 @@
         if (window.LM_Toast) {
           window.LM_Toast.error(err.message || 'Failed to apply route order');
         } else {
-          alert('Failed to apply route order: ' + err.message);
+          _tpNotify('Failed to apply route order: ' + err.message);
         }
       }
     },
@@ -7373,7 +7387,7 @@
           }
         }
       } catch (err) {
-        alert('Error reverting route: ' + err.message);
+        _tpNotify('Error reverting route: ' + err.message);
       }
     },
 

@@ -31,6 +31,8 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.os.Message;
 import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
@@ -140,6 +142,7 @@ public class MainActivity extends AppCompatActivity {
     private volatile String lastSyncedDuesPayload = null;
     private static final String THEME_PREFS = "lm_native_ui_prefs";
     private static final String KEY_THEME_IS_DARK = "lm_native_theme_is_dark";
+    private static final String KEY_SCREEN_SECURE = "lm_screen_secure";
     private static final String KEY_CRASH_LOG = "lm_native_last_crash";
     private static final String KEYSTORE_ALIAS = "lm_biometric_vault_key_v1";
 
@@ -390,8 +393,15 @@ public class MainActivity extends AppCompatActivity {
         checkAndRequestNotificationPermission();
         installCrashReporter();
 
-        boolean isDarkTheme = getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_THEME_IS_DARK, true);
+        SharedPreferences uiPrefs = getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE);
+        boolean isDarkTheme = uiPrefs.getBoolean(KEY_THEME_IS_DARK, true);
+        if (uiPrefs.getBoolean(KEY_SCREEN_SECURE, false)) {
+            getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        }
         applySystemBarTheme(isDarkTheme);
+        if (hasBundledIndex()) {
+            useBundledOfflineShell = true;
+        }
 
         // Initialize Background Reminder Services (WorkManager + Daily Alarm)
         try {
@@ -590,7 +600,7 @@ public class MainActivity extends AppCompatActivity {
                         CookieManager.getInstance().flush();
                     } catch (Exception ignored) {}
                 });
-                mainHandler.postDelayed(MainActivity.this::dismissNativeSplash, 1600);
+                mainHandler.postDelayed(MainActivity.this::dismissNativeSplash, 350);
                 if (pendingDeepLinkRoute != null && !pendingDeepLinkRoute.isEmpty() && url != null && url.contains("LedgerMate")) {
                     final String routeToOpen = pendingDeepLinkRoute;
                     pendingDeepLinkRoute = null;
@@ -1922,6 +1932,12 @@ public class MainActivity extends AppCompatActivity {
     public class AndroidBridge {
         @JavascriptInterface
         public void setScreenSecurityEnabled(final boolean enable) {
+            try {
+                getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(KEY_SCREEN_SECURE, enable)
+                        .apply();
+            } catch (Exception ignored) {}
             runOnUiThread(() -> {
                 try {
                     if (enable) {
@@ -1936,6 +1952,21 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public boolean isScreenSecuritySupported() {
             return true;
+        }
+
+        @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public void vibrate(final int durationMs) {
+            try {
+                final int clampedMs = Math.max(5, Math.min(durationMs, 120));
+                Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                if (vibrator == null || !vibrator.hasVibrator()) return;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(clampedMs, VibrationEffect.DEFAULT_AMPLITUDE));
+                } else {
+                    vibrator.vibrate(clampedMs);
+                }
+            } catch (Exception ignored) {}
         }
 
         @JavascriptInterface

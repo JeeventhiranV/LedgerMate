@@ -3529,6 +3529,8 @@ function openAddTransactionModal(prefill = {}) {
             <!-- Quick chips -->
             <div class="atx-chips">
               ${amtChips.map(v => `<button type="button" class="atx-chip" data-amt="${v}">+${v >= 1000 ? (v/1000)+'k' : v}</button>`).join('')}
+              <button type="button" class="atx-chip atx-chip-op" data-op="double" title="Multiply amount by 2">×2</button>
+              <button type="button" class="atx-chip atx-chip-op" data-op="half" title="Divide amount by 2">÷2</button>
               <button type="button" class="atx-chip atx-chip-clear" id="atxClearAmt">✕ Clear</button>
             </div>
 
@@ -3582,8 +3584,11 @@ function openAddTransactionModal(prefill = {}) {
               </div>
               <div class="atx-field">
                 <label class="form-label">Note / Description</label>
-                <input id="tx_note" class="form-input" placeholder="What was this for?"
-                       value="${escapeHtml(prefill.note || '')}" />
+                <div class="atx-note-wrap">
+                  <input id="tx_note" class="form-input" placeholder="What was this for?"
+                         value="${escapeHtml(prefill.note || '')}" />
+                  <button type="button" class="atx-voice-btn" id="atxInlineVoiceBtn" title="Voice input (say amount &amp; note)" aria-label="Voice input">🎙️</button>
+                </div>
               </div>
             </div>
 
@@ -3629,6 +3634,7 @@ function openAddTransactionModal(prefill = {}) {
   // Type toggle
   document.querySelectorAll('.atx-type-btn').forEach(btn => {
     btn.onclick = () => {
+      try { window.LM_Haptic?.selection?.(); } catch (_) {}
       document.querySelectorAll('.atx-type-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById('tx_type').value = btn.dataset.val;
@@ -3657,19 +3663,41 @@ function openAddTransactionModal(prefill = {}) {
     });
   }
 
-  // Quick-amount chips
+  // Quick-amount & multiplier chips
   document.querySelectorAll('.atx-chip[data-amt]').forEach(chip => {
     chip.onclick = () => {
+      try { window.LM_Haptic?.selection?.(); } catch (_) {}
       const inp = document.getElementById('tx_amount');
       inp.value = (parseFloat(inp.value) || 0) + parseFloat(chip.dataset.amt);
     };
   });
+  document.querySelectorAll('.atx-chip[data-op]').forEach(chip => {
+    chip.onclick = () => {
+      try { window.LM_Haptic?.selection?.(); } catch (_) {}
+      const inp = document.getElementById('tx_amount');
+      const cur = parseFloat(inp?.value);
+      if (!inp || !isFinite(cur) || cur <= 0) return;
+      const next = chip.dataset.op === 'double' ? cur * 2 : cur / 2;
+      inp.value = Number(next.toFixed(2));
+    };
+  });
   const clearBtn = document.getElementById('atxClearAmt');
-  if (clearBtn) clearBtn.onclick = () => { document.getElementById('tx_amount').value = ''; };
+  if (clearBtn) clearBtn.onclick = () => {
+    try { window.LM_Haptic?.selection?.(); } catch (_) {}
+    document.getElementById('tx_amount').value = '';
+  };
+  const inlineVoiceBtn = document.getElementById('atxInlineVoiceBtn');
+  if (inlineVoiceBtn) {
+    inlineVoiceBtn.onclick = () => {
+      try { window.LM_Haptic?.selection?.(); } catch (_) {}
+      if (typeof voiceAddTransaction === 'function') voiceAddTransaction({ inPlace: true });
+    };
+  }
 
   // Category grid
   document.querySelectorAll('.atx-cat-chip').forEach(chip => {
     chip.onclick = () => {
+      try { window.LM_Haptic?.selection?.(); } catch (_) {}
       _catManuallyPicked = true;
       document.querySelectorAll('.atx-cat-chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
@@ -5217,14 +5245,14 @@ async function ocrScanReceipt(fileOrImage){
   showToast('AI Receipt Scanner is loading — please try again shortly.', 'warning');
 }
 
-async function voiceAddTransaction(){
+async function voiceAddTransaction(opts = {}){
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
     if (window.LM_Dialog?.alert) await window.LM_Dialog.alert('Speech recognition is not supported in this browser.', 'Voice Input');
     else showToast('Speech recognition not supported in this browser.', 'warning');
     return;
   }
-  if (typeof openAddTransactionModal === 'function') {
+  if (!opts?.inPlace && !document.getElementById('addTxOverlay') && typeof openAddTransactionModal === 'function') {
     openAddTransactionModal();
   }
   try {
@@ -5646,6 +5674,10 @@ window.LM_togglePrivacyMode = function() {
   }
   const updateIcon = () => {
     updatePrivacyButtonsUI(isPrivacy);
+    try {
+      const appLock = window.LM_Auth?.isAppLockEnabled?.() || false;
+      window.AndroidBridge?.setScreenSecurityEnabled?.(Boolean(isPrivacy || appLock));
+    } catch (_) {}
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', updateIcon);
@@ -5653,6 +5685,17 @@ window.LM_togglePrivacyMode = function() {
     updateIcon();
   }
 })();
+
+window.LM_toggleDashMoreActions = function () {
+  const wrap = document.getElementById('dashQuickActionsWrap');
+  const btn = document.getElementById('dashMoreToolsBtn');
+  const lbl = document.getElementById('dashMoreToolsLabel');
+  if (!wrap) return;
+  const expanded = wrap.classList.toggle('lm-expanded');
+  if (btn) btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  if (lbl) lbl.textContent = expanded ? 'Less' : 'More (6)';
+  try { window.LM_Haptic?.selection?.(); } catch (_) {}
+};
 
 function saveSettingsToStore() {
   const merged = { ...(state.settings || {}), ...settings, theme: settings.theme || state.settings?.theme || 'dark' };
@@ -7980,6 +8023,7 @@ if (_bottomNavEl) {
 
     // The "More" button just toggles the sidebar, not a page
     if (page === 'more') {
+      try { window.LM_Haptic?.selection?.(); } catch (_) {}
       toggleSidebar();
       return;
     }
@@ -7989,6 +8033,7 @@ if (_bottomNavEl) {
     btn.classList.add('active');
 
     // Now switch the page
+    try { window.LM_Haptic?.selection?.(); } catch (_) {}
     showPage(page);
   });
 }

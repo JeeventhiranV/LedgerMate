@@ -245,10 +245,15 @@
       cleanMsg = cleanMsg.slice(leadingEmojiMatch[0].length);
     }
 
+    var escMsg = function (s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    };
     toast.innerHTML = `
       <span class="lm-toast-icon">${icon}</span>
-      <span class="lm-toast-msg">${cleanMsg}</span>
-      <button class="lm-toast-action-btn" type="button">${actionLabel}</button>
+      <span class="lm-toast-msg">${escMsg(cleanMsg)}</span>
+      <button class="lm-toast-action-btn" type="button">${escMsg(actionLabel)}</button>
       <button class="lm-toast-close" aria-label="Dismiss">&times;</button>
       <div class="lm-toast-undo-progress" style="width: 100%;"></div>
     `;
@@ -334,9 +339,11 @@
 
       var ov = document.createElement('div');
       ov.id = 'lmDialogOverlay';
+      ov.className = 'lm-dialog-overlay';
       ov.setAttribute('role', 'dialog');
       ov.setAttribute('aria-modal', 'true');
-      ov.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.78);backdrop-filter:blur(6px);z-index:1000000;display:flex;align-items:center;justify-content:center;padding:16px;';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:1000000;display:flex;align-items:center;justify-content:center;padding:16px;';
+      try { if (typeof window !== 'undefined' && window.LM_Haptic?.selection) window.LM_Haptic.selection(); } catch (_) {}
 
       var isDanger = Boolean(opts.danger);
       var isPrompt = Boolean(opts.isPrompt);
@@ -365,7 +372,7 @@
       `;
 
       ov.innerHTML = `
-        <div style="background:var(--surface-card,#11162b);color:var(--text,#f1f5f9);border:1px solid var(--border-h,rgba(255,255,255,0.14));border-radius:16px;max-width:420px;width:100%;padding:18px 20px;box-shadow:0 24px 64px rgba(0,0,0,0.55);font-family:var(--font-b,Inter,sans-serif);">
+        <div class="lm-dialog-card" style="background:var(--surface-card,#11162b);color:var(--text,#f1f5f9);border:1px solid var(--border-h,rgba(255,255,255,0.14));border-radius:16px;max-width:420px;width:100%;padding:18px 20px;box-shadow:0 24px 64px rgba(0,0,0,0.55);font-family:var(--font-b,Inter,sans-serif);">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
             <span style="font-size:20px;">${isPassword ? '🔐' : (isDanger ? '⚠️' : (opts.isConfirm ? '❓' : 'ℹ️'))}</span>
             <h3 style="margin:0;font-size:15.5px;font-weight:700;">${title}</h3>

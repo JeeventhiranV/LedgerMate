@@ -7058,3 +7058,211 @@ body.light-mode .loan-quick-pill.pay {
     justify-content: center;
   }
 }
+
+/* ==========================================================================
+   PHASES A–D: NATIVE PLAY-STORE FINTECH SHELL, SHEETS, TABULAR NUMS & CHROME
+   ========================================================================== */
+
+/* 1. Financial Tabular Typography (Phase C) */
+.tabular-nums,
+.kpi-value,
+.kpi-sub,
+.acc-bal,
+.tx-amount,
+.tp-kpi-value,
+.tp-member-amt,
+.emi-card-bal,
+.compact-loan-bal,
+.atx-amount-input,
+.dash-telem-val,
+.cc-bal-amount,
+.loan-summary-val {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* 2. Privacy Stealth Toggle on Hero Net Worth */
+.dash-hero-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dash-hero-privacy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--text-2, #cbd5e1);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.dash-hero-privacy-btn:active {
+  transform: scale(0.95);
+}
+body:not(.privacy-mode) .privacy-eye-mask {
+  display: none;
+}
+body.privacy-mode .privacy-eye-show {
+  display: none;
+}
+
+/* 3. Inline Note Voice Input inside Add Transaction Sheet */
+.atx-note-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.atx-note-wrap .form-input {
+  flex: 1;
+  padding-right: 42px;
+}
+.atx-voice-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+  background: rgba(56, 189, 248, 0.12);
+  color: var(--teal, #38bdf8);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.atx-voice-btn:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+/* 4. Light-Mode Card & Sheet Elevation Parity */
+[data-theme="light"] .kpi-card,
+[data-theme="light"] .tx-card,
+[data-theme="light"] .card,
+[data-theme="light"] .panel,
+[data-theme="light"] .list-item,
+[data-theme="light"] .dash-hero-card,
+[data-theme="light"] .dash-action-btn,
+[data-theme="light"] .modal-box,
+[data-theme="light"] .loan-modal-card,
+[data-theme="light"] .lm-dialog-card {
+  box-shadow: var(--lm-elevation-card, 0 2px 12px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.05));
+}
+[data-theme="light"] .dash-hero-privacy-btn {
+  background: rgba(15, 23, 42, 0.05);
+  color: #334155;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+/* 5. Mobile Top Title & Collapsible Quick Tools */
+.lm-mobile-top-title {
+  display: none;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  color: var(--text, #f8fafc);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash-more-tools-btn {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .topbar-brand-name,
+  .topbar-status-pill {
+    display: none;
+  }
+  .lm-mobile-top-title {
+    display: inline-block;
+    max-width: 44vw;
+  }
+
+  /* Hide duplicate floating voice FAB on mobile (inline 🎙️ inside Quick Log modal replaces it) */
+  #voiceTxBtn {
+    display: none !important;
+  }
+
+  /* Curated collapsible Quick Actions on Mobile */
+  .dash-more-tools-btn {
+    display: flex;
+  }
+  #dashQuickActionsWrap:not(.lm-expanded) .lm-mobile-extra-action {
+    display: none;
+  }
+
+  /* Native Play-Store Bottom Sheets for Modals & Confirm Dialogs */
+  @keyframes lmBottomSheetUp {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 28px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  .modal-overlay,
+  .lm-dialog-overlay,
+  .loan-modal-overlay,
+  .atx-overlay,
+  .bp-overlay {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+  .modal-box,
+  .lm-dialog-card,
+  .loan-modal-card,
+  .atx-card,
+  .bp-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 92dvh !important;
+    margin: 0 !important;
+    border-radius: 22px 22px 0 0 !important;
+    border-bottom: none !important;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+    animation: lmBottomSheetUp 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    position: relative;
+  }
+  .modal-box::before,
+  .lm-dialog-card::before,
+  .loan-modal-card::before,
+  .atx-card::before,
+  .bp-card::before {
+    content: '';
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.36);
+    margin: 0 auto 10px;
+    flex-shrink: 0;
+  }
+}
+
+/* 6. Tactile Press Micro-States (Guarded by reduced-motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .dash-action-btn:active,
+  .bnav-item:active,
+  .atx-chip:active,
+  .atx-cat-chip:active,
+  .lm-btn:active,
+  .btn-submit:active {
+    transform: scale(0.975);
+    transition: transform 0.1s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
