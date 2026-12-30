@@ -32,18 +32,106 @@ function findBrowser() {
   if (explicit && fs.existsSync(explicit)) return explicit;
   const candidates = [
     '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
-    '/usr/bin/brave-browser'
+    '/snap/bin/chromium',
+    '/usr/bin/brave-browser',
+    '/usr/bin/microsoft-edge'
   ];
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
   }
   try {
-    return execSync('which google-chrome chromium chromium-browser brave-browser 2>/dev/null | head -n 1', { encoding: 'utf8' }).trim();
+    return execSync('which google-chrome google-chrome-stable chromium chromium-browser brave-browser 2>/dev/null | head -n 1', { encoding: 'utf8' }).trim();
   } catch (_) {
     return '';
   }
+}
+
+function httpRequestJson(port, reqPath, method = 'GET') {
+  return new Promise((res, rej) => {
+    const req = http.request({ hostname: '127.0.0.1', port, path: reqPath, method }, r => {
+      let d = '';
+      r.on('data', c => d += c);
+      r.on('end', () => {
+        try { res(JSON.parse(d)); } catch (e) { rej(e); }
+      });
+    });
+    req.on('error', rej);
+    req.setTimeout(1500, () => req.destroy(new Error('timeout')));
+    req.end();
+  });
+}
+
+async function launchChromeAndGetTarget(browserBin, userDir, headlessFlag) {
+  let stderrTail = '';
+  let exitedEarly = null;
+  let boundPort = 0;
+
+  const chrome = spawn(browserBin, [
+    headlessFlag,
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+    '--disable-dev-shm-usage',
+    '--disable-gpu',
+    '--disable-software-rasterizer',
+    '--remote-debugging-port=0',
+    '--remote-allow-origins=*',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-networking',
+    '--disable-extensions',
+    '--mute-audio',
+    '--window-size=1280,800',
+    `--user-data-dir=${userDir}`,
+    'about:blank'
+  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+
+  chrome.stderr.on('data', chunk => {
+    const txt = chunk.toString('utf8');
+    stderrTail = (stderrTail + txt).slice(-2000);
+    const m = txt.match(/DevTools listening on ws:\/\/[^:]+:(\d+)\//);
+    if (m && !boundPort) boundPort = Number(m[1]);
+  });
+  chrome.on('exit', (code, signal) => {
+    exitedEarly = `code=${code} signal=${signal}`;
+  });
+
+  const activePortFile = path.join(userDir, 'DevToolsActivePort');
+  for (let i = 0; i < 75; i++) {
+    if (exitedEarly) break;
+    if (!boundPort && fs.existsSync(activePortFile)) {
+      try {
+        const firstLine = fs.readFileSync(activePortFile, 'utf8').split(/\r?\n/)[0].trim();
+        if (/^\d+$/.test(firstLine)) boundPort = Number(firstLine);
+      } catch {}
+    }
+    if (boundPort > 0) {
+      try {
+        let targets = await httpRequestJson(boundPort, '/json/list', 'GET');
+        if (!Array.isArray(targets) || !targets.some(t => t.type === 'page' && t.webSocketDebuggerUrl)) {
+          try {
+            const created = await httpRequestJson(boundPort, '/json/new?about:blank', 'PUT');
+            if (created && created.webSocketDebuggerUrl) targets = [created];
+          } catch {
+            try {
+              const createdGet = await httpRequestJson(boundPort, '/json/new?about:blank', 'GET');
+              if (createdGet && createdGet.webSocketDebuggerUrl) targets = [createdGet];
+            } catch {}
+          }
+        }
+        const pageTarget = Array.isArray(targets)
+          ? (targets.find(t => t.type === 'page' && t.webSocketDebuggerUrl) || targets.find(t => t.webSocketDebuggerUrl))
+          : null;
+        if (pageTarget) return { chrome, pageTarget };
+      } catch {}
+    }
+    await new Promise(r => setTimeout(r, 200));
+  }
+
+  try { chrome.kill('SIGKILL'); } catch {}
+  throw new Error(`(${headlessFlag}) CDP unavailable${exitedEarly ? ' [exit ' + exitedEarly + ']' : ''}${stderrTail ? ': ' + stderrTail.trim() : ''}`);
 }
 
 function connectWs(wsUrl) {
@@ -116,54 +204,48 @@ function connectWs(wsUrl) {
 
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
-  const dbgPort = port + 1000;
   const userDir = '/tmp/lm_ci_smoke_' + process.pid;
   fs.mkdirSync(userDir, { recursive: true });
 
-  const chrome = spawn(browserBin, [
-    '--headless=new',
-    '--no-sandbox',
-    '--disable-gpu',
-    `--remote-debugging-port=${dbgPort}`,
-    `--user-data-dir=${userDir}`,
-    'about:blank'
-  ], { stdio: 'ignore' });
-
-  let targets = null;
-  for (let i = 0; i < 60; i++) {
-    try {
-      targets = await new Promise((res, rej) => {
-        http.get(`http://127.0.0.1:${dbgPort}/json/list`, r => {
-          let d = ''; r.on('data', c => d += c); r.on('end', () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } });
-        }).on('error', rej);
-      });
-      if (targets && targets.length) break;
-    } catch {}
-    await new Promise(r => setTimeout(r, 200));
-  }
-  if (!targets || !targets.length) throw new Error('Headless Chromium failed to expose CDP target');
-
-  const pageTarget = targets.find(t => t.type === 'page') || targets[0];
-  const ws = await connectWs(pageTarget.webSocketDebuggerUrl);
-  let msgId = 0;
-  const pending = new Map();
-  const exceptions = [];
-  ws.onMsg(m => {
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-    else if (m.method === 'Runtime.exceptionThrown') {
-      exceptions.push(m.params.exceptionDetails.text + ' ' + (m.params.exceptionDetails.exception?.description || ''));
-    }
-  });
-  function cdp(method, params = {}, ms = 8000) {
-    return new Promise(res => {
-      const id = ++msgId;
-      const t = setTimeout(() => { pending.delete(id); res({ timeout: true }); }, ms);
-      pending.set(id, v => { clearTimeout(t); res(v); });
-      ws.send({ id, method, params });
-    });
-  }
-
+  let chrome = null;
+  let ws = null;
   try {
+    let pageTarget = null;
+    const launchErrors = [];
+    for (const flag of ['--headless=new', '--headless']) {
+      const attemptDir = path.join(userDir, flag.replace(/[^a-z0-9]/gi, '_'));
+      fs.mkdirSync(attemptDir, { recursive: true });
+      try {
+        const res = await launchChromeAndGetTarget(browserBin, attemptDir, flag);
+        chrome = res.chrome;
+        pageTarget = res.pageTarget;
+        break;
+      } catch (e) {
+        launchErrors.push(e.message);
+      }
+    }
+    if (!pageTarget || !chrome) {
+      throw new Error('Headless Chromium failed to expose CDP target -> ' + launchErrors.join(' | '));
+    }
+
+    ws = await connectWs(pageTarget.webSocketDebuggerUrl);
+    let msgId = 0;
+    const pending = new Map();
+    const exceptions = [];
+    ws.onMsg(m => {
+      if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+      else if (m.method === 'Runtime.exceptionThrown') {
+        exceptions.push(m.params.exceptionDetails.text + ' ' + (m.params.exceptionDetails.exception?.description || ''));
+      }
+    });
+    function cdp(method, params = {}, ms = 8000) {
+      return new Promise(res => {
+        const id = ++msgId;
+        const t = setTimeout(() => { pending.delete(id); res({ timeout: true }); }, ms);
+        pending.set(id, v => { clearTimeout(t); res(v); });
+        ws.send({ id, method, params });
+      });
+    }
     await cdp('Runtime.enable');
     await cdp('Page.enable');
 
@@ -199,13 +281,17 @@ function connectWs(wsUrl) {
     }
     if (!authBoot) throw new Error('Authenticated boot failed to render dashboard and dismiss loader');
 
-    await new Promise(r => setTimeout(r, 1500));
-    const swRegs = await cdp('Runtime.evaluate', {
-      awaitPromise: true,
-      returnByValue: true,
-      expression: `navigator.serviceWorker.getRegistrations().then(rs => rs.map(r => r.active?.state || r.installing?.state || 'none'))`
-    }, 3000);
-    const swStates = swRegs?.result?.result?.value || [];
+    let swStates = [];
+    for (let i = 0; i < 30; i++) {
+      const swRegs = await cdp('Runtime.evaluate', {
+        awaitPromise: true,
+        returnByValue: true,
+        expression: `navigator.serviceWorker.getRegistrations().then(rs => rs.map(r => r.active?.state || r.waiting?.state || r.installing?.state || 'none'))`
+      }, 3000);
+      swStates = swRegs?.result?.result?.value || [];
+      if (swStates.includes('activated')) break;
+      await new Promise(r => setTimeout(r, 400));
+    }
     if (!swStates.includes('activated')) {
       throw new Error('Service Worker failed to reach activated state: ' + JSON.stringify(swStates));
     }
@@ -325,11 +411,13 @@ function connectWs(wsUrl) {
     }
     console.log('✅ Smoke 4 Passed (E2E CA Tax Pack, CAS Importer, Masked Dialog, Study 3D Flashcards):', JSON.stringify({ finance: fVal, studyFlip }));
   } finally {
-    ws.close();
-    chrome.kill();
+    if (ws) try { ws.close(); } catch {}
+    if (chrome) try { chrome.kill('SIGKILL'); } catch {}
+    try { server.closeAllConnections?.(); } catch {}
     server.close();
     try { fs.rmSync(userDir, { recursive: true, force: true }); } catch {}
   }
+  process.exit(0);
 })().catch(err => {
   console.error('❌ Headless Chromium Boot Smoke Failed:', err.message);
   process.exit(1);
