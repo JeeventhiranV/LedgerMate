@@ -9257,3 +9257,36 @@ html.lm-native-apk .sidebar-logo {
 html.lm-native-apk .lm-cmd-box {
   padding-top: 0 !important;
 }
+
+/* Keyboard & TalkBack Accessibility Focus Ring (GAP-09) + Modal Breakdown Table Wrapping (GAP-11) */
+[role="button"]:focus-visible,
+.mod-card:focus-visible,
+.mod-list-row:focus-visible,
+.lm-act-row:focus-visible,
+.lm-snap-tile:focus-visible,
+.lm-pressable:focus-visible {
+  outline: 2px solid var(--teal, #00d4b4) !important;
+  outline-offset: 2px !important;
+}
+
+@media (max-width: 640px) {
+  .ice-tbl,
+  .tp-modal-body table,
+  #simTableHost table {
+    display: block !important;
+    width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    border-radius: 12px !important;
+  }
+  .ice-tbl th,
+  .ice-tbl td,
+  .tp-modal-body table th,
+  .tp-modal-body table td,
+  #simTableHost table th,
+  #simTableHost table td {
+    white-space: nowrap !important;
+    padding: 8px 10px !important;
+    font-size: 11.5px !important;
+  }
+}

@@ -1316,7 +1316,10 @@
      * Delete Investment
      */
     confirmDelete: async function (id) {
-      if (!confirm('Are you sure you want to delete this investment from your portfolio?')) return;
+      const ok = window.LM_Dialog?.confirm
+        ? await window.LM_Dialog.confirm('Remove this investment from your portfolio?', { title: 'Delete Investment', confirmText: 'Delete', danger: true })
+        : confirm('Are you sure you want to delete this investment from your portfolio?');
+      if (!ok) return;
 
       try {
         if (typeof window.del === 'function') {

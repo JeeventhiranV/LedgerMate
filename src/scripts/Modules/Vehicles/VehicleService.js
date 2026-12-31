@@ -427,8 +427,9 @@
       var logId = _generateId('vlog');
       var nowIso = new Date().toISOString();
       var date = logEntry.date || nowIso.split('T')[0];
-      var odo = Number(logEntry.odometer) || v.currentOdometer;
-      var cost = Number(logEntry.cost) || 0;
+      var parsedOdo = parseFloat(logEntry.odometer);
+      var odo = (!isNaN(parsedOdo) && parsedOdo >= 0) ? parsedOdo : (Number(v.currentOdometer) || 0);
+      var cost = Math.max(0, Number(logEntry.cost) || 0);
 
       var entry = {
         id: logId,
@@ -532,9 +533,10 @@
       var fuelId = _generateId('fuel');
       var nowIso = new Date().toISOString();
       var date = fuelEntry.date || nowIso.split('T')[0];
-      var odo = Number(fuelEntry.odometer) || v.currentOdometer;
-      var liters = Number(fuelEntry.liters) || 0;
-      var cost = Number(fuelEntry.cost) || 0;
+      var parsedOdo = parseFloat(fuelEntry.odometer);
+      var odo = (!isNaN(parsedOdo) && parsedOdo >= 0) ? parsedOdo : (Number(v.currentOdometer) || 0);
+      var liters = Math.max(0, Number(fuelEntry.liters) || 0);
+      var cost = Math.max(0, Number(fuelEntry.cost) || 0);
       var isFullTank = !!fuelEntry.isFullTank;
 
       // Calculate mileage if prior fuel log exists

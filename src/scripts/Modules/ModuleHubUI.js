@@ -1556,9 +1556,11 @@
                       var titleHl = _highlightMatch(m.title, _searchQuery);
                       var descHl = _highlightMatch(m.desc, _searchQuery);
                       return `
-                        <div class="mod-list-row cat-` + m.category + (isPinned ? ' pinned' : '') + `"
+                        <div class="mod-list-row lm-pressable cat-` + m.category + (isPinned ? ' pinned' : '') + `"
+                          role="button" tabindex="0" aria-label="` + _esc(m.title) + `"
                           data-mod-id="` + m.id + `"
-                          onclick="window.LM_ModuleHubUI.launch('` + m.id + `')">
+                          onclick="window.LM_ModuleHubUI.launch('` + m.id + `')"
+                          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.LM_ModuleHubUI.launch('` + m.id + `');}">
                           <div class="mod-list-left">
                             ` + _hubIcon(m.ico, '<div class="mod-list-icon">' + m.icon + '</div>', { size: 17, badge: true, badgeClass: 'mod-list-icon' }) + `
                             <div class="mod-list-meta">
@@ -1598,9 +1600,11 @@
                       var titleHl = _highlightMatch(m.title, _searchQuery);
                       var descHl = _highlightMatch(m.desc, _searchQuery);
                       return `
-                        <div class="mod-card cat-` + m.category + (isPinned ? ' pinned' : '') + `"
+                        <div class="mod-card lm-pressable cat-` + m.category + (isPinned ? ' pinned' : '') + `"
+                          role="button" tabindex="0" aria-label="` + _esc(m.title) + `"
                           data-mod-id="` + m.id + `"
-                          onclick="window.LM_ModuleHubUI.launch('` + m.id + `')">
+                          onclick="window.LM_ModuleHubUI.launch('` + m.id + `')"
+                          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.LM_ModuleHubUI.launch('` + m.id + `');}">
                           <div>
                             <div class="mod-card-top">
                               ` + _hubIcon(m.ico, '<div class="mod-card-icon-wrap">' + m.icon + '</div>', { size: 20, badge: true, badgeClass: 'mod-card-icon-wrap' }) + `

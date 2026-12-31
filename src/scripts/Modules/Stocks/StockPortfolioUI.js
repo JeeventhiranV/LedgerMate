@@ -538,10 +538,10 @@
                           <div class="lm-stock-mobile-row lm-pressable">
                             <div class="lm-smr-left">
                               <div class="lm-smr-top">
-                                <span class="tx-badge-${(tx.transaction_type || 'buy').toLowerCase()}">${tx.transaction_type}</span>
+                                <span class="tx-badge-${_escapeHtml((tx.transaction_type || 'buy').toLowerCase())}">${_escapeHtml(tx.transaction_type)}</span>
                                 <span class="lm-smr-qty tabular-nums">${calc.formatQty(tx.quantity)} @ ${calc.formatINR(tx.price)}</span>
                               </div>
-                              <div class="lm-smr-sub">${tx.transaction_date}${charges > 0 ? ' · Charges ' + calc.formatINR(charges) : ''}</div>
+                              <div class="lm-smr-sub">${_escapeHtml(tx.transaction_date)}${charges > 0 ? ' · Charges ' + calc.formatINR(charges) : ''}</div>
                             </div>
                             <div class="lm-smr-right">
                               <strong class="tabular-nums" style="color:${isBuy ? 'var(--text,#f8fafc)' : '#10b981'};">${calc.formatINR(net)}</strong>
@@ -683,11 +683,11 @@
             <div class="lm-stock-mobile-row lm-pressable">
               <div class="lm-smr-left">
                 <div class="lm-smr-top">
-                  <strong>${tx.symbol}</strong>
-                  <span class="stock-badge-${tx.exchange.toLowerCase()}">${tx.exchange}</span>
-                  <span class="tx-badge-${tx.transaction_type.toLowerCase()}">${tx.transaction_type}</span>
+                  <strong>${_escapeHtml(tx.symbol)}</strong>
+                  <span class="stock-badge-${_escapeHtml(String(tx.exchange || '').toLowerCase())}">${_escapeHtml(tx.exchange)}</span>
+                  <span class="tx-badge-${_escapeHtml(String(tx.transaction_type || '').toLowerCase())}">${_escapeHtml(tx.transaction_type)}</span>
                 </div>
-                <div class="lm-smr-sub">${tx.transaction_date} · ${calc.formatQty(tx.quantity)} qty @ ${calc.formatINR(tx.price)}</div>
+                <div class="lm-smr-sub">${_escapeHtml(tx.transaction_date)} · ${calc.formatQty(tx.quantity)} qty @ ${calc.formatINR(tx.price)}</div>
               </div>
               <div class="lm-smr-right">
                 <strong class="tabular-nums" style="color:${isBuy ? 'var(--text,#f8fafc)' : '#10b981'};">${calc.formatINR(tx.net_amount)}</strong>
@@ -724,8 +724,8 @@
                 <tr>
                   <td style="font-family:'JetBrains Mono',monospace;white-space:nowrap;">${tx.transaction_date}</td>
                   <td>
-                    <strong>${tx.symbol}</strong>
-                    <div style="font-size:11px;color:var(--text3,#9ca3af);">${tx.company_name}</div>
+                    <strong>${_escapeHtml(tx.symbol)}</strong>
+                    <div style="font-size:11px;color:var(--text3,#9ca3af);">${_escapeHtml(tx.company_name)}</div>
                   </td>
                   <td><span class="stock-badge-${tx.exchange.toLowerCase()}">${tx.exchange}</span></td>
                   <td><span class="tx-badge-${tx.transaction_type.toLowerCase()}">${tx.transaction_type}</span></td>
@@ -1648,8 +1648,11 @@
   /**
    * Confirmation dialog before deleting a transaction
    */
-  function confirmDeleteTransaction(txId) {
-    if (!confirm('Are you sure you want to delete this transaction?\n\nDeleting this record will recalculate your stock holdings, average price, and portfolio P&L.')) {
+  async function confirmDeleteTransaction(txId) {
+    const ok = window.LM_Dialog?.confirm
+      ? await window.LM_Dialog.confirm('Delete this stock trade? Your average price and P&L will be recalculated.', { title: 'Delete Stock Trade', confirmText: 'Delete', danger: true })
+      : confirm('Are you sure you want to delete this transaction?\n\nDeleting this record will recalculate your stock holdings, average price, and portfolio P&L.');
+    if (!ok) {
       return;
     }
 
@@ -1670,8 +1673,11 @@
   /**
    * Confirmation dialog before deleting an entire holding
    */
-  function confirmDeleteHolding(holdingId) {
-    if (!confirm('Are you sure you want to delete this stock holding and all associated buy/sell records?')) {
+  async function confirmDeleteHolding(holdingId) {
+    const ok = window.LM_Dialog?.confirm
+      ? await window.LM_Dialog.confirm('Delete this stock holding and all associated buy/sell records?', { title: 'Delete Stock Holding', confirmText: 'Delete Holding', danger: true })
+      : confirm('Are you sure you want to delete this stock holding and all associated buy/sell records?');
+    if (!ok) {
       return;
     }
 

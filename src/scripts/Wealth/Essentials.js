@@ -21,6 +21,16 @@ if (typeof getNetWorth       !== 'function') window.getNetWorth       = () => 0;
 if (typeof getTotalAssets    !== 'function') window.getTotalAssets    = () => 0;
 if (typeof getTotalLiabilities !== 'function') window.getTotalLiabilities = () => 0;
 
+function _esc(s) {
+  if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') return window.escapeHtml(s);
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // ─── CONSTANTS ────────────────────────────────────────────────
 const RETIREMENT_CONFIG = {
   inflation: 6, preRetReturns: 10, postRetReturns: 7,
@@ -703,7 +713,7 @@ function buildDebtCard(m) {
 function renderPredictionsTab(container) {
   let proj;
   try { proj = DataEngine.computeProjections(); }
-  catch(e) { container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><div class="empty-state-text">Could not compute predictions</div><div class="empty-state-sub">${e.message}</div></div>`; return; }
+  catch(e) { container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><div class="empty-state-text">Could not compute predictions</div><div class="empty-state-sub">${_esc(e.message)}</div></div>`; return; }
 
   const { fiTarget, yearsToFI, savings, avgIncome, avgExpense, milestones, projections, debtFreeDate, fiPct } = proj;
   const nw = getNetWorth();
@@ -940,10 +950,17 @@ async function renderGoalsTab(container) {
   if (form) form.onsubmit = async (e) => {
     e.preventDefault();
     const td = document.getElementById('goal_date').value;
-    if (new Date(td) <= new Date()) { showToast('Target date must be in the future','error'); return; }
+    if (!td || td <= nowISO()) { showToast('Target date must be in the future','error'); return; }
     const goal = { id: uid('goal'), name: document.getElementById('goal_name').value.trim(), target: parseFloat(document.getElementById('goal_target').value), targetDate: td, trackBy: document.getElementById('goal_trackBy').value, notes: document.getElementById('goal_notes').value, current: 0, createdAt: nowISO() };
-    if (isNaN(goal.target)||goal.target<=0) { showToast('Invalid target','error'); return; }
-    try { await put('savings', goal); state.savings = [...(state.savings||[]), goal]; showToast('✅ Goal created','success'); toggleNewGoalForm(); renderGoalsTab(document.getElementById('essentials-tab-content')); }
+    if (!goal.name || isNaN(goal.target)||goal.target<=0) { showToast('Invalid goal name or target','error'); return; }
+    try {
+      await put('savings', goal);
+      state.savings = [...(state.savings||[]), goal];
+      if (typeof window.LM_syncGoalStores === 'function') await window.LM_syncGoalStores('savings', goal);
+      showToast('✅ Goal created','success');
+      toggleNewGoalForm();
+      renderGoalsTab(document.getElementById('essentials-tab-content'));
+    }
     catch(e) { showToast('Failed to create goal','error'); }
   };
 }
@@ -951,15 +968,16 @@ async function renderGoalsTab(container) {
 function buildGoalCardEnhanced(g) {
   const target = toNum(g.target), current = toNum(g.current);
   const pct = target > 0 ? Math.min(100, (current/target*100)).toFixed(0) : 0;
-  const daysLeft = g.targetDate ? Math.max(0, Math.ceil((new Date(g.targetDate)-new Date())/86400_000)) : null;
+  const daysLeft = g.targetDate ? Math.max(0, Math.ceil((new Date(g.targetDate + 'T23:59:59')-new Date())/86400_000)) : null;
   const monthlyNeeded = daysLeft > 0 ? Math.ceil((target-current)/(daysLeft/30)) : 0;
   const col = pct >= 80 ? 'var(--emerald)' : pct >= 40 ? 'var(--gold)' : 'var(--blue)';
-  const isOverdue = g.targetDate && new Date(g.targetDate) < new Date() && current < target;
+  const isOverdue = g.targetDate && g.targetDate < nowISO() && current < target;
+  const safeId = _esc(g.id);
   return `
     <div class="chart-card">
       <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-        <div class="list-item-name">${g.name}</div>
-        <div><button class="section-action" onclick="openUpdateGoalModal('${g.id}')">✏️</button><button class="section-action" style="color:var(--rose);" onclick="deleteGoalItem('${g.id}')">🗑️</button></div>
+        <div class="list-item-name">${_esc(g.name)}</div>
+        <div><button class="section-action" onclick="openUpdateGoalModal('${safeId}')" aria-label="Edit goal">✏️</button><button class="section-action" style="color:var(--rose);" onclick="deleteGoalItem('${safeId}')" aria-label="Delete goal">🗑️</button></div>
       </div>
       <div style="font-size:20px;font-family:var(--font-m);font-weight:600;color:${col};">${fmtINR(current)}</div>
       <div style="font-size:12px;color:var(--text-3);">of ${fmtINR(target)}</div>
@@ -969,7 +987,7 @@ function buildGoalCardEnhanced(g) {
         ${isOverdue?`<span style="color:var(--rose);">⚠️ Overdue</span>`:daysLeft!==null?`<span>${daysLeft}d left</span>`:''}
       </div>
       ${monthlyNeeded>0&&!isOverdue?`<div style="margin-top:8px;padding:8px;background:var(--bg3);border-radius:8px;display:flex;justify-content:space-between;font-size:12px;"><span>Monthly needed</span><strong style="color:var(--teal);">${fmtINR(monthlyNeeded)}</strong></div>`:''}
-      ${g.notes?`<div style="font-size:11px;color:var(--text-3);margin-top:6px;">${g.notes}</div>`:''}
+      ${g.notes?`<div style="font-size:11px;color:var(--text-3);margin-top:6px;">${_esc(g.notes)}</div>`:''}
     </div>`;
 }
 
@@ -982,13 +1000,13 @@ async function openUpdateGoalModal(id) {
         <div class="modal-header"><h3 class="modal-title">🎯 Update Goal</h3><button class="modal-close" onclick="closeEssentialModal('updateGoalOverlay')">×</button></div>
         <div class="modal-body">
           <form id="updateGoalForm" class="space-y-4">
-            <div><label class="form-label">Name</label><input id="ug_name" class="form-input" value="${(goal.name||'').replace(/"/g,'&quot;')}" required /></div>
+            <div><label class="form-label">Name</label><input id="ug_name" class="form-input" value="${_esc(goal.name||'')}" required /></div>
             <div class="grid-2">
-              <div><label class="form-label">Target (₹)</label><input id="ug_target" type="number" class="form-input" value="${goal.target}" required /></div>
-              <div><label class="form-label">Current (₹)</label><input id="ug_current" type="number" class="form-input" value="${goal.current||0}" /></div>
+              <div><label class="form-label">Target (₹)</label><input id="ug_target" type="number" class="form-input" value="${_esc(goal.target)}" required /></div>
+              <div><label class="form-label">Current (₹)</label><input id="ug_current" type="number" class="form-input" value="${_esc(goal.current||0)}" /></div>
             </div>
-            <div><label class="form-label">Target Date</label><input id="ug_date" type="date" class="form-input" value="${goal.targetDate||''}" /></div>
-            <div><label class="form-label">Notes</label><textarea id="ug_notes" class="form-input form-textarea" rows="2">${goal.notes||''}</textarea></div>
+            <div><label class="form-label">Target Date</label><input id="ug_date" type="date" class="form-input" value="${_esc(goal.targetDate||'')}" /></div>
+            <div><label class="form-label">Notes</label><textarea id="ug_notes" class="form-input form-textarea" rows="2">${_esc(goal.notes||'')}</textarea></div>
             <div class="grid-2"><button type="submit" class="btn-submit">💾 Save</button><button type="button" class="btn-secondary" onclick="closeEssentialModal('updateGoalOverlay')">Cancel</button></div>
           </form>
         </div>
@@ -1001,7 +1019,9 @@ async function openUpdateGoalModal(id) {
     const up = { ...goal, name: document.getElementById('ug_name').value.trim(), target: parseFloat(document.getElementById('ug_target').value), current: parseFloat(document.getElementById('ug_current').value), targetDate: document.getElementById('ug_date').value, notes: document.getElementById('ug_notes').value.trim() };
     const goalJustCompleted = up.target > 0 && up.current >= up.target && (!goal.current || goal.current < goal.target);
     try {
-      await put('savings',up); state.savings=state.savings.map(g=>g.id===id?up:g); closeEssentialModal('updateGoalOverlay'); showToast('✅ Goal updated','success'); renderGoalsTab(document.getElementById('essentials-tab-content'));
+      await put('savings',up); state.savings=state.savings.map(g=>g.id===id?up:g);
+      if (typeof window.LM_syncGoalStores === 'function') await window.LM_syncGoalStores('savings', up);
+      closeEssentialModal('updateGoalOverlay'); showToast('✅ Goal updated','success'); renderGoalsTab(document.getElementById('essentials-tab-content'));
       if (goalJustCompleted && typeof window !== 'undefined' && window.LM_Celebrate?.burst) {
         window.LM_Celebrate.burst(document.getElementById('essentials-tab-content'));
       }
@@ -1011,8 +1031,18 @@ async function openUpdateGoalModal(id) {
 }
 
 async function deleteGoalItem(id) {
-  if (!confirm('Delete this goal?')) return;
-  try { await del('savings',id); state.savings=state.savings.filter(g=>g.id!==id); showToast('Goal deleted','info'); renderGoalsTab(document.getElementById('essentials-tab-content')); }
+  const ok = window.LM_Dialog?.confirm
+    ? await window.LM_Dialog.confirm('Delete this financial goal?', { title: 'Delete Goal', confirmText: 'Delete', danger: true })
+    : true;
+  if (!ok) return;
+  try {
+    await del('savings',id);
+    state.savings=state.savings.filter(g=>g.id!==id);
+    if (typeof window.LM_syncGoalStores === 'function') await window.LM_syncGoalStores('delete', { id });
+    if (window.LM_EnterpriseUI?.snackbar) window.LM_EnterpriseUI.snackbar('Goal deleted', { tone: 'info' });
+    else showToast('Goal deleted','info');
+    renderGoalsTab(document.getElementById('essentials-tab-content'));
+  }
   catch(e) { showToast('Failed','error'); }
 }
 

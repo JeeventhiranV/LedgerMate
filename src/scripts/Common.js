@@ -4450,6 +4450,25 @@ function _csvSafeVal(v) {
   return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
 }
 
+function _lmNormalizeTxType(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return 'out';
+  if (/^(transfer|xfer|self[\s_-]?transfer|contra)$/.test(s)) return 'transfer';
+  if (/^(in|income|cr|credit|deposit|received|salary|refund|cashback)$/.test(s) ||
+      /\b(credit|cr|income|deposit|refund|salary|cashback)\b/.test(s)) return 'in';
+  return 'out';
+}
+function _lmTxSignedCashDelta(t) {
+  if (!t || t.type === 'transfer') return 0;
+  const amt = Number(t.amount) || 0;
+  return (t.type === 'in' || t.type === 'income') ? amt : -amt;
+}
+function _lmIsExpenseTx(t) {
+  return !!t && (t.type === 'out' || t.type === 'expense');
+}
+window.LM_normalizeCsvTxType = _lmNormalizeTxType;
+window.LM_txSignedCashDelta = _lmTxSignedCashDelta;
+
 async function importCSVText(txt){
   const rows = _normalizeCsvParsedTo2D(txt);
   if (rows.length < 2) { showToast('No data rows in CSV', 'warning'); return; }
@@ -4463,7 +4482,7 @@ async function importCSVText(txt){
     const t = {
       id: uid('tx'),
       date: r[map['date']]||nowISO(),
-      type: r[map['type']]||'out',
+      type: _lmNormalizeTxType(r[map['type']]),
       amount: Math.abs(amt),
       category: r[map['category']]||'Other',
       account: r[map['account']]||state.dropdowns.accounts[0]||'Cash',
@@ -7237,7 +7256,7 @@ function renderHeroSparkline() {
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(); d.setDate(d.getDate() - i);
     const dayTx = (state.transactions || []).filter(t => t && t.date && new Date(t.date).toDateString() === d.toDateString());
-    dayTx.forEach(t => running += ((t.type === 'in' || t.type === 'income') ? Number(t.amount || 0) : -Number(t.amount || 0)));
+    dayTx.forEach(t => running += _lmTxSignedCashDelta(t));
     values.push(running);
   }
 
@@ -7336,8 +7355,8 @@ function renderHeroCard() {
   const curTx = (state.transactions || []).filter(t => (t.date || '').startsWith(curMonth));
   const prevTx = (state.transactions || []).filter(t => (t.date || '').startsWith(prevMonth));
 
-  const curNet = curTx.reduce((s, t) => s + (t.type === 'in' || t.type === 'income' ? Number(t.amount || 0) : -Number(t.amount || 0)), 0);
-  const prevNet = prevTx.reduce((s, t) => s + (t.type === 'in' || t.type === 'income' ? Number(t.amount || 0) : -Number(t.amount || 0)), 0);
+  const curNet = curTx.reduce((s, t) => s + _lmTxSignedCashDelta(t), 0);
+  const prevNet = prevTx.reduce((s, t) => s + _lmTxSignedCashDelta(t), 0);
 
   const delta = curNet - prevNet;
   const pct = prevNet !== 0 ? ((delta / Math.abs(prevNet)) * 100).toFixed(1) : (curNet > 0 ? '+100' : '0.0');
@@ -8579,6 +8598,54 @@ function closeSavingsGoalModal() {
   if (modal) modal.style.display = 'none';
 }
 
+function _lmGetUnifiedGoals() {
+  const byKey = new Map();
+  const listA = Array.isArray(state.savings_goals) ? state.savings_goals : [];
+  const listB = Array.isArray(state.savings) ? state.savings : [];
+  [...listA, ...listB].forEach(g => {
+    if (!g) return;
+    const key = g.id != null ? String(g.id) : String(g.name || '').toLowerCase();
+    const prev = byKey.get(key);
+    const curVal = Number(g.current ?? g.amount ?? g.saved ?? g.balance ?? 0) || 0;
+    const merged = {
+      ...(prev || {}),
+      ...g,
+      current: prev ? Math.max(Number(prev.current) || 0, curVal) : curVal
+    };
+    byKey.set(key, merged);
+  });
+  return Array.from(byKey.values());
+}
+window.LM_getUnifiedGoals = _lmGetUnifiedGoals;
+
+async function _lmSyncGoalStores(source, payload) {
+  try {
+    if (source === 'delete' && payload && payload.id != null) {
+      const targetId = String(payload.id);
+      state.savings = (state.savings || []).filter(x => String(x.id) !== targetId);
+      state.savings_goals = (state.savings_goals || []).filter(x => String(x.id) !== targetId);
+    } else if (payload && payload.id != null) {
+      const norm = {
+        ...payload,
+        current: Number(payload.current ?? payload.amount ?? payload.saved ?? payload.balance ?? 0) || 0
+      };
+      const upsert = (arr) => {
+        const list = Array.isArray(arr) ? arr.slice() : [];
+        const idx = list.findIndex(x => String(x.id) === String(norm.id));
+        if (idx >= 0) list[idx] = { ...list[idx], ...norm };
+        else list.push(norm);
+        return list;
+      };
+      state.savings_goals = upsert(state.savings_goals);
+      state.savings = upsert(state.savings);
+    }
+    if (window.LM_DashboardUpgrade && typeof window.LM_DashboardUpgrade.renderSavingsGoalsWidget === 'function') {
+      window.LM_DashboardUpgrade.renderSavingsGoalsWidget();
+    }
+  } catch (e) { console.warn('[LM] Goal store sync warning:', e); }
+}
+window.LM_syncGoalStores = _lmSyncGoalStores;
+
 async function saveSavingsGoal() {
   const name    = document.getElementById('sgName').value.trim();
   const target  = parseFloat(document.getElementById('sgTarget').value) || 0;
@@ -8591,18 +8658,26 @@ async function saveSavingsGoal() {
   if (!name || !target) { showToast('Name and target amount are required.', 'warning'); return; }
 
   const record = { name, target, current, deadline, monthly, category, createdAt: new Date().toISOString() };
-  if (editId) record.id = parseInt(editId, 10);
+  if (editId) record.id = /^\d+$/.test(String(editId)) ? parseInt(editId, 10) : editId;
 
-  await put('savings_goals', record);
+  const savedId = await put('savings_goals', record);
+  if (!record.id && savedId != null) record.id = savedId;
+  await _lmSyncGoalStores('savings_goals', record);
   closeSavingsGoalModal();
   showToast(editId ? 'Goal updated!' : 'Goal created!', 'success');
   renderSavingsGoals();
 }
 
 async function deleteSavingsGoal(id) {
-  if (!confirm('Delete this savings goal?')) return;
+  const ok = window.LM_Dialog?.confirm
+    ? await window.LM_Dialog.confirm('Delete this savings goal?', { title: 'Delete Goal', confirmText: 'Delete', danger: true })
+    : confirm('Delete this savings goal?');
+  if (!ok) return;
   await del('savings_goals', id);
-  showToast('Goal deleted.', 'info');
+  state.savings_goals = (state.savings_goals || []).filter(g => String(g.id) !== String(id));
+  if (typeof window.LM_syncGoalStores === 'function') await window.LM_syncGoalStores('delete', { id });
+  if (window.LM_EnterpriseUI?.snackbar) window.LM_EnterpriseUI.snackbar('Goal deleted', { tone: 'info' });
+  else showToast('Goal deleted.', 'info');
   renderSavingsGoals();
 }
 
@@ -8659,8 +8734,7 @@ async function confirmCsvImport() {
   const imported = [];
   for (const row of _csvImportRows) {
     const get = (f) => colMap[f] >= 0 ? (row[colMap[f]] || '').trim() : '';
-    const rawType = get('type').toLowerCase();
-    const type = rawType.includes('in') || rawType.includes('credit') ? 'in' : 'out';
+    const type = _lmNormalizeTxType(get('type'));
     const amount = parseFloat(get('amount').replace(/[^0-9.]/g, '')) || 0;
     if (!amount) continue;
     const t = {
@@ -10107,11 +10181,15 @@ function renderViewsBrowser() {
   if (!el) return;
 
   if (!VIEWS_FILES.length) {
-    el.innerHTML = `<div style="text-align:center;padding:48px 24px;">
-      <div style="font-size:48px;margin-bottom:12px;">📂</div>
-      <div style="font-size:16px;font-weight:700;color:var(--text);margin-bottom:8px;">No files yet</div>
-      <div style="color:var(--text-3);font-size:13px;">Drop HTML files into the <code>views/</code> folder and add entries to <code>VIEWS_FILES</code> in Common.js</div>
-    </div>`;
+    el.innerHTML = (window.LM_EnterpriseUI && typeof window.LM_EnterpriseUI.renderEmptyState === 'function')
+      ? window.LM_EnterpriseUI.renderEmptyState({
+          emoji: '📚',
+          title: 'Learning Resources Live in Study Hub',
+          subtitle: 'Access interactive DSA, Java, React, System Design & SRS flashcards in the Study Hub.',
+          ctaLabel: 'Open Study Hub →',
+          onclick: "window.location.href='./study/index.html'"
+        })
+      : `<div style="text-align:center;padding:48px 24px;"><button class="lm-btn lm-btn-primary" onclick="window.location.href='./study/index.html'">Open Study Hub →</button></div>`;
     return;
   }
 
@@ -10146,15 +10224,13 @@ function _calculateCashflowForecast(days = 30) {
   const today = new Date();
   const todayISO = today.toISOString().slice(0, 10);
   
-  // Starting liquid cash from transactions
-  let currentLiquid = (state.transactions || []).reduce((sum, t) => {
-    return sum + (t.type === 'in' ? (parseFloat(t.amount) || 0) : -(parseFloat(t.amount) || 0));
-  }, 0);
+  // Starting liquid cash from transactions (transfers net to 0 across all accounts)
+  let currentLiquid = (state.transactions || []).reduce((sum, t) => sum + _lmTxSignedCashDelta(t), 0);
 
-  // Trailing 30d discretionary burn rate
+  // Trailing 30d discretionary burn rate (exclude internal transfers)
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
   const past30Expenses = (state.transactions || [])
-    .filter(t => t.type !== 'in' && t.date >= thirtyDaysAgo && t.date <= todayISO)
+    .filter(t => _lmIsExpenseTx(t) && t.date >= thirtyDaysAgo && t.date <= todayISO)
     .reduce((s, t) => s + (parseFloat(t.amount) || 0), 0);
   const dailyBurn = Math.max(0, Math.round(past30Expenses / 30));
 
@@ -10276,8 +10352,8 @@ function renderCashFlowCalendar(year, month) {
   txs.forEach(t => {
     if (!dayMap[t.date]) dayMap[t.date] = { income: 0, expense: 0 };
     const amt = parseFloat(t.amount) || 0;
-    if (t.type === 'in') dayMap[t.date].income += amt;
-    else dayMap[t.date].expense += amt;
+    if (t.type === 'in' || t.type === 'income') dayMap[t.date].income += amt;
+    else if (_lmIsExpenseTx(t)) dayMap[t.date].expense += amt;
   });
 
   const forecast = _calculateCashflowForecast(30);
@@ -10289,14 +10365,14 @@ function renderCashFlowCalendar(year, month) {
   const totalDays = lastDay.getDate();
 
   // Month summary stats
-  const totIncome  = txs.filter(t => t.type === 'in').reduce((s,t) => s + parseFloat(t.amount||0), 0);
-  const totExpense = txs.filter(t => t.type !== 'in').reduce((s,t) => s + parseFloat(t.amount||0), 0);
+  const totIncome  = txs.filter(t => t.type === 'in' || t.type === 'income').reduce((s,t) => s + parseFloat(t.amount||0), 0);
+  const totExpense = txs.filter(t => _lmIsExpenseTx(t)).reduce((s,t) => s + parseFloat(t.amount||0), 0);
   const netFlow    = totIncome - totExpense;
   const activeDays = Object.keys(dayMap).length;
 
   // Top category this month
   const catMap = {};
-  txs.filter(t => t.type !== 'in').forEach(t => {
+  txs.filter(t => _lmIsExpenseTx(t)).forEach(t => {
     catMap[t.category || 'Other'] = (catMap[t.category || 'Other'] || 0) + parseFloat(t.amount||0);
   });
   const topCat = Object.entries(catMap).sort((a,b) => b[1]-a[1])[0];
@@ -10503,8 +10579,8 @@ function cfcDayDrill(dateStr) {
   if (!txs.length && !scheduled.length) {
     body.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-3);">No transactions or scheduled commitments on this day</div>';
   } else {
-    const totIn  = txs.filter(t=>t.type==='in').reduce((s,t)=>s+parseFloat(t.amount||0),0);
-    const totOut = txs.filter(t=>t.type!=='in').reduce((s,t)=>s+parseFloat(t.amount||0),0);
+    const totIn  = txs.filter(t => t.type === 'in' || t.type === 'income').reduce((s,t)=>s+parseFloat(t.amount||0),0);
+    const totOut = txs.filter(t => _lmIsExpenseTx(t)).reduce((s,t)=>s+parseFloat(t.amount||0),0);
     body.innerHTML = `
       ${scheduledHtml}
       ${txs.length > 0 ? `

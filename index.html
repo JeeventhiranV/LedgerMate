@@ -908,7 +908,7 @@
       <!-- ─── TAX PLANNER PAGE ─────────────────────────── -->
       <div id="page-tax-planner" style="display:none;">
         <div class="fade-up fade-up-1">
-          <div class="page-greeting">India FY 2024-25</div>
+          <div class="page-greeting">Indian Income Tax &amp; Capital Gains</div>
           <h1 class="page-title">Tax Planner</h1>
         </div>
         <div id="taxPlannerContent" class="fade-up fade-up-2"></div>
@@ -1565,6 +1565,7 @@ function updateFabVisibility(page) {
 ───────────────────────────────────────────── */
 var _lmRouteStack = [];
 function showPage(page, skipHistory) {
+  if (page === 'views-browser') page = 'modules';
   try { window.LM_EnterpriseUI?.closeBottomSheet?.(); } catch (e) {}
   if (typeof window.closeSidebar === 'function') window.closeSidebar();
   updateFabVisibility(page);
@@ -2417,6 +2418,21 @@ function setGreeting() {
   /* ── Native Android Hardware Back Stack Handler ─────────────────── */
   window.LM_handleAndroidBack = function () {
     try {
+      if (window.LM_EnterpriseUI && typeof window.LM_EnterpriseUI.hasActiveSheet === 'function' && window.LM_EnterpriseUI.hasActiveSheet()) {
+        window.LM_EnterpriseUI.closeBottomSheet();
+        return 'handled';
+      }
+      const cmdPalette = document.getElementById('lm-command-palette');
+      if (cmdPalette && cmdPalette.style.display && cmdPalette.style.display !== 'none') {
+        if (window.LM_CommandPalette?.close) window.LM_CommandPalette.close();
+        else cmdPalette.style.display = 'none';
+        return 'handled';
+      }
+      const notifPanel = document.getElementById('notifPanel');
+      if (notifPanel && notifPanel.style.display && notifPanel.style.display !== 'none') {
+        notifPanel.style.display = 'none';
+        return 'handled';
+      }
       const userMenu = document.getElementById('userDropdownMenu');
       if (userMenu && userMenu.classList.contains('open')) {
         userMenu.classList.remove('open');
@@ -2426,10 +2442,15 @@ function setGreeting() {
         window.closeSidebar();
         return 'handled';
       }
-      const openModal = document.querySelector('.modal-overlay.show, .lm-cmd-overlay.show, #bankProfileModal.show, #notifDrawer.open, .notif-drawer.open');
+      const openModal = document.querySelector('.modal-overlay.show, .stock-modal-backdrop.open, #bizInvoiceModal, #bankProfileModal.show, #notifDrawer.open, .notif-drawer.open') ||
+        Array.from(document.querySelectorAll('.modal-overlay')).find(m => m.style && m.style.display === 'flex');
       if (openModal) {
         if (openModal.id === 'bankProfileModal' && window.LM_ProfileModal?.close) {
           window.LM_ProfileModal.close();
+          return 'handled';
+        }
+        if (openModal.id === 'bizInvoiceModal') {
+          openModal.remove();
           return 'handled';
         }
         const closeBtn = openModal.querySelector('[aria-label="Close"], .modal-close, .close-btn');
@@ -2763,6 +2784,19 @@ function setGreeting() {
       <button class="modal-close" onclick="closePreferencesModal()">&times;</button>
     </div>
     <div class="modal-body" style="display:flex;flex-direction:column;gap:16px;max-height:75vh;overflow-y:auto;padding-right:4px;">
+
+      <!-- Unified Settings Quick Shortcuts -->
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+        <button type="button" class="lm-pressable" onclick="closePreferencesModal(); openAppLockSettingsModal?.();" style="border:1px solid var(--border);background:var(--surface-2,rgba(255,255,255,0.03));color:var(--text);border-radius:12px;padding:10px 6px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;">
+          <span>🔐</span><span>App Lock</span>
+        </button>
+        <button type="button" class="lm-pressable" onclick="closePreferencesModal(); window.LM_SyncHealthModal?.open?.();" style="border:1px solid var(--border);background:var(--surface-2,rgba(255,255,255,0.03));color:var(--text);border-radius:12px;padding:10px 6px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;">
+          <span>☁️</span><span>Sync Health</span>
+        </button>
+        <button type="button" class="lm-pressable" onclick="closePreferencesModal(); window.LM_ProfileModal?.open?.();" style="border:1px solid var(--border);background:var(--surface-2,rgba(255,255,255,0.03));color:var(--text);border-radius:12px;padding:10px 6px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;">
+          <span>👤</span><span>Profile</span>
+        </button>
+      </div>
       
       <!-- Sync Mode & Network Strategy -->
       <div style="background:var(--surface-2, rgba(255,255,255,0.03));border:1px solid var(--border);border-radius:12px;padding:12px 14px;">

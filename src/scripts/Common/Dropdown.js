@@ -183,7 +183,10 @@ function renderDropdownManager() {
         const key  = btn.dataset.key;
         const idx  = Number(btn.dataset.idx);
         const item = state.dropdowns[key][idx];
-        if (!confirm(`Delete "${item}"? This won't affect existing transactions.`)) return;
+        const ok = window.LM_Dialog?.confirm
+          ? await window.LM_Dialog.confirm(`Delete "${item}"? This won't affect existing transactions.`, { title: 'Delete Option', confirmText: 'Delete', danger: true })
+          : confirm(`Delete "${item}"? This won't affect existing transactions.`);
+        if (!ok) return;
         // Clear default if it was this item
         if (state.dropdowns.defaults?.[key] === item) state.dropdowns.defaults[key] = '';
         state.dropdowns[key].splice(idx, 1);

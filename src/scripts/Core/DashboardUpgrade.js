@@ -466,7 +466,9 @@
     renderSavingsGoalsWidget: function () {
       var listEl = document.getElementById('dashSavingsGoalsList');
       if (!listEl) return;
-      var goals = (typeof state === 'object' && Array.isArray(state.savings)) ? state.savings : [];
+      var goals = (typeof window.LM_getUnifiedGoals === 'function')
+        ? window.LM_getUnifiedGoals()
+        : ((typeof state === 'object' && Array.isArray(state.savings)) ? state.savings : []);
       if (!goals.length) {
         listEl.innerHTML =
           '<div class="lm-home-empty-note">' +
@@ -476,11 +478,11 @@
       }
 
       listEl.innerHTML = goals.slice(0, 4).map(function (g) {
-        var saved = Number(g.amount ?? g.saved ?? g.balance ?? 0) || 0;
+        var saved = Number(g.current ?? g.amount ?? g.saved ?? g.balance ?? 0) || 0;
         var target = Number(g.target ?? g.goalAmount ?? 0) || 0;
         var pct = target > 0 ? Math.min(100, Math.round((saved / target) * 100)) : 0;
         return (
-          '<div class="budget-item" onclick="showPage(\'savings-goals\')" style="cursor:pointer;">' +
+          '<div class="budget-item lm-pressable" role="button" tabindex="0" onclick="showPage(\'savings-goals\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();showPage(\'savings-goals\');}" style="cursor:pointer;">' +
             '<div class="budget-item-header">' +
               '<span class="budget-item-name">🎯 ' + _esc(g.name || g.title || 'Savings Goal') + '</span>' +
               '<span class="budget-item-amounts tabular-nums">' + _fmtINR(saved) + (target > 0 ? (' / ' + _fmtINR(target) + ' · ' + pct + '%') : '') + '</span>' +
@@ -518,7 +520,7 @@
         var editAction = t.id ? "if(typeof openEditTransactionModal==='function'){openEditTransactionModal('" + _esc(String(t.id)) + "');}else{showPage('transactions');}" : "showPage('transactions')";
 
         return (
-          '<div class="lm-act-row" onclick="' + editAction + '">' +
+          '<div class="lm-act-row lm-pressable" role="button" tabindex="0" onclick="' + editAction + '" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();' + editAction + '}">' +
             '<div class="lm-act-ico">' + ico + '</div>' +
             '<div class="lm-act-body">' +
               '<div class="lm-act-title">' + _esc(title) + '</div>' +

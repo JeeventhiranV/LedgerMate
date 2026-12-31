@@ -185,6 +185,14 @@ require(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'));
     assert(commonCode.includes("document.getElementById('dashHeroLabelText')") && commonCode.includes('dashFlowBars'), 'Common.js must update #dashHeroLabelText and populate #dashFlowBars');
     const dashUpCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/DashboardUpgrade.js'), 'utf8');
     assert(dashUpCode.includes('switchDashChartTab') && dashUpCode.includes('renderHomeTrendChart') && dashUpCode.includes('renderCardPulse'), 'DashboardUpgrade must drive segmented chart hub, 6-mo trend & credit card pulse');
+
+    // Verify Enterprise UI & Gap Fixes (GAP-01..GAP-12)
+    assert(commonCode.includes('_lmNormalizeTxType') && commonCode.includes('_lmTxSignedCashDelta') && commonCode.includes('_lmGetUnifiedGoals'), 'Common.js must normalize CSV types, isolate transfers & unify savings goal stores');
+    assert(html.includes('if (page === \'views-browser\') page = \'modules\'') && html.includes('hasActiveSheet'), 'index.html must redirect legacy views-browser route and prioritize bottom sheets on Back');
+    const essCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Wealth/Essentials.js'), 'utf8');
+    assert(essCode.includes('function _esc(') && essCode.includes('${_esc(g.name)}'), 'Essentials.js must escape goal names & user strings');
+    const entCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/EnterpriseUI.js'), 'utf8');
+    assert(entCode.includes('openBottomSheet') && entCode.includes('snackbar') && entCode.includes('initTxSwipeGestures'), 'EnterpriseUI must provide bottom sheets, snackbars & swipe gestures');
   });
 
   suite.summary();
