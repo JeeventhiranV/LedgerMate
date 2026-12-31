@@ -692,8 +692,8 @@
                 <button type="button" class="lm-bal-pill" id="btnHeroNetWorth" onclick="window.LM_setHeroMode('net_worth')" role="tab">Net Worth</button>
               </div>
               <button type="button" class="lm-bal-eye-btn" id="dashHeroPrivacyBtn" onclick="window.LM_togglePrivacyMode?.()" aria-label="Hide or show balances" title="Hide or show balances">
-                <span class="privacy-eye-show">👁 Hide</span>
-                <span class="privacy-eye-mask">🙈 Hidden</span>
+                <span class="privacy-eye-show" style="display:inline-flex;align-items:center;gap:5px;"><span data-lm-icon="eye" data-size="14"></span><span>Hide</span></span>
+                <span class="privacy-eye-mask" style="display:inline-flex;align-items:center;gap:5px;"><span data-lm-icon="lock" data-size="14"></span><span>Hidden</span></span>
               </button>
             </div>
 
@@ -753,6 +753,15 @@
               </button>
             </div>
           </section>
+
+          <!-- NATIVE ANDROID SEARCH BAR STRIP (Mobile Home Quick Launcher) -->
+          <div id="lmHomeMobileSearchStrip" class="lm-home-search-strip" role="button" tabindex="0" aria-label="Search transactions, stocks, cards and tools" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch?.()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+            <span class="lm-hss-ico" data-lm-icon="search" data-size="16"></span>
+            <span class="lm-hss-text">Search transactions, stocks, cards…</span>
+            <button type="button" class="lm-hss-mic" aria-label="Voice entry" onclick="event.stopPropagation();document.getElementById('voiceTxBtn')?.click()">
+              <span data-lm-icon="mic" data-size="16"></span>
+            </button>
+          </div>
 
           <!-- CARD 2: NEEDS ATTENTION CAROUSEL + CREDIT CARD UTILIZATION PULSE -->
           <section class="lm-home-attention lm-area-attention fade-up fade-up-1" id="dashAttentionSection" aria-label="Needs Attention and Card Pulse">
@@ -881,12 +890,12 @@
 
           <!-- ECOSYSTEM QUICK PILLS -->
           <nav class="lm-eco-footer lm-area-footer fade-up fade-up-3" aria-label="Quick Modules">
-            <button type="button" class="lm-eco-pill" onclick="showPage('subscriptions')">🔁 Recurring</button>
-            <button type="button" class="lm-eco-pill" onclick="showPage('vehicles')">🚗 Vehicles</button>
-            <button type="button" class="lm-eco-pill" onclick="showPage('loans')">🏦 Loans</button>
-            <button type="button" class="lm-eco-pill" onclick="showPage('tax-planner')">🧾 Tax Planner</button>
-            <button type="button" class="lm-eco-pill" onclick="showPage('essentials')">📌 Essentials</button>
-            <button type="button" class="lm-eco-pill" onclick="showPage('modules')">✨ All Modules →</button>
+            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('subscriptions')"><span data-lm-icon="repeat" data-size="13"></span><span>Recurring</span></button>
+            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('vehicles')"><span data-lm-icon="bike" data-size="13"></span><span>Vehicles</span></button>
+            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('loans')"><span data-lm-icon="loans" data-size="13"></span><span>Loans</span></button>
+            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('tax-planner')"><span data-lm-icon="percent" data-size="13"></span><span>Tax</span></button>
+            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('essentials')"><span data-lm-icon="shield-check" data-size="13"></span><span>Essentials</span></button>
+            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('modules')"><span data-lm-icon="layout-grid" data-size="13"></span><span>All Modules</span></button>
           </nav>
         </div>
 

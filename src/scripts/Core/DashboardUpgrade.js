@@ -318,7 +318,7 @@
       pulseEl.innerHTML =
         '<div class="lm-card-pulse-bar" onclick="showPage(\'credit-cards\')">' +
           '<div class="lm-cp-left">' +
-            '<span class="lm-cp-title">💳 Credit Utilization · <strong class="tabular-nums" style="color:' + utilColor + ';">' + utilPct + '%</strong></span>' +
+            '<span class="lm-cp-title">Credit Utilization · <strong class="tabular-nums" style="color:' + utilColor + ';">' + utilPct + '%</strong></span>' +
             '<span class="lm-cp-sub">' + _esc(graceText) + '</span>' +
           '</div>' +
           '<div class="lm-cp-track"><div class="lm-cp-fill" style="width:' + utilPct + '%;background:' + utilColor + ';"></div></div>' +
