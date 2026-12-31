@@ -9244,3 +9244,16 @@ body.lm-sheet-open { overflow: hidden !important; }
     border-radius: 12px !important;
   }
 }
+
+/* Prevent duplicate safe-area top gap inside native Android APK WebView */
+html.lm-native-apk #topbar,
+html.lm-native-apk .topbar {
+  padding-top: 8px !important;
+  min-height: 52px !important;
+}
+html.lm-native-apk .sidebar-logo {
+  padding-top: 16px !important;
+}
+html.lm-native-apk .lm-cmd-box {
+  padding-top: 0 !important;
+}

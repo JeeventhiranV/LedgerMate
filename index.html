@@ -119,13 +119,13 @@
       </div>
     </div>
     <div class="lm-loader-brand">
-      <div class="lm-loader-title notranslate" translate="no">Ledger<span class="lm-loader-title-mate">Mate</span></div>
+      <div class="lm-loader-title notranslate" translate="no">LedgerMate</div>
       <div class="lm-loader-pill">
         <span class="lm-loader-pill-dot"></span>
-        <span>Secure Financial Intelligence Vault</span>
+        <span>LedgerMate</span>
       </div>
       <div class="lm-loader-subtitle" id="lmLoaderStatusText">
-        <span>Initializing secure local vault</span><span class="lm-loader-dots"><span>.</span><span>.</span><span>.</span></span>
+        <span>Loading LedgerMate</span><span class="lm-loader-dots"><span>.</span><span>.</span><span>.</span></span>
       </div>
     </div>
     <div class="lm-loader-bar-wrap">
@@ -145,10 +145,9 @@
     const statusEl = document.getElementById('lmLoaderStatusText');
     if (!statusEl) return;
     const steps = [
-      'Initializing secure local vault',
-      'Decrypting ledger & portfolios',
-      'Verifying cloud sync gateway',
-      'Ready · Launching LedgerMate'
+      'Loading LedgerMate',
+      'Loading LedgerMate',
+      'Opening LedgerMate'
     ];
     let idx = 0;
     const timer = setInterval(() => {

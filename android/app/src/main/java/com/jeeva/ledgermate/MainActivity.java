@@ -86,10 +86,7 @@ import androidx.biometric.BiometricPrompt;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.documentfile.provider.DocumentFile;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
@@ -402,7 +399,7 @@ public class MainActivity extends AppCompatActivity {
         if (uiPrefs.getBoolean(KEY_SCREEN_SECURE, false)) {
             getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         }
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         applySystemBarTheme(isDarkTheme);
         if (hasBundledIndex()) {
             useBundledOfflineShell = true;
@@ -468,13 +465,6 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
-        ViewCompat.setOnApplyWindowInsetsListener(rootContainer, (v, windowInsets) -> {
-            Insets sysBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
-            int bottomPad = Math.max(sysBars.bottom, ime.bottom);
-            v.setPadding(sysBars.left, sysBars.top, sysBars.right, bottomPad);
-            return windowInsets;
-        });
         setContentView(rootContainer);
 
         // Failsafe splash dismissal in case slow network stalls JS bootstrap
@@ -3313,8 +3303,8 @@ public class MainActivity extends AppCompatActivity {
         centerBox.addView(titleView);
 
         TextView subPill = new TextView(this);
-        subPill.setText("SECURE FINANCE OS");
-        subPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        subPill.setText("Loading LedgerMate...");
+        subPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         subPill.setTypeface(Typeface.DEFAULT_BOLD);
         subPill.setTextColor(Color.parseColor("#10B981"));
         subPill.setPadding(dpToPx(12), dpToPx(4), dpToPx(12), dpToPx(4));
