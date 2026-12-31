@@ -501,6 +501,100 @@
 
   if (typeof window !== 'undefined') {
     window.LM_EnterpriseUI = EnterpriseUI;
+    window.LM_openWealthMoreSheet = function () {
+      openMoreActionsSheet('Wealth Portfolio Tools', 'NAV updates, exports & balance privacy', [
+        {
+          emoji: '⚡',
+          label: 'Refresh AMFI Mutual Fund NAVs',
+          desc: 'Fetch latest NAV updates for your mutual fund holdings',
+          onClick: function () { window.LM_AMFINavService?.refreshAllMutualFunds?.(); }
+        },
+        {
+          emoji: '📤',
+          label: 'Export Wealth Snapshot',
+          desc: 'Download net worth & asset breakdown JSON',
+          onClick: function () { window.exportWealthJSON?.(); }
+        },
+        {
+          emoji: '👁',
+          label: 'Toggle Balance Privacy',
+          desc: 'Hide or reveal net worth numbers on screen',
+          onClick: function () { window.LM_togglePrivacyMode?.(); }
+        }
+      ]);
+    };
+    window.LM_openCardsMoreSheet = function () {
+      openMoreActionsSheet('Credit Card Tools', 'Simulate spend or view payment reminders', [
+        {
+          emoji: '⚡',
+          label: 'Spend Impact Simulator',
+          desc: 'Simulate utilization & credit score impact before buying',
+          onClick: function () { window.LM_CreditCardsUI?.showSpendSimulator?.(); }
+        },
+        {
+          emoji: '👁',
+          label: 'Toggle Balance Privacy',
+          desc: 'Mask or reveal card dues & limits',
+          onClick: function () { window.LM_togglePrivacyMode?.(); }
+        }
+      ]);
+    };
+    window.LM_openVehicleMoreSheet = function (vehId) {
+      openMoreActionsSheet('Vehicle Actions', 'Oil tracking, specifications & maintenance', [
+        {
+          emoji: '🛢️',
+          label: 'Log Oil Change',
+          desc: 'Reset engine oil life countdown',
+          onClick: function () { window.LM_VehicleUI?.openLogServiceModal?.(vehId, 'oil_change'); }
+        },
+        {
+          emoji: '✏️',
+          label: 'Edit Vehicle Details',
+          desc: 'Update registration number, intervals & specs',
+          onClick: function () { window.LM_VehicleUI?.openAddEditVehicleModal?.(vehId); }
+        },
+        {
+          emoji: '🗑️',
+          label: 'Delete Vehicle',
+          desc: 'Remove vehicle from garage',
+          tone: 'danger',
+          onClick: function () { window.LM_VehicleUI?.openDeleteConfirmModal?.(vehId); }
+        }
+      ]);
+    };
+    window.LM_openBusinessSwitcherSheet = function () {
+      var sel = document.getElementById('bizSelectDropdown');
+      if (!sel) return;
+      var opts = Array.prototype.map.call(sel.options || [], function (o) {
+        return { value: o.value, label: o.textContent.trim() };
+      });
+      openFilterSheet({
+        title: 'Switch Business Profile',
+        subtitle: 'Select an entity or consolidated view',
+        options: opts,
+        value: sel.value,
+        onSelect: function (val) {
+          sel.value = val;
+          window.LM_BusinessUI?.setActiveBusiness?.(val);
+        }
+      });
+    };
+    window.LM_openBusinessMoreSheet = function () {
+      openMoreActionsSheet('Business Hub Tools', 'Fees, charges & business profiles', [
+        {
+          emoji: '⚡',
+          label: 'Log Charge / Fee / Tax',
+          desc: 'Record payment gateway fees, GST or bank charges',
+          onClick: function () { window.LM_BusinessUI?.openTxModal?.(null, 'charge'); }
+        },
+        {
+          emoji: '🏢',
+          label: 'New Business Profile',
+          desc: 'Add another company, shop or freelance entity',
+          onClick: function () { window.LM_BusinessUI?.openBusinessModal?.(); }
+        }
+      ]);
+    };
     window.LM_openStocksMoreSheet = function () {
       openMoreActionsSheet('Stock Portfolio Tools', 'Import broker statements, export trades, or analyze tax', [
         {

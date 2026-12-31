@@ -263,26 +263,30 @@
 
             <!-- Action buttons & business switcher -->
             <div class="biz-header-actions">
-              <select id="bizSelectDropdown" class="biz-select-dropdown" onchange="window.LM_BusinessUI.setActiveBusiness(this.value)">
+              <select id="bizSelectDropdown" class="biz-select-dropdown lm-desktop-only-action" onchange="window.LM_BusinessUI.setActiveBusiness(this.value)">
                 ` + businesses.map(function (b) {
                   return '<option value="' + b.id + '"' + (b.id === _activeBusinessId ? ' selected' : '') + '>' + (b.icon || '🏢') + ' ' + _esc(b.name) + '</option>';
                 }).join('') + `
                 <option value="all"` + (_activeBusinessId === 'all' ? ' selected' : '') + `>🌐 All Businesses (Consolidated)</option>
               </select>
+              <button type="button" class="lm-filter-chip lm-mobile-only-more lm-pressable" onclick="window.LM_openBusinessSwitcherSheet && window.LM_openBusinessSwitcherSheet()">
+                <span>` + _esc(activeBiz.name) + `</span> ▾
+              </button>
 
               <div class="biz-quick-actions-bar">
-                <button class="biz-btn biz-btn-credit" onclick="window.LM_BusinessUI.openTxModal(null, 'credit')" title="Record revenue / customer credit">
+                <button class="biz-btn biz-btn-credit lm-pressable" onclick="window.LM_BusinessUI.openTxModal(null, 'credit')" title="Record revenue / customer credit">
                   <span>＋</span> Credit
                 </button>
-                <button class="biz-btn biz-btn-debit" onclick="window.LM_BusinessUI.openTxModal(null, 'debit')" title="Record expense / vendor debit">
+                <button class="biz-btn biz-btn-debit lm-pressable" onclick="window.LM_BusinessUI.openTxModal(null, 'debit')" title="Record expense / vendor debit">
                   <span>－</span> Debit
                 </button>
-                <button class="biz-btn biz-btn-charge" onclick="window.LM_BusinessUI.openTxModal(null, 'charge')" title="Log payment fee or tax charge">
+                <button class="biz-btn biz-btn-charge lm-desktop-only-action" onclick="window.LM_BusinessUI.openTxModal(null, 'charge')" title="Log payment fee or tax charge">
                   <span>⚡</span> Charge
                 </button>
-                <button class="biz-btn biz-btn-secondary" onclick="window.LM_BusinessUI.openBusinessModal()" title="Add new business profile">
+                <button class="biz-btn biz-btn-secondary lm-desktop-only-action" onclick="window.LM_BusinessUI.openBusinessModal()" title="Add new business profile">
                   <span>🏢</span> + New
                 </button>
+                <button type="button" class="biz-btn biz-btn-secondary lm-mobile-only-more lm-pressable" onclick="window.LM_openBusinessMoreSheet && window.LM_openBusinessMoreSheet()" aria-label="More Business Tools">⋮</button>
               </div>
             </div>
           </div>

@@ -129,26 +129,22 @@
           </div>
 
           <!-- Vehicle Selector Pills -->
-          <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:18px;-webkit-overflow-scrolling:touch;">
+          <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px;-webkit-overflow-scrolling:touch;scrollbar-width:none;">
             ${vehicles.map(function (v) {
               var isActive = v.id === activeVehicle.id;
               var icon = v.type === 'scooter' ? '🛵' : (v.type === 'electric' ? '⚡' : (v.type === 'car' ? '🚗' : '🏍️'));
               return `
-                <button onclick="window.LM_VehicleUI.setActiveVehicle('${v.id}')"
-                  style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:20px;font-size:13px;font-weight:600;white-space:nowrap;transition:all 0.2s ease;cursor:pointer;
-                    ${isActive 
-                      ? 'background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;border:1px solid #38bdf8;box-shadow:0 4px 12px rgba(2,132,199,0.3);' 
-                      : 'background:var(--surface,rgba(255,255,255,0.05));color:var(--text-2,var(--text2,#cbd5e1));border:1px solid var(--border,rgba(255,255,255,0.1));'}">
+                <button type="button" class="veh-selector-pill lm-pressable ${isActive ? 'active' : ''}" onclick="window.LM_VehicleUI.setActiveVehicle('${v.id}')">
                   <span>${icon}</span>
                   <span>${_esc(v.name)}</span>
-                  ${v.regNumber ? `<span style="font-size:10px;padding:1px 6px;border-radius:6px;background:${isActive ? 'rgba(0,0,0,0.28)' : 'var(--bg3,rgba(0,0,0,0.3))'};font-family:var(--font-m,monospace);">${_esc(v.regNumber)}</span>` : ''}
+                  ${v.regNumber ? `<span style="font-size:10px;opacity:0.8;font-family:var(--font-m,monospace);">${_esc(v.regNumber)}</span>` : ''}
                 </button>
               `;
             }).join('')}
           </div>
 
           <!-- ── HERO VEHICLE BANNER CARD ── -->
-          <div class="card lm-card" style="background:var(--surface-card,rgba(15,23,42,0.85));border:1px solid var(--border);border-radius:18px;padding:20px;margin-bottom:20px;box-shadow:var(--shadow-card);position:relative;overflow:hidden;">
+          <div class="card lm-card veh-hero-card" style="padding:18px;margin-bottom:16px;position:relative;overflow:hidden;">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;">
               <div style="display:flex;align-items:center;gap:14px;">
                 <div style="width:62px;height:62px;border-radius:16px;background:rgba(2,132,199,0.12);border:1px solid rgba(56,189,248,0.25);display:flex;align-items:center;justify-content:center;font-size:32px;flex-shrink:0;">
@@ -173,36 +169,37 @@
               </div>
 
               <!-- Odometer Pill & Quick Update -->
-              <div style="display:flex;align-items:center;gap:10px;background:var(--bg3,rgba(0,0,0,0.35));border:1px solid var(--border);border-radius:14px;padding:8px 14px;">
+              <div class="veh-odo-chip" style="display:flex;align-items:center;gap:10px;padding:10px 14px;">
                 <div>
                   <div style="font-size:10px;color:var(--text-3);text-transform:uppercase;letter-spacing:0.5px;font-weight:700;">Current Odometer</div>
                   <div style="font-size:18px;font-weight:900;color:var(--text);font-family:var(--font-m,monospace);">
                     ${(activeVehicle.currentOdometer || 0).toLocaleString('en-IN')} <span style="font-size:12px;font-weight:600;color:var(--text-3);">KM</span>
                   </div>
                 </div>
-                <button class="btn-secondary" style="font-size:11px;padding:5px 10px;border-radius:8px;" onclick="window.LM_VehicleUI.openUpdateOdometerModal('${activeVehicle.id}')" title="Quick Update Odometer">
-                  ✏️ Edit
+                <button class="btn-secondary lm-pressable" style="font-size:12px;padding:5px 12px;" onclick="window.LM_VehicleUI.openUpdateOdometerModal('${activeVehicle.id}')" title="Quick Update Odometer">
+                  Update
                 </button>
               </div>
             </div>
 
             <!-- Quick Action Bar -->
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;border-top:1px solid var(--border);padding-top:14px;">
-              <button class="btn-primary" style="font-size:12px;padding:6px 14px;border-radius:10px;" onclick="window.LM_VehicleUI.openLogServiceModal('${activeVehicle.id}', 'oil_change')">
-                🛢️ Log Oil Change
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;border-top:1px solid var(--lm-m3-divider,var(--border));padding-top:14px;">
+              <button class="btn-primary lm-pressable" onclick="window.LM_VehicleUI.openLogFuelModal('${activeVehicle.id}')">
+                + Fuel Fill
               </button>
-              <button class="btn-secondary" style="font-size:12px;padding:6px 14px;border-radius:10px;" onclick="window.LM_VehicleUI.openLogServiceModal('${activeVehicle.id}', 'general_service')">
-                🔧 Log Service
+              <button class="btn-secondary lm-pressable" onclick="window.LM_VehicleUI.openLogServiceModal('${activeVehicle.id}', 'general_service')">
+                Log Service
               </button>
-              <button class="btn-secondary" style="font-size:12px;padding:6px 14px;border-radius:10px;" onclick="window.LM_VehicleUI.openLogFuelModal('${activeVehicle.id}')">
-                ⛽ Add Fuel Fill
+              <button class="btn-secondary lm-desktop-only-action" onclick="window.LM_VehicleUI.openLogServiceModal('${activeVehicle.id}', 'oil_change')">
+                Oil Change
               </button>
-              <button class="btn-secondary" style="font-size:12px;padding:6px 14px;border-radius:10px;" onclick="window.LM_VehicleUI.openAddEditVehicleModal('${activeVehicle.id}')" title="Edit vehicle details, specs & intervals">
-                ✏️ Edit Vehicle Details
+              <button class="btn-secondary lm-desktop-only-action" onclick="window.LM_VehicleUI.openAddEditVehicleModal('${activeVehicle.id}')" title="Edit vehicle details, specs & intervals">
+                Edit Details
               </button>
-              <button class="btn-danger" style="font-size:12px;padding:6px 12px;border-radius:10px;margin-left:auto;display:inline-flex;align-items:center;gap:4px;" onclick="window.LM_VehicleUI.openDeleteConfirmModal('${activeVehicle.id}')" title="Delete Vehicle">
-                🗑️ Delete
+              <button class="btn-danger lm-desktop-only-action" style="font-size:12px;padding:6px 12px;border-radius:999px;margin-left:auto;display:inline-flex;align-items:center;gap:4px;" onclick="window.LM_VehicleUI.openDeleteConfirmModal('${activeVehicle.id}')" title="Delete Vehicle">
+                Delete
               </button>
+              <button type="button" class="btn-secondary lm-mobile-only-more lm-pressable" style="margin-left:auto;" onclick="window.LM_openVehicleMoreSheet && window.LM_openVehicleMoreSheet('${activeVehicle.id}')" aria-label="More Vehicle Actions">⋮</button>
             </div>
           </div>
 

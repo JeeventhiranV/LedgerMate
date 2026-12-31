@@ -185,11 +185,11 @@
               <p>Real-time billing cycles, 50-day interest-free grace periods, smart perks &amp; reminders</p>
             </div>
             <div class="cc-header-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button class="overview-tool-btn" style="background:var(--bg2,#11151f);border:1px solid var(--border,#1e2436);border-radius:10px;padding:7px 12px;color:var(--text);font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;" onclick="window.LM_CreditCardsUI.showSpendSimulator()" title="Simulate spend impact on credit score and utilization">
+              <button class="overview-tool-btn lm-desktop-only-action" onclick="window.LM_CreditCardsUI.showSpendSimulator()" title="Simulate spend impact on credit score and utilization">
                 <span>⚡</span> Spend Simulator
               </button>
 
-              <button class="overview-tool-btn privacy-toggle-btn" style="background:var(--bg2,#11151f);border:1px solid var(--border,#1e2436);border-radius:10px;padding:7px 12px;" title="Toggle Balance Privacy (Stealth Mode)" onclick="window.LM_togglePrivacyMode()" aria-label="Privacy Mode">
+              <button class="overview-tool-btn privacy-toggle-btn" title="Toggle Balance Privacy (Stealth Mode)" onclick="window.LM_togglePrivacyMode()" aria-label="Privacy Mode">
                 <span class="privacy-btn-icon">${document.body.classList.contains('privacy-mode') ? '🙈' : '👁️'}</span>
                 <span class="overview-tool-label">Privacy</span>
                 <div class="bpm-switch-pill ${document.body.classList.contains('privacy-mode') ? 'active' : ''}">
@@ -198,9 +198,10 @@
                 </div>
               </button>
 
-              <button class="cc-add-btn" onclick="window.LM_CreditCardsUI.showAddEditModal()">
-                <span>＋</span> Add Credit Card
+              <button class="cc-add-btn lm-pressable" onclick="window.LM_CreditCardsUI.showAddEditModal()">
+                <span>＋</span> Add Card
               </button>
+              <button type="button" class="overview-tool-btn lm-mobile-only-more lm-pressable" onclick="window.LM_openCardsMoreSheet && window.LM_openCardsMoreSheet()" aria-label="More Card Tools">⋮</button>
             </div>
           </div>
 

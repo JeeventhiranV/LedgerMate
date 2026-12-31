@@ -393,11 +393,11 @@
               <p>Track Mutual Funds, FDs, RDs, Gold, PPF &amp; Compound Wealth Projections</p>
             </div>
             <div class="inv-header-actions">
-              <button class="inv-calc-toggle-btn" onclick="window.LM_InvestmentsUI.toggleSimulator()">
-                <span>🧮</span> ${_showSimulator ? 'Hide SIP Simulator' : 'Show SIP Simulator'}
+              <button class="inv-calc-toggle-btn lm-pressable" onclick="window.LM_InvestmentsUI.toggleSimulator()">
+                <span>🧮</span> ${_showSimulator ? 'Hide SIP Simulator' : 'SIP Simulator'}
               </button>
-              <button class="inv-add-btn" onclick="window.LM_InvestmentsUI.showAddEditModal()">
-                <span>＋</span> Add Investment
+              <button class="inv-add-btn lm-pressable" onclick="window.LM_InvestmentsUI.showAddEditModal()">
+                <span>＋</span> Add Asset
               </button>
             </div>
           </div>

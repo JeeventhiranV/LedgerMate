@@ -897,6 +897,97 @@ body {
   font-size: 11px;
   margin-left: 4px;
 }
+
+/* Native Android Full-Screen Auth Experience (<= 768px) */
+@media (max-width: 768px) {
+  body {
+    padding: 0 !important;
+    background: #0b0f17 !important;
+    background-image: none !important;
+    align-items: stretch !important;
+  }
+  [data-theme="light"] body {
+    background: #f3f5f8 !important;
+  }
+  .top-nav {
+    top: max(12px, env(safe-area-inset-top, 12px)) !important;
+    right: 14px !important;
+  }
+  .icon-btn {
+    border: none !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .login-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 100dvh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+  .brand-hero {
+    display: none !important;
+  }
+  .auth-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #0b0f17 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    padding: max(20px, env(safe-area-inset-top, 20px)) 16px max(24px, env(safe-area-inset-bottom, 24px)) !important;
+  }
+  [data-theme="light"] .auth-card {
+    background: #f3f5f8 !important;
+  }
+  .card-header {
+    background: transparent !important;
+    border-bottom: none !important;
+  }
+  .logo-badge {
+    border-radius: 18px !important;
+    box-shadow: none !important;
+  }
+  .card-body {
+    background: #131a29 !important;
+    border-radius: 24px !important;
+    padding: 20px 18px !important;
+    box-shadow: 0 2px 10px rgba(2, 6, 23, 0.25) !important;
+  }
+  [data-theme="light"] .card-body {
+    background: #ffffff !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
+  }
+  .field-input {
+    min-height: 48px !important;
+    border-radius: 14px !important;
+    font-size: 14.5px !important;
+  }
+  .btn-primary,
+  .btn-google {
+    min-height: 48px !important;
+    border-radius: 999px !important;
+    box-shadow: none !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+  }
+  .btn-ledger {
+    background: #14b8a6 !important;
+    color: #04201c !important;
+  }
+  [data-theme="light"] .btn-ledger {
+    background: #0f766e !important;
+    color: #ffffff !important;
+  }
+}
 </style>
 </head>
 <body>

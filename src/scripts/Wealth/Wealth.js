@@ -592,14 +592,15 @@ function showWealthPage() {
             </div>
           </button>
         </div>
-        <button class="btn-secondary" style="padding:9px 14px;font-size:13px;display:inline-flex;align-items:center;gap:6px;"
+        <button class="btn-secondary lm-desktop-only-action" style="padding:9px 14px;font-size:13px;display:inline-flex;align-items:center;gap:6px;"
                 onclick="if(window.LM_AMFINavService)window.LM_AMFINavService.refreshAllMutualFunds();" title="Refresh Live AMFI India Mutual Fund NAVs">
           ⚡ Refresh NAVs
         </button>
-        <button class="btn-submit" style="width:auto;padding:9px 18px;margin:0;font-size:13px;"
+        <button class="btn-submit lm-pressable" style="width:auto;padding:9px 18px;margin:0;font-size:13px;"
                 onclick="openAddAssetModal()">+ Add Asset</button>
-        <button class="btn-secondary" style="padding:9px 14px;font-size:13px;"
+        <button class="btn-secondary lm-desktop-only-action" style="padding:9px 14px;font-size:13px;"
                 onclick="exportWealthJSON()">📤 Export</button>
+        <button type="button" class="btn-secondary lm-mobile-only-more lm-pressable" onclick="window.LM_openWealthMoreSheet && window.LM_openWealthMoreSheet()" aria-label="More Wealth Tools">⋮</button>
       </div>
     </div>
 

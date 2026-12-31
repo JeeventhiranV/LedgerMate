@@ -193,6 +193,9 @@ require(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'));
     assert(essCode.includes('function _esc(') && essCode.includes('${_esc(g.name)}'), 'Essentials.js must escape goal names & user strings');
     const entCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/EnterpriseUI.js'), 'utf8');
     assert(entCode.includes('openBottomSheet') && entCode.includes('snackbar') && entCode.includes('initTxSwipeGestures'), 'EnterpriseUI must provide bottom sheets, snackbars & swipe gestures');
+    assert(html.includes('android-redesign.css'), 'index.html must load android-redesign.css after module stylesheets');
+    const androidCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/android-redesign.css'), 'utf8');
+    assert(androidCss.includes('--lm-m3-canvas') && androidCss.includes('.veh-selector-pill'), 'android-redesign.css must enforce unified M3 Android design system across all modules');
   });
 
   suite.summary();
