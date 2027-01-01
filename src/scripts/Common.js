@@ -372,7 +372,7 @@ async function loadAllFromDB(){
   state.settings = loadedSettings;
   settings = { ...loadedSettings };
 
-  const theme = settings.theme || 'dark';
+  const theme = settings.theme || 'light';
   document.documentElement.setAttribute('data-theme', theme);
   document.body.setAttribute('data-theme', theme);
   function updateThemeIconElements(themeVal) {
@@ -390,6 +390,12 @@ async function loadAllFromDB(){
         el.textContent = iconValue;
       }
     });
+    const drawerSwitch = document.getElementById('drawerDarkModeSwitch');
+    if (drawerSwitch) drawerSwitch.classList.toggle('active', themeVal === 'dark');
+    const appVal = document.getElementById('lmSettingsAppearanceVal');
+    if (appVal) appVal.textContent = themeVal === 'dark' ? 'Dark' : 'Light';
+    const metaTc = document.querySelector('meta[name="theme-color"]');
+    if (metaTc) metaTc.setAttribute('content', themeVal === 'dark' ? '#091e4a' : '#0b3b8c');
   }
   window.updateThemeIconElements = updateThemeIconElements;
   updateThemeIconElements(theme);
@@ -3482,48 +3488,33 @@ function openAddTransactionModal(prefill = {}) {
   const getCatIcon = c => CAT_ICONS[c?.toLowerCase()] || '📌';
 
   const modalHTML = `
-    <div class="modal-overlay" id="addTxOverlay">
+    <div class="modal-overlay atx-focus-overlay" id="addTxOverlay">
       <div class="modal atx-modal">
         <div class="modal-header">
           <div style="display:flex;align-items:center;gap:8px;">
-            <div style="width:30px;height:30px;background:linear-gradient(135deg,var(--teal),var(--violet));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;">➕</div>
-            <div>
-              <div class="modal-title" style="font-size:14px;">New Transaction</div>
-              <div style="font-size:10px;color:var(--text-3);font-family:var(--font-m);">Esc to cancel</div>
-            </div>
+            <button type="button" id="cancelTx" class="atx-header-btn" aria-label="Back" title="Close (Esc)">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+            </button>
+            <div class="modal-title" style="font-size:16px;">Add Transaction</div>
           </div>
-          <button id="cancelTx" class="modal-close">×</button>
+          <button type="button" id="atxHeaderSaveBtn" class="atx-header-btn" aria-label="Save Transaction" title="Save Transaction">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </button>
         </div>
         <div class="modal-body">
           <form id="txForm" autocomplete="off">
 
-            <!-- TEMPLATE SELECTOR -->
-            ${templates.length ? `
-            <div class="atx-tpl-select-wrap">
-              <label>📋 Template</label>
-              <select class="atx-tpl-select" id="atxTplSelect" onchange="if(this.value) applyTplToForm(Number(this.value))">
-                <option value="">— select to apply —</option>
-                ${templates.map(t => `<option value="${t.id}">${t.type==='in'?'📈':'💸'} ${t.name}${Number(t.id)===Number(state.settings?.defaultTemplateId)?' ⭐':''}</option>`).join('')}
-              </select>
-            </div>` : ''}
-
             <!-- TYPE TOGGLE -->
             <div class="atx-type-toggle" id="atxTypeToggle">
-              <button type="button" class="atx-type-btn expense ${(!prefill.type || prefill.type==='out') ? 'active' : ''}" data-val="out">
-                <span class="atx-type-icon">💸</span> Expense
-              </button>
-              <button type="button" class="atx-type-btn income ${prefill.type==='in' ? 'active' : ''}" data-val="in">
-                <span class="atx-type-icon">💰</span> Income
-              </button>
-              <button type="button" class="atx-type-btn transfer ${prefill.type==='transfer' ? 'active' : ''}" data-val="transfer">
-                <span class="atx-type-icon">🔄</span> Transfer
-              </button>
+              <button type="button" class="atx-type-btn expense ${(!prefill.type || prefill.type==='out') ? 'active' : ''}" data-val="out">Expense</button>
+              <button type="button" class="atx-type-btn income ${prefill.type==='in' ? 'active' : ''}" data-val="in">Income</button>
+              <button type="button" class="atx-type-btn transfer ${prefill.type==='transfer' ? 'active' : ''}" data-val="transfer">Transfer</button>
             </div>
             <input type="hidden" id="tx_type" value="${prefill.type || 'out'}">
 
             <!-- AMOUNT + MULTI-CURRENCY -->
             <div class="atx-amount-wrap" style="display:flex;align-items:center;gap:6px;">
-              <select id="tx_currency" aria-label="Currency" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:6px 8px;color:var(--teal);font-weight:700;font-size:12px;cursor:pointer;">
+              <select id="tx_currency" aria-label="Currency" style="background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:6px 8px;color:var(--lm-cobalt,#0f5ce8);font-weight:700;font-size:12px;cursor:pointer;">
                 <option value="INR" selected>₹ INR</option>
                 <option value="USD">$ USD</option>
                 <option value="EUR">€ EUR</option>
@@ -3536,7 +3527,8 @@ function openAddTransactionModal(prefill = {}) {
                      value="${prefill.amount || ''}" required autofocus style="flex:1;" />
               <button type="button" class="atx-chip" title="Voice Entry" aria-label="Voice Entry" style="flex-shrink:0;padding:7px 10px;" onclick="document.getElementById('voiceTxBtn')?.click()">🎙️</button>
             </div>
-            <div id="atxFxPreview" style="display:none;font-size:11px;color:var(--teal);margin:-6px 0 8px;font-family:var(--font-m);"></div>
+            <div id="atxFxPreview" style="display:none;font-size:11px;color:var(--lm-cobalt,#0f5ce8);margin:-4px 0 8px;font-family:var(--font-m);"></div>
+
             <!-- Quick chips -->
             <div class="atx-chips">
               ${amtChips.map(v => `<button type="button" class="atx-chip" data-amt="${v}">+${v >= 1000 ? (v/1000)+'k' : v}</button>`).join('')}
@@ -3545,33 +3537,14 @@ function openAddTransactionModal(prefill = {}) {
               <button type="button" class="atx-chip atx-chip-clear" id="atxClearAmt">✕ Clear</button>
             </div>
 
-            <!-- DATE + ACCOUNT ROW -->
-            <div class="atx-row">
-              <div class="atx-field">
-                <label class="form-label">Date</label>
-                <input id="tx_date" type="date" value="${today}" class="form-input" required />
-              </div>
-              <div class="atx-field">
-                <label class="form-label">Account
-                  ${defAcct ? `<span class="dd-default-badge" style="margin-left:4px;">DEFAULT</span>` : ''}
+            <!-- CATEGORY PICKER CARD -->
+            <div class="atx-picker-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                <label class="form-label" style="margin:0;">Category
+                  ${defCat ? `<span class="dd-default-badge" style="margin-left:4px;">DEFAULT</span>` : ''}
                 </label>
-                <select id="tx_account" class="form-input">
-                  ${accounts.map(a => `<option value="${escapeHtml(a)}" ${a === prefill.account ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
-                </select>
+                <span id="atxSelectedCatText" style="font-size:12.5px;font-weight:700;color:var(--lm-cobalt,#0f5ce8);">${getCatIcon(prefill.category)} ${escapeHtml(prefill.category)} ›</span>
               </div>
-            </div>
-            <div id="atxToAccountWrap" class="atx-field" style="display:${prefill.type === 'transfer' ? 'block' : 'none'};margin-bottom:12px;">
-              <label class="form-label">To Account (Destination)</label>
-              <select id="tx_toAccount" class="form-input">
-                ${accounts.map((a, idx) => `<option value="${escapeHtml(a)}" ${a === (prefill.toAccount || accounts[idx > 0 ? 1 : 0]) ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
-              </select>
-            </div>
-
-            <!-- CATEGORY GRID -->
-            <div class="atx-field" style="margin-bottom:14px;">
-              <label class="form-label">Category
-                ${defCat ? `<span class="dd-default-badge" style="margin-left:4px;">DEFAULT</span>` : ''}
-              </label>
               <div class="atx-cat-grid" id="atxCatGrid">
                 ${categories.map(c => `
                   <button type="button" class="atx-cat-chip ${c === prefill.category ? 'active' : ''}" data-cat="${c}">
@@ -3582,30 +3555,64 @@ function openAddTransactionModal(prefill = {}) {
               <input type="hidden" id="tx_category" value="${prefill.category}">
             </div>
 
-            <!-- RECURRENCE + NOTE ROW -->
-            <div class="atx-row">
-              <div class="atx-field">
-                <label class="form-label">Recurrence</label>
-                <select id="tx_recurrence" class="form-input">
-                  ${recurrences.map(r => {
-                    const val = r.toLowerCase();
-                    return `<option value="${val}" ${val === (prefill.recurrence||'none').toLowerCase() ? 'selected' : ''}>${r}</option>`;
-                  }).join('')}
+            <!-- DATE + ACCOUNT + TEMPLATE CARD -->
+            <div class="atx-picker-card">
+              <div class="atx-row">
+                <div class="atx-field">
+                  <label class="form-label">Date</label>
+                  <input id="tx_date" type="date" value="${today}" class="form-input" required />
+                </div>
+                <div class="atx-field">
+                  <label class="form-label">Account
+                    ${defAcct ? `<span class="dd-default-badge" style="margin-left:4px;">DEFAULT</span>` : ''}
+                  </label>
+                  <select id="tx_account" class="form-input">
+                    ${accounts.map(a => `<option value="${escapeHtml(a)}" ${a === prefill.account ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div id="atxToAccountWrap" class="atx-field" style="display:${prefill.type === 'transfer' ? 'block' : 'none'};margin-top:10px;">
+                <label class="form-label">To Account (Destination)</label>
+                <select id="tx_toAccount" class="form-input">
+                  ${accounts.map((a, idx) => `<option value="${escapeHtml(a)}" ${a === (prefill.toAccount || accounts[idx > 0 ? 1 : 0]) ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
                 </select>
               </div>
-              <div class="atx-field">
-                <label class="form-label">Note / Description</label>
-                <div class="atx-note-wrap">
-                  <input id="tx_note" class="form-input" placeholder="What was this for?"
-                         value="${escapeHtml(prefill.note || '')}" />
-                  <button type="button" class="atx-voice-btn" id="atxInlineVoiceBtn" title="Voice input (say amount &amp; note)" aria-label="Voice input">🎙️</button>
+              ${templates.length ? `
+              <div class="atx-tpl-select-wrap" style="margin-top:10px;margin-bottom:0;">
+                <label>📋 Quick Template</label>
+                <select class="atx-tpl-select" id="atxTplSelect" onchange="if(this.value) applyTplToForm(Number(this.value))">
+                  <option value="">— select to apply —</option>
+                  ${templates.map(t => `<option value="${t.id}">${t.type==='in'?'📈':'💸'} ${t.name}${Number(t.id)===Number(state.settings?.defaultTemplateId)?' ⭐':''}</option>`).join('')}
+                </select>
+              </div>` : ''}
+            </div>
+
+            <!-- NOTES & RECURRENCE CARD -->
+            <div class="atx-picker-card">
+              <div class="atx-row">
+                <div class="atx-field">
+                  <label class="form-label">Notes (Optional)</label>
+                  <div class="atx-note-wrap">
+                    <input id="tx_note" class="form-input" placeholder="What was this for?"
+                           value="${escapeHtml(prefill.note || '')}" />
+                    <button type="button" class="atx-voice-btn" id="atxInlineVoiceBtn" title="Voice input (say amount &amp; note)" aria-label="Voice input">🎙️</button>
+                  </div>
+                </div>
+                <div class="atx-field">
+                  <label class="form-label">Recurrence</label>
+                  <select id="tx_recurrence" class="form-input">
+                    ${recurrences.map(r => {
+                      const val = r.toLowerCase();
+                      return `<option value="${val}" ${val === (prefill.recurrence||'none').toLowerCase() ? 'selected' : ''}>${r}</option>`;
+                    }).join('')}
+                  </select>
                 </div>
               </div>
             </div>
 
-            <!-- SAVE -->
-            <button type="submit" class="btn-submit" style="margin-top:6px;">
-              💾 Save Transaction
+            <!-- SAVE CTA -->
+            <button type="submit" class="btn-submit atx-save-cta">
+              Save Transaction
             </button>
           </form>
         </div>
@@ -3633,6 +3640,8 @@ function openAddTransactionModal(prefill = {}) {
     }
   };
 
+  const hdrSaveBtn = document.getElementById('atxHeaderSaveBtn');
+  if (hdrSaveBtn) hdrSaveBtn.onclick = () => document.getElementById('txForm')?.requestSubmit();
   document.getElementById('cancelTx').onclick = closeModal;
   document.getElementById('addTxOverlay').onclick = (e) => {
     if (e.target.id === 'addTxOverlay') closeModal();
@@ -3713,6 +3722,8 @@ function openAddTransactionModal(prefill = {}) {
       document.querySelectorAll('.atx-cat-chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       document.getElementById('tx_category').value = chip.dataset.cat;
+      const selLbl = document.getElementById('atxSelectedCatText');
+      if (selLbl) selLbl.textContent = `${getCatIcon(chip.dataset.cat)} ${chip.dataset.cat} ›`;
     };
   });
 
@@ -7499,6 +7510,29 @@ function getKpiIcon(title) {
 function renderKPIs() {
   try { renderHeroCard(); } catch (e) { console.warn('[LM] renderHeroCard error:', e); }
   const k = calculateKPIs();
+  // Sync Reference Home Greeting, Period Chip & 3-Column Financial Pulse Strip
+  try {
+    let usr = null;
+    try { usr = window.LM_Auth?.getCurrentUser?.() || JSON.parse(localStorage.getItem('lm_session') || 'null'); } catch (_) {}
+    const dispName = (usr && (usr.displayName || usr.name)) || (state.settings && state.settings.userName) || '';
+    const greetNameEl = document.getElementById('lmHomeGreetingName');
+    if (greetNameEl && dispName) greetNameEl.textContent = String(dispName).trim().split(' ')[0];
+    const perLblEl = document.getElementById('lmHomePeriodLabel');
+    if (perLblEl) {
+      const pMap = { 7: 'Last 7 Days', 30: 'This Month', 90: 'Quarter (90d)', 365: 'This Year' };
+      perLblEl.textContent = pMap[k.days] || (k.days + ' Days');
+    }
+    const pulseInEl = document.getElementById('lmPulseInVal');
+    const pulseOutEl = document.getElementById('lmPulseOutVal');
+    const pulseSavEl = document.getElementById('lmPulseSavVal');
+    if (pulseInEl) { pulseInEl.textContent = fmtINR(k.income || 0); pulseInEl.dataset.amount = k.income || 0; }
+    if (pulseOutEl) { pulseOutEl.textContent = fmtINR(k.expense || 0); pulseOutEl.dataset.amount = k.expense || 0; }
+    if (pulseSavEl) {
+      pulseSavEl.textContent = fmtINR(k.profitLoss || 0);
+      pulseSavEl.dataset.amount = k.profitLoss || 0;
+      pulseSavEl.style.color = (k.profitLoss || 0) >= 0 ? 'var(--emerald)' : 'var(--rose)';
+    }
+  } catch (_) {}
   const row = document.getElementById("kpiCards");
   const balanceColor    = k.balance    >= 0 ? 'var(--teal)'    : 'var(--rose)';
   const profitColor     = k.profitLoss >= 0 ? 'var(--emerald)' : 'var(--rose)';
@@ -8074,10 +8108,11 @@ if (_bottomNavEl) {
 
     const page = btn.id.replace('bnav-', '');
 
-    // The "More" button just toggles the sidebar, not a page
+    // The "More" button opens Android More Quick Sheet (with Settings, Reports, Dark Mode, Drawer)
     if (page === 'more') {
       try { window.LM_Haptic?.selection?.(); } catch (_) {}
-      toggleSidebar();
+      if (typeof window.LM_openMoreBottomSheet === 'function') window.LM_openMoreBottomSheet();
+      else toggleSidebar();
       return;
     }
 

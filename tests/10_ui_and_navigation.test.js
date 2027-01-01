@@ -196,6 +196,9 @@ require(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'));
     assert(html.includes('android-redesign.css'), 'index.html must load android-redesign.css after module stylesheets');
     const androidCss = fs.readFileSync(path.resolve(ROOT, 'src/styles/android-redesign.css'), 'utf8');
     assert(androidCss.includes('--lm-m3-canvas') && androidCss.includes('.veh-selector-pill'), 'android-redesign.css must enforce unified M3 Android design system across all modules');
+    assert(html.includes('lm-home-navy-band') && html.includes('lm-home-pulse-grid') && html.includes('id="page-settings"'), 'Dashboard & shell must include curved Royal Navy hero, 3-col pulse strip and Settings screen');
+    assert(html.includes('lm-drawer-dark-row') && html.includes('lm-reports-seg-bar'), 'Drawer must provide Dark Mode toggle switch and Reports segmented tabs');
+    assert(fs.existsSync(path.resolve(ROOT, 'android/app/src/main/res/drawable/ic_ledgermate_splash.xml')), 'Android splash vector icon must exist');
   });
 
   suite.summary();

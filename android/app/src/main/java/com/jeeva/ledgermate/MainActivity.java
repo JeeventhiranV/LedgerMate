@@ -395,7 +395,7 @@ public class MainActivity extends AppCompatActivity {
         installCrashReporter();
 
         SharedPreferences uiPrefs = getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE);
-        boolean isDarkTheme = uiPrefs.getBoolean(KEY_THEME_IS_DARK, true);
+        boolean isDarkTheme = uiPrefs.getBoolean(KEY_THEME_IS_DARK, false);
         if (uiPrefs.getBoolean(KEY_SCREEN_SECURE, false)) {
             getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         }
@@ -415,7 +415,7 @@ public class MainActivity extends AppCompatActivity {
         registerNetworkMonitor();
 
         FrameLayout rootContainer = new FrameLayout(this);
-        int coldBg = Color.parseColor(isDarkTheme ? "#0A0F1A" : "#F8FAFC");
+        int coldBg = Color.parseColor(isDarkTheme ? "#0B1220" : "#F4F7FC");
         rootContainer.setBackgroundColor(coldBg);
 
         webView = new WebView(this);
@@ -3272,9 +3272,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private FrameLayout buildNativeSplashOverlay() {
-        boolean isDark = getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_THEME_IS_DARK, true);
+        boolean isDark = getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_THEME_IS_DARK, false);
         FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(Color.parseColor(isDark ? "#0A0F1A" : "#F8FAFC"));
+        GradientDrawable splashGrad = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{
+                        Color.parseColor(isDark ? "#07183B" : "#08296B"),
+                        Color.parseColor(isDark ? "#0B2966" : "#0F4BB5")
+                }
+        );
+        overlay.setBackground(splashGrad);
         overlay.setClickable(true);
         overlay.setFocusable(true);
 
@@ -3284,46 +3291,52 @@ public class MainActivity extends AppCompatActivity {
 
         ImageView logoView = new ImageView(this);
         try {
-            Drawable appIcon = getPackageManager().getApplicationIcon(getApplicationInfo());
-            logoView.setImageDrawable(appIcon);
+            logoView.setImageResource(R.drawable.ic_ledgermate_splash);
         } catch (Exception ignored) {
             logoView.setImageResource(R.mipmap.ic_launcher);
         }
-        int logoSize = dpToPx(76);
+        int logoSize = dpToPx(84);
         LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(logoSize, logoSize);
-        logoParams.bottomMargin = dpToPx(18);
+        logoParams.bottomMargin = dpToPx(16);
         centerBox.addView(logoView, logoParams);
 
         TextView titleView = new TextView(this);
         titleView.setText("LedgerMate");
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
-        titleView.setTextColor(Color.parseColor(isDark ? "#F8FAFC" : "#0F172A"));
+        titleView.setTextColor(Color.WHITE);
         titleView.setGravity(Gravity.CENTER);
         centerBox.addView(titleView);
 
+        TextView tagLine = new TextView(this);
+        tagLine.setText("Track · Plan · Grow");
+        tagLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tagLine.setTypeface(Typeface.DEFAULT_BOLD);
+        tagLine.setTextColor(Color.parseColor("#7DD3FC"));
+        tagLine.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tagParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        tagParams.topMargin = dpToPx(4);
+        tagParams.bottomMargin = dpToPx(18);
+        centerBox.addView(tagLine, tagParams);
+
         TextView subPill = new TextView(this);
-        subPill.setText("Loading LedgerMate...");
-        subPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        subPill.setTypeface(Typeface.DEFAULT_BOLD);
-        subPill.setTextColor(Color.parseColor("#10B981"));
-        subPill.setPadding(dpToPx(12), dpToPx(4), dpToPx(12), dpToPx(4));
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(Color.parseColor("#1810B981"));
-        pillBg.setCornerRadius(dpToPx(20));
-        pillBg.setStroke(dpToPx(1), Color.parseColor("#4410B981"));
-        subPill.setBackground(pillBg);
+        subPill.setText("Your Personal Finance Companion");
+        subPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        subPill.setTextColor(Color.parseColor("#E2E8F0"));
+        subPill.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams pillParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        pillParams.topMargin = dpToPx(8);
         pillParams.bottomMargin = dpToPx(24);
         centerBox.addView(subPill, pillParams);
 
         ProgressBar spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            spinner.setIndeterminateTintList(ColorStateList.valueOf(Color.parseColor("#10B981")));
+            spinner.setIndeterminateTintList(ColorStateList.valueOf(Color.parseColor("#34D399")));
         }
         int spinSize = dpToPx(28);
         centerBox.addView(spinner, new LinearLayout.LayoutParams(spinSize, spinSize));
@@ -3356,14 +3369,15 @@ public class MainActivity extends AppCompatActivity {
     private void applySystemBarTheme(boolean isDark) {
         try {
             getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_THEME_IS_DARK, isDark).apply();
-            int barColor = isDark ? Color.parseColor("#0A0F1A") : Color.parseColor("#F8FAFC");
+            int statusColor = isDark ? Color.parseColor("#091E4A") : Color.parseColor("#0B3B8C");
+            int navColor = isDark ? Color.parseColor("#0F172A") : Color.parseColor("#FFFFFF");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                getWindow().setStatusBarColor(barColor);
-                getWindow().setNavigationBarColor(barColor);
+                getWindow().setStatusBarColor(statusColor);
+                getWindow().setNavigationBarColor(navColor);
             }
             WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
             if (controller != null) {
-                controller.setAppearanceLightStatusBars(!isDark);
+                controller.setAppearanceLightStatusBars(false); // Always crisp white icons over Royal Navy TopAppBar
                 controller.setAppearanceLightNavigationBars(!isDark);
             }
         } catch (Exception ignored) {}

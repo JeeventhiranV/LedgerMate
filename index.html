@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -22,7 +22,7 @@
 <link rel="icon" href="./assets/icons/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
-<meta name="theme-color" content="#0a0f1a">
+<meta name="theme-color" content="#0b3b8c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -31,22 +31,23 @@
 <script>
   (function(){
     try {
-      var theme = 'dark';
+      var theme = 'light';
       /* Try user-scoped key first (if session exists) */
       var sess = localStorage.getItem('lm_session');
       if (sess) {
         var uid = JSON.parse(sess).userId;
         var userRaw = uid ? localStorage.getItem('lm_u_' + uid + '_appSettings') : null;
-        if (userRaw) { theme = JSON.parse(userRaw).theme || 'dark'; }
+        if (userRaw) { theme = JSON.parse(userRaw).theme || 'light'; }
       }
       /* Fallback to shared key */
       if (!userRaw) {
         var s = localStorage.getItem('appSettings');
-        if (s) theme = JSON.parse(s).theme || 'dark';
+        if (s) theme = JSON.parse(s).theme || 'light';
       }
-      /* System theme follow — only if user has no stored preference */
-      if (theme === 'dark' && !userRaw && !s && window.matchMedia) {
-        theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      /* Fallback legacy ledgerMate_theme */
+      if (!userRaw && !s) {
+        var lt = localStorage.getItem('ledgerMate_theme');
+        if (lt === 'dark' || lt === 'light') theme = lt;
       }
       document.documentElement.setAttribute('data-theme', theme);
       try {
@@ -123,10 +124,10 @@
       <div class="lm-loader-title notranslate" translate="no">LedgerMate</div>
       <div class="lm-loader-pill">
         <span class="lm-loader-pill-dot"></span>
-        <span>LedgerMate</span>
+        <span>Track · Plan · Grow</span>
       </div>
       <div class="lm-loader-subtitle" id="lmLoaderStatusText">
-        <span>Loading LedgerMate</span><span class="lm-loader-dots"><span>.</span><span>.</span><span>.</span></span>
+        <span>Your Personal Finance Companion</span><span class="lm-loader-dots"><span>.</span><span>.</span><span>.</span></span>
       </div>
     </div>
     <div class="lm-loader-bar-wrap">
@@ -219,13 +220,13 @@
   <div id="sidebarOverlay"></div>
   <aside id="sidebar">
     <div class="sidebar-logo" onclick="window.LM_ProfileModal ? window.LM_ProfileModal.open() : null" style="cursor:pointer;" title="Tap to open Account &amp; Vault Profile">
-      <div class="sidebar-logo-icon" data-lm-icon="brand" data-size="24"></div>
+      <div class="sidebar-logo-icon" data-lm-icon="brand" data-size="26"></div>
       <div style="flex: 1; min-width: 0;">
         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0;">
           <div class="sidebar-logo-text notranslate" translate="no">LedgerMate</div>
           <span id="sidebarAppVersion" class="sidebar-version-badge" title="App Version · Tap to check for updates" onclick="event.stopPropagation(); window.LM_AppUpdateService ? window.LM_AppUpdateService.checkForUpdates(true) : null">v1.0.0</span>
         </div>
-        <div class="sidebar-logo-sub" id="sidebarUserName">Loading…</div>
+        <div class="sidebar-logo-sub" id="sidebarUserName">Track · Plan · Grow</div>
       </div>
     </div>
 
@@ -239,10 +240,16 @@
         <span class="nav-icon" data-lm-icon="transactions" data-size="16"></span> <span class="nav-label">Transactions</span>
       </button>
       <button class="sidebar-nav-item" onclick="showPage('analytics')" data-module="analytics">
-        <span class="nav-icon" data-lm-icon="analytics" data-size="16"></span> <span class="nav-label">Analytics</span>
+        <span class="nav-icon" data-lm-icon="analytics" data-size="16"></span> <span class="nav-label">Reports</span>
+      </button>
+      <button class="sidebar-nav-item" onclick="showPage('investments')" data-module="investments">
+        <span class="nav-icon" data-lm-icon="trending-up" data-size="16"></span> <span class="nav-label">Investments</span>
       </button>
       <button class="sidebar-nav-item sidebar-hub-highlight" onclick="showPage('modules')" data-module="modules" id="openModuleHubSidebar">
         <span class="nav-icon" data-lm-icon="modules" data-size="16"></span> <span class="nav-label">All Modules</span><span class="sidebar-hub-badge">40+</span>
+      </button>
+      <button class="sidebar-nav-item" onclick="showPage('settings')" data-module="settings">
+        <span class="nav-icon" data-lm-icon="settings" data-size="16"></span> <span class="nav-label">Settings</span>
       </button>
     </div>
 
@@ -547,7 +554,15 @@
     </div>
 
 
-    <!-- ── SIDEBAR FOOTER ─────────────────────────────────── -->
+    <!-- ── DRAWER DARK MODE TOGGLE & FOOTER ─────────────── -->
+    <div class="lm-drawer-dark-row" role="button" tabindex="0" onclick="toggleTheme()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleTheme();}" aria-label="Toggle Dark Mode">
+      <div class="lm-drawer-dark-left">
+        <span data-lm-icon="sun-moon" data-size="17"></span>
+        <span>Dark Mode</span>
+      </div>
+      <div class="lm-m3-switch" id="drawerDarkModeSwitch" aria-hidden="true"></div>
+    </div>
+
     <div class="sidebar-footer">
       <div class="sidebar-footer-copy">© <span id="year"></span> <span>LedgerMate</span></div>
       <div class="sidebar-footer-author">by Jeeventhiran</div>
@@ -598,6 +613,11 @@
 
         <!-- Search -->
         <button class="icon-btn srch-trigger-btn" title="Search (Ctrl+K)" aria-label="Search LedgerMate" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch()"><span data-lm-icon="search" data-size="17"></span></button>
+
+        <!-- Contextual Page Actions (Mobile AppBar) -->
+        <button id="topbarTxFilterBtn" class="icon-btn lm-mobile-top-action-btn" title="Ledger Filters &amp; Tools" aria-label="Ledger Filters &amp; Tools" onclick="window.LM_openTxMoreSheet ? window.LM_openTxMoreSheet() : null"><span data-lm-icon="sliders" data-size="17"></span></button>
+        <button id="topbarReportsPeriodBtn" class="icon-btn lm-mobile-top-action-btn" title="Reports Period" aria-label="Reports Period" onclick="window.LM_openHomePeriodSheet ? window.LM_openHomePeriodSheet() : null"><span data-lm-icon="calendar" data-size="17"></span></button>
+        <button id="topbarInvStocksBtn" class="icon-btn lm-mobile-top-action-btn" title="Stock Portfolio" aria-label="Stock Portfolio" onclick="showPage('stocks')"><span data-lm-icon="trending-up" data-size="17"></span></button>
 
         <!-- Notifications -->
         <button id="notifBell" class="icon-btn notif-bell-btn" title="Notifications" aria-label="Notifications">
@@ -685,219 +705,281 @@
         <div id="dashOnboardingWrap" class="fade-up fade-up-1" style="display:none; margin-bottom:14px;"></div>
 
         <div class="lm-home-layout">
-          <!-- CARD 1: HERO BALANCE + 14-DAY SPARKLINE + 2x4 APP LAUNCH DOCK -->
-          <section class="lm-bal-card lm-area-balance fade-up fade-up-1" id="dashHeroCard" aria-label="Balance Overview">
-            <div class="lm-bal-top">
-              <div class="lm-bal-mode-pills" id="dashHeroModeToggle" role="tablist" aria-label="Balance view">
-                <button type="button" class="lm-bal-pill active" id="btnHeroLiquid" onclick="window.LM_setHeroMode('liquid')" role="tab">Spendable</button>
-                <button type="button" class="lm-bal-pill" id="btnHeroNetWorth" onclick="window.LM_setHeroMode('net_worth')" role="tab">Net Worth</button>
+          <!-- ROYAL NAVY CURVED HERO ZONE -->
+          <div class="lm-home-navy-band">
+            <div class="lm-home-greet-row">
+              <div>
+                <div class="lm-home-greet-name">Hello, <span id="lmHomeGreetingName">Friend</span> 👋</div>
+                <div class="lm-home-greet-sub">Here's your financial overview</div>
               </div>
-              <button type="button" class="lm-bal-eye-btn" id="dashHeroPrivacyBtn" onclick="window.LM_togglePrivacyMode?.()" aria-label="Hide or show balances" title="Hide or show balances">
-                <span class="privacy-eye-show" style="display:inline-flex;align-items:center;gap:5px;"><span data-lm-icon="eye" data-size="14"></span><span>Hide</span></span>
-                <span class="privacy-eye-mask" style="display:inline-flex;align-items:center;gap:5px;"><span data-lm-icon="lock" data-size="14"></span><span>Hidden</span></span>
+              <button type="button" class="lm-home-period-chip" id="lmHomePeriodChip" onclick="window.LM_openHomePeriodSheet?.()" aria-label="Change Overview Period">
+                <span id="lmHomePeriodLabel">This Month</span>
+                <span aria-hidden="true">▾</span>
               </button>
             </div>
 
-            <div class="lm-bal-main-row">
-              <div class="lm-bal-main-left">
-                <div class="lm-bal-label" id="dashHeroLabel">
-                  <span id="dashHeroLabelText">SPENDABLE CASH</span>
+            <!-- CARD 1: HERO BALANCE + 14-DAY SPARKLINE -->
+            <section class="lm-bal-card lm-area-balance fade-up fade-up-1" id="dashHeroCard" aria-label="Balance Overview">
+              <div class="lm-bal-top">
+                <div class="lm-bal-mode-pills" id="dashHeroModeToggle" role="tablist" aria-label="Balance view">
+                  <button type="button" class="lm-bal-pill active" id="btnHeroLiquid" onclick="window.LM_setHeroMode('liquid')" role="tab">Spendable</button>
+                  <button type="button" class="lm-bal-pill" id="btnHeroNetWorth" onclick="window.LM_setHeroMode('net_worth')" role="tab">Net Worth</button>
                 </div>
-                <div class="lm-bal-val kpi-value acc-bal tabular-nums" id="dashHeroValue" data-amount="0" onclick="window.LM_togglePrivacyMode?.()" title="Tap to hide or show balance">
-                  ₹0
+                <button type="button" class="lm-bal-eye-btn" id="dashHeroPrivacyBtn" onclick="window.LM_togglePrivacyMode?.()" aria-label="Hide or show balances" title="Hide or show balances">
+                  <span class="privacy-eye-show" style="display:inline-flex;align-items:center;gap:5px;"><span data-lm-icon="eye" data-size="14"></span><span>Hide</span></span>
+                  <span class="privacy-eye-mask" style="display:inline-flex;align-items:center;gap:5px;"><span data-lm-icon="lock" data-size="14"></span><span>Hidden</span></span>
+                </button>
+              </div>
+
+              <div class="lm-bal-main-row">
+                <div class="lm-bal-main-left">
+                  <div class="lm-bal-label" id="dashHeroLabel">
+                    <span id="dashHeroLabelText">SPENDABLE CASH</span>
+                  </div>
+                  <div class="lm-bal-val kpi-value acc-bal tabular-nums" id="dashHeroValue" data-amount="0" onclick="window.LM_togglePrivacyMode?.()" title="Tap to hide or show balance">
+                    ₹0
+                  </div>
+                  <div class="lm-bal-meta-row">
+                    <div class="lm-bal-meta" id="dashHeroSub">Across accounts</div>
+                    <span id="dashHeroGrowthPill"></span>
+                  </div>
                 </div>
-                <div class="lm-bal-meta-row">
-                  <div class="lm-bal-meta" id="dashHeroSub">Across accounts</div>
-                  <span id="dashHeroGrowthPill"></span>
+                <div class="lm-hero-spark-box" aria-hidden="true">
+                  <canvas id="dashHeroSparklineCanvas"></canvas>
                 </div>
               </div>
-              <div class="lm-hero-spark-box" aria-hidden="true">
-                <canvas id="dashHeroSparklineCanvas"></canvas>
+
+              <div class="lm-bal-safe-row tabular-nums" id="dashHeroSafeSpendPill"></div>
+
+              <!-- 2x4 Thumb-Friendly Quick Actions & App Launch Dock (Desktop) -->
+              <div class="lm-home-actions lm-home-actions-8" id="dashQuickActionsWrap">
+                <button type="button" class="lm-qa-item is-expense" onclick="openAddTransactionModal({type:'out'})" title="Add Expense">
+                  <span class="lm-qa-circle" data-lm-icon="arrow-up-right" data-size="18"></span>
+                  <span class="lm-qa-lbl">Expense</span>
+                </button>
+                <button type="button" class="lm-qa-item is-income" onclick="openAddTransactionModal({type:'in'})" title="Add Income">
+                  <span class="lm-qa-circle" data-lm-icon="arrow-down-left" data-size="18"></span>
+                  <span class="lm-qa-lbl">Income</span>
+                </button>
+                <button type="button" class="lm-qa-item is-transfer" onclick="openAddTransactionModal({type:'transfer'})" title="Transfer between accounts">
+                  <span class="lm-qa-circle" data-lm-icon="repeat" data-size="18"></span>
+                  <span class="lm-qa-lbl">Transfer</span>
+                </button>
+                <button type="button" class="lm-qa-item is-scan" onclick="window.LM_ReceiptOCR?.openReceiptScannerModal()" title="Scan bill or receipt">
+                  <span class="lm-qa-circle" data-lm-icon="scan" data-size="18"></span>
+                  <span class="lm-qa-lbl">Scan Bill</span>
+                </button>
+                <button type="button" class="lm-qa-item is-cards" onclick="showPage('credit-cards')" title="Credit Cards &amp; Bills">
+                  <span class="lm-qa-circle" data-lm-icon="credit-card" data-size="18"></span>
+                  <span class="lm-qa-lbl">Cards</span>
+                </button>
+                <button type="button" class="lm-qa-item is-wealth" onclick="showPage('wealth')" title="Wealth &amp; Portfolio">
+                  <span class="lm-qa-circle" data-lm-icon="trending-up" data-size="18"></span>
+                  <span class="lm-qa-lbl">Wealth</span>
+                </button>
+                <button type="button" class="lm-qa-item is-trips" onclick="showPage('trips')" title="Trip Planner &amp; Splits">
+                  <span class="lm-qa-circle" data-lm-icon="plane" data-size="18"></span>
+                  <span class="lm-qa-lbl">Trips</span>
+                </button>
+                <button type="button" class="lm-qa-item is-apps" onclick="showPage('modules')" title="All Apps &amp; Tools">
+                  <span class="lm-qa-circle" data-lm-icon="sparkles" data-size="18"></span>
+                  <span class="lm-qa-lbl">All Apps</span>
+                </button>
               </div>
-            </div>
-
-            <div class="lm-bal-safe-row tabular-nums" id="dashHeroSafeSpendPill"></div>
-
-            <!-- 2x4 Thumb-Friendly Quick Actions & App Launch Dock -->
-            <div class="lm-home-actions lm-home-actions-8" id="dashQuickActionsWrap">
-              <button type="button" class="lm-qa-item is-expense" onclick="openAddTransactionModal({type:'out'})" title="Add Expense">
-                <span class="lm-qa-circle" data-lm-icon="arrow-up-right" data-size="18"></span>
-                <span class="lm-qa-lbl">Expense</span>
-              </button>
-              <button type="button" class="lm-qa-item is-income" onclick="openAddTransactionModal({type:'in'})" title="Add Income">
-                <span class="lm-qa-circle" data-lm-icon="arrow-down-left" data-size="18"></span>
-                <span class="lm-qa-lbl">Income</span>
-              </button>
-              <button type="button" class="lm-qa-item is-transfer" onclick="openAddTransactionModal({type:'transfer'})" title="Transfer between accounts">
-                <span class="lm-qa-circle" data-lm-icon="repeat" data-size="18"></span>
-                <span class="lm-qa-lbl">Transfer</span>
-              </button>
-              <button type="button" class="lm-qa-item is-scan" onclick="window.LM_ReceiptOCR?.openReceiptScannerModal()" title="Scan bill or receipt">
-                <span class="lm-qa-circle" data-lm-icon="scan" data-size="18"></span>
-                <span class="lm-qa-lbl">Scan Bill</span>
-              </button>
-              <button type="button" class="lm-qa-item is-cards" onclick="showPage('credit-cards')" title="Credit Cards &amp; Bills">
-                <span class="lm-qa-circle" data-lm-icon="credit-card" data-size="18"></span>
-                <span class="lm-qa-lbl">Cards</span>
-              </button>
-              <button type="button" class="lm-qa-item is-wealth" onclick="showPage('wealth')" title="Wealth &amp; Portfolio">
-                <span class="lm-qa-circle" data-lm-icon="trending-up" data-size="18"></span>
-                <span class="lm-qa-lbl">Wealth</span>
-              </button>
-              <button type="button" class="lm-qa-item is-trips" onclick="showPage('trips')" title="Trip Planner &amp; Splits">
-                <span class="lm-qa-circle" data-lm-icon="plane" data-size="18"></span>
-                <span class="lm-qa-lbl">Trips</span>
-              </button>
-              <button type="button" class="lm-qa-item is-apps" onclick="showPage('modules')" title="All Apps &amp; Tools">
-                <span class="lm-qa-circle" data-lm-icon="sparkles" data-size="18"></span>
-                <span class="lm-qa-lbl">All Apps</span>
-              </button>
-            </div>
-          </section>
-
-          <!-- NATIVE ANDROID SEARCH BAR STRIP (Mobile Home Quick Launcher) -->
-          <div id="lmHomeMobileSearchStrip" class="lm-home-search-strip" role="button" tabindex="0" aria-label="Search transactions, stocks, cards and tools" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch?.()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
-            <span class="lm-hss-ico" data-lm-icon="search" data-size="16"></span>
-            <span class="lm-hss-text">Search transactions, stocks, cards…</span>
-            <button type="button" class="lm-hss-mic" aria-label="Voice entry" onclick="event.stopPropagation();document.getElementById('voiceTxBtn')?.click()">
-              <span data-lm-icon="mic" data-size="16"></span>
-            </button>
+            </section>
           </div>
 
-          <!-- CARD 2: NEEDS ATTENTION CAROUSEL + CREDIT CARD UTILIZATION PULSE -->
-          <section class="lm-home-attention lm-area-attention fade-up fade-up-1" id="dashAttentionSection" aria-label="Needs Attention and Card Pulse">
-            <div id="dashAttentionWrap"></div>
-            <div id="dashCardPulseWrap"></div>
-          </section>
-
-          <!-- CARD 3: MONEY FLOW + INTERACTIVE 3-TAB CHARTS HUB -->
-          <section class="lm-home-card lm-flow-card lm-area-flow fade-up fade-up-2" id="dashFlowCard" aria-label="Money Flow and Interactive Charts">
-            <div class="lm-flow-head">
-              <div>
-                <h2 class="lm-home-sec-title">Money Flow &amp; Analytics</h2>
-                <div class="lm-flow-sub" id="dashFlowPeriodLabel">Last 30 days</div>
+          <!-- OVERLAPPING CRISP WHITE / SURFACE BODY SHEET -->
+          <div class="lm-home-white-sheet">
+            <!-- 3-COLUMN FINANCIAL PULSE STRIP (INCOME | EXPENSE | SAVINGS) -->
+            <section class="lm-home-pulse-grid lm-area-pulse" aria-label="Financial Pulse">
+              <div class="lm-pulse-tile is-in" onclick="window.LM_filterTxByType?.('in')" role="button" tabindex="0">
+                <span class="lm-pulse-ico" data-lm-icon="arrow-down-left" data-size="16"></span>
+                <span class="lm-pulse-lbl">Income</span>
+                <span class="lm-pulse-val tabular-nums" id="lmPulseInVal">₹0</span>
               </div>
-              <div class="range-pills lm-flow-period-pills" id="rangePillsNew">
-                <button type="button" class="range-pill" id="btn-7">7d</button>
-                <button type="button" class="range-pill active" id="btn-30">30d</button>
-                <button type="button" class="range-pill" id="btn-90">90d</button>
-                <button type="button" class="range-pill" id="btn-365">1y</button>
-                <button type="button" class="range-pill" id="btn-custom">Custom</button>
+              <div class="lm-pulse-tile is-out" onclick="window.LM_filterTxByType?.('out')" role="button" tabindex="0">
+                <span class="lm-pulse-ico" data-lm-icon="arrow-up-right" data-size="16"></span>
+                <span class="lm-pulse-lbl">Expense</span>
+                <span class="lm-pulse-val tabular-nums" id="lmPulseOutVal">₹0</span>
               </div>
-            </div>
-            <div id="customRangeInputs" class="grid-2" style="display:none; margin-bottom:10px;">
-              <input type="date" id="customStart" class="form-input">
-              <input type="date" id="customEnd" class="form-input">
+              <div class="lm-pulse-tile is-sav" onclick="window.openProfitLossBreakdownModal?.()" role="button" tabindex="0">
+                <span class="lm-pulse-ico" data-lm-icon="wallet" data-size="16"></span>
+                <span class="lm-pulse-lbl">Savings</span>
+                <span class="lm-pulse-val tabular-nums" id="lmPulseSavVal">₹0</span>
+              </div>
+            </section>
+
+            <!-- 4-CIRCLE QUICK ACTIONS STRIP -->
+            <section class="lm-home-quick-box lm-area-qa" aria-label="Quick Actions">
+              <div class="lm-home-sec-head" style="margin-bottom:10px;">
+                <h2 class="lm-home-sec-title">Quick Actions</h2>
+                <button type="button" class="lm-home-text-btn" onclick="showPage('modules')">See All ›</button>
+              </div>
+              <div class="lm-home-qa-row">
+                <button type="button" class="lm-qa-item lm-qa-add" onclick="openAddTransactionModal({type:'out'})">
+                  <span class="lm-qa-circle-ref" data-lm-icon="plus" data-size="20"></span>
+                  <span class="lm-qa-lbl">Add Txn</span>
+                </button>
+                <button type="button" class="lm-qa-item lm-qa-rep" onclick="showPage('analytics')">
+                  <span class="lm-qa-circle-ref" data-lm-icon="pie-chart" data-size="20"></span>
+                  <span class="lm-qa-lbl">Reports</span>
+                </button>
+                <button type="button" class="lm-qa-item lm-qa-inv" onclick="showPage('investments')">
+                  <span class="lm-qa-circle-ref" data-lm-icon="trending-up" data-size="20"></span>
+                  <span class="lm-qa-lbl">Investments</span>
+                </button>
+                <button type="button" class="lm-qa-item lm-qa-mor" onclick="window.LM_openMoreBottomSheet ? window.LM_openMoreBottomSheet() : showPage('modules')">
+                  <span class="lm-qa-circle-ref" data-lm-icon="layout-grid" data-size="20"></span>
+                  <span class="lm-qa-lbl">More</span>
+                </button>
+              </div>
+            </section>
+
+            <!-- NATIVE ANDROID SEARCH BAR STRIP -->
+            <div id="lmHomeMobileSearchStrip" class="lm-home-search-strip" role="button" tabindex="0" aria-label="Search transactions, stocks, cards and tools" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch?.()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+              <span class="lm-hss-ico" data-lm-icon="search" data-size="16"></span>
+              <span class="lm-hss-text">Search transactions, stocks, cards…</span>
+              <button type="button" class="lm-hss-mic" aria-label="Voice entry" onclick="event.stopPropagation();document.getElementById('voiceTxBtn')?.click()">
+                <span data-lm-icon="mic" data-size="16"></span>
+              </button>
             </div>
 
-            <div class="lm-flow-bars" id="dashFlowBars">
-              <div class="lm-skeleton lm-skel-card" style="height:74px;"></div>
-            </div>
+            <!-- CARD 2: NEEDS ATTENTION CAROUSEL + CREDIT CARD UTILIZATION PULSE -->
+            <section class="lm-home-attention lm-area-attention fade-up fade-up-1" id="dashAttentionSection" aria-label="Needs Attention and Card Pulse">
+              <div id="dashAttentionWrap"></div>
+              <div id="dashCardPulseWrap"></div>
+            </section>
 
-            <!-- Interactive 3-Tab Chart Hub Switcher -->
-            <div class="lm-chart-tabs" role="tablist" aria-label="Dashboard chart views">
-              <button type="button" class="lm-chart-tab-btn active" data-chart-tab="cashflow" role="tab" aria-selected="true" onclick="window.LM_DashboardUpgrade?.switchDashChartTab('cashflow')">Cashflow</button>
-              <button type="button" class="lm-chart-tab-btn" data-chart-tab="ring" role="tab" aria-selected="false" onclick="window.LM_DashboardUpgrade?.switchDashChartTab('ring')">Spending Ring</button>
-              <button type="button" class="lm-chart-tab-btn" data-chart-tab="trend" role="tab" aria-selected="false" onclick="window.LM_DashboardUpgrade?.switchDashChartTab('trend')">6-Mo Trend</button>
-            </div>
+            <!-- CARD 7: RECENT TRANSACTIONS -->
+            <section class="lm-home-card lm-activity-card lm-area-activity fade-up fade-up-1" id="dashRecentActivitySection" aria-label="Recent Activity">
+              <div class="lm-home-sec-head">
+                <h2 class="lm-home-sec-title">Recent Transactions</h2>
+                <button type="button" class="lm-home-text-btn" onclick="showPage('transactions')">See All ›</button>
+              </div>
+              <div id="dashRecentActivityList" class="lm-activity-list"></div>
+            </section>
 
-            <div id="dashChartPanelCashflow" class="lm-chart-panel">
-              <div class="lm-chart-panel-bar">
-                <span class="lm-chart-panel-hint">Daily income vs spending</span>
-                <div class="lm-mini-toggle">
-                  <button type="button" class="active" id="btnCfInOut" onclick="window.LM_setCashflowMode?.('inout')">In / Out</button>
-                  <button type="button" id="btnCfBalance" onclick="window.LM_setCashflowMode?.('balance')">Net Line</button>
+            <!-- CARD 3: MONEY FLOW + INTERACTIVE 3-TAB CHARTS HUB -->
+            <section class="lm-home-card lm-flow-card lm-area-flow fade-up fade-up-2" id="dashFlowCard" aria-label="Money Flow and Interactive Charts">
+              <div class="lm-flow-head">
+                <div>
+                  <h2 class="lm-home-sec-title">Money Flow &amp; Analytics</h2>
+                  <div class="lm-flow-sub" id="dashFlowPeriodLabel">Last 30 days</div>
+                </div>
+                <div class="range-pills lm-flow-period-pills" id="rangePillsNew">
+                  <button type="button" class="range-pill" id="btn-7">7d</button>
+                  <button type="button" class="range-pill active" id="btn-30">30d</button>
+                  <button type="button" class="range-pill" id="btn-90">90d</button>
+                  <button type="button" class="range-pill" id="btn-365">1y</button>
+                  <button type="button" class="range-pill" id="btn-custom">Custom</button>
                 </div>
               </div>
-              <div class="lm-chart-canvas-wrap">
-                <canvas id="cashflowChart"></canvas>
+              <div id="customRangeInputs" class="grid-2" style="display:none; margin-bottom:10px;">
+                <input type="date" id="customStart" class="form-input">
+                <input type="date" id="customEnd" class="form-input">
               </div>
-            </div>
 
-            <div id="dashChartPanelRing" class="lm-chart-panel" style="display:none;">
-              <div class="lm-doughnut-box">
-                <canvas id="categoryDoughnut"></canvas>
-                <div class="doughnut-center" aria-hidden="true">
-                  <div class="doughnut-center-val tabular-nums" id="doughnutCenterVal">₹0</div>
-                  <div class="doughnut-center-lbl" id="doughnutCenterLbl">Spent</div>
+              <div class="lm-flow-bars" id="dashFlowBars">
+                <div class="lm-skeleton lm-skel-card" style="height:74px;"></div>
+              </div>
+
+              <!-- Interactive 3-Tab Chart Hub Switcher -->
+              <div class="lm-chart-tabs" role="tablist" aria-label="Dashboard chart views">
+                <button type="button" class="lm-chart-tab-btn active" data-chart-tab="cashflow" role="tab" aria-selected="true" onclick="window.LM_DashboardUpgrade?.switchDashChartTab('cashflow')">Cashflow</button>
+                <button type="button" class="lm-chart-tab-btn" data-chart-tab="ring" role="tab" aria-selected="false" onclick="window.LM_DashboardUpgrade?.switchDashChartTab('ring')">Spending Ring</button>
+                <button type="button" class="lm-chart-tab-btn" data-chart-tab="trend" role="tab" aria-selected="false" onclick="window.LM_DashboardUpgrade?.switchDashChartTab('trend')">6-Mo Trend</button>
+              </div>
+
+              <div id="dashChartPanelCashflow" class="lm-chart-panel">
+                <div class="lm-chart-panel-bar">
+                  <span class="lm-chart-panel-hint">Daily income vs spending</span>
+                  <div class="lm-mini-toggle">
+                    <button type="button" class="active" id="btnCfInOut" onclick="window.LM_setCashflowMode?.('inout')">In / Out</button>
+                    <button type="button" id="btnCfBalance" onclick="window.LM_setCashflowMode?.('balance')">Net Line</button>
+                  </div>
+                </div>
+                <div class="lm-chart-canvas-wrap">
+                  <canvas id="cashflowChart"></canvas>
                 </div>
               </div>
-            </div>
 
-            <div id="dashChartPanelTrend" class="lm-chart-panel" style="display:none;">
-              <div class="lm-chart-panel-bar">
-                <span class="lm-chart-panel-hint">6-month income vs spending comparison</span>
-              </div>
-              <div class="lm-chart-canvas-wrap">
-                <canvas id="dashMonthlyTrendChart"></canvas>
-              </div>
-            </div>
-
-            <div class="lm-flow-cats-wrap">
-              <div class="lm-flow-cats-head">
-                <span>Top Spending Categories</span>
-                <button type="button" class="lm-home-text-btn" onclick="showPage('analytics')">Full Analytics →</button>
-              </div>
-              <div id="topCategories" class="lm-flow-cats"></div>
-            </div>
-          </section>
-
-          <!-- CARD 4: FINANCIAL HEALTH SCORE + TABBED BUDGETS & SAVINGS GOALS -->
-          <section class="lm-home-card lm-health-card lm-area-health fade-up fade-up-2" id="dashHealthGoalsCard" aria-label="Financial Health, Budgets and Goals">
-            <div class="lm-home-sec-head">
-              <h2 class="lm-home-sec-title">Health &amp; Trackers</h2>
-              <button type="button" class="lm-home-text-btn" onclick="openModal('budgetModal')">Manage Budgets →</button>
-            </div>
-
-            <div id="healthScoreWidget"></div>
-
-            <div class="lm-tracker-box">
-              <div class="lm-tracker-head">
-                <div class="lm-tracker-tabs" role="tablist" aria-label="Budget and Goals Trackers">
-                  <button type="button" class="lm-tracker-tab-btn active" data-tracker-tab="budgets" role="tab" aria-selected="true" onclick="window.LM_DashboardUpgrade?.switchHealthGoalTab('budgets')">Budgets</button>
-                  <button type="button" class="lm-tracker-tab-btn" data-tracker-tab="goals" role="tab" aria-selected="false" onclick="window.LM_DashboardUpgrade?.switchHealthGoalTab('goals')">Savings Goals</button>
+              <div id="dashChartPanelRing" class="lm-chart-panel" style="display:none;">
+                <div class="lm-doughnut-box">
+                  <canvas id="categoryDoughnut"></canvas>
+                  <div class="doughnut-center" aria-hidden="true">
+                    <div class="doughnut-center-val tabular-nums" id="doughnutCenterVal">₹0</div>
+                    <div class="doughnut-center-lbl" id="doughnutCenterLbl">Spent</div>
+                  </div>
                 </div>
-                <button type="button" class="lm-home-text-btn" onclick="showPage('savings-goals')">All Goals →</button>
               </div>
-              <div id="dashTrackerPanelBudgets">
-                <div id="budgetOverview"></div>
+
+              <div id="dashChartPanelTrend" class="lm-chart-panel" style="display:none;">
+                <div class="lm-chart-panel-bar">
+                  <span class="lm-chart-panel-hint">6-month income vs spending comparison</span>
+                </div>
+                <div class="lm-chart-canvas-wrap">
+                  <canvas id="dashMonthlyTrendChart"></canvas>
+                </div>
               </div>
-              <div id="dashTrackerPanelGoals" style="display:none;">
-                <div id="dashSavingsGoalsList"></div>
+
+              <div class="lm-flow-cats-wrap">
+                <div class="lm-flow-cats-head">
+                  <span>Top Spending Categories</span>
+                  <button type="button" class="lm-home-text-btn" onclick="showPage('analytics')">Full Reports →</button>
+                </div>
+                <div id="topCategories" class="lm-flow-cats"></div>
               </div>
-            </div>
-          </section>
+            </section>
 
-          <!-- CARD 5: YOUR ACCOUNTS (HORIZONTAL SWIPE WALLETS) -->
-          <section class="lm-home-card lm-wallets-card lm-area-wallets fade-up fade-up-2" id="dashAccountSummariesSection" aria-label="Your Accounts">
-            <div class="lm-home-sec-head">
-              <h2 class="lm-home-sec-title">Your Accounts</h2>
-              <button type="button" class="lm-home-text-btn" onclick="openAddTransactionModal({type:'transfer'})">Transfer ⇄</button>
-            </div>
-            <div id="accountSummaries" class="lm-wallets-rail"></div>
-          </section>
+            <!-- CARD 4: FINANCIAL HEALTH SCORE + TABBED BUDGETS & SAVINGS GOALS -->
+            <section class="lm-home-card lm-health-card lm-area-health fade-up fade-up-2" id="dashHealthGoalsCard" aria-label="Financial Health, Budgets and Goals">
+              <div class="lm-home-sec-head">
+                <h2 class="lm-home-sec-title">Health &amp; Trackers</h2>
+                <button type="button" class="lm-home-text-btn" onclick="openModal('budgetModal')">Manage Budgets →</button>
+              </div>
 
-          <!-- CARD 6: PORTFOLIO ASSET MIX & LOANS SNAPSHOT -->
-          <section class="lm-home-snapshot lm-area-snapshot fade-up fade-up-3" id="dashWealthLoanSnapshot" aria-label="Wealth and Loans Summary"></section>
+              <div id="healthScoreWidget"></div>
 
-          <!-- CARD 7: RECENT ACTIVITY (MAX 5 ROWS) -->
-          <section class="lm-home-card lm-activity-card lm-area-activity fade-up fade-up-3" id="dashRecentActivitySection" aria-label="Recent Activity">
-            <div class="lm-home-sec-head">
-              <h2 class="lm-home-sec-title">Recent Activity</h2>
-              <button type="button" class="lm-home-text-btn" onclick="showPage('transactions')">View All →</button>
-            </div>
-            <div id="dashRecentActivityList" class="lm-activity-list"></div>
-          </section>
+              <div class="lm-tracker-box">
+                <div class="lm-tracker-head">
+                  <div class="lm-tracker-tabs" role="tablist" aria-label="Budget and Goals Trackers">
+                    <button type="button" class="lm-tracker-tab-btn active" data-tracker-tab="budgets" role="tab" aria-selected="true" onclick="window.LM_DashboardUpgrade?.switchHealthGoalTab('budgets')">Budgets</button>
+                    <button type="button" class="lm-tracker-tab-btn" data-tracker-tab="goals" role="tab" aria-selected="false" onclick="window.LM_DashboardUpgrade?.switchHealthGoalTab('goals')">Savings Goals</button>
+                  </div>
+                  <button type="button" class="lm-home-text-btn" onclick="showPage('savings-goals')">All Goals →</button>
+                </div>
+                <div id="dashTrackerPanelBudgets">
+                  <div id="budgetOverview"></div>
+                </div>
+                <div id="dashTrackerPanelGoals" style="display:none;">
+                  <div id="dashSavingsGoalsList"></div>
+                </div>
+              </div>
+            </section>
 
-          <!-- ECOSYSTEM QUICK PILLS -->
-          <nav class="lm-eco-footer lm-area-footer fade-up fade-up-3" aria-label="Quick Modules">
-            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('subscriptions')"><span data-lm-icon="repeat" data-size="13"></span><span>Recurring</span></button>
-            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('vehicles')"><span data-lm-icon="bike" data-size="13"></span><span>Vehicles</span></button>
-            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('loans')"><span data-lm-icon="loans" data-size="13"></span><span>Loans</span></button>
-            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('tax-planner')"><span data-lm-icon="percent" data-size="13"></span><span>Tax</span></button>
-            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('essentials')"><span data-lm-icon="shield-check" data-size="13"></span><span>Essentials</span></button>
-            <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('modules')"><span data-lm-icon="layout-grid" data-size="13"></span><span>All Modules</span></button>
-          </nav>
+            <!-- CARD 5: YOUR ACCOUNTS (HORIZONTAL SWIPE WALLETS) -->
+            <section class="lm-home-card lm-wallets-card lm-area-wallets fade-up fade-up-2" id="dashAccountSummariesSection" aria-label="Your Accounts">
+              <div class="lm-home-sec-head">
+                <h2 class="lm-home-sec-title">Your Accounts</h2>
+                <button type="button" class="lm-home-text-btn" onclick="openAddTransactionModal({type:'transfer'})">Transfer ⇄</button>
+              </div>
+              <div id="accountSummaries" class="lm-wallets-rail"></div>
+            </section>
+
+            <!-- CARD 6: PORTFOLIO ASSET MIX & LOANS SNAPSHOT -->
+            <section class="lm-home-snapshot lm-area-snapshot fade-up fade-up-3" id="dashWealthLoanSnapshot" aria-label="Wealth and Loans Summary"></section>
+
+            <!-- ECOSYSTEM QUICK PILLS -->
+            <nav class="lm-eco-footer lm-area-footer fade-up fade-up-3" aria-label="Quick Modules">
+              <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('subscriptions')"><span data-lm-icon="repeat" data-size="13"></span><span>Recurring</span></button>
+              <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('vehicles')"><span data-lm-icon="bike" data-size="13"></span><span>Vehicles</span></button>
+              <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('loans')"><span data-lm-icon="loans" data-size="13"></span><span>Loans</span></button>
+              <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('tax-planner')"><span data-lm-icon="percent" data-size="13"></span><span>Tax</span></button>
+              <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('essentials')"><span data-lm-icon="shield-check" data-size="13"></span><span>Essentials</span></button>
+              <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('modules')"><span data-lm-icon="layout-grid" data-size="13"></span><span>All Modules</span></button>
+            </nav>
+          </div>
         </div>
 
       </div><!-- /dashboard -->
@@ -1161,12 +1243,12 @@
 </div>
  
 
-      <!-- ─── ANALYTICS PAGE ─────────────────────────── -->
+      <!-- ─── ANALYTICS / REPORTS PAGE ─────────────────── -->
       <div id="page-analytics" style="display:none">
-        <div class="page-header fade-up fade-up-1">
+        <div class="page-header lm-dup-page-title fade-up fade-up-1">
           <div>
             <div class="page-greeting">Deep insights</div>
-            <h1 class="page-title">Spending Analytics</h1>
+            <h1 class="page-title">Reports</h1>
           </div>
           <div class="range-pills">
             <button class="range-pill active" data-days="30" onclick="setRange(30)">30d</button>
@@ -1175,7 +1257,13 @@
           </div>
         </div>
 
-        <div class="charts-grid fade-up fade-up-2" style="grid-template-columns:1fr;">
+        <div class="lm-reports-seg-bar fade-up fade-up-1" id="lmReportsSegBar" role="tablist" aria-label="Report view">
+          <button type="button" class="lm-reports-seg-btn active" data-rep-tab="overview" role="tab" aria-selected="true" onclick="window.LM_setReportsTab('overview')">Overview</button>
+          <button type="button" class="lm-reports-seg-btn" data-rep-tab="expenses" role="tab" aria-selected="false" onclick="window.LM_setReportsTab('expenses')">Expenses</button>
+          <button type="button" class="lm-reports-seg-btn" data-rep-tab="income" role="tab" aria-selected="false" onclick="window.LM_setReportsTab('income')">Income</button>
+        </div>
+
+        <div id="repSectionExpenses" class="charts-grid fade-up fade-up-2" style="grid-template-columns:1fr;">
           <div class="chart-card">
             <div class="chart-card-title"><span style="color:var(--violet)">●</span> Budget vs Actual</div>
             <div class="chart-wrap" style="position:relative;height:260px;"><canvas id="budgetChart"></canvas></div>
@@ -1183,11 +1271,11 @@
         </div>
 
         <div class="two-col fade-up fade-up-3">
-          <div class="chart-card">
-            <div class="chart-card-title"><span style="color:var(--blue)">●</span> Income vs Expense (Monthly)</div>
+          <div id="repSectionTrend" class="chart-card">
+            <div class="chart-card-title"><span style="color:var(--blue)">●</span> Monthly Trend (Income vs Expense)</div>
             <div class="chart-wrap" style="position:relative;height:240px;"><canvas id="monthlyBarChart"></canvas></div>
           </div>
-          <div>
+          <div id="repSectionBalances">
             <div class="section-heading">
               <div class="section-title"><span class="dot" style="background:var(--gold)"></span>Account Balances</div>
             </div>
@@ -1255,6 +1343,11 @@
       <!-- ─── EXECUTIVE MODULAR HUB & APP LAUNCHER PAGE ── -->
       <div id="page-modules" style="display:none;">
         <!-- rendered dynamically by LM_ModuleHubUI.init() in ModuleHubUI.js -->
+      </div>
+
+      <!-- ─── NATIVE ANDROID SETTINGS PAGE ────────────── -->
+      <div id="page-settings" style="display:none;">
+        <div id="settingsPageContent"></div>
       </div>
 
     </div><!-- /pageContent -->
@@ -1581,13 +1674,14 @@ function showPage(page, skipHistory) {
   updateFabVisibility(page);
   // 1. Show / hide pages with strict class & style enforcement
   window._currentActivePage = page;
+  if (document.body) document.body.dataset.page = page;
   if (!skipHistory) {
     if (_lmRouteStack[_lmRouteStack.length - 1] !== page) {
       _lmRouteStack.push(page);
       if (_lmRouteStack.length > 20) _lmRouteStack.shift();
     }
   }
-  const _tabSet = { dashboard: 1, transactions: 1, modules: 1, loans: 1 };
+  const _tabSet = { dashboard: 1, transactions: 1, modules: 1, loans: 1, analytics: 1, investments: 1, settings: 1 };
   const _enterCls = _tabSet[page] ? 'lm-page-enter-tab' : 'lm-page-enter-drill';
   document.querySelectorAll('[id^="page-"]').forEach(p => {
     p.classList.remove('active-page', 'lm-page-enter-tab', 'lm-page-enter-drill');
@@ -1605,7 +1699,7 @@ function showPage(page, skipHistory) {
   }
   const _mobileTitles = {
     dashboard: 'Home',
-    transactions: 'Activity',
+    transactions: 'Transactions',
     modules: 'Modules',
     loans: 'Loans & EMIs',
     trips: 'Trips & Splits',
@@ -1632,13 +1726,13 @@ function showPage(page, skipHistory) {
     templates: 'Templates',
     'month-comparison': 'Month Compare',
     'emergency-fund': 'Emergency Fund',
-    analytics: 'Analytics',
+    analytics: 'Reports',
     alerts: 'Alerts',
     accounts: 'Accounts',
     settings: 'Settings',
     reminders: 'Reminders'
   };
-  const _topLevelTabs = { dashboard: true, transactions: true, modules: true, loans: true };
+  const _topLevelTabs = { dashboard: true, transactions: true, modules: true, loans: true, analytics: true, investments: true, settings: true };
   let _defaultSub = '';
   if (page === 'dashboard') {
     const greetEl = document.getElementById('greeting');
@@ -1818,6 +1912,9 @@ if (page === 'templates') {
     if (page === 'wealth-goals') {
       try { renderWealthGoalsPage(); } catch (e) { console.warn('[LM] Wealth goals error:', e); }
     }
+    if (page === 'settings') {
+      try { window.LM_renderSettingsPage?.(); } catch (e) { console.warn('[LM] Settings error:', e); }
+    }
   } catch (e) {
     // ignore – main navigation must always complete
   }
@@ -1872,8 +1969,23 @@ function setRange(days) {
   renderCashflow();
   renderBudgetChart();
   //renderTopCategories();
-  renderHeatmap(); 
+  renderHeatmap();
 }
+window.LM_setReportsTab = function (tab) {
+  document.querySelectorAll('#lmReportsSegBar .lm-reports-seg-btn').forEach(function (b) {
+    var active = b.dataset.repTab === tab;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  var expEl = document.getElementById('repSectionExpenses');
+  var trdEl = document.getElementById('repSectionTrend');
+  var balEl = document.getElementById('repSectionBalances');
+  if (expEl) expEl.style.display = (tab === 'overview' || tab === 'expenses') ? '' : 'none';
+  if (trdEl) trdEl.style.display = (tab === 'overview' || tab === 'income') ? '' : 'none';
+  if (balEl) balEl.style.display = (tab === 'overview' || tab === 'income') ? '' : 'none';
+  try { renderBudgetChart(); } catch (_) {}
+  try { renderMonthlyBarChart(); } catch (_) {}
+};
 
 function saveState() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e) {}

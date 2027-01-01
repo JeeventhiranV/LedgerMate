@@ -404,14 +404,16 @@
 
           <!-- ─── Executive KPI Grid ─── -->
           <div class="inv-kpi-grid">
-            <div class="inv-kpi-card" style="--kpi-accent: var(--teal);">
-              <div class="inv-kpi-header">
-                <span class="inv-kpi-label">Active Portfolio Value</span>
-                <span class="inv-kpi-icon">💼</span>
+            <div class="inv-kpi-card lm-inv-hero-card-ref" style="--kpi-accent: var(--lm-cobalt, #0f5ce8);">
+              <div class="inv-kpi-header" style="display:flex;align-items:center;justify-content:space-between;">
+                <div>
+                  <span class="inv-kpi-label">Portfolio Value</span>
+                  <div class="inv-kpi-val" style="margin-top:4px;">${_fmtINR(currentPortfolioValue)}</div>
+                </div>
+                <button type="button" class="lm-inv-stocks-jump lm-pressable" onclick="showPage('stocks')" title="Open Stock Portfolio" aria-label="Open Stock Portfolio">↗</button>
               </div>
-              <div class="inv-kpi-val">${_fmtINR(currentPortfolioValue)}</div>
               <div class="inv-kpi-sub">
-                <span class="inv-badge-pill ${gainCls}">${gainSign}${_fmtINR(netProfit)} (${gainSign}${avgROI}%)</span>
+                <span class="inv-badge-pill ${gainCls}">${gainSign}${avgROI}% (${gainSign}${_fmtINR(netProfit)})</span>
                 <span>active returns</span>
               </div>
             </div>

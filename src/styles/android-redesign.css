@@ -1,44 +1,55 @@
 /**
- * LedgerMate – Unified Android UI 3.0 Design System (android-redesign.css)
+ * LedgerMate UI 4.0 – Signature Android Fintech Design System
+ * Inspired by Royal Navy (#0B3B8C) + Cobalt (#0F5CE8) Mobile Banking UX
  * ──────────────────────────────────────────────────────────────────────────────
- * Loaded AFTER all legacy & module stylesheets so every screen, drawer, modal,
- * button, input, tab strip, list row, and KPI card speaks one cohesive,
- * enterprise Material Design 3 Android design language.
- *
- * Design Pillars:
- *   • Calm OLED-Slate Dark (#0B0F17 / #131A29) & Play-Store Light (#F3F5F8 / #FFFFFF)
- *   • Zero Neon Gradient Glows, Zero Boxy Web Outlines, Zero Backdrop Blur Lag
- *   • Edge-Aligned Android Group Surfaces + Indented Hairline Row Dividers
- *   • Standardized M3 Filled/Tonal Pills, Segmented Tabs & Bottom Sheet Inputs
+ * Loaded LAST after all legacy/module stylesheets to unify every screen under
+ * one unmistakable native Android visual language (Light-first + Dark toggle).
  */
 
-/* ── 1. M3 Core Theme Refinement & Removal of Neon Web Glows ── */
-:root {
-  --lm-m3-primary:        #14b8a6;
-  --lm-m3-primary-fg:     #04201c;
-  --lm-m3-primary-tonal:  rgba(20, 184, 166, 0.14);
-  --lm-m3-canvas:         #0b0f17;
-  --lm-m3-chrome:         #111622;
-  --lm-m3-surface:        #151d2d;
-  --lm-m3-surface-high:   #1c2538;
-  --lm-m3-divider:        rgba(255, 255, 255, 0.06);
-}
-
+/* ── 1. Palette & Semantic Tokens ── */
+:root,
 [data-theme="light"] {
-  --lm-m3-primary:        #0f766e;
+  --lm-navy:              #0b3b8c;
+  --lm-navy-deep:         #08296b;
+  --lm-navy-card:         #1152c4;
+  --lm-cobalt:            #0f5ce8;
+  --lm-cobalt-soft:       rgba(15, 92, 232, 0.12);
+  --lm-m3-primary:        #0f5ce8;
   --lm-m3-primary-fg:     #ffffff;
-  --lm-m3-primary-tonal:  #ccfbf1;
-  --lm-m3-canvas:         #f3f5f8;
+  --lm-m3-primary-tonal:  rgba(15, 92, 232, 0.12);
+  --lm-m3-canvas:         #f4f7fc;
   --lm-m3-chrome:         #ffffff;
   --lm-m3-surface:        #ffffff;
-  --lm-m3-surface-high:   #eaedf3;
-  --lm-m3-divider:        rgba(15, 23, 42, 0.07);
+  --lm-m3-surface-high:   #ebf0f7;
+  --lm-m3-divider:        rgba(15, 23, 42, 0.08);
+  --bg:                   #f4f7fc;
+  --surface-card:         #ffffff;
+  --teal:                 #0f5ce8;
 }
 
-/* Strip flashy web neon glow classes everywhere */
+[data-theme="dark"] {
+  --lm-navy:              #0b2254;
+  --lm-navy-deep:         #07183b;
+  --lm-navy-card:         #14429e;
+  --lm-cobalt:            #3b82f6;
+  --lm-cobalt-soft:       rgba(59, 130, 246, 0.16);
+  --lm-m3-primary:        #3b82f6;
+  --lm-m3-primary-fg:     #ffffff;
+  --lm-m3-primary-tonal:  rgba(59, 130, 246, 0.16);
+  --lm-m3-canvas:         #0a101d;
+  --lm-m3-chrome:         #111827;
+  --lm-m3-surface:        #151f32;
+  --lm-m3-surface-high:   #1d2940;
+  --lm-m3-divider:        rgba(255, 255, 255, 0.08);
+  --bg:                   #0a101d;
+  --surface-card:         #151f32;
+  --teal:                 #38bdf8;
+}
+
+/* Kill neon web glow artifacts */
 .live-glow-green,
 .live-glow-red {
-  box-shadow: 0 1px 3px rgba(2, 6, 23, 0.18) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
   animation: none !important;
 }
 .live-glow-text-green,
@@ -46,44 +57,86 @@
   text-shadow: none !important;
 }
 
-/* ── 2. Navigation Drawer (ModalNavigationDrawer on Mobile / Rail on Desktop) ── */
+/* ── 2. Navy Gradient Web Loader (Matches Native Android Splash 1:1) ── */
+.lm-page-loader {
+  background: linear-gradient(165deg, #08296b 0%, #0f4bb5 100%) !important;
+}
+.lm-loader-backdrop {
+  background:
+    radial-gradient(ellipse at 50% 95%, rgba(16, 185, 129, 0.25) 0%, transparent 60%),
+    linear-gradient(165deg, #08296b 0%, #0f4bb5 100%) !important;
+}
+.lm-loader-grid-bg { display: none !important; }
+.lm-loader-badge {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+.lm-loader-title {
+  color: #ffffff !important;
+  background: none !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+}
+.lm-loader-subtitle {
+  color: #cbd5e1 !important;
+}
+.lm-loader-pill {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  color: #7dd3fc !important;
+}
+.lm-loader-security-footer {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+
+/* ── 3. Android ModalNavigationDrawer (#sidebar) with Navy Header & Dark Toggle ── */
 #sidebar {
   background: var(--lm-m3-chrome) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-right: 1px solid var(--lm-m3-divider) !important;
+  padding: 0 0 12px 0 !important;
 }
 @media (max-width: 1023px) {
   #sidebar {
-    width: min(304px, 84vw) !important;
-    border-radius: 0 28px 28px 0 !important;
+    width: min(300px, 84vw) !important;
+    border-radius: 0 24px 24px 0 !important;
     border-right: none !important;
-    box-shadow: 8px 0 36px rgba(2, 6, 23, 0.52) !important;
-  }
-  [data-theme="light"] #sidebar {
-    box-shadow: 8px 0 30px rgba(15, 23, 42, 0.14) !important;
+    box-shadow: 10px 0 36px rgba(2, 6, 23, 0.35) !important;
   }
 }
 #sidebar .sidebar-logo {
-  background: transparent !important;
-  border-bottom: 1px solid var(--lm-m3-divider) !important;
+  background: linear-gradient(155deg, #08296b 0%, #0b3b8c 100%) !important;
+  border-bottom: none !important;
+  padding: 20px 16px 18px !important;
+  color: #ffffff !important;
+}
+#sidebar .sidebar-logo-text {
+  color: #ffffff !important;
+  font-size: 18px !important;
+  font-weight: 800 !important;
+}
+#sidebar .sidebar-logo-sub {
+  color: #bae6fd !important;
+  font-size: 11px !important;
+  font-family: inherit !important;
 }
 #sidebar .sidebar-logo-icon {
-  background: var(--lm-m3-primary-tonal) !important;
-  color: var(--lm-m3-primary) !important;
-  border: none !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
   box-shadow: none !important;
   border-radius: 14px !important;
 }
 #sidebar .sidebar-version-badge {
-  background: var(--lm-m3-surface-high) !important;
+  background: rgba(255, 255, 255, 0.14) !important;
   border: none !important;
+  color: #e0f2fe !important;
   box-shadow: none !important;
-  color: var(--text-3) !important;
 }
 #sidebar .sidebar-nav-item,
 #sidebar .sidebar-nav-subitem {
-  border-radius: 999px !important;
+  border-radius: 14px !important;
   margin: 2px 10px !important;
   min-height: 44px !important;
   border: none !important;
@@ -95,16 +148,62 @@
   font-weight: 700 !important;
 }
 #sidebar .sidebar-nav-item.active::before,
-#sidebar .sidebar-nav-subitem.active::before {
-  display: none !important;
-}
+#sidebar .sidebar-nav-subitem.active::before { display: none !important; }
 #sidebarOverlay {
-  background: rgba(2, 6, 23, 0.56) !important;
+  background: rgba(2, 6, 23, 0.5) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-/* ── 3. Android Mobile App Shell (<= 768px) ── */
+/* Drawer Footer Dark Mode Switch Row */
+.lm-drawer-dark-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  margin: 8px 10px 4px;
+  border-top: 1px solid var(--lm-m3-divider);
+  cursor: pointer;
+}
+.lm-drawer-dark-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lm-m3-switch {
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--lm-m3-surface-high);
+  border: 1px solid var(--lm-m3-divider);
+  position: relative;
+  transition: background 0.2s ease;
+  flex-shrink: 0;
+}
+.lm-m3-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.28);
+  transition: transform 0.2s ease;
+}
+[data-theme="dark"] .lm-m3-switch {
+  background: var(--lm-cobalt);
+}
+[data-theme="dark"] .lm-m3-switch::after {
+  transform: translateX(20px);
+}
+html.lm-native-apk .sidebar-footer { display: none !important; }
+
+/* ── 4. Mobile Android Experience (<= 768px) ── */
 @media (max-width: 768px) {
   body,
   #app,
@@ -114,11 +213,13 @@
     font-family: var(--lm-font-sans, 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, Roboto, sans-serif) !important;
   }
 
-  /* Clean 3-Slot Native TopAppBar (hide sync text pill crowding mobile bar) */
+  /* Royal Navy Solid Android TopAppBar */
   #topbar,
   .topbar {
-    background: var(--lm-m3-chrome) !important;
-    border-bottom: 1px solid var(--lm-m3-divider) !important;
+    background: var(--lm-navy) !important;
+    color: #ffffff !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     height: 56px !important;
@@ -126,69 +227,272 @@
     padding: 0 10px 0 8px !important;
     gap: 4px !important;
   }
-  body.lm-home-active #topbar {
-    border-bottom-color: transparent !important;
-  }
-  body.lm-home-active .topbar-brand-icon,
-  body.lm-home-active .srch-trigger-btn {
-    display: none !important; /* Home displays Search Pill + Navigation cleanly */
-  }
-  #cloudSyncPill {
-    display: none !important; /* Keep Topbar clean; available in Drawer & Profile */
-  }
-  .lm-mobile-top-title {
-    font-size: 18px !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.02em !important;
-  }
-  #menuBtn,
-  .lm-mobile-back-btn,
-  .topbar-actions .icon-btn {
+  #topbar #menuBtn,
+  #topbar .lm-mobile-back-btn,
+  #topbar .topbar-actions .icon-btn {
     width: 40px !important;
     height: 40px !important;
     border: none !important;
     background: transparent !important;
     border-radius: 50% !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
   }
-  .topbar-actions {
-    gap: 4px !important;
+  #topbar #menuBtn svg,
+  #topbar .lm-mobile-back-btn svg,
+  #topbar .topbar-actions .icon-btn svg {
+    color: #ffffff !important;
   }
-  .topbar-user-chip,
-  #topbarUserChipWrap {
-    width: 36px !important;
-    height: 36px !important;
+  #topbar .lm-mobile-top-title {
+    color: #ffffff !important;
+    font-size: 18px !important;
+    font-weight: 700 !important;
   }
-  .topbar-user-avatar {
+  #topbar .lm-mobile-top-sub {
+    color: #bae6fd !important;
+  }
+  body.lm-home-active #topbar .topbar-brand-icon,
+  body.lm-home-active #topbar .lm-mobile-top-title,
+  body.lm-home-active #topbar .srch-trigger-btn,
+  #cloudSyncPill,
+  #topbarTxFilterBtn,
+  #topbarReportsPeriodBtn,
+  #topbarInvStocksBtn {
+    display: none !important;
+  }
+  body[data-page="transactions"] #topbar .srch-trigger-btn {
+    display: inline-flex !important;
+  }
+  body[data-page="transactions"] #topbarTxFilterBtn,
+  body[data-page="analytics"] #topbarReportsPeriodBtn,
+  body[data-page="investments"] #topbarInvStocksBtn {
+    display: inline-flex !important;
+  }
+  body[data-page="transactions"] #topbar #notifBell,
+  body[data-page="transactions"] #topbar #topbarUserChipWrap,
+  body[data-page="analytics"] #topbar .srch-trigger-btn,
+  body[data-page="analytics"] #topbar #notifBell,
+  body[data-page="analytics"] #topbar #topbarUserChipWrap,
+  body[data-page="investments"] #topbar .srch-trigger-btn,
+  body[data-page="investments"] #topbar #notifBell,
+  body[data-page="investments"] #topbar #topbarUserChipWrap,
+  body[data-page="settings"] #topbar .srch-trigger-btn,
+  body[data-page="settings"] #topbar #notifBell,
+  body[data-page="settings"] #topbar #topbarUserChipWrap {
+    display: none !important;
+  }
+  /* Simplify Home Hero inside curved Navy band */
+  #page-dashboard .lm-home-navy-band #dashQuickActionsWrap {
+    display: none !important;
+  }
+  #page-dashboard .lm-home-navy-band .lm-bal-safe-row {
+    margin-top: 8px !important;
+  }
+  #page-dashboard #dashFlowCard .range-pills {
+    margin-top: 4px;
+  }
+  #topbar .topbar-user-avatar {
     width: 32px !important;
     height: 32px !important;
-    font-size: 13px !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.35) !important;
     border-radius: 50% !important;
   }
 
-  /* Edge-to-Edge Content Spacing */
+  /* Page Content Gutter */
   #pageContent {
-    padding: 10px 12px calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 0 14px calc(84px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
-  /* Unify Hero Card flush cleanly with TopAppBar */
+  /* Non-home secondary pages get soft Royal Navy top lip transitioning into curved sheet */
+  body:not(.lm-home-active) #pageContent::before {
+    content: '';
+    display: block;
+    margin: 0 -14px -18px;
+    height: 24px;
+    background: var(--lm-navy);
+  }
+  body:not(.lm-home-active) #pageContent > div.active-page {
+    position: relative;
+    background: var(--lm-m3-canvas);
+    border-radius: 24px 24px 0 0;
+    padding-top: 14px;
+    min-height: calc(100dvh - 120px);
+  }
+
+  /* Signature Curved Navy Hero Zone -> White Body Sheet on Home */
+  #page-dashboard .lm-home-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0 !important;
+  }
+  .lm-home-navy-band {
+    margin: 0 -14px 0;
+    padding: 4px 16px 26px;
+    background: linear-gradient(180deg, var(--lm-navy) 0%, var(--lm-navy-deep) 100%);
+    color: #ffffff;
+  }
+  .lm-home-greet-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .lm-home-greet-name {
+    font-size: 18px;
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1.2;
+  }
+  .lm-home-greet-sub {
+    font-size: 12px;
+    color: #bae6fd;
+    margin-top: 2px;
+  }
+  .lm-home-period-chip {
+    border: none;
+    border-radius: 999px;
+    padding: 6px 12px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  /* Floating Cobalt Balance Card inside Navy Band */
   #page-dashboard .lm-bal-card {
-    margin: -10px -12px 4px !important;
-    padding: 6px 16px 18px !important;
-    background: var(--lm-m3-chrome) !important;
+    background: linear-gradient(135deg, #1356d6 0%, #0d45b5 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 22px !important;
+    padding: 16px !important;
+    margin: 0 !important;
+    color: #ffffff !important;
+    box-shadow: 0 10px 26px rgba(4, 21, 58, 0.36) !important;
+  }
+  #page-dashboard .lm-bal-card .lm-bal-label,
+  #page-dashboard .lm-bal-card .lm-bal-meta,
+  #page-dashboard .lm-bal-card .lm-bal-eye-btn {
+    color: rgba(255, 255, 255, 0.85) !important;
+  }
+  #page-dashboard .lm-bal-card .lm-bal-val {
+    color: #ffffff !important;
+  }
+  #page-dashboard .lm-bal-card .lm-bal-eye-btn {
+    background: rgba(255, 255, 255, 0.15) !important;
     border: none !important;
-    border-bottom: 1px solid var(--lm-m3-divider) !important;
-    border-radius: 0 0 28px 28px !important;
-    box-shadow: 0 2px 10px rgba(2, 6, 23, 0.16) !important;
   }
-  [data-theme="light"] #page-dashboard .lm-bal-card {
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+  #page-dashboard .lm-bal-card .lm-bal-mode-pills {
+    background: rgba(0, 0, 0, 0.18) !important;
+    border: none !important;
   }
-  .lm-bal-pill.active {
-    background: var(--lm-m3-primary) !important;
-    color: var(--lm-m3-primary-fg) !important;
+  #page-dashboard .lm-bal-card .lm-bal-pill {
+    color: rgba(255, 255, 255, 0.78) !important;
+  }
+  #page-dashboard .lm-bal-card .lm-bal-pill.active {
+    background: #ffffff !important;
+    color: #0b3b8c !important;
+  }
+  #page-dashboard .lm-bal-safe-row {
+    background: rgba(255, 255, 255, 0.14) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    color: #ffffff !important;
+    margin-bottom: 0 !important;
   }
 
-  /* Global Module Surface Containers -> Borderless Android Elevation Sheets */
+  /* Overlapping White/Surface Curved Body Sheet on Home */
+  .lm-home-white-sheet {
+    margin: -18px -14px 0;
+    padding: 18px 14px 10px;
+    background: var(--lm-m3-canvas);
+    border-radius: 26px 26px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* 3-Column Financial Pulse Strip (Income | Expense | Savings) */
+  .lm-home-pulse-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .lm-pulse-tile {
+    background: var(--lm-m3-surface);
+    border-radius: 18px;
+    padding: 12px 8px;
+    text-align: center;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+  .lm-pulse-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2px;
+  }
+  .lm-pulse-tile.is-in .lm-pulse-ico   { background: #dcfce7; color: #059669; }
+  .lm-pulse-tile.is-out .lm-pulse-ico  { background: #fee2e2; color: #e11d48; }
+  .lm-pulse-tile.is-sav .lm-pulse-ico  { background: #dbeafe; color: #0f5ce8; }
+  [data-theme="dark"] .lm-pulse-tile.is-in .lm-pulse-ico  { background: rgba(16,185,129,0.16); color: #34d399; }
+  [data-theme="dark"] .lm-pulse-tile.is-out .lm-pulse-ico { background: rgba(244,63,94,0.16); color: #fb7185; }
+  [data-theme="dark"] .lm-pulse-tile.is-sav .lm-pulse-ico { background: rgba(59,130,246,0.16); color: #60a5fa; }
+  .lm-pulse-lbl { font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+  .lm-pulse-val { font-size: 14px; font-weight: 800; color: var(--text); }
+
+  /* Quick Actions 4-Tile Strip inside Curved Body */
+  .lm-home-quick-box {
+    background: transparent;
+    padding: 2px 0;
+  }
+  .lm-home-qa-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .lm-home-quick-box .lm-qa-item {
+    border: none;
+    background: transparent;
+    padding: 4px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+  }
+  .lm-qa-circle-ref {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .lm-qa-add .lm-qa-circle-ref { background: #ccfbf1; color: #0f766e; }
+  .lm-qa-rep .lm-qa-circle-ref { background: #e0e7ff; color: #4338ca; }
+  .lm-qa-inv .lm-qa-circle-ref { background: #dcfce7; color: #15803d; }
+  .lm-qa-mor .lm-qa-circle-ref { background: #dbeafe; color: #0f5ce8; }
+  [data-theme="dark"] .lm-qa-add .lm-qa-circle-ref { background: rgba(20,184,166,0.18); color: #5eead4; }
+  [data-theme="dark"] .lm-qa-rep .lm-qa-circle-ref { background: rgba(99,102,241,0.18); color: #a5b4fc; }
+  [data-theme="dark"] .lm-qa-inv .lm-qa-circle-ref { background: rgba(16,185,129,0.18); color: #6ee7b7; }
+  [data-theme="dark"] .lm-qa-mor .lm-qa-circle-ref { background: rgba(59,130,246,0.18); color: #93c5fd; }
+
+  /* Unified Android Card Surfaces across ALL Screens */
   .lm-home-card,
   .lm-card-pulse-bar,
   .lm-mix-card,
@@ -218,60 +522,17 @@
   .card,
   .lm-card,
   .veh-status-card,
-  .veh-hero-card {
+  .veh-hero-card,
+  .lm-settings-group {
     background: var(--lm-m3-surface) !important;
     border: none !important;
     border-radius: 18px !important;
-    box-shadow: 0 1px 3px rgba(2, 6, 23, 0.22) !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  [data-theme="light"] .lm-home-card,
-  [data-theme="light"] .lm-card-pulse-bar,
-  [data-theme="light"] .lm-mix-card,
-  [data-theme="light"] .lm-snap-tile,
-  [data-theme="light"] .kpi-card,
-  [data-theme="light"] .chart-card,
-  [data-theme="light"] .tx-ledger-card,
-  [data-theme="light"] .inv-kpi-card,
-  [data-theme="light"] .inv-card,
-  [data-theme="light"] .cc-kpi-card,
-  [data-theme="light"] .cc-card-panel,
-  [data-theme="light"] .biz-kpi-card,
-  [data-theme="light"] .biz-panel,
-  [data-theme="light"] .biz-card,
-  [data-theme="light"] .tp-card,
-  [data-theme="light"] .tp-stat-card,
-  [data-theme="light"] .mod-card,
-  [data-theme="light"] .mod-list-row,
-  [data-theme="light"] .stocks-trading-ribbon,
-  [data-theme="light"] .stock-holding-card,
-  [data-theme="light"] .stock-analytics-card,
-  [data-theme="light"] .wkpi,
-  [data-theme="light"] .wealth-card,
-  [data-theme="light"] .loan-card,
-  [data-theme="light"] .budget-list,
-  [data-theme="light"] .heatmap-wrap,
-  [data-theme="light"] .card,
-  [data-theme="light"] .lm-card,
-  [data-theme="light"] .veh-status-card,
-  [data-theme="light"] .veh-hero-card {
-    background: #ffffff !important;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06) !important;
-  }
 
-  /* Unify Multi-Card KPI Strips to clean 2-up Android Grids */
-  .inv-kpi-grid,
-  .cc-kpi-grid,
-  .biz-kpi-grid,
-  .wealth-kpi-strip,
-  .loan-summary-row {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
-  }
-
-  /* Neutralize Legacy Web Gradients on ALL Action Buttons -> Flat M3 Filled Pills */
+  /* Buttons -> Clean Cobalt Filled & Soft Tonal Pills */
   .btn-submit,
   .btn-primary,
   .lm-btn-primary,
@@ -280,16 +541,14 @@
   .inv-add-btn,
   .tp-btn-primary,
   .biz-btn-credit {
-    background: var(--lm-m3-primary) !important;
+    background: var(--lm-cobalt) !important;
     background-image: none !important;
-    color: var(--lm-m3-primary-fg) !important;
+    color: #ffffff !important;
     border: none !important;
     border-radius: 999px !important;
     box-shadow: none !important;
-    min-height: 42px !important;
-    padding: 0 18px !important;
+    min-height: 44px !important;
     font-weight: 700 !important;
-    font-size: 13.5px !important;
   }
   .btn-secondary,
   .lm-btn-secondary,
@@ -305,24 +564,10 @@
     border-radius: 999px !important;
     box-shadow: none !important;
     min-height: 40px !important;
-    padding: 0 14px !important;
     font-weight: 600 !important;
-    font-size: 13px !important;
-  }
-  .biz-btn-debit {
-    background: rgba(244, 63, 94, 0.16) !important;
-    color: #fb7185 !important;
-    border: none !important;
-    border-radius: 999px !important;
-    min-height: 42px !important;
-    font-weight: 700 !important;
-  }
-  [data-theme="light"] .biz-btn-debit {
-    background: #ffe4e6 !important;
-    color: #e11d48 !important;
   }
 
-  /* Unified M3 Segmented Pill Bar across ALL Modules */
+  /* Pills & Segmented Controls */
   .stock-tabs,
   .wealth-tabs,
   .biz-date-pills-group,
@@ -335,31 +580,6 @@
     border: none !important;
     border-radius: 999px !important;
     padding: 4px !important;
-    gap: 4px !important;
-    overflow-x: auto !important;
-    scrollbar-width: none !important;
-  }
-  .stock-tabs::-webkit-scrollbar,
-  .wealth-tabs::-webkit-scrollbar,
-  .biz-date-pills-group::-webkit-scrollbar,
-  .tp-tab-bar::-webkit-scrollbar { display: none; }
-
-  .stock-tab-btn,
-  .wealth-tab-btn,
-  .biz-date-pill,
-  .loan-tab-btn,
-  .tp-tab-btn,
-  .range-pill,
-  .lm-chart-tab-btn,
-  .lm-tracker-tab-btn {
-    border: none !important;
-    background: transparent !important;
-    border-radius: 999px !important;
-    min-height: 36px !important;
-    padding: 6px 14px !important;
-    font-size: 12.5px !important;
-    font-weight: 700 !important;
-    box-shadow: none !important;
   }
   .stock-tab-btn.active,
   .wealth-tab-btn.active,
@@ -368,86 +588,59 @@
   .tp-tab-btn.active,
   .range-pill.active,
   .lm-chart-tab-btn.active,
-  .lm-tracker-tab-btn.active {
-    background: var(--lm-m3-primary) !important;
-    color: var(--lm-m3-primary-fg) !important;
-    box-shadow: none !important;
+  .lm-tracker-tab-btn.active,
+  .veh-selector-pill.active {
+    background: var(--lm-cobalt) !important;
+    color: #ffffff !important;
   }
-
-  /* Material 3 Filled Form Inputs & Selects across ALL Modules */
-  .form-input,
-  .form-textarea,
-  .tx-search-input,
-  .tx-filter-select,
-  .biz-select-dropdown,
-  .stock-modal-content input,
-  .stock-modal-content select,
-  .stock-modal-content textarea {
+  .veh-selector-pill {
     background: var(--lm-m3-surface-high) !important;
-    border: 1px solid transparent !important;
-    border-radius: 14px !important;
-    min-height: 46px !important;
-    padding: 10px 14px !important;
-    font-size: 14.5px !important;
-    color: var(--text) !important;
-    box-shadow: none !important;
-  }
-  .form-input:focus,
-  .tx-search-input:focus,
-  .stock-modal-content input:focus {
-    border-color: var(--lm-m3-primary) !important;
+    border: none !important;
+    border-radius: 999px !important;
   }
 
-  /* Unified Android Bottom Sheet Behavior for ALL Legacy Module Modals */
-  .modal-overlay,
-  .stock-modal-backdrop,
-  .biz-modal-overlay,
-  .tp-modal-overlay {
-    align-items: flex-end !important;
-    padding: 0 !important;
-    background: rgba(2, 6, 23, 0.62) !important;
+  /* Crisp Solid Bottom Navigation (Reference Layout Parity) */
+  #bottomNav {
+    background: var(--lm-m3-chrome) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    border-top: 1px solid var(--lm-m3-divider) !important;
+    box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06) !important;
+    height: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
   }
-  .modal,
-  .modal-box,
-  .stock-modal-content,
-  .biz-modal,
-  .tp-modal {
-    width: 100% !important;
-    max-width: 100% !important;
-    max-height: 90dvh !important;
-    margin: 0 !important;
-    border-radius: 26px 26px 0 0 !important;
-    border: none !important;
-    background: var(--lm-m3-chrome) !important;
-    box-shadow: 0 -10px 36px rgba(2, 6, 23, 0.45) !important;
-    padding-bottom: env(safe-area-inset-bottom, 14px) !important;
-  }
-  [data-theme="light"] .modal,
-  [data-theme="light"] .modal-box,
-  [data-theme="light"] .stock-modal-content,
-  [data-theme="light"] .biz-modal,
-  [data-theme="light"] .tp-modal {
-    background: #ffffff !important;
-    box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.14) !important;
-  }
-
-  /* Transaction Stream Row List -> Android Indented Dividers */
-  .tx-item {
-    border: none !important;
-    border-bottom: 1px solid var(--lm-m3-divider) !important;
-    border-radius: 0 !important;
+  .bnav-item { color: var(--text-3) !important; }
+  .bnav-item.hub-center-btn .bnav-icon {
     background: transparent !important;
-    padding: 12px 4px !important;
-    margin: 0 !important;
-    box-shadow: none !important;
+    border: none !important;
+    color: inherit !important;
   }
-  .tx-item:last-child {
-    border-bottom: none !important;
+  .bnav-item.active,
+  .bnav-item.active.hub-center-btn {
+    color: var(--lm-cobalt) !important;
+  }
+  .bnav-item.active .bnav-icon,
+  .bnav-item.active.hub-center-btn .bnav-icon {
+    background: var(--lm-cobalt-soft) !important;
+    color: var(--lm-cobalt) !important;
+    border: none !important;
+    width: 54px !important;
+    height: 30px !important;
+    border-radius: 999px !important;
   }
 
-  /* Hide duplicate inner module sub-headers that echo TopAppBar titles */
+  /* Clean Cobalt Circular/M3 FAB */
+  #fabAddTx {
+    width: 56px !important;
+    height: 56px !important;
+    border-radius: 50% !important;
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 16px !important;
+    background: var(--lm-cobalt) !important;
+    color: #ffffff !important;
+    box-shadow: 0 6px 18px rgba(15, 92, 232, 0.36) !important;
+  }
+
+  /* Suppress Duplicate Desktop Sub-Headers */
   .biz-header-left,
   .veh-title-area,
   .inv-title-area,
@@ -456,41 +649,350 @@
   .mod-hub-header-left {
     display: none !important;
   }
-  .biz-header,
-  .veh-header,
-  .inv-header,
-  .cc-header,
-  .stocks-header {
-    margin-bottom: 10px !important;
-    padding: 0 !important;
-    border: none !important;
-    background: transparent !important;
-    box-shadow: none !important;
-  }
 
-  /* Vehicle Hero & Selector Pill Refinement */
-  .veh-selector-pill {
-    border: none !important;
-    border-radius: 999px !important;
-    background: var(--lm-m3-surface-high) !important;
-    color: var(--text) !important;
-    min-height: 38px !important;
-    padding: 6px 14px !important;
-    font-size: 13px !important;
-    font-weight: 700 !important;
-    display: inline-flex;
+  /* Dedicated Android Settings Page */
+  .lm-settings-profile-card {
+    display: flex;
     align-items: center;
-    gap: 6px;
-    white-space: nowrap;
+    gap: 14px;
+    padding: 16px;
+    background: var(--lm-m3-surface);
+    border-radius: 18px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    margin-bottom: 14px;
     cursor: pointer;
   }
-  .veh-selector-pill.active {
-    background: var(--lm-m3-primary) !important;
-    color: var(--lm-m3-primary-fg) !important;
+  .lm-settings-avatar {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: var(--lm-cobalt-soft);
+    color: var(--lm-cobalt);
+    font-size: 20px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
   }
-  .veh-odo-chip {
-    background: var(--lm-m3-surface-high) !important;
+  .lm-settings-row {
+    width: 100%;
+    border: none;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--lm-m3-divider);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+  .lm-settings-row:last-child { border-bottom: none; }
+  .lm-settings-row-ico {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .lm-settings-row-txt { flex: 1; font-size: 14.5px; font-weight: 600; }
+  .lm-settings-row-val { font-size: 12.5px; color: var(--text-3); margin-right: 4px; }
+  .lm-settings-logout-btn {
+    width: 100%;
+    margin-top: 16px;
+    min-height: 48px;
+    border: none;
+    border-radius: 16px;
+    background: rgba(244, 63, 94, 0.12);
+    color: #e11d48;
+    font-size: 14.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  [data-theme="dark"] .lm-settings-logout-btn {
+    background: rgba(244, 63, 94, 0.16);
+    color: #fb7185;
+  }
+
+  /* Focus Add Transaction Full-Screen Native Android Overlay */
+  #addTxOverlay {
+    padding: 0 !important;
+    align-items: stretch !important;
+  }
+  #addTxOverlay .atx-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    background: var(--lm-m3-canvas) !important;
     border: none !important;
-    border-radius: 14px !important;
+    display: flex !important;
+    flex-direction: column !important;
   }
+  #addTxOverlay .atx-modal .modal-header {
+    background: var(--lm-navy) !important;
+    color: #ffffff !important;
+    border-bottom: none !important;
+    padding: 12px 14px !important;
+    min-height: 56px !important;
+    border-radius: 0 !important;
+  }
+  #addTxOverlay .atx-modal .modal-title {
+    color: #ffffff !important;
+    font-size: 17px !important;
+    font-weight: 700 !important;
+  }
+  #addTxOverlay .atx-header-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  #addTxOverlay .atx-modal .modal-body {
+    flex: 1 1 auto !important;
+    overflow-y: auto !important;
+    padding: 16px 14px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    background: var(--lm-m3-canvas) !important;
+  }
+  #addTxOverlay .atx-type-toggle {
+    background: var(--lm-m3-surface) !important;
+    border: 1px solid var(--lm-m3-divider) !important;
+    border-radius: 999px !important;
+    padding: 4px !important;
+    margin-bottom: 16px !important;
+  }
+  #addTxOverlay .atx-type-btn {
+    border-radius: 999px !important;
+    font-weight: 700 !important;
+    min-height: 40px !important;
+  }
+  #addTxOverlay .atx-type-btn.expense.active {
+    background: #dc2626 !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(220, 38, 38, 0.28) !important;
+  }
+  #addTxOverlay .atx-type-btn.income.active {
+    background: #059669 !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(5, 150, 105, 0.28) !important;
+  }
+  #addTxOverlay .atx-type-btn.transfer.active {
+    background: var(--lm-cobalt) !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(15, 92, 232, 0.28) !important;
+  }
+  #addTxOverlay .atx-amount-wrap {
+    background: var(--lm-m3-surface) !important;
+    border-radius: 18px !important;
+    padding: 12px 14px !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
+    margin-bottom: 10px !important;
+  }
+  #addTxOverlay .atx-amount-input {
+    font-size: 30px !important;
+    font-weight: 800 !important;
+    background: transparent !important;
+    border: none !important;
+    color: var(--text) !important;
+    padding: 4px 6px !important;
+  }
+  #addTxOverlay .atx-chips {
+    margin-bottom: 14px !important;
+  }
+  #addTxOverlay .atx-picker-card {
+    background: var(--lm-m3-surface);
+    border-radius: 18px;
+    padding: 12px 14px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    margin-bottom: 12px;
+  }
+  #addTxOverlay .atx-save-cta {
+    width: 100%;
+    min-height: 50px !important;
+    border-radius: 16px !important;
+    font-size: 15px !important;
+    margin-top: 10px !important;
+  }
+
+  /* Reports Segmented Switcher & Investments Hero Parity */
+  .lm-reports-seg-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    background: var(--lm-m3-surface-high);
+    padding: 4px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .lm-reports-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 700;
+    min-height: 36px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.16s ease, color 0.16s ease;
+  }
+  .lm-reports-seg-btn.active {
+    background: var(--lm-cobalt);
+    color: #ffffff;
+  }
+  .lm-inv-hero-card-ref {
+    background: linear-gradient(135deg, #eef4ff 0%, #ffffff 100%) !important;
+    border: 1px solid rgba(15, 92, 232, 0.14) !important;
+  }
+  [data-theme="dark"] .lm-inv-hero-card-ref {
+    background: linear-gradient(135deg, #16233b 0%, #111827 100%) !important;
+    border-color: rgba(59, 130, 246, 0.25) !important;
+  }
+  .lm-inv-stocks-jump {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: var(--lm-cobalt);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+}
+
+/* Desktop keeps Navy TopAppBar + Sidebar accent harmony */
+@media (min-width: 769px) {
+  .lm-mobile-top-action-btn { display: none !important; }
+  .lm-home-navy-band {
+    background: linear-gradient(135deg, var(--lm-navy) 0%, var(--lm-navy-deep) 100%);
+    border-radius: 22px;
+    padding: 18px 20px;
+    color: #ffffff;
+    margin-bottom: 16px;
+  }
+  .lm-home-white-sheet {
+    display: contents;
+  }
+  .lm-home-pulse-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .lm-pulse-tile {
+    background: var(--lm-m3-surface);
+    border: 1px solid var(--lm-m3-divider);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+  .lm-pulse-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .lm-pulse-tile.is-in .lm-pulse-ico   { background: #dcfce7; color: #059669; }
+  .lm-pulse-tile.is-out .lm-pulse-ico  { background: #fee2e2; color: #e11d48; }
+  .lm-pulse-tile.is-sav .lm-pulse-ico  { background: #dbeafe; color: #0f5ce8; }
+  .lm-pulse-lbl { font-size: 12px; color: var(--text-3); font-weight: 600; }
+  .lm-pulse-val { font-size: 15px; font-weight: 800; color: var(--text); }
+  .lm-home-quick-box {
+    background: var(--lm-m3-surface);
+    border: 1px solid var(--lm-m3-divider);
+    border-radius: 18px;
+    padding: 14px 16px;
+  }
+  .lm-home-quick-box .lm-qa-item {
+    border: none;
+    background: transparent;
+    padding: 4px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .lm-home-qa-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .lm-qa-circle-ref {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .lm-qa-add .lm-qa-circle-ref { background: #ccfbf1; color: #0f766e; }
+  .lm-qa-rep .lm-qa-circle-ref { background: #e0e7ff; color: #4338ca; }
+  .lm-qa-inv .lm-qa-circle-ref { background: #dcfce7; color: #15803d; }
+  .lm-qa-mor .lm-qa-circle-ref { background: #dbeafe; color: #0f5ce8; }
+  .lm-reports-seg-bar {
+    display: inline-grid;
+    grid-template-columns: repeat(3, minmax(96px, 1fr));
+    gap: 4px;
+    background: var(--lm-m3-surface-high);
+    padding: 4px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .lm-reports-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .lm-reports-seg-btn.active {
+    background: var(--lm-cobalt);
+    color: #ffffff;
+  }
+}
+
+@media (min-width: 960px) {
+  .lm-home-layout {
+    grid-template-areas:
+      "balance  attention"
+      "pulse    pulse"
+      "qa       qa"
+      "flow     health"
+      "wallets  snapshot"
+      "activity activity"
+      "footer   footer" !important;
+  }
+  .lm-area-balance,
+  .lm-home-navy-band { grid-area: balance; }
+  .lm-area-pulse { grid-area: pulse; }
+  .lm-area-qa { grid-area: qa; }
 }

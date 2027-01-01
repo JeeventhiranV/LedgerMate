@@ -645,6 +645,109 @@
         }
       ]);
     };
+
+    window.LM_openHomePeriodSheet = function () {
+      var cur = String((typeof state !== 'undefined' && state.settings && state.settings.range) || 30);
+      openFilterSheet({
+        title: 'Overview Period',
+        subtitle: 'Select timeframe for balance pulse and cashflow',
+        options: [
+          { value: '7', label: 'Last 7 Days' },
+          { value: '30', label: 'This Month (30d)' },
+          { value: '90', label: 'Last Quarter (90d)' },
+          { value: '365', label: 'This Year (1y)' }
+        ],
+        value: cur,
+        onSelect: function (val) {
+          var days = Number(val) || 30;
+          if (typeof window.setRange === 'function') window.setRange(days);
+          var lblMap = { 7: 'Last 7 Days', 30: 'This Month', 90: 'Quarter (90d)', 365: 'This Year' };
+          var lblEl = document.getElementById('lmHomePeriodLabel');
+          if (lblEl) lblEl.textContent = lblMap[days] || (days + ' Days');
+        }
+      });
+    };
+
+    window.LM_openMoreBottomSheet = function () {
+      var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      openMoreActionsSheet('More in LedgerMate', 'Quick navigation, reports & app preferences', [
+        { emoji: '📊', label: 'Reports & Analytics', desc: 'Category spend ring & monthly bar comparisons', onClick: function () { window.showPage?.('analytics'); } },
+        { emoji: '📈', label: 'Investments & Stocks', desc: 'Portfolio value, Mutual Funds, FDs & stocks', onClick: function () { window.showPage?.('investments'); } },
+        { emoji: '💳', label: 'Credit Cards', desc: 'Statements, utilization & bill due dates', onClick: function () { window.showPage?.('credit-cards'); } },
+        { emoji: '✈️', label: 'Trip Planner & Splits', desc: 'Group expenses, balances & PDF settlement reports', onClick: function () { window.showPage?.('trips'); } },
+        { emoji: '🧩', label: 'All Modules Hub', desc: 'Vehicles, Business, Tax, Goals & Study Hub', onClick: function () { window.showPage?.('modules'); } },
+        { emoji: '⚙️', label: 'Settings', desc: 'Account security, theme, notifications & backups', onClick: function () { window.showPage?.('settings'); } },
+        { emoji: isDark ? '☀️' : '🌙', label: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode', desc: 'Toggle app appearance theme', onClick: function () { window.toggleTheme?.(); } }
+      ]);
+    };
+
+    window.LM_renderSettingsPage = function () {
+      var container = document.getElementById('settingsPageContent');
+      if (!container) return;
+      var user = null;
+      try {
+        user = window.LM_Auth?.getCurrentUser?.() || JSON.parse(localStorage.getItem('lm_session') || 'null');
+      } catch (_) {}
+      var dispName = (user && (user.displayName || user.name)) || (typeof state !== 'undefined' && state.settings && state.settings.userName) || 'LedgerMate User';
+      var email = (user && user.email) || (typeof state !== 'undefined' && state.settings && state.settings.email) || 'Local encrypted vault';
+      var initials = String(dispName || 'L').trim().charAt(0).toUpperCase() || 'L';
+      var curTheme = document.documentElement.getAttribute('data-theme') || 'light';
+      var themeLabel = curTheme === 'dark' ? 'Dark' : 'Light';
+      var icoArrow = '<span data-lm-icon="chevron-right" data-size="16" style="color:var(--text-3);"></span>';
+
+      container.innerHTML =
+        '<div class="lm-settings-profile-card" onclick="window.LM_ProfileModal ? window.LM_ProfileModal.open() : null" role="button" tabindex="0">' +
+          '<div class="lm-settings-avatar">' + _esc(initials) + '</div>' +
+          '<div style="flex:1;min-width:0;">' +
+            '<div style="font-size:16px;font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + _esc(dispName) + '</div>' +
+            '<div style="font-size:12.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">' + _esc(email) + '</div>' +
+          '</div>' +
+          icoArrow +
+        '</div>' +
+        '<div class="lm-settings-group">' +
+          '<button type="button" class="lm-settings-row" onclick="window.LM_ProfileModal ? window.LM_ProfileModal.open() : null">' +
+            '<span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="shield-check" data-size="18"></span>' +
+            '<span class="lm-settings-row-txt">Account &amp; Security</span>' +
+            icoArrow +
+          '</button>' +
+          '<button type="button" class="lm-settings-row" onclick="document.getElementById(\'notifBell\')?.click()">' +
+            '<span class="lm-settings-row-ico" style="background:#fee2e2;color:#e11d48;" data-lm-icon="bell" data-size="18"></span>' +
+            '<span class="lm-settings-row-txt">Notifications</span>' +
+            icoArrow +
+          '</button>' +
+          '<button type="button" class="lm-settings-row" onclick="window.toggleTheme?.();setTimeout(function(){window.LM_renderSettingsPage?.();},40);">' +
+            '<span class="lm-settings-row-ico" style="background:#fef3c7;color:#d97706;" data-lm-icon="sun-moon" data-size="18"></span>' +
+            '<span class="lm-settings-row-txt">Appearance</span>' +
+            '<span class="lm-settings-row-val" id="lmSettingsAppearanceVal">' + _esc(themeLabel) + '</span>' +
+            icoArrow +
+          '</button>' +
+          '<button type="button" class="lm-settings-row" onclick="window.LM_SyncHealthModal ? window.LM_SyncHealthModal.open() : window.LM_LocalBackup?.openSettingsModal?.()">' +
+            '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="cloud" data-size="18"></span>' +
+            '<span class="lm-settings-row-txt">Data Backup</span>' +
+            icoArrow +
+          '</button>' +
+        '</div>' +
+        '<div class="lm-settings-group" style="margin-top:14px;">' +
+          '<button type="button" class="lm-settings-row" onclick="window.openAppInfoModal ? window.openAppInfoModal() : window.LM_AppUpdate?.checkForUpdates?.(true)">' +
+            '<span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="info" data-size="18"></span>' +
+            '<span class="lm-settings-row-txt">About LedgerMate</span>' +
+            icoArrow +
+          '</button>' +
+          '<button type="button" class="lm-settings-row" onclick="window.LM_HelpFeedback?.open?.()">' +
+            '<span class="lm-settings-row-ico" style="background:#ccfbf1;color:#0f766e;" data-lm-icon="help-circle" data-size="18"></span>' +
+            '<span class="lm-settings-row-txt">Help &amp; Support</span>' +
+            icoArrow +
+          '</button>' +
+        '</div>' +
+        '<button type="button" class="lm-settings-logout-btn lm-pressable" onclick="if(window.LM_Auth && typeof window.LM_Auth.logout===\'function\'){window.LM_Auth.logout();}else{window.LM_ProfileModal?.open?.();}">' +
+          '<span data-lm-icon="log-out" data-size="18"></span>' +
+          '<span>Log Out</span>' +
+        '</button>';
+
+      if (window.LM_IconSystem && typeof window.LM_IconSystem.hydrateAll === 'function') {
+        try { window.LM_IconSystem.hydrateAll(container); } catch (_) {}
+      }
+    };
   }
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = EnterpriseUI;

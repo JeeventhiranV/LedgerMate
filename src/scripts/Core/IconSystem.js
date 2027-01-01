@@ -10,21 +10,15 @@
   var BRAND_SVG_BODY =
     '<defs>' +
       '<linearGradient id="lmBrandGrad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">' +
-        '<stop offset="0%" stop-color="#34d399"/>' +
-        '<stop offset="55%" stop-color="#10b981"/>' +
-        '<stop offset="100%" stop-color="#0284c7"/>' +
-      '</linearGradient>' +
-      '<linearGradient id="lmBrandGloss" x1="3" y1="2" x2="18" y2="16" gradientUnits="userSpaceOnUse">' +
-        '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.5"/>' +
-        '<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>' +
+        '<stop offset="0%" stop-color="#0B3B8C"/>' +
+        '<stop offset="100%" stop-color="#0F5CE8"/>' +
       '</linearGradient>' +
     '</defs>' +
-    '<rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="url(#lmBrandGrad)"/>' +
-    '<rect x="3" y="3" width="18" height="9" rx="5.2" fill="url(#lmBrandGloss)"/>' +
-    '<path d="M7.5 7.5v9h9" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
-    '<rect x="10.8" y="10.5" width="2.2" height="3.4" rx="1" fill="#fde047"/>' +
-    '<rect x="13.8" y="8.6" width="2.2" height="5.3" rx="1" fill="#fef08a"/>' +
-    '<rect x="16.8" y="6.6" width="2.2" height="7.3" rx="1" fill="#ffffff"/>';
+    '<rect x="2" y="2" width="20" height="20" rx="6" fill="url(#lmBrandGrad)"/>' +
+    '<rect x="5.5" y="13.5" width="3" height="5" rx="1" fill="#22D3EE"/>' +
+    '<rect x="10.5" y="10.5" width="3" height="8" rx="1" fill="#10B981"/>' +
+    '<rect x="15.5" y="7.5" width="3" height="11" rx="1" fill="#93C5FD"/>' +
+    '<path d="M5 12c3.5-.4 7.5-2.2 11.4-5.5l-1.4-.9 4.5-1.3-1.3 4.4-1.2-.8C13 11.4 8.8 13.2 5 13.2z" fill="#ffffff"/>';
 
   /* 3D Glossy Clay Palettes: top highlight, solid clay midtone, bottom depth, warm partner accent */
   var PALETTE = {
@@ -450,6 +444,12 @@
       case 'sun-moon':
         return '<circle cx="12" cy="12" r="5.6" fill="' + G + '" stroke="#ffffff" stroke-width="0.8"/>' +
                '<path d="M12 2.2v2.2M12 19.6v2.2M4.4 12H2.2M21.8 12h-2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4L17 7M7 17l-1.6 1.6" stroke="' + G + '" stroke-width="2.1" stroke-linecap="round"/>';
+
+      case 'info':
+        return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +
+               '<ellipse cx="12" cy="7" rx="6" ry="3" fill="' + SH + '"/>' +
+               '<circle cx="12" cy="8.2" r="1.35" fill="#ffffff"/>' +
+               '<path d="M12 11.4v5.6" fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round"/>';
 
       case 'help-circle':
         return '<circle cx="12" cy="12" r="9.6" fill="' + A + '" stroke="' + RIM + '" stroke-width="0.8"/>' +

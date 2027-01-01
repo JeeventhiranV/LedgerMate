@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.60.0';
+const CACHE_VERSION = 'lm-v2.61.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 const CACHE_STUDY_PDFS = 'lm-study-pdfs-v1';
 
@@ -25,6 +25,7 @@ const CRITICAL_ASSETS = [
   './src/styles/common.css',
   './src/styles/auth.css',
   './src/styles/style.css',
+  './src/styles/android-redesign.css',
   './src/styles/icon-animations.css',
   './assets/vendor/supabase.min.js',
   './assets/vendor/chart.umd.min.js',
@@ -62,6 +63,7 @@ const STATIC_ASSETS = [
   './src/styles/trip-planner.css',
   './src/styles/business.css',
   './src/styles/module-hub.css',
+  './src/styles/android-redesign.css',
   './src/styles/icon-animations.css',
   './src/styles/android-redesign.css',
 
