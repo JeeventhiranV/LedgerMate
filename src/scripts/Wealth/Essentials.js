@@ -856,10 +856,11 @@ function renderPredictionsTab(container) {
         if (existing) { try { existing.destroy(); } catch(e){} }
       }
       const PALETTE = ['#3b82f6','#f59e0b','#10b981','#8b5cf6','#ef4444','#06b6d4','#f97316','#6366f1'];
+      const tcEss = window.LM_getChartThemeColors ? window.LM_getChartThemeColors() : { tick: '#475569', legend: '#334155', grid: 'rgba(15,23,42,0.08)' };
       new Chart(catCtx, {
         type: 'doughnut',
         data: { labels: topCats.map(([c])=>c), datasets: [{ data: topCats.map(([,d])=>d.total/3), backgroundColor: PALETTE.slice(0,topCats.length), borderWidth:2, borderColor:'transparent' }] },
-        options: { responsive:true, maintainAspectRatio:false, cutout:'55%', plugins: { legend: { position:'right', labels: { font:{size:10}, color: '#9ca3af', boxWidth:10 } }, tooltip: { callbacks: { label: c => ` ${c.label}: ${fmtINR(c.raw)}/mo` } } } }
+        options: { responsive:true, maintainAspectRatio:false, cutout:'55%', plugins: { legend: { position:'right', labels: { font:{size:10}, color: tcEss.legend, boxWidth:10 } }, tooltip: { callbacks: { label: c => ` ${c.label}: ${fmtINR(c.raw)}/mo` } } } }
       });
     }
 
@@ -876,10 +877,11 @@ function renderPredictionsTab(container) {
         label: cat, data: months.map(m => data.months[m]||0),
         backgroundColor: PALETTE2[i] + 'cc', borderRadius: 4
       }));
+      const tcEss2 = window.LM_getChartThemeColors ? window.LM_getChartThemeColors() : { tick: '#475569', legend: '#334155', grid: 'rgba(15,23,42,0.08)' };
       new Chart(trendCtx, {
         type: 'bar',
         data: { labels: months, datasets },
-        options: { responsive:true, maintainAspectRatio:false, plugins: { legend: { labels: { font:{size:10}, color:'#9ca3af' } } }, scales: { x:{stacked:true, grid:{display:false}, ticks:{font:{size:10}}}, y:{stacked:true, grid:{color:'rgba(255,255,255,0.04)'}, ticks:{font:{size:10}, callback: v => v>=1000?'₹'+(v/1000).toFixed(0)+'K':'₹'+v}} } }
+        options: { responsive:true, maintainAspectRatio:false, plugins: { legend: { labels: { font:{size:10}, color: tcEss2.legend } } }, scales: { x:{stacked:true, grid:{display:false}, ticks:{color: tcEss2.tick, font:{size:10}}}, y:{stacked:true, grid:{color: tcEss2.grid}, ticks:{color: tcEss2.tick, font:{size:10}, callback: v => v>=1000?'₹'+(v/1000).toFixed(0)+'K':'₹'+v}} } }
       });
     }
   }, 80);

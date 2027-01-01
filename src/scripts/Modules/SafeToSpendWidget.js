@@ -124,56 +124,68 @@
 
   function render(targetContainerId = 'safeToSpendWidgetWrap') {
     let wrap = document.getElementById(targetContainerId);
+    const whiteSheet = document.querySelector('#page-dashboard .lm-home-white-sheet');
     if (!wrap) {
-      const parent = document.getElementById('dashboardTopMetrics') || document.querySelector('.dash-summary-grid') || document.getElementById('page-dashboard');
+      const parent = document.getElementById('dashboardTopMetrics') || whiteSheet || document.querySelector('.dash-summary-grid') || document.getElementById('page-dashboard');
       if (!parent) return;
       wrap = document.createElement('div');
       wrap.id = targetContainerId;
-      wrap.style.marginBottom = '16px';
-      parent.prepend(wrap);
+      wrap.style.marginBottom = '10px';
+      if (whiteSheet && parent === whiteSheet) {
+        const anchor = whiteSheet.querySelector('.lm-home-quick-box') || whiteSheet.querySelector('.lm-home-pulse-grid');
+        if (anchor && anchor.nextSibling) whiteSheet.insertBefore(wrap, anchor.nextSibling);
+        else whiteSheet.appendChild(wrap);
+      } else {
+        parent.prepend(wrap);
+      }
     }
 
     const data = calculateLiquidity();
-    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
 
-    let statusBadgeColor = '#10b981';
-    let statusLabel = '🟢 Healthy Liquidity';
+    let statusBadgeColor = isDark ? '#34d399' : '#059669';
+    let statusBadgeBg = isDark ? 'rgba(16,185,129,0.16)' : '#dcfce7';
+    let statusLabel = 'Healthy Liquidity';
     if (data.status === 'warning') {
-      statusBadgeColor = '#f59e0b';
-      statusLabel = '🟡 Caution — Tight Margin';
+      statusBadgeColor = isDark ? '#fbbf24' : '#b45309';
+      statusBadgeBg = isDark ? 'rgba(245,158,11,0.16)' : '#fef3c7';
+      statusLabel = 'Tight Margin';
     } else if (data.status === 'danger') {
-      statusBadgeColor = '#ef4444';
-      statusLabel = '🔴 Deficit Warning';
+      statusBadgeColor = isDark ? '#fb7185' : '#e11d48';
+      statusBadgeBg = isDark ? 'rgba(244,63,94,0.16)' : '#fee2e2';
+      statusLabel = 'Deficit Warning';
     }
 
     const fmt = (v) => '₹' + Math.abs(Math.round(v)).toLocaleString('en-IN');
 
     wrap.innerHTML = `
-      <div class="safe-to-spend-card" style="background:var(--bg3,#1e293b);border:1px solid var(--border2,rgba(255,255,255,0.08));border-radius:16px;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;box-shadow:0 4px 20px rgba(0,0,0,0.15);">
-        <div style="display:flex;align-items:center;gap:14px;">
-          <div style="width:44px;height:44px;border-radius:12px;background:rgba(0,240,255,0.1);display:flex;align-items:center;justify-content:center;font-size:22px;">🛡️</div>
+      <div class="safe-to-spend-card" style="background:var(--lm-m3-surface,var(--bg2));border:1px solid var(--border);border-radius:16px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;box-shadow:var(--lm-m3-shadow,0 2px 8px rgba(15,23,42,0.06));">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div style="width:40px;height:40px;border-radius:12px;background:${isDark ? 'rgba(59,130,246,0.16)' : '#dbeafe'};color:${isDark ? '#60a5fa' : '#0f5ce8'};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            ${window.LM_Icons?.svg ? window.LM_Icons.svg('shield-check', { size: 20 }) : '🛡️'}
+          </div>
           <div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-size:12px;font-weight:700;color:var(--text-3,#94a3b8);text-transform:uppercase;letter-spacing:0.5px;">Safe To Spend</span>
-              <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:rgba(255,255,255,0.06);color:${statusBadgeColor};">${statusLabel}</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:11px;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:0.04em;">Safe To Spend</span>
+              <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:${statusBadgeBg};color:${statusBadgeColor};">${statusLabel}</span>
             </div>
-            <div style="font-size:24px;font-weight:800;color:${data.safeToSpend >= 0 ? 'var(--text,#f8fafc)' : '#fb7185'};margin-top:2px;">
+            <div class="tabular-nums" style="font-size:21px;font-weight:800;color:${data.safeToSpend >= 0 ? 'var(--text)' : (isDark ? '#fb7185' : '#e11d48')};margin-top:2px;">
               ${data.safeToSpend < 0 ? '-' : ''}${fmt(data.safeToSpend)}
             </div>
           </div>
         </div>
 
-        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
           <div style="text-align:right;">
-            <div style="font-size:11px;color:var(--text-3,#94a3b8);">Daily Burn Limit</div>
-            <div style="font-size:14px;font-weight:700;color:#00f0ff;">${fmt(data.dailySafeBudget)} / day</div>
-            <div style="font-size:10px;color:var(--text-3,#64748b);">${data.daysLeft} days left in month</div>
+            <div style="font-size:11px;color:var(--text-3);">Daily Limit</div>
+            <div class="tabular-nums" style="font-size:13.5px;font-weight:800;color:${isDark ? '#38bdf8' : '#0f5ce8'};">${fmt(data.dailySafeBudget)} / day</div>
+            <div style="font-size:10px;color:var(--text-3);">${data.daysLeft}d left</div>
           </div>
-          <div style="width:1px;height:36px;background:var(--border2,rgba(255,255,255,0.08));"></div>
+          <div style="width:1px;height:32px;background:var(--border);"></div>
           <div style="text-align:right;">
-            <div style="font-size:11px;color:var(--text-3,#94a3b8);">Pending Dues (15d)</div>
-            <div style="font-size:14px;font-weight:700;color:#fb7185;">${fmt(data.totalLiabilities)}</div>
-            <div style="font-size:10px;color:var(--text-3,#64748b);">CC Bills & EMIs</div>
+            <div style="font-size:11px;color:var(--text-3);">15d Dues</div>
+            <div class="tabular-nums" style="font-size:13.5px;font-weight:800;color:${isDark ? '#fb7185' : '#e11d48'};">${fmt(data.totalLiabilities)}</div>
+            <div style="font-size:10px;color:var(--text-3);">Cards &amp; EMIs</div>
           </div>
         </div>
       </div>

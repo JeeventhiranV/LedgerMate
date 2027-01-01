@@ -669,43 +669,13 @@
     };
 
     window.LM_openMoreBottomSheet = function () {
-      var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      openMoreActionsSheet('More in LedgerMate', 'Quick navigation, reports & app preferences', [
-        { emoji: '📊', label: 'Reports & Analytics', desc: 'Category spend ring & monthly bar comparisons', onClick: function () { window.showPage?.('analytics'); } },
-        { emoji: '📈', label: 'Investments & Stocks', desc: 'Portfolio value, Mutual Funds, FDs & stocks', onClick: function () { window.showPage?.('investments'); } },
-        { emoji: '💳', label: 'Credit Cards', desc: 'Statements, utilization & bill due dates', onClick: function () { window.showPage?.('credit-cards'); } },
-        { emoji: '✈️', label: 'Trip Planner & Splits', desc: 'Group expenses, balances & PDF settlement reports', onClick: function () { window.showPage?.('trips'); } },
-        { emoji: '🧩', label: 'All Modules Hub', desc: 'Vehicles, Business, Tax, Goals & Study Hub', onClick: function () { window.showPage?.('modules'); } },
-        { emoji: '⚙️', label: 'Settings', desc: 'Account security, theme, notifications & backups', onClick: function () { window.showPage?.('settings'); } },
-        { emoji: isDark ? '☀️' : '🌙', label: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode', desc: 'Toggle app appearance theme', onClick: function () { window.toggleTheme?.(); } }
-      ]);
+      if (typeof window.showPage === 'function') {
+        window.showPage('more');
+      }
     };
 
-    window.LM_renderSettingsPage = async function (subView) {
-      var container = document.getElementById('settingsPageContent');
-      if (!container) return;
-      var view = subView || 'main';
-      window._lmSettingsView = view;
-
-      var subTitles = {
-        'main': 'Settings',
-        'profile': 'Edit Profile & Avatar',
-        'account-security': 'Password & Sessions',
-        'security': 'Security, PIN & E2EE',
-        'notifications': 'Notifications & Alerts',
-        'preferences': 'Preferences & Rules',
-        'backup': 'Sync & Local Backup',
-        'about': 'About LedgerMate',
-        'danger': 'Reset & Delete Account'
-      };
-      if (typeof window.LM_setMobileTopbarContext === 'function' && window._currentActivePage === 'settings') {
-        window.LM_setMobileTopbarContext({
-          title: subTitles[view] || 'Settings',
-          sub: '',
-          subpage: view !== 'main'
-        });
-      }
-
+    /* ── Shared User Context Helper for Profile, Settings & More ────── */
+    async function _lmLoadProfileCtx() {
       var avatarThemes = {
         indigo:  'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
         emerald: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
@@ -716,7 +686,6 @@
         teal:    'linear-gradient(135deg, #14b8a6 0%, #0284c7 100%)',
         slate:   'linear-gradient(135deg, #475569 0%, #1e293b 100%)'
       };
-
       var user = {};
       try {
         if (window.LM_Auth && typeof window.LM_Auth.getProfileDetails === 'function') {
@@ -732,8 +701,7 @@
       var avatarColor = avatarThemes[user.avatarColor] ? user.avatarColor : 'indigo';
       var avatarUrl = (typeof user.avatarUrl === 'string' && /^(https:\/\/|data:image\/)/.test(user.avatarUrl)) ? user.avatarUrl : '';
       var isAdmin = (user.role === 'admin') || !!(window.LM_Auth?.isAdmin?.());
-      var curTheme = document.documentElement.getAttribute('data-theme') || 'light';
-      var isDark = curTheme === 'dark';
+      var isDark = (document.documentElement.getAttribute('data-theme') || 'light') === 'dark';
       var isPrivacy = document.body.classList.contains('privacy-mode') || localStorage.getItem('lm_privacy_mode') === 'true' || localStorage.getItem('lm_privacy_mode') === '1';
       var isOffline = (window.LM_CloudSync?.isOfflineMode?.()) || (localStorage.getItem('lm_sync_mode') === 'offline');
       var uid = (window.LM_Auth?.getCurrentUserId?.()) || user.userId || 'default';
@@ -743,14 +711,652 @@
       var e2eeUnlocked = !!(cs?.isE2EEUnlocked && cs.isE2EEUnlocked());
       var verObj = (window.LM_AppUpdateService?.getVersionInfo?.() || window.AppUpdateService?.getVersionInfo?.() || { versionName: '2.62', versionCode: 'Android' });
       var verLabel = 'v' + (verObj.versionName || '2.62');
-      var icoArrow = '<span class="lm-settings-chevron" data-lm-icon="chevron-right" data-size="16" style="color:var(--text-3);"></span>';
-
       function avatarMarkup(cls, styleExtra) {
         if (avatarUrl) {
           return '<div class="' + cls + '" style="' + (styleExtra || '') + 'background:transparent;"><img src="' + _esc(avatarUrl) + '" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;"/></div>';
         }
         return '<div class="' + cls + '" style="' + (styleExtra || '') + 'background:' + avatarThemes[avatarColor] + ';color:#ffffff;">' + _esc(initials) + '</div>';
       }
+      function notify(msg, tone) {
+        if (typeof window.showToast === 'function') window.showToast(msg, tone || 'info');
+        else toast(msg, tone || 'info');
+      }
+      return {
+        avatarThemes: avatarThemes,
+        user: user,
+        dispName: dispName,
+        email: email,
+        initials: initials,
+        avatarColor: avatarColor,
+        avatarUrl: avatarUrl,
+        isAdmin: isAdmin,
+        isDark: isDark,
+        isPrivacy: isPrivacy,
+        isOffline: isOffline,
+        uid: uid,
+        isLockOn: isLockOn,
+        cs: cs,
+        e2eeOn: e2eeOn,
+        e2eeUnlocked: e2eeUnlocked,
+        verLabel: verLabel,
+        avatarMarkup: avatarMarkup,
+        notify: notify
+      };
+    }
+
+    /* ── Expandable 5-Action Speed-Dial FAB (+) ─────────────────────── */
+    var _fabOpen = false;
+    function _setFabOpen(open) {
+      var menu = document.getElementById('lmFabMenu');
+      var scrim = document.getElementById('lmFabScrim');
+      var btn = document.getElementById('fabAddTx');
+      _fabOpen = !!open;
+      if (menu) {
+        menu.classList.toggle('open', _fabOpen);
+        menu.setAttribute('aria-hidden', _fabOpen ? 'false' : 'true');
+      }
+      if (scrim) {
+        scrim.classList.toggle('open', _fabOpen);
+        scrim.setAttribute('aria-hidden', _fabOpen ? 'false' : 'true');
+      }
+      if (btn) {
+        btn.classList.toggle('is-fab-open', _fabOpen);
+        btn.setAttribute('aria-expanded', _fabOpen ? 'true' : 'false');
+        btn.setAttribute('aria-label', _fabOpen ? 'Close Quick Create Menu' : 'Quick Create Menu');
+      }
+    }
+
+    function _execFabAction(actionName) {
+      _setFabOpen(false);
+      if (actionName === 'transaction') {
+        if (typeof window.openAddTransactionModal === 'function') window.openAddTransactionModal();
+        return;
+      }
+      if (actionName === 'loan') {
+        if (typeof window.openAddLoanModal === 'function' && typeof window.openAddLiabilityModal === 'function') {
+          openMoreActionsSheet('Add Loan', 'Choose which loan record you want to create', [
+            {
+              emoji: '🤝',
+              label: 'Friend / Personal Loan',
+              desc: 'Money lent to or borrowed from friends & contacts',
+              onClick: function () { window.openAddLoanModal?.(); }
+            },
+            {
+              emoji: '🏦',
+              label: 'Bank EMI / Car / Home Loan',
+              desc: 'Track monthly EMI schedule, interest & prepayments',
+              onClick: function () { window.openAddLiabilityModal?.(); }
+            }
+          ]);
+        } else {
+          window.openAddLoanModal?.();
+        }
+        return;
+      }
+      if (actionName === 'trip') {
+        if (window.LM_TripUI && typeof window.LM_TripUI.openAddTripModal === 'function') {
+          window.LM_TripUI.openAddTripModal();
+        } else if (typeof window.showPage === 'function') {
+          window.showPage('trips');
+        }
+        return;
+      }
+      if (actionName === 'investment') {
+        if (window.LM_InvestmentsUI && typeof window.LM_InvestmentsUI.showAddEditModal === 'function') {
+          window.LM_InvestmentsUI.showAddEditModal();
+        } else if (typeof window.showPage === 'function') {
+          window.showPage('investments');
+        }
+        return;
+      }
+      if (actionName === 'reminder') {
+        if (typeof window.showRemindersModal === 'function') {
+          window.showRemindersModal();
+        } else if (typeof window.showPage === 'function') {
+          window.showPage('reminders');
+        }
+      }
+    }
+
+    function _initFabSpeedDial() {
+      var menu = document.getElementById('lmFabMenu');
+      var scrim = document.getElementById('lmFabScrim');
+      if (menu && !menu.dataset.lmBound) {
+        menu.dataset.lmBound = '1';
+        menu.querySelectorAll('.lm-fab-action[data-fab-action]').forEach(function (item) {
+          item.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            _execFabAction(item.getAttribute('data-fab-action'));
+          });
+        });
+        if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
+          try { window.LM_Icons.hydrate(menu); } catch (_) {}
+        }
+      }
+      if (scrim && !scrim.dataset.lmBound) {
+        scrim.dataset.lmBound = '1';
+        scrim.addEventListener('click', function () { _setFabOpen(false); });
+      }
+      if (!document.body.dataset.lmFabKeyBound) {
+        document.body.dataset.lmFabKeyBound = '1';
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && _fabOpen) {
+            e.preventDefault();
+            _setFabOpen(false);
+          }
+        });
+      }
+    }
+
+    window.LM_FabSpeedDial = {
+      isOpen: function () { return _fabOpen; },
+      open: function () { _initFabSpeedDial(); _setFabOpen(true); },
+      close: function () { _setFabOpen(false); },
+      toggle: function () { _initFabOpen(); _setFabOpen(!_fabOpen); },
+      execute: _execFabAction,
+      init: _initFabSpeedDial
+    };
+    function _initFabOpen() { _initFabSpeedDial(); }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _initFabSpeedDial);
+    } else {
+      setTimeout(_initFabSpeedDial, 0);
+    }
+
+    /* ── Categorized Native Android "More" Hub Page (#page-more) ───── */
+    window.LM_renderMorePage = async function () {
+      var container = document.getElementById('moreHubContent');
+      if (!container) return;
+      var ctx = await _lmLoadProfileCtx();
+      var groups = [
+        {
+          title: 'Banking & Credit',
+          items: [
+            { title: 'Credit Cards', sub: 'Bills, limits & rewards', icon: 'credit-card', bg: '#dbeafe', fg: '#0f5ce8', page: 'credit-cards' },
+            { title: 'Bank Accounts', sub: 'Balances & cards', icon: 'wallet', bg: '#ccfbf1', fg: '#0f766e', page: 'accounts' },
+            { title: 'Budgets & Limits', sub: 'Monthly caps & alerts', icon: 'target', bg: '#fef3c7', fg: '#b45309', page: 'budgets' },
+            { title: 'Reminders', sub: 'Upcoming bills & EMIs', icon: 'bell', bg: '#fee2e2', fg: '#e11d48', action: 'reminder' }
+          ]
+        },
+        {
+          title: 'Wealth & Analytics',
+          items: [
+            { title: 'Reports & Charts', sub: 'Cashflow, trends & CSV', icon: 'analytics', bg: '#e0e7ff', fg: '#4338ca', page: 'analytics' },
+            { title: 'Investments', sub: 'Mutual Funds, FD & Gold', icon: 'gem', bg: '#dcfce7', fg: '#15803d', page: 'investments' },
+            { title: 'Stock Portfolio', sub: 'Holdings, P&L & sectors', icon: 'trending-up', bg: '#dbeafe', fg: '#1d4ed8', page: 'stocks' },
+            { title: 'Wealth Manager', sub: 'Net worth & SIP planner', icon: 'award', bg: '#f3e8ff', fg: '#7e22ce', page: 'wealth' },
+            { title: 'Savings Goals', sub: 'Track milestones', icon: 'trophy', bg: '#ccfbf1', fg: '#0f766e', page: 'savings-goals' },
+            { title: 'Tax & FY Summary', sub: '80C, STCG & reports', icon: 'file-spreadsheet', bg: '#fef3c7', fg: '#b45309', page: 'tax-planner' }
+          ]
+        },
+        {
+          title: 'Lifestyle, Business & Tools',
+          items: [
+            { title: 'Trip Planner', sub: 'Group splits & settlement', icon: 'plane', bg: '#e0f2fe', fg: '#0284c7', page: 'trips' },
+            { title: 'Business Hub', sub: 'Khata, GST & invoices', icon: 'briefcase', bg: '#fef3c7', fg: '#b45309', page: 'business' },
+            { title: 'Vehicle Garage', sub: 'Fuel logs, service & RC', icon: 'bike', bg: '#dcfce7', fg: '#15803d', page: 'vehicles' },
+            { title: 'Subscriptions', sub: 'Recurring auto-debits', icon: 'refresh-cw', bg: '#fce7f3', fg: '#be185d', page: 'subscriptions' },
+            { title: 'Essentials Hub', sub: 'Spend audits & retirement', icon: 'compass', bg: '#e0e7ff', fg: '#4338ca', page: 'essentials' },
+            { title: 'All 40+ Modules', sub: 'Full utility launcher', icon: 'modules', bg: '#dbeafe', fg: '#0f5ce8', page: 'modules' }
+          ]
+        },
+        {
+          title: 'Learning, Account & App',
+          items: [
+            { title: 'My Profile', sub: 'Avatar, account & devices', icon: 'user', bg: '#e0e7ff', fg: '#4338ca', page: 'profile' },
+            { title: 'App Settings', sub: 'Theme, alerts, E2EE & backup', icon: 'settings', bg: '#dbeafe', fg: '#0f5ce8', page: 'settings' },
+            { title: 'Study Hub', sub: '538+ tech & interview prep', icon: 'book', bg: '#ccfbf1', fg: '#0f766e', href: './study/index.html' },
+            { title: 'Credentials Vault', sub: 'Encrypted secrets manager', icon: 'lock', bg: '#fef3c7', fg: '#b45309', action: 'vault' },
+            { title: 'Media Compressor', sub: 'Compress bills & images', icon: 'minimize', bg: '#f3e8ff', fg: '#7e22ce', page: 'media-compressor' },
+            { title: 'Quick Alerts', sub: 'System & bill inbox', icon: 'bell', bg: '#fee2e2', fg: '#e11d48', action: 'alerts' }
+          ]
+        }
+      ];
+
+      function renderCards(filterQ) {
+        var q = String(filterQ || '').trim().toLowerCase();
+        return groups.map(function (grp) {
+          var matched = grp.items.filter(function (it) {
+            if (!q) return true;
+            return (it.title + ' ' + it.sub).toLowerCase().indexOf(q) !== -1;
+          });
+          if (!matched.length) return '';
+          return '<div class="lm-settings-section-label">' + _esc(grp.title) + '</div>' +
+            '<div class="lm-more-grid">' +
+              matched.map(function (it) {
+                return '<button type="button" class="lm-more-card-item lm-pressable" data-more-page="' + _esc(it.page || '') + '" data-more-href="' + _esc(it.href || '') + '" data-more-act="' + _esc(it.action || '') + '">' +
+                  '<span class="lm-more-item-ico" style="background:' + it.bg + ';color:' + it.fg + ';" data-lm-icon="' + _esc(it.icon) + '" data-size="18"></span>' +
+                  '<span style="min-width:0;flex:1;">' +
+                    '<div class="lm-more-item-title">' + _esc(it.title) + '</div>' +
+                    '<div class="lm-more-item-sub">' + _esc(it.sub) + '</div>' +
+                  '</span>' +
+                '</button>';
+              }).join('') +
+            '</div>';
+        }).join('') || '<div class="lm-settings-form-card" style="text-align:center;color:var(--text-3);">No matching modules found.</div>';
+      }
+
+      container.innerHTML =
+        '<div class="lm-more-wrap">' +
+          '<div class="lm-more-hero-card">' +
+            ctx.avatarMarkup('lm-settings-avatar', 'width:48px;height:48px;font-size:19px;') +
+            '<div style="flex:1;min-width:0;cursor:pointer;" onclick="window.showPage?.(\'profile\')">' +
+              '<div style="font-size:15.5px;font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + _esc(ctx.dispName) + '</div>' +
+              '<div style="font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + _esc(ctx.email) + ' · View Profile ›</div>' +
+            '</div>' +
+            '<button type="button" class="lm-settings-back-btn lm-pressable" onclick="window.showPage?.(\'settings\')" aria-label="Open App Settings" style="padding:8px 12px;">' +
+              '<span data-lm-icon="settings" data-size="16"></span><span>Settings</span>' +
+            '</button>' +
+          '</div>' +
+
+          '<div class="lm-more-quick-strip">' +
+            '<button type="button" class="lm-more-quick-btn lm-pressable" id="lmMoreThemeBtn">' +
+              '<span class="lm-more-item-ico" style="width:32px;height:32px;background:#fef3c7;color:#d97706;" data-lm-icon="sun-moon" data-size="16"></span>' +
+              '<span>' + (ctx.isDark ? 'Light' : 'Dark') + '</span>' +
+            '</button>' +
+            '<button type="button" class="lm-more-quick-btn lm-pressable" id="lmMorePrivacyBtn">' +
+              '<span class="lm-more-item-ico" style="width:32px;height:32px;background:#e0e7ff;color:#4338ca;" data-lm-icon="' + (ctx.isPrivacy ? 'lock' : 'eye') + '" data-size="16"></span>' +
+              '<span>' + (ctx.isPrivacy ? 'Hidden' : 'Visible') + '</span>' +
+            '</button>' +
+            '<button type="button" class="lm-more-quick-btn lm-pressable" onclick="document.getElementById(\'notifBell\')?.click()">' +
+              '<span class="lm-more-item-ico" style="width:32px;height:32px;background:#fee2e2;color:#e11d48;" data-lm-icon="bell" data-size="16"></span>' +
+              '<span>Alerts</span>' +
+            '</button>' +
+            '<button type="button" class="lm-more-quick-btn lm-pressable" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : window.openSearch?.()">' +
+              '<span class="lm-more-item-ico" style="width:32px;height:32px;background:#dbeafe;color:#0f5ce8;" data-lm-icon="search" data-size="16"></span>' +
+              '<span>Search</span>' +
+            '</button>' +
+          '</div>' +
+
+          '<div class="lm-more-search-box">' +
+            '<span class="lm-more-search-ico" data-lm-icon="search" data-size="16"></span>' +
+            '<input id="lmMoreFilterInput" type="search" class="lm-more-search-input" placeholder="Find module, report, tax, vault or settings..." autocomplete="off"/>' +
+          '</div>' +
+
+          '<div id="lmMoreGroupsHost">' + renderCards('') + '</div>' +
+        '</div>';
+
+      function bindCards() {
+        var host = container.querySelector('#lmMoreGroupsHost');
+        if (!host) return;
+        host.querySelectorAll('.lm-more-card-item').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var p = btn.getAttribute('data-more-page');
+            var h = btn.getAttribute('data-more-href');
+            var a = btn.getAttribute('data-more-act');
+            if (p && typeof window.showPage === 'function') window.showPage(p);
+            else if (h) window.location.href = h;
+            else if (a === 'reminder') window.showRemindersModal?.();
+            else if (a === 'vault') (typeof window.showCredentialsVault === 'function' ? window.showCredentialsVault() : window.LM_ProfileModal?.openCredentials?.());
+            else if (a === 'alerts') document.getElementById('notifBell')?.click();
+          });
+        });
+        if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
+          try { window.LM_Icons.hydrate(host); } catch (_) {}
+        }
+      }
+      bindCards();
+
+      container.querySelector('#lmMoreFilterInput')?.addEventListener('input', function (e) {
+        var host = container.querySelector('#lmMoreGroupsHost');
+        if (!host) return;
+        host.innerHTML = renderCards(e.target.value);
+        bindCards();
+      });
+      container.querySelector('#lmMoreThemeBtn')?.addEventListener('click', function () {
+        window.toggleTheme?.();
+        setTimeout(function () { window.LM_renderMorePage(); }, 35);
+      });
+      container.querySelector('#lmMorePrivacyBtn')?.addEventListener('click', function () {
+        window.LM_togglePrivacyMode?.();
+        setTimeout(function () { window.LM_renderMorePage(); }, 35);
+      });
+      if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
+        try { window.LM_Icons.hydrate(container); } catch (_) {}
+      }
+    };
+
+    /* ── Dedicated Focused Profile Page (#page-profile) ─────────────── */
+    window.LM_renderProfilePage = async function (subView) {
+      var container = document.getElementById('profilePageContent');
+      if (!container) return;
+      var view = subView || 'view';
+      window._lmProfileView = view;
+
+      var subTitles = {
+        'view': 'My Profile',
+        'edit': 'Edit Profile & Photo',
+        'security': 'Password & Devices'
+      };
+      if (typeof window.LM_setMobileTopbarContext === 'function' && window._currentActivePage === 'profile') {
+        window.LM_setMobileTopbarContext({
+          expectedPage: 'profile',
+          title: subTitles[view] || 'My Profile',
+          sub: '',
+          subpage: true
+        });
+      }
+
+      var ctx = await _lmLoadProfileCtx();
+      var user = ctx.user;
+      var icoArrow = '<span class="lm-settings-chevron" data-lm-icon="chevron-right" data-size="16" style="color:var(--text-3);"></span>';
+
+      function profSubBar(title) {
+        return '<div class="lm-settings-subbar">' +
+          '<button type="button" class="lm-settings-back-btn lm-pressable" onclick="window.LM_renderProfilePage(\'view\')">‹ Profile</button>' +
+          '<div class="lm-settings-sub-heading">' + _esc(title) + '</div>' +
+        '</div>';
+      }
+
+      if (view === 'view') {
+        var curCurr = user.preferredCurrency || (typeof state !== 'undefined' && state.settings && state.settings.currency) || 'INR';
+        container.innerHTML =
+          '<div class="lm-prof-wrap">' +
+            '<div class="lm-prof-hero">' +
+              ctx.avatarMarkup('lm-settings-avatar', 'width:76px;height:76px;font-size:30px;border:3px solid rgba(255,255,255,0.28);') +
+              '<div style="font-size:19px;font-weight:800;letter-spacing:-0.01em;">' + _esc(ctx.dispName) + '</div>' +
+              '<div style="font-size:13px;color:rgba(255,255,255,0.82);">' + _esc(ctx.email) + '</div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px;">' +
+                '<span class="lm-settings-badge-pill" style="background:rgba(255,255,255,0.16);color:#ffffff;">' + (ctx.isAdmin ? 'ADMIN' : 'PERSONAL VAULT') + '</span>' +
+                '<span class="lm-settings-badge-pill" style="background:rgba(255,255,255,0.16);color:#ffffff;">' + (ctx.isOffline ? 'Local Offline' : 'Cloud Connected') + '</span>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="lm-prof-info-grid">' +
+              '<div class="lm-prof-stat-card">' +
+                '<div class="lm-prof-stat-lbl">Phone</div>' +
+                '<div class="lm-prof-stat-val">' + _esc(user.phone || 'Not linked') + '</div>' +
+              '</div>' +
+              '<div class="lm-prof-stat-card">' +
+                '<div class="lm-prof-stat-lbl">Primary Currency</div>' +
+                '<div class="lm-prof-stat-val">' + _esc(curCurr) + '</div>' +
+              '</div>' +
+            '</div>' +
+
+            (user.bio ? '<div class="lm-prof-stat-card"><div class="lm-prof-stat-lbl">Personal Note</div><div class="lm-prof-stat-val" style="font-weight:600;">' + _esc(user.bio) + '</div></div>' : '') +
+
+            '<div class="lm-settings-section-label">Identity &amp; Account Credentials</div>' +
+            '<div class="lm-settings-group">' +
+              '<button type="button" class="lm-settings-row" onclick="window.LM_renderProfilePage(\'edit\')">' +
+                '<span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="user" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Edit Profile &amp; Photo</span><span class="lm-settings-row-sub">Display name, avatar, phone &amp; personal bio</span></span>' +
+                icoArrow +
+              '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="window.LM_renderProfilePage(\'security\')">' +
+                '<span class="lm-settings-row-ico" style="background:#fef3c7;color:#b45309;" data-lm-icon="key" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Password, Email &amp; Signed-In Devices</span><span class="lm-settings-row-sub">Update credentials &amp; sign out other devices</span></span>' +
+                icoArrow +
+              '</button>' +
+            '</div>' +
+
+            '<div class="lm-settings-section-label">Application Preferences</div>' +
+            '<div class="lm-settings-group">' +
+              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'settings\')">' +
+                '<span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="settings" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">App Settings</span><span class="lm-settings-row-sub">Theme, notifications, PIN/E2EE lock &amp; cloud backup</span></span>' +
+                icoArrow +
+              '</button>' +
+            '</div>' +
+
+            '<button type="button" class="lm-settings-logout-btn lm-pressable" id="lmProfLogoutBtn">' +
+              '<span data-lm-icon="log-out" data-size="18"></span>' +
+              '<span>Log Out of LedgerMate</span>' +
+            '</button>' +
+          '</div>';
+
+        container.querySelector('#lmProfLogoutBtn')?.addEventListener('click', async function () {
+          var ok = window.LM_Dialog?.confirm ? await window.LM_Dialog.confirm('Sign out of LedgerMate on this device?', { title: 'Sign Out', confirmText: 'Sign Out' }) : true;
+          if (!ok) return;
+          if (window.LM_Auth?.logout) window.LM_Auth.logout();
+          else window.LM_ProfileModal?.signOut?.();
+        });
+      }
+
+      else if (view === 'edit') {
+        var pendingAvatarUrl = ctx.avatarUrl;
+        var selColor = ctx.avatarColor;
+        var swatches = Object.keys(ctx.avatarThemes).map(function (k) {
+          return '<button type="button" class="lm-settings-swatch' + (k === selColor ? ' active' : '') + '" data-av-col="' + k + '" style="width:30px;height:30px;border-radius:50%;border:' + (k === selColor ? '3px solid var(--lm-cobalt)' : '2px solid transparent') + ';background:' + ctx.avatarThemes[k] + ';cursor:pointer;" title="' + k + '"></button>';
+        }).join('');
+
+        container.innerHTML =
+          '<div class="lm-prof-wrap">' +
+            profSubBar('Edit Profile & Photo') +
+            '<div class="lm-settings-form-card">' +
+              '<div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">' +
+                '<div id="lmProfAvPreview" class="lm-settings-avatar" style="width:62px;height:62px;font-size:24px;"></div>' +
+                '<div style="flex:1;">' +
+                  '<div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;">Profile Photo &amp; Color</div>' +
+                  '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+                    '<label style="padding:7px 12px;border-radius:999px;background:var(--lm-cobalt-soft);color:var(--lm-cobalt);font-size:12px;font-weight:700;cursor:pointer;">Upload Photo<input id="lmProfAvFile" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;"/></label>' +
+                    '<button type="button" id="lmProfAvClear" style="padding:7px 12px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text-2);font-size:12px;font-weight:600;cursor:pointer;' + (pendingAvatarUrl ? '' : 'display:none;') + '">Remove Photo</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;" id="lmProfSwatchRow">' + swatches + '</div>' +
+              '<form id="lmProfEditForm">' +
+                '<div class="lm-settings-field"><label>Display Name *</label><input id="lmProfName" type="text" class="form-input" required maxlength="80" value="' + _esc(ctx.dispName) + '" placeholder="Your name"/></div>' +
+                '<div class="lm-settings-field"><label>Phone Number (optional)</label><input id="lmProfPhone" type="tel" class="form-input" maxlength="24" value="' + _esc(user.phone || '') + '" placeholder="+91 98765 43210"/></div>' +
+                '<div class="lm-settings-field"><label>Bio / Personal Note</label><textarea id="lmProfBio" rows="2" class="form-input" maxlength="240" placeholder="Savings goal or note...">' + _esc(user.bio || '') + '</textarea></div>' +
+                '<div id="lmProfErr" style="display:none;margin-bottom:10px;padding:10px;border-radius:10px;background:rgba(244,63,94,0.12);color:#e11d48;font-size:12.5px;"></div>' +
+                '<button type="submit" id="lmProfSaveBtn" class="lm-settings-save-btn lm-pressable">Save Profile Changes</button>' +
+              '</form>' +
+            '</div>' +
+          '</div>';
+
+        var prevEl = container.querySelector('#lmProfAvPreview');
+        var clearAvBtn = container.querySelector('#lmProfAvClear');
+        function drawPrev() {
+          if (!prevEl) return;
+          if (pendingAvatarUrl) {
+            prevEl.innerHTML = '<img src="' + _esc(pendingAvatarUrl) + '" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;"/>';
+            prevEl.style.background = 'transparent';
+          } else {
+            prevEl.textContent = (container.querySelector('#lmProfName')?.value || ctx.dispName || 'U').trim().charAt(0).toUpperCase();
+            prevEl.style.background = ctx.avatarThemes[selColor];
+          }
+          if (clearAvBtn) clearAvBtn.style.display = pendingAvatarUrl ? 'inline-block' : 'none';
+        }
+        drawPrev();
+
+        container.querySelectorAll('#lmProfSwatchRow .lm-settings-swatch').forEach(function (sw) {
+          sw.addEventListener('click', function () {
+            selColor = sw.dataset.avCol;
+            container.querySelectorAll('#lmProfSwatchRow .lm-settings-swatch').forEach(function (b) {
+              b.style.border = b === sw ? '3px solid var(--lm-cobalt)' : '2px solid transparent';
+            });
+            drawPrev();
+          });
+        });
+        container.querySelector('#lmProfAvFile')?.addEventListener('change', function (e) {
+          var f = e.target.files && e.target.files[0];
+          if (!f) return;
+          var r = new FileReader();
+          r.onload = function () {
+            var img = new Image();
+            img.onload = function () {
+              var max = 160;
+              var sc = Math.min(1, max / Math.max(img.width, img.height));
+              var c = document.createElement('canvas');
+              c.width = Math.max(1, Math.round(img.width * sc));
+              c.height = Math.max(1, Math.round(img.height * sc));
+              c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+              pendingAvatarUrl = c.toDataURL('image/webp', 0.85);
+              drawPrev();
+              ctx.notify('Photo ready! Tap Save Profile Changes.', 'info');
+            };
+            img.src = r.result;
+          };
+          r.readAsDataURL(f);
+        });
+        clearAvBtn?.addEventListener('click', function () {
+          pendingAvatarUrl = '';
+          drawPrev();
+        });
+        container.querySelector('#lmProfEditForm')?.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var errBox = container.querySelector('#lmProfErr');
+          var saveBtn = container.querySelector('#lmProfSaveBtn');
+          if (errBox) errBox.style.display = 'none';
+          saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+          try {
+            var payload = {
+              displayName: container.querySelector('#lmProfName').value.trim(),
+              phone: container.querySelector('#lmProfPhone').value.trim(),
+              bio: container.querySelector('#lmProfBio').value.trim(),
+              avatarColor: selColor,
+              avatarUrl: pendingAvatarUrl
+            };
+            if (window.LM_Auth?.updateProfile) {
+              await window.LM_Auth.updateProfile(payload);
+            } else {
+              var sess = JSON.parse(localStorage.getItem('lm_session') || '{}');
+              Object.assign(sess, payload);
+              localStorage.setItem('lm_session', JSON.stringify(sess));
+            }
+            if (typeof window.setGreeting === 'function') window.setGreeting();
+            if (typeof window.renderHeroCard === 'function') window.renderHeroCard();
+            ctx.notify('Profile updated!', 'success');
+            window.LM_renderProfilePage('view');
+          } catch (err) {
+            if (errBox) { errBox.textContent = err.message || 'Could not update profile.'; errBox.style.display = 'block'; }
+            saveBtn.disabled = false; saveBtn.textContent = 'Save Profile Changes';
+          }
+        });
+      }
+
+      else if (view === 'security') {
+        var hasEmail = user.hasEmailProvider !== false;
+        container.innerHTML =
+          '<div class="lm-prof-wrap">' +
+            profSubBar('Password, Email & Devices') +
+            '<div class="lm-settings-form-card">' +
+              '<div style="font-size:14.5px;font-weight:800;margin-bottom:10px;">Change Account Password</div>' +
+              '<form id="lmProfPwForm">' +
+                (hasEmail ? '<div class="lm-settings-field"><label>Current Password</label><input id="lmProfCurrPw" type="password" class="form-input" required placeholder="Current password"/></div>' : '') +
+                '<div class="lm-settings-field"><label>New Password (min 8 chars)</label><input id="lmProfNewPw" type="password" class="form-input" minlength="8" required placeholder="New strong password"/></div>' +
+                '<div class="lm-settings-field"><label>Confirm New Password</label><input id="lmProfConfPw" type="password" class="form-input" minlength="8" required placeholder="Re-enter new password"/></div>' +
+                '<div id="lmProfPwErr" style="display:none;margin-bottom:10px;padding:9px;border-radius:10px;background:rgba(244,63,94,0.12);color:#e11d48;font-size:12px;"></div>' +
+                '<button type="submit" id="lmProfPwBtn" class="lm-settings-save-btn lm-pressable">Update Password</button>' +
+              '</form>' +
+            '</div>' +
+            '<div class="lm-settings-form-card">' +
+              '<div style="font-size:14.5px;font-weight:800;margin-bottom:4px;">Account Email</div>' +
+              '<div style="font-size:12px;color:var(--text-3);margin-bottom:10px;">Current: <strong>' + _esc(ctx.email) + '</strong></div>' +
+              '<form id="lmProfEmailForm">' +
+                '<div class="lm-settings-field"><label>New Email Address</label><input id="lmProfNewEmail" type="email" class="form-input" required placeholder="name@example.com"/></div>' +
+                '<div id="lmProfEmailMsg" style="display:none;margin-bottom:10px;font-size:12px;"></div>' +
+                '<button type="submit" id="lmProfEmailBtn" class="lm-settings-save-btn lm-pressable">Send Verification Link</button>' +
+              '</form>' +
+            '</div>' +
+            '<div class="lm-settings-form-card">' +
+              '<div style="font-size:14.5px;font-weight:800;margin-bottom:6px;">Active Sessions</div>' +
+              '<div style="font-size:12.5px;color:var(--text-3);margin-bottom:12px;">Revoke access on all other phones or browsers signed into your account.</div>' +
+              '<button type="button" id="lmProfRevokeBtn" class="lm-settings-logout-btn" style="margin-top:0;">Sign Out All Other Devices</button>' +
+            '</div>' +
+          '</div>';
+
+        container.querySelector('#lmProfPwForm')?.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var err = container.querySelector('#lmProfPwErr');
+          var btn = container.querySelector('#lmProfPwBtn');
+          err.style.display = 'none';
+          var p1 = container.querySelector('#lmProfNewPw').value;
+          var p2 = container.querySelector('#lmProfConfPw').value;
+          if (p1 !== p2) { err.textContent = 'Passwords do not match.'; err.style.display = 'block'; return; }
+          btn.disabled = true; btn.textContent = 'Updating…';
+          try {
+            if (window.LM_Auth?.changePassword) await window.LM_Auth.changePassword({ currentPassword: container.querySelector('#lmProfCurrPw')?.value || '', newPassword: p1 });
+            else throw new Error('Cloud session required.');
+            ctx.notify('Password updated successfully!', 'success');
+            window.LM_renderProfilePage('view');
+          } catch (ex) {
+            err.textContent = ex.message || 'Password update failed.'; err.style.display = 'block';
+            btn.disabled = false; btn.textContent = 'Update Password';
+          }
+        });
+        container.querySelector('#lmProfEmailForm')?.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var msg = container.querySelector('#lmProfEmailMsg');
+          var btn = container.querySelector('#lmProfEmailBtn');
+          btn.disabled = true; btn.textContent = 'Sending…';
+          try {
+            var res = window.LM_Auth?.requestEmailChange ? await window.LM_Auth.requestEmailChange(container.querySelector('#lmProfNewEmail').value.trim()) : { message: 'Cloud session required.' };
+            msg.textContent = res.message || 'Verification link sent.'; msg.style.cssText = 'display:block;color:#059669;margin-bottom:10px;font-size:12px;';
+          } catch (ex) {
+            msg.textContent = ex.message || 'Failed to update email.'; msg.style.cssText = 'display:block;color:#e11d48;margin-bottom:10px;font-size:12px;';
+          } finally { btn.disabled = false; btn.textContent = 'Send Verification Link'; }
+        });
+        container.querySelector('#lmProfRevokeBtn')?.addEventListener('click', async function () {
+          try {
+            if (window.LM_Auth?.signOutOtherDevices) {
+              await window.LM_Auth.signOutOtherDevices();
+              ctx.notify('All other devices signed out.', 'success');
+            } else ctx.notify('Cloud session required to manage remote devices.', 'warning');
+          } catch (ex) { ctx.notify(ex.message || 'Failed to revoke devices.', 'error'); }
+        });
+      }
+
+      if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
+        try { window.LM_Icons.hydrate(container); } catch (_) {}
+      }
+    };
+
+    /* ── Dedicated App Configuration Settings Page (#page-settings) ── */
+    window.LM_renderSettingsPage = async function (subView) {
+      var container = document.getElementById('settingsPageContent');
+      if (!container) return;
+      var view = subView || 'main';
+
+      // Clean Separation Guard: redirect legacy profile subviews to focused #page-profile
+      if (view === 'profile' || view === 'account-security') {
+        if (typeof window.showPage === 'function') {
+          window.showPage('profile');
+          setTimeout(function () {
+            window.LM_renderProfilePage(view === 'account-security' ? 'security' : 'edit');
+          }, 25);
+        }
+        return;
+      }
+
+      window._lmSettingsView = view;
+
+      var subTitles = {
+        'main': 'Settings',
+        'security': 'Security, PIN & E2EE',
+        'notifications': 'Notifications & Alerts',
+        'preferences': 'Preferences & Rules',
+        'backup': 'Sync & Local Backup',
+        'about': 'About LedgerMate',
+        'danger': 'Reset & Delete Account'
+      };
+      if (typeof window.LM_setMobileTopbarContext === 'function' && window._currentActivePage === 'settings') {
+        window.LM_setMobileTopbarContext({
+          expectedPage: 'settings',
+          title: subTitles[view] || 'Settings',
+          sub: '',
+          subpage: true
+        });
+      }
+
+      var ctx = await _lmLoadProfileCtx();
+      var user = ctx.user;
+      var dispName = ctx.dispName;
+      var email = ctx.email;
+      var isAdmin = ctx.isAdmin;
+      var isDark = ctx.isDark;
+      var isPrivacy = ctx.isPrivacy;
+      var isOffline = ctx.isOffline;
+      var isLockOn = ctx.isLockOn;
+      var cs = ctx.cs;
+      var e2eeOn = ctx.e2eeOn;
+      var e2eeUnlocked = ctx.e2eeUnlocked;
+      var verLabel = ctx.verLabel;
+      var avatarMarkup = ctx.avatarMarkup;
+      var notify = ctx.notify;
+      var icoArrow = '<span class="lm-settings-chevron" data-lm-icon="chevron-right" data-size="16" style="color:var(--text-3);"></span>';
 
       function subBar(title) {
         return '<div class="lm-settings-subbar">' +
@@ -759,28 +1365,19 @@
         '</div>';
       }
 
-      function notify(msg, tone) {
-        if (typeof window.showToast === 'function') window.showToast(msg, tone || 'info');
-        else toast(msg, tone || 'info');
-      }
-
       if (view === 'main') {
         var e2eeBadgeTxt = e2eeOn ? (e2eeUnlocked ? 'Unlocked' : 'Locked') : 'Off';
         var lockBadgeTxt = isLockOn ? 'Protected' : 'Off';
         container.innerHTML =
           '<div class="lm-settings-wrap">' +
-            '<div class="lm-settings-profile-card" onclick="window.LM_renderSettingsPage(\'profile\')" role="button" tabindex="0">' +
+            '<div class="lm-settings-profile-card" onclick="window.showPage?.(\'profile\')" role="button" tabindex="0">' +
               avatarMarkup('lm-settings-avatar', '') +
               '<div style="flex:1;min-width:0;">' +
                 '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-                  '<span style="font-size:16px;font-weight:800;color:var(--text);">' + _esc(dispName) + '</span>' +
-                  '<span class="lm-settings-badge-pill">' + (isAdmin ? 'ADMIN' : 'PERSONAL') + '</span>' +
+                  '<span style="font-size:15.5px;font-weight:800;color:var(--text);">' + _esc(dispName) + '</span>' +
+                  '<span class="lm-settings-badge-pill">PROFILE</span>' +
                 '</div>' +
-                '<div style="font-size:12.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">' + _esc(email) + '</div>' +
-                '<div class="lm-settings-badges">' +
-                  '<span class="lm-settings-badge-pill is-ok">' + (isOffline ? 'Local Vault' : 'Cloud Synced') + '</span>' +
-                  '<span class="lm-settings-badge-pill">' + _esc(user.preferredCurrency || (typeof state !== 'undefined' && state.settings && state.settings.currency) || 'INR') + '</span>' +
-                '</div>' +
+                '<div style="font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">' + _esc(email) + ' · Edit Profile &amp; Password</div>' +
               '</div>' +
               icoArrow +
             '</div>' +
@@ -800,32 +1397,7 @@
               '</button>' +
             '</div>' +
 
-            '<div class="lm-settings-section-label">Account &amp; Security</div>' +
-            '<div class="lm-settings-group">' +
-              '<button type="button" class="lm-settings-row" onclick="window.LM_renderSettingsPage(\'profile\')">' +
-                '<span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="user" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Edit Profile &amp; Avatar</span><span class="lm-settings-row-sub">Name, photo, phone, currency &amp; FY month</span></span>' +
-                icoArrow +
-              '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="window.LM_renderSettingsPage(\'account-security\')">' +
-                '<span class="lm-settings-row-ico" style="background:#fef3c7;color:#b45309;" data-lm-icon="key" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Password, Email &amp; Devices</span><span class="lm-settings-row-sub">Change password, update email &amp; revoke sessions</span></span>' +
-                icoArrow +
-              '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="window.LM_renderSettingsPage(\'security\')">' +
-                '<span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="shield-check" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">PIN Lock, Biometrics &amp; Zero-Knowledge E2EE</span><span class="lm-settings-row-sub">App Lock: ' + lockBadgeTxt + ' · Cloud E2EE: ' + e2eeBadgeTxt + '</span></span>' +
-                '<span class="lm-settings-row-val">' + _esc(e2eeOn ? 'E2EE ' + e2eeBadgeTxt : lockBadgeTxt) + '</span>' +
-                icoArrow +
-              '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="if(typeof window.showCredentialsVault===\'function\'){window.showCredentialsVault();}else{window.LM_ProfileModal?.openCredentials?.();}">' +
-                '<span class="lm-settings-row-ico" style="background:#ccfbf1;color:#0f766e;" data-lm-icon="lock" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Encrypted Credentials Vault</span><span class="lm-settings-row-sub">Manage saved bank, card &amp; login secrets</span></span>' +
-                icoArrow +
-              '</button>' +
-            '</div>' +
-
-            '<div class="lm-settings-section-label">Appearance &amp; Preferences</div>' +
+            '<div class="lm-settings-section-label">Appearance &amp; Notifications</div>' +
             '<div class="lm-settings-group">' +
               '<div class="lm-settings-row" role="button" tabindex="0" onclick="window.toggleTheme?.();setTimeout(function(){window.LM_renderSettingsPage(\'main\');},40);">' +
                 '<span class="lm-settings-row-ico" style="background:#fef3c7;color:#d97706;" data-lm-icon="sun-moon" data-size="18"></span>' +
@@ -843,15 +1415,26 @@
                 '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Notifications &amp; Quiet Hours</span><span class="lm-settings-row-sub">Bill alerts, EMI reminders, lead time &amp; channels</span></span>' +
                 icoArrow +
               '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="window.LM_renderSettingsPage(\'preferences\')">' +
-                '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="sliders" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Ledger Preferences, Rules &amp; Layout</span><span class="lm-settings-row-sub">Low balance alerts, categories, dropdowns &amp; cards</span></span>' +
-                icoArrow +
-              '</button>' +
             '</div>' +
 
-            '<div class="lm-settings-section-label">Data, Cloud Sync &amp; Backup</div>' +
+            '<div class="lm-settings-section-label">Security, Preferences &amp; Backups</div>' +
             '<div class="lm-settings-group">' +
+              '<button type="button" class="lm-settings-row" onclick="window.LM_renderSettingsPage(\'security\')">' +
+                '<span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="shield-check" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">PIN Lock, Biometrics &amp; Zero-Knowledge E2EE</span><span class="lm-settings-row-sub">App Lock: ' + lockBadgeTxt + ' · Cloud E2EE: ' + e2eeBadgeTxt + '</span></span>' +
+                '<span class="lm-settings-row-val">' + _esc(e2eeOn ? 'E2EE ' + e2eeBadgeTxt : lockBadgeTxt) + '</span>' +
+                icoArrow +
+              '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="if(typeof window.showCredentialsVault===\'function\'){window.showCredentialsVault();}else{window.LM_ProfileModal?.openCredentials?.();}">' +
+                '<span class="lm-settings-row-ico" style="background:#ccfbf1;color:#0f766e;" data-lm-icon="lock" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Encrypted Credentials Vault</span><span class="lm-settings-row-sub">Manage saved bank, card &amp; login secrets</span></span>' +
+                icoArrow +
+              '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="window.LM_renderSettingsPage(\'preferences\')">' +
+                '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="sliders" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Ledger Preferences, Currency &amp; Rules</span><span class="lm-settings-row-sub">Currency, FY month, thresholds, categories &amp; layout</span></span>' +
+                icoArrow +
+              '</button>' +
               '<button type="button" class="lm-settings-row" onclick="window.LM_renderSettingsPage(\'backup\')">' +
                 '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="cloud" data-size="18"></span>' +
                 '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Cloud Sync &amp; Local Auto-Backup</span><span class="lm-settings-row-sub">Manual cloud sync, backup folder, JSON/CSV export &amp; restore</span></span>' +
@@ -895,11 +1478,6 @@
                 icoArrow +
               '</button>' +
             '</div>' +
-
-            '<button type="button" class="lm-settings-logout-btn lm-pressable" id="lmSetLogoutBtn">' +
-              '<span data-lm-icon="log-out" data-size="18"></span>' +
-              '<span>Log Out of LedgerMate</span>' +
-            '</button>' +
           '</div>';
 
         container.querySelector('#lmSetTileSync')?.addEventListener('click', function () {
@@ -916,212 +1494,6 @@
         container.querySelector('#lmSetPrivacyRow')?.addEventListener('click', function () {
           window.LM_togglePrivacyMode?.();
           window.LM_renderSettingsPage('main');
-        });
-        container.querySelector('#lmSetLogoutBtn')?.addEventListener('click', async function () {
-          var ok = window.LM_Dialog?.confirm ? await window.LM_Dialog.confirm('Sign out of LedgerMate on this device?', { title: 'Sign Out', confirmText: 'Sign Out' }) : true;
-          if (!ok) return;
-          if (window.LM_Auth?.logout) window.LM_Auth.logout();
-          else window.LM_ProfileModal?.signOut?.();
-        });
-      }
-
-      else if (view === 'profile') {
-        var curCurr = user.preferredCurrency || (typeof state !== 'undefined' && state.settings && state.settings.currency) || 'INR';
-        var curFy = Number(user.fyStartMonth || (typeof state !== 'undefined' && state.settings && state.settings.fyStartMonth) || 4);
-        var pendingAvatarUrl = avatarUrl;
-        var selColor = avatarColor;
-        var swatches = Object.keys(avatarThemes).map(function (k) {
-          return '<button type="button" class="lm-settings-swatch' + (k === selColor ? ' active' : '') + '" data-av-col="' + k + '" style="width:30px;height:30px;border-radius:50%;border:' + (k === selColor ? '3px solid var(--lm-cobalt)' : '2px solid transparent') + ';background:' + avatarThemes[k] + ';cursor:pointer;" title="' + k + '"></button>';
-        }).join('');
-
-        container.innerHTML =
-          '<div class="lm-settings-wrap">' +
-            subBar('Edit Profile & Avatar') +
-            '<div class="lm-settings-form-card">' +
-              '<div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">' +
-                '<div id="lmSetAvPreview" class="lm-settings-avatar" style="width:62px;height:62px;font-size:24px;"></div>' +
-                '<div style="flex:1;">' +
-                  '<div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;">Profile Photo &amp; Color</div>' +
-                  '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-                    '<label style="padding:7px 12px;border-radius:999px;background:var(--lm-cobalt-soft);color:var(--lm-cobalt);font-size:12px;font-weight:700;cursor:pointer;">Upload Photo<input id="lmSetAvFile" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;"/></label>' +
-                    '<button type="button" id="lmSetAvClear" style="padding:7px 12px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text-2);font-size:12px;font-weight:600;cursor:pointer;' + (pendingAvatarUrl ? '' : 'display:none;') + '">Remove Photo</button>' +
-                  '</div>' +
-                '</div>' +
-              '</div>' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;" id="lmSetSwatchRow">' + swatches + '</div>' +
-              '<form id="lmSetProfileForm">' +
-                '<div class="lm-settings-field"><label>Display Name *</label><input id="lmSetName" type="text" class="form-input" required maxlength="80" value="' + _esc(dispName) + '" placeholder="Your name"/></div>' +
-                '<div class="lm-settings-field"><label>Phone Number (optional)</label><input id="lmSetPhone" type="tel" class="form-input" maxlength="24" value="' + _esc(user.phone || '') + '" placeholder="+91 98765 43210"/></div>' +
-                '<div class="lm-settings-field"><label>Bio / Personal Note</label><textarea id="lmSetBio" rows="2" class="form-input" maxlength="240" placeholder="Savings goal or note...">' + _esc(user.bio || '') + '</textarea></div>' +
-                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">' +
-                  '<div class="lm-settings-field" style="margin:0;"><label>Primary Currency</label><select id="lmSetCurr" class="form-input">' +
-                    ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(function (c) { return '<option value="' + c + '"' + (c === curCurr ? ' selected' : '') + '>' + c + '</option>'; }).join('') +
-                  '</select></div>' +
-                  '<div class="lm-settings-field" style="margin:0;"><label>FY Start Month</label><select id="lmSetFy" class="form-input">' +
-                    '<option value="4"' + (curFy === 4 ? ' selected' : '') + '>April (India FY)</option>' +
-                    '<option value="1"' + (curFy === 1 ? ' selected' : '') + '>January (Calendar)</option>' +
-                    '<option value="7"' + (curFy === 7 ? ' selected' : '') + '>July</option>' +
-                    '<option value="10"' + (curFy === 10 ? ' selected' : '') + '>October</option>' +
-                  '</select></div>' +
-                '</div>' +
-                '<div id="lmSetProfErr" style="display:none;margin-bottom:10px;padding:10px;border-radius:10px;background:rgba(244,63,94,0.12);color:#e11d48;font-size:12.5px;"></div>' +
-                '<button type="submit" id="lmSetProfSaveBtn" class="lm-settings-save-btn lm-pressable">Save Profile Changes</button>' +
-              '</form>' +
-            '</div>' +
-          '</div>';
-
-        var prevEl = container.querySelector('#lmSetAvPreview');
-        var clearAvBtn = container.querySelector('#lmSetAvClear');
-        function drawPrev() {
-          if (!prevEl) return;
-          if (pendingAvatarUrl) {
-            prevEl.innerHTML = '<img src="' + _esc(pendingAvatarUrl) + '" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;"/>';
-            prevEl.style.background = 'transparent';
-          } else {
-            prevEl.textContent = (container.querySelector('#lmSetName')?.value || dispName || 'U').trim().charAt(0).toUpperCase();
-            prevEl.style.background = avatarThemes[selColor];
-          }
-          if (clearAvBtn) clearAvBtn.style.display = pendingAvatarUrl ? 'inline-block' : 'none';
-        }
-        drawPrev();
-
-        container.querySelectorAll('#lmSetSwatchRow .lm-settings-swatch').forEach(function (sw) {
-          sw.addEventListener('click', function () {
-            selColor = sw.dataset.avCol;
-            container.querySelectorAll('#lmSetSwatchRow .lm-settings-swatch').forEach(function (b) {
-              b.style.border = b === sw ? '3px solid var(--lm-cobalt)' : '2px solid transparent';
-            });
-            drawPrev();
-          });
-        });
-        container.querySelector('#lmSetAvFile')?.addEventListener('change', function (e) {
-          var f = e.target.files && e.target.files[0];
-          if (!f) return;
-          var r = new FileReader();
-          r.onload = function () {
-            var img = new Image();
-            img.onload = function () {
-              var max = 160;
-              var sc = Math.min(1, max / Math.max(img.width, img.height));
-              var c = document.createElement('canvas');
-              c.width = Math.max(1, Math.round(img.width * sc));
-              c.height = Math.max(1, Math.round(img.height * sc));
-              c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-              pendingAvatarUrl = c.toDataURL('image/webp', 0.85);
-              drawPrev();
-              notify('Photo ready! Tap Save Profile Changes.', 'info');
-            };
-            img.src = r.result;
-          };
-          r.readAsDataURL(f);
-        });
-        clearAvBtn?.addEventListener('click', function () {
-          pendingAvatarUrl = '';
-          drawPrev();
-        });
-        container.querySelector('#lmSetProfileForm')?.addEventListener('submit', async function (e) {
-          e.preventDefault();
-          var errBox = container.querySelector('#lmSetProfErr');
-          var saveBtn = container.querySelector('#lmSetProfSaveBtn');
-          if (errBox) errBox.style.display = 'none';
-          saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
-          try {
-            var payload = {
-              displayName: container.querySelector('#lmSetName').value.trim(),
-              phone: container.querySelector('#lmSetPhone').value.trim(),
-              bio: container.querySelector('#lmSetBio').value.trim(),
-              avatarColor: selColor,
-              avatarUrl: pendingAvatarUrl,
-              preferredCurrency: container.querySelector('#lmSetCurr').value,
-              fyStartMonth: Number(container.querySelector('#lmSetFy').value || 4)
-            };
-            if (window.LM_Auth?.updateProfile) {
-              await window.LM_Auth.updateProfile(payload);
-            } else {
-              var sess = JSON.parse(localStorage.getItem('lm_session') || '{}');
-              Object.assign(sess, payload);
-              localStorage.setItem('lm_session', JSON.stringify(sess));
-            }
-            if (typeof window.setGreeting === 'function') window.setGreeting();
-            if (typeof window.renderHeroCard === 'function') window.renderHeroCard();
-            notify('Profile updated!', 'success');
-            window.LM_renderSettingsPage('main');
-          } catch (err) {
-            if (errBox) { errBox.textContent = err.message || 'Could not update profile.'; errBox.style.display = 'block'; }
-            saveBtn.disabled = false; saveBtn.textContent = 'Save Profile Changes';
-          }
-        });
-      }
-
-      else if (view === 'account-security') {
-        var hasEmail = user.hasEmailProvider !== false;
-        container.innerHTML =
-          '<div class="lm-settings-wrap">' +
-            subBar('Password, Email & Sessions') +
-            '<div class="lm-settings-form-card">' +
-              '<div style="font-size:14.5px;font-weight:800;margin-bottom:10px;">Change Account Password</div>' +
-              '<form id="lmSetPwForm">' +
-                (hasEmail ? '<div class="lm-settings-field"><label>Current Password</label><input id="lmSetCurrPw" type="password" class="form-input" required placeholder="Current password"/></div>' : '') +
-                '<div class="lm-settings-field"><label>New Password (min 8 chars)</label><input id="lmSetNewPw" type="password" class="form-input" minlength="8" required placeholder="New strong password"/></div>' +
-                '<div class="lm-settings-field"><label>Confirm New Password</label><input id="lmSetConfPw" type="password" class="form-input" minlength="8" required placeholder="Re-enter new password"/></div>' +
-                '<div id="lmSetPwErr" style="display:none;margin-bottom:10px;padding:9px;border-radius:10px;background:rgba(244,63,94,0.12);color:#e11d48;font-size:12px;"></div>' +
-                '<button type="submit" id="lmSetPwBtn" class="lm-settings-save-btn lm-pressable">Update Password</button>' +
-              '</form>' +
-            '</div>' +
-            '<div class="lm-settings-form-card">' +
-              '<div style="font-size:14.5px;font-weight:800;margin-bottom:4px;">Account Email</div>' +
-              '<div style="font-size:12px;color:var(--text-3);margin-bottom:10px;">Current: <strong>' + _esc(email) + '</strong></div>' +
-              '<form id="lmSetEmailForm">' +
-                '<div class="lm-settings-field"><label>New Email Address</label><input id="lmSetNewEmail" type="email" class="form-input" required placeholder="name@example.com"/></div>' +
-                '<div id="lmSetEmailMsg" style="display:none;margin-bottom:10px;font-size:12px;"></div>' +
-                '<button type="submit" id="lmSetEmailBtn" class="lm-settings-save-btn lm-pressable">Send Verification Link</button>' +
-              '</form>' +
-            '</div>' +
-            '<div class="lm-settings-form-card">' +
-              '<div style="font-size:14.5px;font-weight:800;margin-bottom:6px;">Active Sessions</div>' +
-              '<div style="font-size:12.5px;color:var(--text-3);margin-bottom:12px;">Revoke access on all other phones or browsers signed into your account.</div>' +
-              '<button type="button" id="lmSetRevokeBtn" class="lm-settings-logout-btn" style="margin-top:0;">Sign Out All Other Devices</button>' +
-            '</div>' +
-          '</div>';
-
-        container.querySelector('#lmSetPwForm')?.addEventListener('submit', async function (e) {
-          e.preventDefault();
-          var err = container.querySelector('#lmSetPwErr');
-          var btn = container.querySelector('#lmSetPwBtn');
-          err.style.display = 'none';
-          var p1 = container.querySelector('#lmSetNewPw').value;
-          var p2 = container.querySelector('#lmSetConfPw').value;
-          if (p1 !== p2) { err.textContent = 'Passwords do not match.'; err.style.display = 'block'; return; }
-          btn.disabled = true; btn.textContent = 'Updating…';
-          try {
-            if (window.LM_Auth?.changePassword) await window.LM_Auth.changePassword({ currentPassword: container.querySelector('#lmSetCurrPw')?.value || '', newPassword: p1 });
-            else throw new Error('Cloud session required.');
-            notify('Password updated successfully!', 'success');
-            window.LM_renderSettingsPage('main');
-          } catch (ex) {
-            err.textContent = ex.message || 'Password update failed.'; err.style.display = 'block';
-            btn.disabled = false; btn.textContent = 'Update Password';
-          }
-        });
-        container.querySelector('#lmSetEmailForm')?.addEventListener('submit', async function (e) {
-          e.preventDefault();
-          var msg = container.querySelector('#lmSetEmailMsg');
-          var btn = container.querySelector('#lmSetEmailBtn');
-          btn.disabled = true; btn.textContent = 'Sending…';
-          try {
-            var res = window.LM_Auth?.requestEmailChange ? await window.LM_Auth.requestEmailChange(container.querySelector('#lmSetNewEmail').value.trim()) : { message: 'Cloud session required.' };
-            msg.textContent = res.message || 'Verification link sent.'; msg.style.cssText = 'display:block;color:#059669;margin-bottom:10px;font-size:12px;';
-          } catch (ex) {
-            msg.textContent = ex.message || 'Failed to update email.'; msg.style.cssText = 'display:block;color:#e11d48;margin-bottom:10px;font-size:12px;';
-          } finally { btn.disabled = false; btn.textContent = 'Send Verification Link'; }
-        });
-        container.querySelector('#lmSetRevokeBtn')?.addEventListener('click', async function () {
-          try {
-            if (window.LM_Auth?.signOutOtherDevices) {
-              await window.LM_Auth.signOutOtherDevices();
-              notify('All other devices signed out.', 'success');
-            } else notify('Cloud session required to manage remote devices.', 'warning');
-          } catch (ex) { notify(ex.message || 'Failed to revoke devices.', 'error'); }
         });
       }
 
@@ -1232,11 +1604,24 @@
         var lowThresh = st.lowBalanceThreshold || 0;
         var anomalyOn = st.anomalyAlertsEnabled !== false;
         var tOut = [30, 60, 120, 0].includes(Number(st.sessionTimeoutMins)) ? Number(st.sessionTimeoutMins) : 30;
+        var curCurr = user.preferredCurrency || st.currency || 'INR';
+        var curFy = Number(user.fyStartMonth || st.fyStartMonth || 4);
         container.innerHTML =
           '<div class="lm-settings-wrap">' +
-            subBar('Preferences, Rules & Layout') +
+            subBar('Preferences, Currency & Rules') +
             '<div class="lm-settings-form-card">' +
               '<form id="lmSetPrefForm">' +
+                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">' +
+                  '<div class="lm-settings-field" style="margin:0;"><label>Primary Currency</label><select id="lmSetCurr" class="form-input">' +
+                    ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(function (c) { return '<option value="' + c + '"' + (c === curCurr ? ' selected' : '') + '>' + c + '</option>'; }).join('') +
+                  '</select></div>' +
+                  '<div class="lm-settings-field" style="margin:0;"><label>FY Start Month</label><select id="lmSetFy" class="form-input">' +
+                    '<option value="4"' + (curFy === 4 ? ' selected' : '') + '>April (India FY)</option>' +
+                    '<option value="1"' + (curFy === 1 ? ' selected' : '') + '>January (Calendar)</option>' +
+                    '<option value="7"' + (curFy === 7 ? ' selected' : '') + '>July</option>' +
+                    '<option value="10"' + (curFy === 10 ? ' selected' : '') + '>October</option>' +
+                  '</select></div>' +
+                '</div>' +
                 '<div class="lm-settings-field"><label>Low Balance Alert Threshold (₹)</label><input id="lmSetLowBal" type="number" min="0" step="100" class="form-input" value="' + _esc(lowThresh) + '"/></div>' +
                 '<div class="lm-settings-field"><label>Session Timeout</label><select id="lmSetTimeout" class="form-input">' +
                   '<option value="30"' + (tOut === 30 ? ' selected' : '') + '>30 minutes (Default)</option>' +
@@ -1261,10 +1646,15 @@
           var low = parseFloat(container.querySelector('#lmSetLowBal')?.value || '0') || 0;
           var anom = !!container.querySelector('#lmSetAnomaly')?.checked;
           var mins = parseInt(container.querySelector('#lmSetTimeout')?.value || '30', 10);
+          var prefCurr = container.querySelector('#lmSetCurr')?.value || 'INR';
+          var fyMo = parseInt(container.querySelector('#lmSetFy')?.value || '4', 10);
           if (typeof state === 'object') {
-            state.settings = Object.assign({}, state.settings || {}, { lowBalanceThreshold: low, anomalyAlertsEnabled: anom, sessionTimeoutMins: mins });
+            state.settings = Object.assign({}, state.settings || {}, { lowBalanceThreshold: low, anomalyAlertsEnabled: anom, sessionTimeoutMins: mins, currency: prefCurr, fyStartMonth: fyMo });
             if (typeof settings === 'object') Object.assign(settings, state.settings);
             if (typeof window.saveSettingsToStore === 'function') await window.saveSettingsToStore();
+          }
+          if (window.LM_Auth?.updateProfile) {
+            try { await window.LM_Auth.updateProfile({ preferredCurrency: prefCurr, fyStartMonth: fyMo }); } catch (_) {}
           }
           notify('Ledger preferences saved!', 'success');
         });

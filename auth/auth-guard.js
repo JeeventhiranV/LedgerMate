@@ -152,6 +152,12 @@
     if (document.body) document.body.setAttribute('data-theme', theme);
     document.documentElement.classList.toggle('light-theme', theme === 'light');
     document.documentElement.classList.toggle('dark-theme', theme === 'dark');
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    if (document.body) {
+      document.body.classList.toggle('light-theme', theme === 'light');
+      document.body.classList.toggle('dark-theme', theme === 'dark');
+      document.body.classList.toggle('dark', theme === 'dark');
+    }
     
     THEME_KEYS.forEach(function(k) {
       try { localStorage.setItem(k, theme); } catch (e) {}

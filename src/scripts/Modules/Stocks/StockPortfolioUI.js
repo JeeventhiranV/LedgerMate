@@ -140,6 +140,7 @@
 
     if (window._currentActivePage === 'stocks' && typeof window.LM_setMobileTopbarContext === 'function') {
       window.LM_setMobileTopbarContext({
+        expectedPage: 'stocks',
         title: (portfolio && portfolio.name) ? portfolio.name : 'Stock Portfolio',
         sub: marketStatus && marketStatus.status ? 'NSE ' + marketStatus.status : '',
         subpage: true

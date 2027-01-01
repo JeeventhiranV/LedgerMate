@@ -161,6 +161,7 @@
 
       if (window._currentActivePage === 'trips' && typeof window.LM_setMobileTopbarContext === 'function') {
         window.LM_setMobileTopbarContext({
+          expectedPage: 'trips',
           title: 'Trips & Splits',
           sub: totalTrips > 0 ? totalTrips + (totalTrips === 1 ? ' trip' : ' trips') : '',
           subpage: true
@@ -352,6 +353,7 @@
 
       if (window._currentActivePage === 'trips' && typeof window.LM_setMobileTopbarContext === 'function') {
         window.LM_setMobileTopbarContext({
+          expectedPage: 'trips',
           title: trip.name || 'Trip Details',
           sub: (trip.destination ? trip.destination + ' · ' : '') + days + 'd',
           subpage: true
@@ -1370,6 +1372,11 @@
       const yMid = chartTop + chartHeight / 2;
       const midVal = Math.round(maxDayVal / 2);
       const capY = fin.dailyBudgetCap > 0 ? (chartBottom - (fin.dailyBudgetCap / maxDayVal) * chartHeight) : 0;
+      const _tpChartIsLight = document.documentElement.getAttribute('data-theme') === 'light';
+      const _tpTickColor = _tpChartIsLight ? '#475569' : '#94a3b8';
+      const _tpGridColor = _tpChartIsLight ? 'rgba(15,23,42,0.10)' : 'rgba(255,255,255,0.06)';
+      const _tpAxisColor = _tpChartIsLight ? 'rgba(15,23,42,0.18)' : 'rgba(255,255,255,0.12)';
+      const _tpCapColor  = _tpChartIsLight ? '#0284c7' : '#00f0ff';
 
       const barsSvg = dayData.map((dd, idx) => {
         const cx = chartLeft + (idx + 0.5) * barSlotWidth;
@@ -1389,14 +1396,14 @@
                 <title>Day ${dd.day} Actual: ${_fmtINR(dd.actual)}</title>
               </rect>
             ` : ''}
-            <text x="${cx}" y="${chartBottom + 16}" font-size="10" text-anchor="middle" fill="#94a3b8">D${dd.day}</text>
+            <text x="${cx}" y="${chartBottom + 16}" font-size="10" text-anchor="middle" fill="${_tpTickColor}">D${dd.day}</text>
           </g>
         `;
       }).join('');
 
       const capLineSvg = (capY >= chartTop && capY <= chartBottom) ? `
-        <line x1="${chartLeft}" y1="${capY}" x2="${chartRight}" y2="${capY}" stroke="#00f0ff" stroke-dasharray="4 3" stroke-width="1.5" opacity="0.8" />
-        <text x="${chartRight - 4}" y="${capY - 4}" font-size="9" text-anchor="end" fill="#00f0ff" font-weight="600">Daily Cap: ${_fmtINR(fin.dailyBudgetCap)}</text>
+        <line x1="${chartLeft}" y1="${capY}" x2="${chartRight}" y2="${capY}" stroke="${_tpCapColor}" stroke-dasharray="4 3" stroke-width="1.5" opacity="0.85" />
+        <text x="${chartRight - 4}" y="${capY - 4}" font-size="9" text-anchor="end" fill="${_tpCapColor}" font-weight="600">Daily Cap: ${_fmtINR(fin.dailyBudgetCap)}</text>
       ` : '';
 
       // 3. Category Donut Slices Data
@@ -1457,12 +1464,12 @@
               </div>
               <svg viewBox="0 0 600 190" style="width:100%; height:auto; display:block; overflow:visible;">
                 <!-- Grid Lines -->
-                <line x1="${chartLeft}" y1="${chartTop}" x2="${chartRight}" y2="${chartTop}" stroke="rgba(255,255,255,0.06)" />
-                <text x="${chartLeft - 6}" y="${chartTop + 4}" font-size="9" text-anchor="end" fill="#94a3b8">${_fmtINR(maxDayVal)}</text>
-                <line x1="${chartLeft}" y1="${yMid}" x2="${chartRight}" y2="${yMid}" stroke="rgba(255,255,255,0.06)" />
-                <text x="${chartLeft - 6}" y="${yMid + 4}" font-size="9" text-anchor="end" fill="#94a3b8">${_fmtINR(midVal)}</text>
-                <line x1="${chartLeft}" y1="${chartBottom}" x2="${chartRight}" y2="${chartBottom}" stroke="rgba(255,255,255,0.12)" />
-                <text x="${chartLeft - 6}" y="${chartBottom + 4}" font-size="9" text-anchor="end" fill="#94a3b8">₹0</text>
+                <line x1="${chartLeft}" y1="${chartTop}" x2="${chartRight}" y2="${chartTop}" stroke="${_tpGridColor}" />
+                <text x="${chartLeft - 6}" y="${chartTop + 4}" font-size="9" text-anchor="end" fill="${_tpTickColor}">${_fmtINR(maxDayVal)}</text>
+                <line x1="${chartLeft}" y1="${yMid}" x2="${chartRight}" y2="${yMid}" stroke="${_tpGridColor}" />
+                <text x="${chartLeft - 6}" y="${yMid + 4}" font-size="9" text-anchor="end" fill="${_tpTickColor}">${_fmtINR(midVal)}</text>
+                <line x1="${chartLeft}" y1="${chartBottom}" x2="${chartRight}" y2="${chartBottom}" stroke="${_tpAxisColor}" />
+                <text x="${chartLeft - 6}" y="${chartBottom + 4}" font-size="9" text-anchor="end" fill="${_tpTickColor}">₹0</text>
                 <!-- Daily Cap Dotted Line -->
                 ${capLineSvg}
                 <!-- Day Bars -->

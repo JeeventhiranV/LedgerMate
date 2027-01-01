@@ -577,7 +577,13 @@ function bindUI(){
   }
 
   const fabAddTx = document.getElementById('fabAddTx');
-  if (fabAddTx) fabAddTx.onclick = () => openAddTransactionModal();
+  if (fabAddTx) fabAddTx.onclick = () => {
+    if (window.LM_FabSpeedDial && typeof window.LM_FabSpeedDial.toggle === 'function') {
+      window.LM_FabSpeedDial.toggle();
+    } else {
+      openAddTransactionModal();
+    }
+  };
 
   // Global keyboard shortcuts (guards contenteditable + modifiers; supports Ctrl+Z Undo & ? Guide)
   window.LM_UndoStack = window.LM_UndoStack || {
@@ -1447,22 +1453,9 @@ function showLoansModal(prefill = {}) {
 
   renderLoansPage(mainContent);
 
-  // ----- Floating Action Button to open add modal -----
-   // ---- FAB: remove old, create new, attach to body ----
+  // Remove any legacy floating loan FAB (Add Loan is accessible in header + Expandable + FAB)
   const existingFab = document.getElementById('openAddLoanModalBtn');
   if (existingFab) existingFab.remove();
-
-  const fab = document.createElement('button');
-  fab.id = 'openAddLoanModalBtn';
-  fab.className = 'fixed bottom-20  right-5 w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-900 shadow-lg flex items-center justify-center text-2xl transition-all z-[9999]';
-  fab.textContent = '+';
-  fab.style.position = 'fixed';
-  fab.style.bottom = '30px';
-  fab.style.right = '16px';
-  fab.style.zIndex = '9999';
-  fab.onclick = () => openAddLoanModal();
-  document.body.appendChild(fab);
-
 
   // ----- Attach event delegation for loan actions -----
   attachLoanEvents();
@@ -2130,21 +2123,64 @@ function renderCharts(){
  * Syncs global Chart.js defaults & active charts with the active Light/Dark theme.
  * @param {string} [theme]
  */
-window.LM_applyChartTheme = function(theme) {
-  if (typeof Chart === 'undefined') return;
+window.LM_getChartThemeColors = function(theme) {
   const activeTheme = theme || document.documentElement.getAttribute('data-theme') || 'light';
   const isLight = activeTheme === 'light';
-  const textColor = isLight ? '#334155' : '#94a3b8';
-  const gridColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.07)';
-  const tooltipBg = isLight ? 'rgba(15, 23, 42, 0.92)' : 'rgba(11, 15, 31, 0.94)';
+  return {
+    isLight,
+    textColor: isLight ? '#334155' : '#cbd5e1',
+    tick: isLight ? '#475569' : '#cbd5e1',
+    legend: isLight ? '#1e293b' : '#e2e8f0',
+    grid: isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.07)',
+    emptyRing: isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.08)',
+    tipBg: isLight ? 'rgba(15, 23, 42, 0.94)' : 'rgba(11, 15, 31, 0.96)',
+    tipTitle: '#38bdf8',
+    tipBody: '#f8fafc',
+    tipBorder: isLight ? 'rgba(15, 23, 42, 0.18)' : 'rgba(148, 163, 184, 0.22)'
+  };
+};
+
+window.LM_applyChartTheme = function(theme) {
+  if (typeof Chart === 'undefined') return;
+  const tc = window.LM_getChartThemeColors(theme);
+  const textColor = tc.textColor;
+  const gridColor = tc.grid;
+
+  if (!window._lmChartThemePluginRegistered && typeof Chart.register === 'function') {
+    window._lmChartThemePluginRegistered = true;
+    try {
+      Chart.register({
+        id: 'lmAutoThemeSync',
+        beforeUpdate: function(chart) {
+          try {
+            const cur = window.LM_getChartThemeColors();
+            if (chart && chart.config && chart.config.type === 'doughnut' && chart.data && Array.isArray(chart.data.datasets)) {
+              chart.data.datasets.forEach(function(ds) {
+                if (ds && Array.isArray(ds.backgroundColor) && ds.backgroundColor.length === 1 &&
+                    typeof ds.backgroundColor[0] === 'string' &&
+                    (ds.backgroundColor[0].indexOf('255,255,255,0.08') !== -1 || ds.backgroundColor[0].indexOf('255, 255, 255, 0.08') !== -1 || ds.backgroundColor[0].indexOf('15, 23, 42, 0.10') !== -1)) {
+                  ds.backgroundColor = [cur.emptyRing];
+                }
+              });
+            }
+          } catch (_) {}
+        }
+      });
+    } catch (_) {}
+  }
 
   if (Chart.defaults) {
     Chart.defaults.color = textColor;
     Chart.defaults.borderColor = gridColor;
-    if (Chart.defaults.plugins && Chart.defaults.plugins.tooltip) {
-      Chart.defaults.plugins.tooltip.backgroundColor = tooltipBg;
-      Chart.defaults.plugins.tooltip.titleColor = '#f8fafc';
-      Chart.defaults.plugins.tooltip.bodyColor = '#e2e8f0';
+    if (Chart.defaults.plugins) {
+      if (Chart.defaults.plugins.legend && Chart.defaults.plugins.legend.labels) {
+        Chart.defaults.plugins.legend.labels.color = tc.legend;
+      }
+      if (Chart.defaults.plugins.tooltip) {
+        Chart.defaults.plugins.tooltip.backgroundColor = tc.tipBg;
+        Chart.defaults.plugins.tooltip.titleColor = tc.tipTitle;
+        Chart.defaults.plugins.tooltip.bodyColor = tc.tipBody;
+      }
     }
   }
   if (Chart.instances) {
@@ -2154,12 +2190,12 @@ window.LM_applyChartTheme = function(theme) {
           if (inst.options.scales) {
             Object.values(inst.options.scales).forEach(function(sc) {
               if (!sc) return;
-              if (sc.ticks) sc.ticks.color = textColor;
+              if (sc.ticks) sc.ticks.color = tc.tick;
               if (sc.grid) sc.grid.color = gridColor;
             });
           }
           if (inst.options.plugins && inst.options.plugins.legend && inst.options.plugins.legend.labels) {
-            inst.options.plugins.legend.labels.color = textColor;
+            inst.options.plugins.legend.labels.color = tc.legend;
           }
           inst.update('none');
         }
@@ -2236,6 +2272,7 @@ function renderCashflow(){
       expenses.push(b ? b.out : 0);
     }
 
+    const tc = window.LM_getChartThemeColors ? window.LM_getChartThemeColors() : { tick: '#475569', legend: '#1e293b', grid: 'rgba(15,23,42,0.08)', tipBg: 'rgba(15,23,42,0.94)', tipTitle: '#38bdf8', tipBody: '#f8fafc', tipBorder: 'rgba(15,23,42,0.18)' };
     cashflowChart = new Chart(ctx, {
       type: 'bar',
       data: {
@@ -2267,15 +2304,15 @@ function renderCashflow(){
             labels: {
               boxWidth: 8,
               padding: 8,
-              color: 'rgba(232, 234, 246, 0.75)',
+              color: tc.legend,
               font: { size: 10.5, family: 'Inter, sans-serif' }
             }
           },
           tooltip: {
-            backgroundColor: 'rgba(13, 17, 40, 0.95)',
-            titleColor: '#00d4b4',
-            bodyColor: '#e8eaf6',
-            borderColor: 'rgba(255, 255, 255, 0.1)',
+            backgroundColor: tc.tipBg,
+            titleColor: tc.tipTitle,
+            bodyColor: tc.tipBody,
+            borderColor: tc.tipBorder,
             borderWidth: 1,
             padding: 8,
             cornerRadius: 8,
@@ -2285,11 +2322,11 @@ function renderCashflow(){
           }
         },
         scales: {
-          x: { grid: { display: false }, ticks: { color: 'rgba(232, 234, 246, 0.6)', font: { size: 10 }, maxTicksLimit: 10 } },
+          x: { grid: { display: false }, ticks: { color: tc.tick, font: { size: 10 }, maxTicksLimit: 10 } },
           y: {
-            grid: { color: 'rgba(255, 255, 255, 0.04)' },
+            grid: { color: tc.grid },
             ticks: {
-              color: 'rgba(232, 234, 246, 0.6)',
+              color: tc.tick,
               font: { size: 10 },
               callback: v => typeof fmtINR === 'function' ? fmtINR(v) : ('₹' + v)
             }
@@ -2317,6 +2354,7 @@ function renderCashflow(){
     grad.addColorStop(0, 'rgba(0, 212, 180, 0.22)');
     grad.addColorStop(1, 'rgba(0, 212, 180, 0.0)');
 
+    const tcLine = window.LM_getChartThemeColors ? window.LM_getChartThemeColors() : { tick: '#475569', grid: 'rgba(15,23,42,0.08)', tipBg: 'rgba(15,23,42,0.94)', tipTitle: '#38bdf8', tipBody: '#f8fafc', tipBorder: 'rgba(15,23,42,0.18)' };
     cashflowChart = new Chart(ctx, {
       type: 'line',
       data: {
@@ -2342,10 +2380,10 @@ function renderCashflow(){
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: 'rgba(13, 17, 40, 0.95)',
-            titleColor: '#00d4b4',
-            bodyColor: '#e8eaf6',
-            borderColor: 'rgba(255, 255, 255, 0.1)',
+            backgroundColor: tcLine.tipBg,
+            titleColor: tcLine.tipTitle,
+            bodyColor: tcLine.tipBody,
+            borderColor: tcLine.tipBorder,
             borderWidth: 1,
             padding: 8,
             cornerRadius: 8,
@@ -2355,11 +2393,11 @@ function renderCashflow(){
           }
         },
         scales: {
-          x: { grid: { display: false }, ticks: { color: 'rgba(232, 234, 246, 0.6)', font: { size: 10 }, maxTicksLimit: 12 } },
+          x: { grid: { display: false }, ticks: { color: tcLine.tick, font: { size: 10 }, maxTicksLimit: 12 } },
           y: {
-            grid: { color: 'rgba(255, 255, 255, 0.04)' },
+            grid: { color: tcLine.grid },
             ticks: {
-              color: 'rgba(232, 234, 246, 0.6)',
+              color: tcLine.tick,
               font: { size: 10 },
               callback: v => typeof fmtINR === 'function' ? fmtINR(v) : ('₹' + v)
             }
@@ -2404,13 +2442,14 @@ function renderCashflow(){
     budgetChart = null;
   }
 
+  const tcB = window.LM_getChartThemeColors ? window.LM_getChartThemeColors() : { tick: '#475569', legend: '#1e293b', grid: 'rgba(15,23,42,0.08)', tipBg: 'rgba(15,23,42,0.94)', tipTitle: '#38bdf8', tipBody: '#f8fafc', tipBorder: 'rgba(15,23,42,0.18)' };
   budgetChart = new Chart(ctx, {
     type: 'bar',
     data: {
       labels: cats,
       datasets: [
-        { label: 'Limit', data: dataLimit, backgroundColor: 'rgba(99,102,241,0.3)', borderRadius: 6, maxBarThickness: 36 },
-        { label: 'Actual', data: dataActual, backgroundColor: 'rgba(167,139,250,0.9)', borderRadius: 6, maxBarThickness: 36 }
+        { label: 'Limit', data: dataLimit, backgroundColor: tcB.isLight ? 'rgba(99,102,241,0.38)' : 'rgba(99,102,241,0.35)', borderRadius: 6, maxBarThickness: 36 },
+        { label: 'Actual', data: dataActual, backgroundColor: tcB.isLight ? '#4f46e5' : 'rgba(167,139,250,0.92)', borderRadius: 6, maxBarThickness: 36 }
       ]
     },
     options: {
@@ -2423,15 +2462,15 @@ function renderCashflow(){
           labels: {
             boxWidth: 10,
             padding: 12,
-            color: 'rgba(232, 234, 246, 0.8)',
+            color: tcB.legend,
             font: { size: 11, family: 'Inter, sans-serif' }
           }
         },
         tooltip: {
-          backgroundColor: 'rgba(13, 17, 40, 0.95)',
-          titleColor: '#00d4b4',
-          bodyColor: '#e8eaf6',
-          borderColor: 'rgba(255, 255, 255, 0.1)',
+          backgroundColor: tcB.tipBg,
+          titleColor: tcB.tipTitle,
+          bodyColor: tcB.tipBody,
+          borderColor: tcB.tipBorder,
           borderWidth: 1,
           padding: 8,
           cornerRadius: 8,
@@ -2445,12 +2484,12 @@ function renderCashflow(){
       scales: {
         x: {
           grid: { display: false },
-          ticks: { color: 'rgba(232, 234, 246, 0.6)', font: { size: 11 } }
+          ticks: { color: tcB.tick, font: { size: 11 } }
         },
         y: {
-          grid: { color: 'rgba(255, 255, 255, 0.04)' },
+          grid: { color: tcB.grid },
           ticks: {
-            color: 'rgba(232, 234, 246, 0.6)',
+            color: tcB.tick,
             font: { size: 10 },
             callback: v => '₹' + Number(v).toLocaleString('en-IN')
           }
@@ -5632,6 +5671,10 @@ function onKpiRangeChange(e) {
   /* Apply immediately to both html and body */
   document.documentElement.setAttribute('data-theme', newTheme);
   document.body.setAttribute('data-theme', newTheme);
+  document.documentElement.classList.toggle('dark', newTheme === 'dark');
+  document.documentElement.classList.toggle('dark-theme', newTheme === 'dark');
+  document.body.classList.toggle('dark', newTheme === 'dark');
+  document.body.classList.toggle('dark-theme', newTheme === 'dark');
   try { window.AndroidBridge?.setSystemBarTheme?.(newTheme === 'dark'); } catch (e) {}
 
   /* Keep BOTH settings objects & localStorage theme keys in sync */
@@ -5660,8 +5703,14 @@ function onKpiRangeChange(e) {
   if (typeof renderCashflow === 'function') renderCashflow();
   if (typeof renderDoughnut === 'function') renderDoughnut();
   if (typeof renderBudgetChart === 'function') renderBudgetChart();
+  if (typeof renderMonthlyBarChart === 'function') renderMonthlyBarChart();
+  if (window.LM_DashboardUpgrade && typeof window.LM_DashboardUpgrade.render === 'function') {
+    window.LM_DashboardUpgrade.render();
+  }
   if (window._currentActivePage === 'settings' && typeof window.LM_renderSettingsPage === 'function') {
     window.LM_renderSettingsPage(window._lmSettingsView || 'main');
+  } else if (window._currentActivePage === 'more' && typeof window.LM_renderMorePage === 'function') {
+    window.LM_renderMorePage();
   }
 }
 
@@ -8119,11 +8168,11 @@ if (_bottomNavEl) {
 
     const page = btn.id.replace('bnav-', '');
 
-    // The "More" button opens Android More Quick Sheet (with Settings, Reports, Dark Mode, Drawer)
+    // Option 1: "More" opens dedicated full-screen categorized Android More Hub (#page-more)
     if (page === 'more') {
-      try { window.LM_Haptic?.selection?.(); } catch (_) {}
-      if (typeof window.LM_openMoreBottomSheet === 'function') window.LM_openMoreBottomSheet();
-      else toggleSidebar();
+      document.querySelectorAll('.bnav-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      showPage('more');
       return;
     }
 

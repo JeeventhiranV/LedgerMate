@@ -188,10 +188,18 @@ async function showMonthlySummary(selectedMonth = null, selectedYear = null, com
       if (existing) { try { existing.destroy(); } catch(e){} }
     }
 
+    const tcSum = window.LM_getChartThemeColors ? window.LM_getChartThemeColors() : { tick: '#475569', legend: '#1e293b', grid: 'rgba(15,23,42,0.08)' };
     new Chart(ctx, {
       type: 'bar',
       data: { labels: dataA.days, datasets },
-      options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
+      options: {
+        responsive: true,
+        plugins: { legend: { position: 'bottom', labels: { color: tcSum.legend } } },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: tcSum.tick } },
+          y: { beginAtZero: true, grid: { color: tcSum.grid }, ticks: { color: tcSum.tick } }
+        }
+      }
     });
   }, 200);
 

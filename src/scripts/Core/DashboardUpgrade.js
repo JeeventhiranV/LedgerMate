@@ -107,16 +107,21 @@
 
       if (tab === 'cashflow') {
         try {
-          if (typeof cashflowChart !== 'undefined' && cashflowChart && cashflowChart.resize) cashflowChart.resize();
-          else if (typeof renderCashflow === 'function') renderCashflow();
+          if (typeof renderCashflow === 'function') renderCashflow();
+          if (typeof cashflowChart !== 'undefined' && cashflowChart && cashflowChart.resize) {
+            requestAnimationFrame(function () { try { cashflowChart.resize(); } catch (_) {} });
+          }
         } catch (_) {}
       } else if (tab === 'ring') {
         try {
-          if (typeof doughnutChart !== 'undefined' && doughnutChart && doughnutChart.resize) doughnutChart.resize();
-          else if (typeof renderDoughnut === 'function') renderDoughnut();
+          if (typeof renderDoughnut === 'function') renderDoughnut();
+          if (typeof doughnutChart !== 'undefined' && doughnutChart && doughnutChart.resize) {
+            requestAnimationFrame(function () { try { doughnutChart.resize(); } catch (_) {} });
+          }
         } catch (_) {}
       } else if (tab === 'trend') {
-        this.renderHomeTrendChart();
+        var self = this;
+        requestAnimationFrame(function () { self.renderHomeTrendChart(); });
       }
     },
 
@@ -244,7 +249,7 @@
 
       var safeDailyStr = '';
       var dueText = 'No urgent dues';
-      var dueColor = 'var(--emerald)';
+      var dueColor = '#86efac';
 
       try {
         if (window.LM_InterlinkEngine && typeof window.LM_InterlinkEngine.getUpcomingObligations === 'function') {
@@ -259,7 +264,7 @@
           var count = (week && Array.isArray(week.obligations)) ? week.obligations.length : 0;
           if (count > 0) {
             dueText = count + (count === 1 ? ' bill due this week' : ' bills due this week');
-            dueColor = week.obligations[0].isOverdue ? 'var(--rose)' : 'var(--gold)';
+            dueColor = week.obligations[0].isOverdue ? '#fca5a5' : '#fde047';
           }
         }
       } catch (_) {}

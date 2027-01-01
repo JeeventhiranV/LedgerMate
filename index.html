@@ -635,9 +635,9 @@
         <!-- Hidden button fallback for legacy selectors -->
         <button id="cloudSyncBtn" style="display:none;" aria-hidden="true"></button>
 
-        <!-- 👤 User profile -> Full Settings Page (far right) -->
+        <!-- 👤 User profile -> Focused Profile Page (far right) -->
         <div style="position:relative;">
-          <div class="topbar-user-chip" id="topbarUserChipWrap" onclick="showPage('settings')" title="Account &amp; Settings">
+          <div class="topbar-user-chip" id="topbarUserChipWrap" onclick="showPage('profile')" title="My Profile">
             <div class="topbar-user-avatar" id="topbarUserChip">A</div>
           </div>
           <div class="topbar-user-menu" id="userDropdownMenu">
@@ -649,11 +649,14 @@
               </div>
             </div>
             <div class="topbar-user-menu-divider"></div>
-            <button class="topbar-user-menu-item" onclick="window.LM_Admin?.show('approvals'); document.getElementById('userDropdownMenu').classList.remove('open')">
-              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="settings" data-size="13"></span><span>Admin Command Center</span>
+            <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); showPage('profile')">
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="user" data-size="13"></span><span>My Profile &amp; Account</span>
             </button>
-            <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); openAppLockSettingsModal()">
-              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="shield-check" data-size="13"></span><span>App Security (Optional PIN &amp; Biometrics)</span>
+            <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); showPage('settings')">
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="settings" data-size="13"></span><span>App Settings</span>
+            </button>
+            <button class="topbar-user-menu-item" onclick="window.LM_Admin?.show('approvals'); document.getElementById('userDropdownMenu').classList.remove('open')">
+              <span class="lm-ico-badge lm-ico-sm" data-lm-icon="award" data-size="13"></span><span>Admin Command Center</span>
             </button>
             <button class="topbar-user-menu-item" onclick="document.getElementById('userDropdownMenu').classList.remove('open'); window.LM_togglePrivacyMode()">
               <span class="lm-ico-badge lm-ico-sm" data-lm-icon="eye" data-size="13"></span><span>Balance Privacy Mode</span>
@@ -700,9 +703,6 @@
 
       <!-- ─── DASHBOARD PAGE (FLAGSHIP 7-CARD ANDROID HOME + CHARTS HUB) ─────── -->
       <div id="page-dashboard" class="active-page lm-home-redesign">
-
-        <!-- First-Time Empty Workspace Guide (auto-hidden once populated) -->
-        <div id="dashOnboardingWrap" class="fade-up fade-up-1" style="display:none; margin-bottom:14px;"></div>
 
         <div class="lm-home-layout">
           <!-- ROYAL NAVY CURVED HERO ZONE -->
@@ -814,7 +814,7 @@
             <section class="lm-home-quick-box lm-area-qa" aria-label="Quick Actions">
               <div class="lm-home-sec-head" style="margin-bottom:10px;">
                 <h2 class="lm-home-sec-title">Quick Actions</h2>
-                <button type="button" class="lm-home-text-btn" onclick="showPage('modules')">See All ›</button>
+                <button type="button" class="lm-home-text-btn" onclick="showPage('more')">See All ›</button>
               </div>
               <div class="lm-home-qa-row">
                 <button type="button" class="lm-qa-item lm-qa-add" onclick="openAddTransactionModal({type:'out'})">
@@ -829,12 +829,15 @@
                   <span class="lm-qa-circle-ref" data-lm-icon="trending-up" data-size="20"></span>
                   <span class="lm-qa-lbl">Investments</span>
                 </button>
-                <button type="button" class="lm-qa-item lm-qa-mor" onclick="window.LM_openMoreBottomSheet ? window.LM_openMoreBottomSheet() : showPage('modules')">
+                <button type="button" class="lm-qa-item lm-qa-mor" onclick="showPage('more')">
                   <span class="lm-qa-circle-ref" data-lm-icon="layout-grid" data-size="20"></span>
                   <span class="lm-qa-lbl">More</span>
                 </button>
               </div>
             </section>
+
+            <!-- First-Time Workspace Guide (inside curved white sheet so hero band connects seamlessly to topbar) -->
+            <div id="dashOnboardingWrap" class="fade-up fade-up-1" style="display:none; margin:0;"></div>
 
             <!-- NATIVE ANDROID SEARCH BAR STRIP -->
             <div id="lmHomeMobileSearchStrip" class="lm-home-search-strip" role="button" tabindex="0" aria-label="Search transactions, stocks, cards and tools" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : openSearch?.()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
@@ -1350,13 +1353,46 @@
         <div id="settingsPageContent"></div>
       </div>
 
+      <!-- ─── NATIVE ANDROID MORE HUB PAGE ────────────── -->
+      <div id="page-more" style="display:none;">
+        <div id="moreHubContent"></div>
+      </div>
+
+      <!-- ─── NATIVE ANDROID PROFILE PAGE ─────────────── -->
+      <div id="page-profile" style="display:none;">
+        <div id="profilePageContent"></div>
+      </div>
+
     </div><!-- /pageContent -->
   </main>
 </div>
 
-<!-- ─── FAB ─────────────────────────────────────────── -->
+<!-- ─── EXPANDABLE SPEED-DIAL FAB (+) ──────────────── -->
+<div id="lmFabScrim" class="lm-fab-scrim" aria-hidden="true"></div>
+<div id="lmFabMenu" class="lm-fab-menu" role="menu" aria-label="Quick create actions" aria-hidden="true">
+  <button type="button" class="lm-fab-action" data-fab-action="transaction" role="menuitem">
+    <span class="lm-fab-action-label">Add Transaction</span>
+    <span class="lm-fab-action-ico is-tx" data-lm-icon="plus" data-size="18"></span>
+  </button>
+  <button type="button" class="lm-fab-action" data-fab-action="loan" role="menuitem">
+    <span class="lm-fab-action-label">Add Loan</span>
+    <span class="lm-fab-action-ico is-loan" data-lm-icon="loans" data-size="18"></span>
+  </button>
+  <button type="button" class="lm-fab-action" data-fab-action="trip" role="menuitem">
+    <span class="lm-fab-action-label">Add Trip</span>
+    <span class="lm-fab-action-ico is-trip" data-lm-icon="plane" data-size="18"></span>
+  </button>
+  <button type="button" class="lm-fab-action" data-fab-action="investment" role="menuitem">
+    <span class="lm-fab-action-label">Add Investment</span>
+    <span class="lm-fab-action-ico is-inv" data-lm-icon="trending-up" data-size="18"></span>
+  </button>
+  <button type="button" class="lm-fab-action" data-fab-action="reminder" role="menuitem">
+    <span class="lm-fab-action-label">Add Reminder</span>
+    <span class="lm-fab-action-ico is-rem" data-lm-icon="bell" data-size="18"></span>
+  </button>
+</div>
 <button id="voiceTxBtn" title="Add Transaction via Voice" aria-label="Add Transaction via Voice"><span data-lm-icon="mic" data-size="19"></span></button>
-<button id="fabAddTx" title="Add Transaction" aria-label="Add Transaction"><span data-lm-icon="plus" data-size="24"></span></button>
+<button id="fabAddTx" title="Quick Create (+)" aria-label="Quick Create Menu" aria-expanded="false" aria-haspopup="menu"><span data-lm-icon="plus" data-size="24"></span></button>
 
 <!-- ─── BOTTOM NAV (5 Balanced Thumb-Friendly Slots) ── -->
 <nav id="bottomNav" aria-label="Mobile Primary Navigation">
@@ -1641,27 +1677,25 @@ function updateFabVisibility(page) {
   const openAddLoanModalBtn = document.getElementById('openAddLoanModalBtn');
   const wealthLoansFAB = document.getElementById('wealthLoansFAB');
 
-  // Handle main FABs
-  if (fabAddTx && voiceTxBtn) {
-    if (page === 'transactions' || page === 'dashboard') {
-      fabAddTx.style.display = 'flex';
-      voiceTxBtn.style.display = 'flex';
-    } else {
-      fabAddTx.style.display = 'none';
-      voiceTxBtn.style.display = 'none';
-    }
+  try { window.LM_FabSpeedDial?.close?.(); } catch (_) {}
+
+  const hiddenFabPages = { settings: 1, profile: 1, 'media-compressor': 1, 'views-browser': 1 };
+  const showMainFab = !hiddenFabPages[page];
+
+  if (fabAddTx) {
+    fabAddTx.style.display = showMainFab ? 'flex' : 'none';
+  }
+  if (voiceTxBtn) {
+    voiceTxBtn.style.display = (page === 'transactions' || page === 'dashboard') ? 'flex' : 'none';
   }
 
-  // Handle loans FAB (may not exist yet – that's fine)
+  // Handle legacy loans FAB if mounted
   if (openAddLoanModalBtn) {
-    openAddLoanModalBtn.style.display = (page === 'loans' ) ? 'flex' : 'none';
+    openAddLoanModalBtn.style.display = (page === 'loans') ? 'flex' : 'none';
   }
-    if (wealthLoansFAB) {
-      wealthLoansFAB.style.display = (page === 'loans' ) ? 'flex' : 'none';
-    }
-  /*if (page === 'loans') {
-  showLoansModal();
-  }*/
+  if (wealthLoansFAB) {
+    wealthLoansFAB.style.display = (page === 'loans') ? 'flex' : 'none';
+  }
 }
 /* ─────────────────────────────────────────────
    PAGE NAVIGATION
@@ -1675,13 +1709,14 @@ function showPage(page, skipHistory) {
   // 1. Show / hide pages with strict class & style enforcement
   window._currentActivePage = page;
   if (document.body) document.body.dataset.page = page;
+  try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); }
   if (!skipHistory) {
     if (_lmRouteStack[_lmRouteStack.length - 1] !== page) {
       _lmRouteStack.push(page);
       if (_lmRouteStack.length > 20) _lmRouteStack.shift();
     }
   }
-  const _tabSet = { dashboard: 1, transactions: 1, modules: 1, loans: 1, analytics: 1, investments: 1, settings: 1 };
+  const _tabSet = { dashboard: 1, transactions: 1, modules: 1, loans: 1, more: 1, analytics: 1, investments: 1 };
   const _enterCls = _tabSet[page] ? 'lm-page-enter-tab' : 'lm-page-enter-drill';
   document.querySelectorAll('[id^="page-"]').forEach(p => {
     p.classList.remove('active-page', 'lm-page-enter-tab', 'lm-page-enter-drill');
@@ -1702,6 +1737,8 @@ function showPage(page, skipHistory) {
     transactions: 'Transactions',
     modules: 'Modules',
     loans: 'Loans & EMIs',
+    more: 'More',
+    profile: 'My Profile',
     trips: 'Trips & Splits',
     'credit-cards': 'Credit Cards',
     budgets: 'Budgets',
@@ -1732,13 +1769,14 @@ function showPage(page, skipHistory) {
     settings: 'Settings',
     reminders: 'Reminders'
   };
-  const _topLevelTabs = { dashboard: true, transactions: true, modules: true, loans: true, analytics: true, investments: true, settings: true };
+  const _topLevelTabs = { dashboard: true, transactions: true, modules: true, loans: true, more: true };
   let _defaultSub = '';
   if (page === 'dashboard') {
     const greetEl = document.getElementById('greeting');
     _defaultSub = (greetEl && greetEl.textContent) ? greetEl.textContent.trim() : '';
   }
   window.LM_setMobileTopbarContext?.({
+    expectedPage: page,
     title: _mobileTitles[page] || String(page || 'Home').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
     sub: _defaultSub,
     subpage: !_topLevelTabs[page]
@@ -1755,13 +1793,16 @@ function showPage(page, skipHistory) {
   }
 
   // 3. Bottom nav active (Unified mobile navigation)
-  const mainPages = ['dashboard', 'transactions', 'modules', 'loans'];
+  const mainPages = ['dashboard', 'transactions', 'modules', 'loans', 'more'];
+  const moreGroupPages = { profile: 1, settings: 1, alerts: 1, reminders: 1 };
   document.querySelectorAll('.bnav-item').forEach(i => i.classList.remove('active'));
   if (mainPages.includes(page)) {
     const bnav = document.getElementById('bnav-' + page);
     if (bnav) bnav.classList.add('active');
+  } else if (moreGroupPages[page]) {
+    const moreBnav = document.getElementById('bnav-more');
+    if (moreBnav) moreBnav.classList.add('active');
   } else {
-    // Sub-page or deep module active: highlight Modules hub
     const modBnav = document.getElementById('bnav-modules');
     if (modBnav) modBnav.classList.add('active');
   }
@@ -1773,6 +1814,12 @@ function showPage(page, skipHistory) {
 
   // 5. Page‑specific rendering – wrapped in try/catch so it never breaks the bottom nav
   try {
+    if (page === 'more') {
+      try { window.LM_renderMorePage?.(); } catch (e) {}
+    }
+    if (page === 'profile') {
+      try { window.LM_renderProfilePage?.('view'); } catch (e) {}
+    }
     if (page === 'dashboard') {
       try {
         if (typeof window.LM_renderAllNow === 'function') {
@@ -2013,21 +2060,29 @@ function renderMonthlyBarChart() {
     monthlyChart.destroy();
     monthlyChart = null;
   }
+  const tc = (typeof window.LM_getChartThemeColors === 'function')
+    ? window.LM_getChartThemeColors()
+    : (document.documentElement.getAttribute('data-theme') === 'light'
+      ? { tick: '#475569', legend: '#1e293b', grid: 'rgba(15,23,42,0.08)', tipBg: 'rgba(15,23,42,0.95)', tipTitle: '#38bdf8', tipBody: '#f8fafc', tipBorder: 'rgba(15,23,42,0.18)' }
+      : { tick: '#cbd5e1', legend: '#e2e8f0', grid: 'rgba(255,255,255,0.07)', tipBg: 'rgba(15,23,42,0.96)', tipTitle: '#38bdf8', tipBody: '#f8fafc', tipBorder: 'rgba(148,163,184,0.22)' });
   monthlyChart = new Chart(ctx, {
     type:'bar',
     data: {
       labels: months.map(m=>m.slice(5)+'/'+m.slice(2,4)),
       datasets: [
-        { label:'Income', data:incomeData, backgroundColor:'rgba(52,211,153,0.7)', borderRadius:5 },
-        { label:'Expense', data:expenseData, backgroundColor:'rgba(251,113,133,0.7)', borderRadius:5 }
+        { label:'Income', data:incomeData, backgroundColor:'rgba(16,185,129,0.82)', borderRadius:6 },
+        { label:'Expense', data:expenseData, backgroundColor:'rgba(244,63,94,0.82)', borderRadius:6 }
       ]
     },
     options: {
       responsive:true, maintainAspectRatio:true,
-      plugins:{ legend:{ labels:{ boxWidth:10, font:{size:11} } } },
+      plugins:{
+        legend:{ labels:{ boxWidth:10, color: tc.legend, font:{size:11, weight:'600'} } },
+        tooltip:{ backgroundColor: tc.tipBg, titleColor: tc.tipTitle, bodyColor: tc.tipBody, borderColor: tc.tipBorder, borderWidth:1, cornerRadius:8 }
+      },
       scales: {
-        x:{ grid:{ display:false }, ticks:{ font:{size:11} } },
-        y:{ grid:{ color:'rgba(255,255,255,0.04)' }, ticks:{ font:{size:10}, callback:v=>'₹'+v } }
+        x:{ grid:{ display:false }, ticks:{ color: tc.tick, font:{size:11} } },
+        y:{ grid:{ color: tc.grid }, ticks:{ color: tc.tick, font:{size:10}, callback:v=>'₹'+v } }
       }
     }
   });
@@ -2516,6 +2571,7 @@ function setGreeting() {
 
   window.LM_setMobileTopbarContext = function (opts) {
     if (!opts) return;
+    if (opts.expectedPage && opts.expectedPage !== window._currentActivePage) return;
     const titleEl = document.getElementById('lmMobileTopTitle');
     const subEl = document.getElementById('lmMobileTopSub');
     if (titleEl && typeof opts.title === 'string') titleEl.textContent = opts.title;
@@ -2524,10 +2580,34 @@ function setGreeting() {
       document.body.classList.toggle('lm-subpage-active', opts.subpage);
       document.body.classList.toggle('lm-home-active', !opts.subpage && window._currentActivePage === 'dashboard');
     }
+    const tb = document.getElementById('topbar');
+    if (tb) {
+      tb.querySelectorAll('.srch-trigger-btn, #notifBell, #topbarUserChipWrap').forEach(el => {
+        if (el.style && el.style.display === 'none') el.style.display = '';
+        el.removeAttribute('hidden');
+      });
+      if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
+        try { window.LM_Icons.hydrate(tb); } catch (_) {}
+      }
+      requestAnimationFrame(() => {
+        tb.querySelectorAll('[data-lm-icon]').forEach(slot => {
+          if (!slot.querySelector('svg') && window.LM_Icons?.hydrate) {
+            try { window.LM_Icons.hydrate(slot); } catch (_) {}
+          }
+        });
+      });
+    }
   };
 
   window.LM_handleMobileTopBack = function () {
-    try { window.LM_Haptic?.selection?.(); } catch (_) {}
+    if (window.LM_FabSpeedDial?.isOpen?.()) {
+      window.LM_FabSpeedDial.close();
+      return 'handled';
+    }
+    if (window._currentActivePage === 'profile' && window._lmProfileView && window._lmProfileView !== 'view') {
+      window.LM_renderProfilePage?.('view');
+      return 'handled';
+    }
     if (window._currentActivePage === 'settings' && window._lmSettingsView && window._lmSettingsView !== 'main') {
       window.LM_renderSettingsPage?.('main');
       return 'handled';
@@ -2544,6 +2624,10 @@ function setGreeting() {
   /* ── Native Android Hardware Back Stack Handler ─────────────────── */
   window.LM_handleAndroidBack = function () {
     try {
+      if (window.LM_FabSpeedDial?.isOpen?.()) {
+        window.LM_FabSpeedDial.close();
+        return 'handled';
+      }
       if (window.LM_EnterpriseUI && typeof window.LM_EnterpriseUI.hasActiveSheet === 'function' && window.LM_EnterpriseUI.hasActiveSheet()) {
         window.LM_EnterpriseUI.closeBottomSheet();
         return 'handled';
@@ -2568,14 +2652,18 @@ function setGreeting() {
         window.closeSidebar();
         return 'handled';
       }
-      const openModal = document.querySelector('.modal-overlay.show, .stock-modal-backdrop.open, #bizInvoiceModal, #bankProfileModal.show, #notifDrawer.open, .notif-drawer.open') ||
+      const openModal = document.querySelector('.modal-overlay.show, .inv-modal-overlay.show, #tp_tripModalOverlay, .stock-modal-backdrop.open, #bizInvoiceModal, #bankProfileModal.show, #notifDrawer.open, .notif-drawer.open') ||
         Array.from(document.querySelectorAll('.modal-overlay')).find(m => m.style && m.style.display === 'flex');
       if (openModal) {
         if (openModal.id === 'bankProfileModal' && window.LM_ProfileModal?.close) {
           window.LM_ProfileModal.close();
           return 'handled';
         }
-        if (openModal.id === 'bizInvoiceModal') {
+        if (openModal.id === 'invFormModal' && window.LM_InvestmentsUI?.closeModal) {
+          window.LM_InvestmentsUI.closeModal();
+          return 'handled';
+        }
+        if (openModal.id === 'tp_tripModalOverlay' || openModal.id === 'bizInvoiceModal') {
           openModal.remove();
           return 'handled';
         }
@@ -2583,6 +2671,10 @@ function setGreeting() {
         if (closeBtn) { closeBtn.click(); return 'handled'; }
         openModal.classList.remove('show', 'open');
         if (openModal.style && openModal.style.display === 'flex') openModal.style.display = 'none';
+        return 'handled';
+      }
+      if (window._currentActivePage === 'profile' && window._lmProfileView && window._lmProfileView !== 'view') {
+        window.LM_renderProfilePage?.('view');
         return 'handled';
       }
       if (window._currentActivePage === 'settings' && window._lmSettingsView && window._lmSettingsView !== 'main') {

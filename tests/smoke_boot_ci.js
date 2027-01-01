@@ -312,17 +312,76 @@ function connectWs(wsUrl) {
         var menuColor = menuSvg ? getComputedStyle(menuSvg).color : '';
         var qa = document.querySelector('.lm-qa-add .lm-qa-circle-ref');
         var qaBg = qa ? getComputedStyle(qa).backgroundColor : '';
+
+        // Dashboard hero position (ensure no huge blank top gap above navy band)
+        var tbRect = topbar ? topbar.getBoundingClientRect() : { bottom: 0 };
+        var navyBand = document.querySelector('.lm-home-navy-band');
+        var heroGap = navyBand ? Math.round(navyBand.getBoundingClientRect().top - tbRect.bottom) : 0;
+
+        // Round-trip navigation + More + Separated Profile + Settings + Topbar Icon Persistence
+        if (window.showPage) window.showPage('trips');
+        await new Promise(function(r){ setTimeout(r, 40); });
+        if (window.showPage) window.showPage('more');
+        if (window.LM_renderMorePage) await window.LM_renderMorePage();
+        await new Promise(function(r){ setTimeout(r, 40); });
+        var moreHost = document.getElementById('moreHubContent');
+        var moreCards = moreHost ? moreHost.querySelectorAll('.lm-more-card-item').length : 0;
+        var moreSvgs = moreHost ? moreHost.querySelectorAll('.lm-more-item-ico svg').length : 0;
+        var moreOverflow = document.documentElement.scrollWidth - window.innerWidth;
+
+        if (window.showPage) window.showPage('profile');
+        if (window.LM_renderProfilePage) await window.LM_renderProfilePage('view');
+        await new Promise(function(r){ setTimeout(r, 40); });
+        var hasProfViewLogout = !!document.getElementById('lmProfLogoutBtn');
+        var profHasDarkToggle = !!(document.getElementById('profilePageContent')?.textContent || '').includes('Dark Mode');
+        if (window.LM_renderProfilePage) await window.LM_renderProfilePage('edit');
+        await new Promise(function(r){ setTimeout(r, 40); });
+        var hasProfForm = !!document.getElementById('lmProfEditForm');
+
         if (window.showPage) window.showPage('settings');
         if (window.LM_renderSettingsPage) await window.LM_renderSettingsPage('main');
         await new Promise(function(r){ setTimeout(r, 80); });
         var setHost = document.getElementById('settingsPageContent');
         var setSvgs = setHost ? setHost.querySelectorAll('.lm-settings-row-ico svg').length : 0;
         var setOverflow = document.documentElement.scrollWidth - window.innerWidth;
-        if (window.LM_renderSettingsPage) await window.LM_renderSettingsPage('profile');
-        var hasProfForm = !!document.getElementById('lmSetProfileForm');
         if (window.LM_renderSettingsPage) await window.LM_renderSettingsPage('backup');
+        await new Promise(function(r){ setTimeout(r, 40); });
         var hasBackupBtn = !!document.getElementById('lmSetCloudNow');
+
+        // Return to Dashboard and verify TopAppBar right icons did NOT vanish
         if (window.showPage) window.showPage('dashboard');
+        await new Promise(function(r){ setTimeout(r, 80); });
+        var srchBox = document.querySelector('#topbar .srch-trigger-btn')?.getBoundingClientRect();
+        var bellBox = document.getElementById('notifBell')?.getBoundingClientRect();
+        var chipBox = document.getElementById('topbarUserChipWrap')?.getBoundingClientRect();
+        var srchSvg = !!document.querySelector('#topbar .srch-trigger-btn svg');
+        var bellSvg = !!document.querySelector('#topbar #notifBell svg');
+        var topbarIconsOk = !!(srchBox && srchBox.width > 10 && bellBox && bellBox.width > 10 && chipBox && chipBox.width > 10 && srchSvg && bellSvg);
+
+        // Expandable 5-action FAB (+) + Android Back dismissal
+        var fabBtn = document.getElementById('fabAddTx');
+        if (fabBtn) fabBtn.click();
+        var fabMenu = document.getElementById('lmFabMenu');
+        var fabOpened = !!(fabMenu && fabMenu.classList.contains('open'));
+        var fabActionCount = fabMenu ? fabMenu.querySelectorAll('.lm-fab-action').length : 0;
+        var fabLabelsOk = fabMenu ? Array.from(fabMenu.querySelectorAll('.lm-fab-action-label')).every(function(el){ return el.textContent.trim().length > 0; }) : false;
+        var fabSvgs = fabMenu ? fabMenu.querySelectorAll('.lm-fab-action-ico svg').length : 0;
+        var backRes = window.LM_handleAndroidBack ? window.LM_handleAndroidBack() : '';
+        var fabClosedOnBack = !!(fabMenu && !fabMenu.classList.contains('open') && backRes === 'handled');
+
+        // Dark Mode Semantic Tokens & Live Theme Switch Check
+        if (window.toggleTheme) window.toggleTheme();
+        await new Promise(function(r){ setTimeout(r, 50); });
+        var darkTheme = document.documentElement.getAttribute('data-theme');
+        var darkRootStyle = getComputedStyle(document.documentElement);
+        var darkTextVar = darkRootStyle.getPropertyValue('--text').trim();
+        var darkInputVar = darkRootStyle.getPropertyValue('--input-bg').trim();
+        var darkChartColors = window.LM_getChartThemeColors ? window.LM_getChartThemeColors() : null;
+        if (window.toggleTheme) window.toggleTheme();
+        await new Promise(function(r){ setTimeout(r, 50); });
+        var restoredTheme = document.documentElement.getAttribute('data-theme');
+        var lightChartColors = window.LM_getChartThemeColors ? window.LM_getChartThemeColors() : null;
+
         if (window.LM_ProfileModal && typeof window.LM_ProfileModal.open === 'function') {
           window.LM_ProfileModal.open();
         }
@@ -332,12 +391,32 @@ function connectWs(wsUrl) {
         if (window.LM_ProfileModal && typeof window.LM_ProfileModal.close === 'function') {
           window.LM_ProfileModal.close();
         }
-        return { overflow: overflow, theme: theme, topbarBg: topbarBg, menuColor: menuColor, qaBg: qaBg, setSvgs: setSvgs, setOverflow: setOverflow, hasProfForm: hasProfForm, hasBackupBtn: hasBackupBtn, hasChip: !!chip, hasBpmAvatar: !!bpmAv, rowSvgs: rowSvgs };
+        return {
+          overflow: overflow, theme: theme, topbarBg: topbarBg, menuColor: menuColor, qaBg: qaBg,
+          heroGap: heroGap, moreCards: moreCards, moreSvgs: moreSvgs, moreOverflow: moreOverflow,
+          hasProfViewLogout: hasProfViewLogout, profHasDarkToggle: profHasDarkToggle, hasProfForm: hasProfForm,
+          setSvgs: setSvgs, setOverflow: setOverflow, hasBackupBtn: hasBackupBtn,
+          topbarIconsOk: topbarIconsOk, fabOpened: fabOpened, fabActionCount: fabActionCount,
+          fabLabelsOk: fabLabelsOk, fabSvgs: fabSvgs, fabClosedOnBack: fabClosedOnBack,
+          darkTheme: darkTheme, darkTextVar: darkTextVar, darkInputVar: darkInputVar,
+          darkChartTick: darkChartColors?.tick || '', restoredTheme: restoredTheme,
+          lightChartTick: lightChartColors?.tick || '',
+          hasChip: !!chip, hasBpmAvatar: !!bpmAv, rowSvgs: rowSvgs
+        };
       })()`
-    }, 5000);
+    }, 8000);
     const uiVal = uiCheck?.result?.result?.value;
-    if (!uiVal || uiVal.overflow > 2 || uiVal.setOverflow > 2 || uiVal.theme !== 'light' || uiVal.menuColor !== 'rgb(255, 255, 255)' || uiVal.qaBg === 'rgb(255, 255, 255)' || uiVal.setSvgs < 8 || !uiVal.hasProfForm || !uiVal.hasBackupBtn || !uiVal.hasChip || !uiVal.hasBpmAvatar || uiVal.rowSvgs < 5) {
-      throw new Error('Mobile layout / Light Mode icons / Full-Page Settings smoke check failed: ' + JSON.stringify(uiVal));
+    if (!uiVal || uiVal.overflow > 2 || uiVal.moreOverflow > 2 || uiVal.setOverflow > 2 ||
+        uiVal.theme !== 'light' || uiVal.menuColor !== 'rgb(255, 255, 255)' ||
+        uiVal.qaBg === 'rgb(255, 255, 255)' || uiVal.heroGap > 32 ||
+        uiVal.moreCards < 18 || uiVal.moreSvgs < 18 ||
+        !uiVal.hasProfViewLogout || uiVal.profHasDarkToggle || !uiVal.hasProfForm ||
+        uiVal.setSvgs < 8 || !uiVal.hasBackupBtn || !uiVal.topbarIconsOk ||
+        !uiVal.fabOpened || uiVal.fabActionCount !== 5 || !uiVal.fabLabelsOk || uiVal.fabSvgs < 5 || !uiVal.fabClosedOnBack ||
+        uiVal.darkTheme !== 'dark' || uiVal.darkTextVar === '#0f172a' || uiVal.darkInputVar === '#ffffff' ||
+        uiVal.restoredTheme !== 'light' || uiVal.darkChartTick === uiVal.lightChartTick ||
+        !uiVal.hasChip || !uiVal.hasBpmAvatar || uiVal.rowSvgs < 5) {
+      throw new Error('Mobile layout / Dark+Light tokens / TopBar / Profile+Settings+More / 5-Action FAB smoke check failed: ' + JSON.stringify(uiVal));
     }
 
     if (exceptions.length > 0) {
@@ -345,8 +424,92 @@ function connectWs(wsUrl) {
     }
     console.log('✅ Smoke 2 & 3 Passed (Authenticated dashboard, SW activated, mobile UI & Profile icons, 0 exceptions):', JSON.stringify({ ...authBoot, swStates, uiVal }));
 
-    // 4. Interactive Headless E2E Flows (CA Tax Pack, CAS Importer, Masked LM_Dialog, Study 3D Flashcards)
+    // 3b. Verify All 5 Expandable FAB Actions + Dashboard Chart Tabs + 360px/1280px Responsive Check
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 780, deviceScaleFactor: 2, mobile: true }, 3000);
+    const smallMobCheck = await cdp('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async function(){
+        var r = {};
+        if (window.showPage) window.showPage('dashboard');
+        await new Promise(function(res){ setTimeout(res, 60); });
+        r.overflow360 = document.documentElement.scrollWidth - window.innerWidth;
+
+        // Dashboard charts switch & verify non-zero canvas sizing
+        if (window.LM_DashboardUpgrade && window.LM_DashboardUpgrade.switchDashChartTab) {
+          window.LM_DashboardUpgrade.switchDashChartTab('ring');
+          await new Promise(function(res){ setTimeout(res, 120); });
+          var dCanvas = document.getElementById('categoryDoughnut');
+          r.spendW = dCanvas ? Math.round(dCanvas.getBoundingClientRect().width) : 0;
+          window.LM_DashboardUpgrade.switchDashChartTab('trend');
+          await new Promise(function(res){ setTimeout(res, 120); });
+          var tCanvas = document.getElementById('dashMonthlyTrendChart');
+          r.trendW = tCanvas ? Math.round(tCanvas.getBoundingClientRect().width) : 0;
+          window.LM_DashboardUpgrade.switchDashChartTab('cashflow');
+        }
+
+        // 1) Transaction FAB action
+        window.LM_FabSpeedDial.execute('transaction');
+        await new Promise(function(res){ setTimeout(res, 50); });
+        var txOv = document.getElementById('addTxOverlay');
+        r.actTx = !!(txOv && getComputedStyle(txOv).display !== 'none');
+        if (typeof window.closeAddTransactionModal === 'function') window.closeAddTransactionModal();
+        else if (txOv) txOv.classList.remove('show');
+
+        // 2) Loan FAB action -> sheet opens + opens Add Loan modal
+        window.LM_FabSpeedDial.execute('loan');
+        await new Promise(function(res){ setTimeout(res, 50); });
+        var loanSheet = document.querySelector('.lm-m3-sheet .lm-action-sheet-item');
+        r.actLoanSheet = !!loanSheet;
+        if (loanSheet) loanSheet.click();
+        await new Promise(function(res){ setTimeout(res, 90); });
+        var loanOv = document.getElementById('addLoanModalOverlay');
+        r.actLoanModal = !!loanOv;
+        if (typeof window.closeAddLoanModal === 'function') window.closeAddLoanModal();
+        else if (loanOv) loanOv.remove();
+
+        // 3) Trip FAB action
+        window.LM_FabSpeedDial.execute('trip');
+        await new Promise(function(res){ setTimeout(res, 60); });
+        var tripOv = document.getElementById('tp_tripModalOverlay');
+        r.actTrip = !!tripOv;
+        if (tripOv) tripOv.remove();
+
+        // 4) Investment FAB action
+        window.LM_FabSpeedDial.execute('investment');
+        await new Promise(function(res){ setTimeout(res, 60); });
+        var invOv = document.getElementById('invFormModal');
+        r.actInv = !!invOv;
+        if (window.LM_InvestmentsUI?.closeModal) window.LM_InvestmentsUI.closeModal();
+        else if (invOv) invOv.remove();
+
+        // 5) Reminder FAB action (async IndexedDB read)
+        window.LM_FabSpeedDial.execute('reminder');
+        await new Promise(function(res){ setTimeout(res, 160); });
+        var remForm = document.getElementById('addReminderForm');
+        r.actRem = !!remForm;
+        document.querySelectorAll('.modal-overlay.show').forEach(function(m){ m.remove(); });
+        return r;
+      })()`
+    }, 8000);
+    const actVal = smallMobCheck?.result?.result?.value;
+    if (!actVal || actVal.overflow360 > 2 || actVal.spendW < 80 || actVal.trendW < 80 ||
+        !actVal.actTx || !actVal.actLoanSheet || !actVal.actLoanModal || !actVal.actTrip || !actVal.actInv || !actVal.actRem) {
+      throw new Error('5-Action FAB / Chart tab sizing / 360px layout verification failed: ' + JSON.stringify(actVal));
+    }
+
+    // 4. Interactive Headless E2E Flows (Desktop 1280x800 + CA Tax Pack, CAS Importer, Masked LM_Dialog, Study 3D Flashcards)
     await cdp('Emulation.clearDeviceMetricsOverride', {}, 3000);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, 3000);
+    const desktopCheck = await cdp('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(function(){ return { overflow1280: document.documentElement.scrollWidth - window.innerWidth }; })()`
+    }, 3000);
+    if ((desktopCheck?.result?.result?.value?.overflow1280 ?? 99) > 2) {
+      throw new Error('Desktop 1280x800 horizontal overflow detected: ' + JSON.stringify(desktopCheck?.result?.result?.value));
+    }
+    await cdp('Emulation.clearDeviceMetricsOverride', {}, 3000);
+    console.log('✅ Smoke 3b Passed (All 5 FAB actions, Spend/Trend chart dimensions, 360px & 1280px 0 overflow):', JSON.stringify(actVal));
     const e2eFinance = await cdp('Runtime.evaluate', {
       awaitPromise: true,
       returnByValue: true,

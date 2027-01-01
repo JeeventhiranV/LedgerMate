@@ -3608,21 +3608,22 @@ function renderWealthNetWorth(container) {
         try { window._nwHistoryChartInstance.destroy(); } catch(e){}
         window._nwHistoryChartInstance = null;
       }
+      const tcNW = window.LM_getChartThemeColors ? window.LM_getChartThemeColors() : { tick: '#475569', grid: 'rgba(15,23,42,0.08)' };
       window._nwHistoryChartInstance = new Chart(ctx, {
         type: 'line',
         data: { labels: chartLabels, datasets: [{
           label: 'Net Worth', data: chartData,
-          borderColor: 'rgba(0,212,180,1)', backgroundColor: 'rgba(0,212,180,0.1)',
+          borderColor: tcNW.isLight ? '#0f5ce8' : 'rgba(0,212,180,1)', backgroundColor: tcNW.isLight ? 'rgba(15,92,232,0.10)' : 'rgba(0,212,180,0.1)',
           borderWidth: 2, fill: true, tension: 0.4, pointRadius: 4,
-          pointBackgroundColor: 'rgba(0,212,180,1)'
+          pointBackgroundColor: tcNW.isLight ? '#0f5ce8' : 'rgba(0,212,180,1)'
         }]},
         options: {
           responsive: true, maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { grid:{display:false}, ticks:{font:{size:10}} },
-            y: { grid:{color:'rgba(255,255,255,0.04)'},
-                 ticks:{font:{size:10}, callback: v => '₹'+(v>=100000?(v/100000).toFixed(1)+'L':v>=1000?(v/1000).toFixed(0)+'K':v)}}
+            x: { grid:{display:false}, ticks:{color: tcNW.tick, font:{size:10}} },
+            y: { grid:{color: tcNW.grid},
+                 ticks:{color: tcNW.tick, font:{size:10}, callback: v => '₹'+(v>=100000?(v/100000).toFixed(1)+'L':v>=1000?(v/1000).toFixed(0)+'K':v)}}
           }
         }
       });
