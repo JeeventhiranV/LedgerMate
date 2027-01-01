@@ -424,8 +424,78 @@ function connectWs(wsUrl) {
     }
     console.log('✅ Smoke 2 & 3 Passed (Authenticated dashboard, SW activated, mobile UI & Profile icons, 0 exceptions):', JSON.stringify({ ...authBoot, swStates, uiVal }));
 
-    // 3b. Verify All 5 Expandable FAB Actions + Dashboard Chart Tabs + 360px/1280px Responsive Check
+    // 3b. Verify Real Pointer Taps under Slow Cloud Latency, 5 FAB Actions, Chart Tabs, 360px/768px/1280px
     await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 780, deviceScaleFactor: 2, mobile: true }, 3000);
+    await new Promise(r => setTimeout(r, 80));
+    const tapCoords = (await cdp('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(function(){
+        var origGetProf = window.LM_Auth && window.LM_Auth.getProfileDetails;
+        if (window.LM_Auth) {
+          window.LM_Auth._origGetProfTest = origGetProf;
+          window.LM_Auth.getProfileDetails = function(){
+            return new Promise(function(res){
+              setTimeout(function(){ res({ displayName: 'CI User', email: 'ci@ledgermate.app' }); }, 3500);
+            });
+          };
+        }
+        function coords(sel){
+          var el = document.querySelector(sel);
+          if (!el) return null;
+          var rc = el.getBoundingClientRect();
+          var cx = rc.left + rc.width / 2, cy = rc.top + rc.height / 2;
+          var hit = document.elementFromPoint(cx, cy);
+          var svg = el.querySelector('svg');
+          return {
+            x: cx, y: cy, w: Math.round(rc.width), h: Math.round(rc.height),
+            svgW: svg ? Math.round(svg.getBoundingClientRect().width) : 0,
+            hitOk: !!(hit && (hit === el || el.contains(hit)))
+          };
+        }
+        return {
+          menu: coords('#menuBtn'),
+          srch: coords('#topbar .srch-trigger-btn'),
+          bell: coords('#notifBell'),
+          prof: coords('#topbarUserChipWrap'),
+          more: coords('#bnav-more'),
+          fab: coords('#fabAddTx')
+        };
+      })()`
+    }, 3000))?.result?.result?.value;
+    if (!tapCoords || !tapCoords.menu?.hitOk || tapCoords.menu.svgW < 14 ||
+        !tapCoords.srch?.hitOk || tapCoords.srch.svgW < 14 ||
+        !tapCoords.bell?.hitOk || tapCoords.bell.svgW < 14 ||
+        !tapCoords.prof?.hitOk || !tapCoords.more?.hitOk || !tapCoords.fab?.hitOk) {
+      throw new Error('Topbar / BottomNav / FAB hit-target check failed at 360px: ' + JSON.stringify(tapCoords));
+    }
+    async function dispatchTap(pt) {
+      await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 }, 2000);
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 }, 2000);
+    }
+    // Tap + FAB at coordinates -> must open Speed-Dial menu immediately
+    await dispatchTap(tapCoords.fab);
+    await new Promise(r => setTimeout(r, 40));
+    const fabTapRes = (await cdp('Runtime.evaluate', { returnByValue: true, expression: `document.getElementById('lmFabMenu')?.classList.contains('open')` }, 2000))?.result?.result?.value;
+    await dispatchTap(tapCoords.fab); // close via second tap
+    await new Promise(r => setTimeout(r, 40));
+    // Tap More at coordinates -> must render #page-more IMMEDIATELY even while getProfileDetails waits 3.5s
+    await dispatchTap(tapCoords.more);
+    const moreTapRes = (await cdp('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `({ page: document.body.dataset.page, len: (document.getElementById('moreHubContent')?.innerHTML || '').length, cards: document.querySelectorAll('#moreHubContent .lm-more-card-item').length, vis: getComputedStyle(document.getElementById('page-more')).display })`
+    }, 2000))?.result?.result?.value;
+    // Tap Profile Avatar at coordinates -> must open full-page #page-profile, NOT popup modal
+    await dispatchTap(tapCoords.prof);
+    const profTapRes = (await cdp('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `({ page: document.body.dataset.page, bpmOpen: !!document.getElementById('bankProfileModal')?.classList.contains('open'), len: (document.getElementById('profilePageContent')?.innerHTML || '').length, wrapBg: getComputedStyle(document.getElementById('topbarUserChipWrap')).backgroundColor })`
+    }, 2000))?.result?.result?.value;
+    if (!fabTapRes || !moreTapRes || moreTapRes.page !== 'more' || moreTapRes.cards < 18 || moreTapRes.vis !== 'block' ||
+        !profTapRes || profTapRes.page !== 'profile' || profTapRes.bpmOpen || profTapRes.len < 400 || profTapRes.wrapBg === 'rgb(255, 255, 255)') {
+      throw new Error('Real coordinate tap failed (FAB / instant More / full-page Profile): ' + JSON.stringify({ fabTapRes, moreTapRes, profTapRes }));
+    }
+    await cdp('Runtime.evaluate', { expression: `if (window.LM_Auth && window.LM_Auth._origGetProfTest) window.LM_Auth.getProfileDetails = window.LM_Auth._origGetProfTest;` }, 2000);
+
     const smallMobCheck = await cdp('Runtime.evaluate', {
       awaitPromise: true,
       returnByValue: true,

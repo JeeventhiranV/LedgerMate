@@ -1898,25 +1898,82 @@ select:disabled {
   word-break: break-word;
 }
 
-/* Guarantee Topbar Action Icons Stay Crisp After Every Route Transition */
+/* Guarantee Topbar Action Icons & Brand Layout Stay Crisp Across All Mobile Screens */
 @media (max-width: 768px) {
+  #topbar .topbar-brand-wrap {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+  }
+  #topbar .topbar-brand-title,
+  #topbar .lm-mobile-title-stack {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+  }
+  #topbar .lm-mobile-top-title,
+  #topbar .lm-mobile-top-sub {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  #topbar #menuBtn,
+  #topbar #mobileBackBtn,
+  #topbar .topbar-actions .srch-trigger-btn,
+  #topbar .topbar-actions #notifBell,
+  #topbar .topbar-actions #topbarUserChipWrap {
+    visibility: visible !important;
+    opacity: 1 !important;
+    flex-shrink: 0 !important;
+  }
   #topbar .topbar-actions .srch-trigger-btn,
   #topbar .topbar-actions #notifBell,
   #topbar .topbar-actions #topbarUserChipWrap {
     display: inline-flex !important;
-    visibility: visible !important;
-    opacity: 1 !important;
   }
   #topbar .topbar-actions #topbarUserChipWrap {
     width: 34px !important;
     height: 34px !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
   }
-  #topbar .topbar-actions svg,
-  #topbar .topbar-actions svg * {
-    color: #ffffff;
-  }
-  #topbar .lm-mobile-back-btn svg {
-    stroke: #ffffff !important;
+  #topbar #topbarUserChip {
+    background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
     color: #ffffff !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.42) !important;
   }
+  #topbar #menuBtn svg,
+  #topbar #mobileBackBtn svg,
+  #topbar .topbar-actions .icon-btn svg {
+    width: 19px !important;
+    height: 19px !important;
+    min-width: 19px !important;
+    display: block !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    color: #ffffff !important;
+    stroke: #ffffff !important;
+  }
+}
+
+/* Force Cobalt M3 Speed-Dial FAB & Visible Full-Page Tabs */
+#fabAddTx,
+[data-theme="light"] #fabAddTx {
+  background: var(--lm-cobalt, #0f5ce8) !important;
+  color: #ffffff !important;
+  border-radius: 50% !important;
+  box-shadow: 0 6px 18px rgba(15, 92, 232, 0.36) !important;
+  pointer-events: auto !important;
+}
+#fabAddTx.is-fab-open,
+[data-theme="light"] #fabAddTx.is-fab-open {
+  background: #0f172a !important;
+}
+#page-more.active-page,
+#page-profile.active-page,
+#page-settings.active-page {
+  display: block !important;
+  opacity: 1 !important;
+  visibility: visible !important;
 }

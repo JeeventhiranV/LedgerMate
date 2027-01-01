@@ -17,6 +17,12 @@ const indexPath = path.join(siteDir, 'index.html');
 const swPath = path.join(siteDir, 'service-worker.js');
 const distDir = path.join(siteDir, 'dist');
 
+let assetVer = '1';
+if (fs.existsSync(swPath)) {
+  const mVer = fs.readFileSync(swPath, 'utf8').match(/CACHE_VERSION\s*=\s*['"]([^'"]+)['"]/);
+  if (mVer) assetVer = mVer[1];
+}
+
 if (!fs.existsSync(indexPath)) {
   console.error('Missing site index.html at:', indexPath);
   process.exit(1);
@@ -77,7 +83,7 @@ if (cssMatches.length > 0) {
   fs.writeFileSync(path.join(distDir, 'app.bundle.min.css'), cssOut, 'utf8');
   headPart = headPart.replace(
     /([ \t]*<script defer src="\.\/assets\/vendor\/)/,
-    '  <link rel="stylesheet" href="./dist/app.bundle.min.css">\n$1'
+    `  <link rel="stylesheet" href="./dist/app.bundle.min.css?v=${assetVer}">\n$1`
   );
 }
 
@@ -108,7 +114,7 @@ function bundleScriptGroup(sectionHtml, outName) {
     if (!bundled.includes(rel)) return full;
     if (!replaced) {
       replaced = true;
-      return `  <script defer src="./dist/${outName}"></script>\n`;
+      return `  <script defer src="./dist/${outName}?v=${assetVer}"></script>\n`;
     }
     return '';
   });
@@ -132,7 +138,7 @@ if (fs.existsSync(swPath)) {
   }
   sw = sw.replace(
     "  './assets/icons/icon-512.png',",
-    "  './assets/icons/icon-512.png',\n  './dist/app.bundle.min.css',\n  './dist/core.bundle.min.js',\n  './dist/app.bundle.min.js',"
+    `  './assets/icons/icon-512.png',\n  './dist/app.bundle.min.css?v=${assetVer}',\n  './dist/core.bundle.min.js?v=${assetVer}',\n  './dist/app.bundle.min.js?v=${assetVer}',`
   );
   fs.writeFileSync(swPath, sw, 'utf8');
 }

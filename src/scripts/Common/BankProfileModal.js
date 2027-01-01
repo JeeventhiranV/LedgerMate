@@ -52,6 +52,7 @@
   }
 
   let _modalEl = null;
+  let _bpmOpenSeq = 0;
 
   const AVATAR_THEMES = {
     indigo  : 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
@@ -1045,11 +1046,13 @@
 
   const BankProfileModal = {
     open: function () {
+      const seq = ++_bpmOpenSeq;
       ensureStyles();
       _modalEl = createModalDOM();
       renderProfileDetails();
       _modalEl.style.display = 'flex';
       requestAnimationFrame(() => {
+        if (seq !== _bpmOpenSeq || !_modalEl) return;
         _modalEl.classList.add('open');
         document.body.classList.add('bpm-modal-open');
         _syncNativeOverlayLock(true);
@@ -1132,12 +1135,13 @@
     },
 
     close: function () {
+      const seq = ++_bpmOpenSeq;
       if (!_modalEl) return;
       _modalEl.classList.remove('open');
       document.body.classList.remove('bpm-modal-open');
       _syncNativeOverlayLock(false);
       setTimeout(() => {
-        if (_modalEl) _modalEl.style.display = 'none';
+        if (seq === _bpmOpenSeq && _modalEl) _modalEl.style.display = 'none';
       }, 300);
     },
 
@@ -2312,7 +2316,11 @@
           try { window.LM_Haptic?.notificationSuccess?.(); } catch (e) {}
           overlay.remove();
           _notify('Microsoft Authenticator 2FA Activated!', 'success');
-          BankProfileModal.open();
+          if (typeof window.LM_renderSettingsPage === 'function' && window._currentActivePage === 'settings') {
+            window.LM_renderSettingsPage('security');
+          } else {
+            BankProfileModal.open();
+          }
         } catch (e) {
           try { window.LM_Haptic?.notificationError?.(); } catch (err) {}
           _notify('Verification failed: ' + (e.message || 'Invalid code. Check authenticator clock time.'), 'error');

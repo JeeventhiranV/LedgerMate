@@ -550,8 +550,8 @@
       document.head.appendChild(s);
     }
 
-    // ── Wire existing Topbar User Chips across Study Hub & Modules ───────────
-    var topbarChips = document.querySelectorAll('#studyUserChip, .topbar-user-chip, .user-chip');
+    // ── Wire Study Hub Topbar User Chips (never hijack Main App #topbarUserChipWrap) ─
+    var topbarChips = document.querySelectorAll('#studyUserChip, .user-chip:not(#topbarUserChipWrap)');
     topbarChips.forEach(function(chip) {
       chip.onclick = function () {
         _openProfileModal();

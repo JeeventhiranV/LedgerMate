@@ -163,7 +163,7 @@ html, body {
   color: var(--text-3);
 }
 
-@media (min-width: 768px) {
+@media (min-width: 769px) {
   .topbar-quick-search {
     display: flex !important;
   }

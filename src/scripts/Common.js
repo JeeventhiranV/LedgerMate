@@ -577,13 +577,15 @@ function bindUI(){
   }
 
   const fabAddTx = document.getElementById('fabAddTx');
-  if (fabAddTx) fabAddTx.onclick = () => {
-    if (window.LM_FabSpeedDial && typeof window.LM_FabSpeedDial.toggle === 'function') {
-      window.LM_FabSpeedDial.toggle();
-    } else {
-      openAddTransactionModal();
-    }
-  };
+  if (fabAddTx && !window.LM_FabSpeedDial?.isDelegated) {
+    fabAddTx.onclick = () => {
+      if (window.LM_FabSpeedDial && typeof window.LM_FabSpeedDial.toggle === 'function') {
+        window.LM_FabSpeedDial.toggle();
+      } else {
+        openAddTransactionModal();
+      }
+    };
+  }
 
   // Global keyboard shortcuts (guards contenteditable + modifiers; supports Ctrl+Z Undo & ? Guide)
   window.LM_UndoStack = window.LM_UndoStack || {

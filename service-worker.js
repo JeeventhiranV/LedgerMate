@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.63.0';
+const CACHE_VERSION = 'lm-v2.64.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 const CACHE_STUDY_PDFS = 'lm-study-pdfs-v1';
 
@@ -63,7 +63,6 @@ const STATIC_ASSETS = [
   './src/styles/trip-planner.css',
   './src/styles/business.css',
   './src/styles/module-hub.css',
-  './src/styles/android-redesign.css',
   './src/styles/icon-animations.css',
   './src/styles/android-redesign.css',
 
@@ -353,13 +352,13 @@ self.addEventListener('fetch', event => {
   /* External API calls → network only */
   if (url.pathname.startsWith('/api/') || url.hostname.includes('gold')) return;
 
-  /* HTML pages → Fast Network-First (1.2s timeout -> instant cache fallback + background refresh) */
+  /* HTML pages → Fast Network-First (3.5s timeout -> cache fallback + background refresh) */
   if (url.pathname === '/' || url.pathname.endsWith('/') || url.pathname.endsWith('.html')) {
     const canonicalHtmlKey = url.pathname.endsWith('/login.html') ? './login.html' : './index.html';
     event.respondWith(
       caches.open(CACHE_STATIC).then(cache =>
         cache.match(event.request, { ignoreSearch: true }).then(cached => {
-          const networkPromise = fetchWithTimeout(event.request, { cache: 'no-cache' }, 1200)
+          const networkPromise = fetchWithTimeout(event.request, { cache: 'no-cache' }, 3500)
             .then(response => {
               if (response && response.ok && response.type !== 'opaqueredirect') {
                 cache.put(event.request, response.clone()).catch(() => {});
@@ -417,25 +416,19 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  /* Application Code (JS/CSS/JSON) → Stale-While-Revalidate (<3ms cached boot + background freshness) */
+  /* Application Code (JS/CSS/JSON) → Network-First with fast 2.5s timeout so updates never mix old JS/CSS with new HTML */
   event.respondWith(
     caches.open(CACHE_STATIC).then(cache =>
-      cache.match(event.request).then(cached => {
-        const revalidate = fetch(event.request, { cache: 'no-cache' })
-          .then(response => {
-            if (response && response.ok && response.type !== 'opaqueredirect') {
-              cache.put(event.request, response.clone()).catch(() => {});
-            }
-            return response;
-          })
-          .catch(() => cached);
-
-        if (cached) {
-          event.waitUntil(revalidate);
-          return cached;
-        }
-        return revalidate.then(res => res || new Response('Offline resource unavailable', { status: 503, statusText: 'Offline' }));
-      })
+      fetchWithTimeout(event.request, { cache: 'no-cache' }, 2500)
+        .then(response => {
+          if (response && response.ok && response.type !== 'opaqueredirect') {
+            cache.put(event.request, response.clone()).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() =>
+          cache.match(event.request).then(cached => cached || new Response('Offline resource unavailable', { status: 503, statusText: 'Offline' }))
+        )
     )
   );
 });

@@ -674,31 +674,31 @@
       }
     };
 
-    /* ── Shared User Context Helper for Profile, Settings & More ────── */
-    async function _lmLoadProfileCtx() {
-      var avatarThemes = {
-        indigo:  'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
-        emerald: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-        ocean:   'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)',
-        amber:   'linear-gradient(135deg, #f59e0b 0%, #ea580c 100%)',
-        rose:    'linear-gradient(135deg, #f43f5e 0%, #db2777 100%)',
-        violet:  'linear-gradient(135deg, #8b5cf6 0%, #c026d3 100%)',
-        teal:    'linear-gradient(135deg, #14b8a6 0%, #0284c7 100%)',
-        slate:   'linear-gradient(135deg, #475569 0%, #1e293b 100%)'
-      };
-      var user = {};
-      try {
-        if (window.LM_Auth && typeof window.LM_Auth.getProfileDetails === 'function') {
-          user = await window.LM_Auth.getProfileDetails();
-        } else {
-          user = window.LM_Auth?.getCurrentUser?.() || JSON.parse(localStorage.getItem('lm_session') || '{}');
-        }
-      } catch (_) {}
-      user = user || {};
+    /* ── Instant Synchronous Profile Context (+ Quiet Cloud Refresh) ─ */
+    var _lmAvatarThemes = {
+      indigo:  'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
+      emerald: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+      ocean:   'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)',
+      amber:   'linear-gradient(135deg, #f59e0b 0%, #ea580c 100%)',
+      rose:    'linear-gradient(135deg, #f43f5e 0%, #db2777 100%)',
+      violet:  'linear-gradient(135deg, #8b5cf6 0%, #c026d3 100%)',
+      teal:    'linear-gradient(135deg, #14b8a6 0%, #0284c7 100%)',
+      slate:   'linear-gradient(135deg, #475569 0%, #1e293b 100%)'
+    };
+    var _lmCachedCloudProf = null;
+    var _lmCloudProfFetching = false;
+
+    function _lmBuildCtx(userOverride) {
+      var user = userOverride || _lmCachedCloudProf || {};
+      if (!user || (!user.displayName && !user.email && !user.username)) {
+        try {
+          user = window.LM_Auth?.getCurrentUser?.() || JSON.parse(localStorage.getItem('lm_session') || '{}') || {};
+        } catch (_) { user = {}; }
+      }
       var dispName = user.displayName || user.name || (typeof state !== 'undefined' && state.settings && state.settings.userName) || 'LedgerMate User';
       var email = user.email || user.username || (typeof state !== 'undefined' && state.settings && state.settings.email) || 'Local encrypted vault';
       var initials = String(dispName || 'L').trim().charAt(0).toUpperCase() || 'L';
-      var avatarColor = avatarThemes[user.avatarColor] ? user.avatarColor : 'indigo';
+      var avatarColor = _lmAvatarThemes[user.avatarColor] ? user.avatarColor : 'indigo';
       var avatarUrl = (typeof user.avatarUrl === 'string' && /^(https:\/\/|data:image\/)/.test(user.avatarUrl)) ? user.avatarUrl : '';
       var isAdmin = (user.role === 'admin') || !!(window.LM_Auth?.isAdmin?.());
       var isDark = (document.documentElement.getAttribute('data-theme') || 'light') === 'dark';
@@ -709,20 +709,20 @@
       var cs = window.LM_CloudSync;
       var e2eeOn = !!(cs?.isE2EEEnabled ? cs.isE2EEEnabled() : localStorage.getItem('lm_e2ee_enabled') === '1');
       var e2eeUnlocked = !!(cs?.isE2EEUnlocked && cs.isE2EEUnlocked());
-      var verObj = (window.LM_AppUpdateService?.getVersionInfo?.() || window.AppUpdateService?.getVersionInfo?.() || { versionName: '2.62', versionCode: 'Android' });
-      var verLabel = 'v' + (verObj.versionName || '2.62');
+      var verObj = (window.LM_AppUpdateService?.getVersionInfo?.() || window.AppUpdateService?.getVersionInfo?.() || { versionName: '2.64', versionCode: 'Android' });
+      var verLabel = 'v' + (verObj.versionName || '2.64');
       function avatarMarkup(cls, styleExtra) {
         if (avatarUrl) {
           return '<div class="' + cls + '" style="' + (styleExtra || '') + 'background:transparent;"><img src="' + _esc(avatarUrl) + '" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;"/></div>';
         }
-        return '<div class="' + cls + '" style="' + (styleExtra || '') + 'background:' + avatarThemes[avatarColor] + ';color:#ffffff;">' + _esc(initials) + '</div>';
+        return '<div class="' + cls + '" style="' + (styleExtra || '') + 'background:' + _lmAvatarThemes[avatarColor] + ';color:#ffffff;">' + _esc(initials) + '</div>';
       }
       function notify(msg, tone) {
         if (typeof window.showToast === 'function') window.showToast(msg, tone || 'info');
         else toast(msg, tone || 'info');
       }
       return {
-        avatarThemes: avatarThemes,
+        avatarThemes: _lmAvatarThemes,
         user: user,
         dispName: dispName,
         email: email,
@@ -742,6 +742,22 @@
         avatarMarkup: avatarMarkup,
         notify: notify
       };
+    }
+
+    function _lmRefreshCloudProfBg(onUpdated) {
+      if (_lmCloudProfFetching || !window.LM_Auth || typeof window.LM_Auth.getProfileDetails !== 'function') return;
+      _lmCloudProfFetching = true;
+      window.LM_Auth.getProfileDetails()
+        .then(function (fresh) {
+          _lmCloudProfFetching = false;
+          if (!fresh || (!fresh.displayName && !fresh.email)) return;
+          var prevSig = JSON.stringify(_lmCachedCloudProf || {});
+          _lmCachedCloudProf = fresh;
+          if (JSON.stringify(fresh) !== prevSig && typeof onUpdated === 'function') {
+            try { onUpdated(fresh); } catch (_) {}
+          }
+        })
+        .catch(function () { _lmCloudProfFetching = false; });
     }
 
     /* ── Expandable 5-Action Speed-Dial FAB (+) ─────────────────────── */
@@ -838,7 +854,24 @@
         scrim.dataset.lmBound = '1';
         scrim.addEventListener('click', function () { _setFabOpen(false); });
       }
-      if (!document.body.dataset.lmFabKeyBound) {
+      if (!document.documentElement.dataset.lmFabDelegated) {
+        document.documentElement.dataset.lmFabDelegated = '1';
+        document.addEventListener('click', function (e) {
+          var clickedFab = e.target && e.target.closest ? e.target.closest('#fabAddTx') : null;
+          if (clickedFab) {
+            e.preventDefault();
+            e.stopPropagation();
+            _initFabSpeedDial();
+            _setFabOpen(!_fabOpen);
+            return;
+          }
+          if (_fabOpen) {
+            var insideMenu = e.target && e.target.closest ? e.target.closest('#lmFabMenu') : null;
+            if (!insideMenu) _setFabOpen(false);
+          }
+        });
+      }
+      if (document.body && !document.body.dataset.lmFabKeyBound) {
         document.body.dataset.lmFabKeyBound = '1';
         document.addEventListener('keydown', function (e) {
           if (e.key === 'Escape' && _fabOpen) {
@@ -850,6 +883,7 @@
     }
 
     window.LM_FabSpeedDial = {
+      isDelegated: true,
       isOpen: function () { return _fabOpen; },
       open: function () { _initFabSpeedDial(); _setFabOpen(true); },
       close: function () { _setFabOpen(false); },
@@ -859,17 +893,16 @@
     };
     function _initFabOpen() { _initFabSpeedDial(); }
 
+    _initFabSpeedDial();
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', _initFabSpeedDial);
-    } else {
-      setTimeout(_initFabSpeedDial, 0);
     }
 
     /* ── Categorized Native Android "More" Hub Page (#page-more) ───── */
-    window.LM_renderMorePage = async function () {
+    window.LM_renderMorePage = function () {
       var container = document.getElementById('moreHubContent');
       if (!container) return;
-      var ctx = await _lmLoadProfileCtx();
+      var ctx = _lmBuildCtx();
       var groups = [
         {
           title: 'Banking & Credit',
@@ -1016,10 +1049,15 @@
       if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
         try { window.LM_Icons.hydrate(container); } catch (_) {}
       }
+      _lmRefreshCloudProfBg(function () {
+        if (window._currentActivePage === 'more' && (!container.querySelector('#lmMoreFilterInput') || !container.querySelector('#lmMoreFilterInput').value)) {
+          window.LM_renderMorePage();
+        }
+      });
     };
 
     /* ── Dedicated Focused Profile Page (#page-profile) ─────────────── */
-    window.LM_renderProfilePage = async function (subView) {
+    window.LM_renderProfilePage = function (subView) {
       var container = document.getElementById('profilePageContent');
       if (!container) return;
       var view = subView || 'view';
@@ -1039,7 +1077,12 @@
         });
       }
 
-      var ctx = await _lmLoadProfileCtx();
+      var ctx = _lmBuildCtx();
+      _lmRefreshCloudProfBg(function () {
+        if (window._currentActivePage === 'profile' && window._lmProfileView === 'view') {
+          window.LM_renderProfilePage('view');
+        }
+      });
       var user = ctx.user;
       var icoArrow = '<span class="lm-settings-chevron" data-lm-icon="chevron-right" data-size="16" style="color:var(--text-3);"></span>';
 
@@ -1305,7 +1348,7 @@
     };
 
     /* ── Dedicated App Configuration Settings Page (#page-settings) ── */
-    window.LM_renderSettingsPage = async function (subView) {
+    window.LM_renderSettingsPage = function (subView) {
       var container = document.getElementById('settingsPageContent');
       if (!container) return;
       var view = subView || 'main';
@@ -1314,9 +1357,7 @@
       if (view === 'profile' || view === 'account-security') {
         if (typeof window.showPage === 'function') {
           window.showPage('profile');
-          setTimeout(function () {
-            window.LM_renderProfilePage(view === 'account-security' ? 'security' : 'edit');
-          }, 25);
+          window.LM_renderProfilePage(view === 'account-security' ? 'security' : 'edit');
         }
         return;
       }
@@ -1341,7 +1382,12 @@
         });
       }
 
-      var ctx = await _lmLoadProfileCtx();
+      var ctx = _lmBuildCtx();
+      _lmRefreshCloudProfBg(function () {
+        if (window._currentActivePage === 'settings' && window._lmSettingsView === 'main') {
+          window.LM_renderSettingsPage('main');
+        }
+      });
       var user = ctx.user;
       var dispName = ctx.dispName;
       var email = ctx.email;
@@ -1662,13 +1708,7 @@
 
       else if (view === 'backup') {
         var autoLocal = !!(window.LM_LocalBackup?.isLocalBackupEnabled?.());
-        var folderText = 'Not configured';
-        try {
-          if (window.LM_LocalBackup?.getFolderInfo) {
-            var fi = await window.LM_LocalBackup.getFolderInfo();
-            if (fi && fi.configured && fi.folderName) folderText = fi.folderName;
-          }
-        } catch (_) {}
+        var folderText = 'Checking…';
         container.innerHTML =
           '<div class="lm-settings-wrap">' +
             subBar('Cloud Sync & Data Backup') +
@@ -1682,7 +1722,7 @@
             '</div>' +
             '<div class="lm-settings-form-card">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
-                '<div><div style="font-size:15px;font-weight:800;">Automated Local Device Backup</div><div style="font-size:12px;color:var(--text-3);">Folder: ' + _esc(folderText) + '</div></div>' +
+                '<div><div style="font-size:15px;font-weight:800;">Automated Local Device Backup</div><div style="font-size:12px;color:var(--text-3);">Folder: <span id="lmSetBackupFolderText">' + _esc(folderText) + '</span></div></div>' +
                 '<input type="checkbox" id="lmSetAutoLocal"' + (autoLocal ? ' checked' : '') + ' style="width:19px;height:19px;accent-color:var(--lm-cobalt);"/>' +
               '</div>' +
               '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">' +
@@ -1715,6 +1755,18 @@
           window.LM_LocalBackup?.setLocalBackupEnabled?.(!!this.checked);
           notify(this.checked ? 'Auto local backup enabled' : 'Auto local backup disabled', 'info');
         });
+        if (window.LM_LocalBackup?.getFolderInfo) {
+          Promise.resolve(window.LM_LocalBackup.getFolderInfo()).then(function (fi) {
+            var ft = container.querySelector('#lmSetBackupFolderText');
+            if (ft) ft.textContent = (fi && fi.configured && fi.folderName) ? fi.folderName : 'Not configured';
+          }).catch(function () {
+            var ft = container.querySelector('#lmSetBackupFolderText');
+            if (ft) ft.textContent = 'Not configured';
+          });
+        } else {
+          var ft0 = container.querySelector('#lmSetBackupFolderText');
+          if (ft0) ft0.textContent = 'Not configured';
+        }
       }
 
       else if (view === 'about') {
