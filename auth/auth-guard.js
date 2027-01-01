@@ -123,7 +123,7 @@
       var val = localStorage.getItem(THEME_KEYS[i]);
       if (val === 'dark' || val === 'light') return val;
     }
-    return 'dark';
+    return 'light';
   }
 
   function _syncThemeButtonsUI(theme) {
@@ -147,14 +147,22 @@
   }
 
   function _applyTheme(theme, broadcast) {
-    if (theme !== 'light' && theme !== 'dark') theme = 'dark';
+    if (theme !== 'light' && theme !== 'dark') theme = 'light';
     document.documentElement.setAttribute('data-theme', theme);
+    if (document.body) document.body.setAttribute('data-theme', theme);
     document.documentElement.classList.toggle('light-theme', theme === 'light');
     document.documentElement.classList.toggle('dark-theme', theme === 'dark');
     
     THEME_KEYS.forEach(function(k) {
       try { localStorage.setItem(k, theme); } catch (e) {}
     });
+    var dSw = document.getElementById('drawerDarkModeSwitch');
+    if (dSw) dSw.classList.toggle('active', theme === 'dark');
+    var appVal = document.getElementById('lmSettingsAppearanceVal');
+    if (appVal) appVal.textContent = theme === 'dark' ? 'Dark' : 'Light';
+    var metaTc = document.querySelector('meta[name="theme-color"]');
+    if (metaTc) metaTc.setAttribute('content', theme === 'dark' ? '#091e4a' : '#0b3b8c');
+    try { window.AndroidBridge && window.AndroidBridge.setSystemBarTheme && window.AndroidBridge.setSystemBarTheme(theme === 'dark'); } catch (e) {}
 
     _syncThemeButtonsUI(theme);
 

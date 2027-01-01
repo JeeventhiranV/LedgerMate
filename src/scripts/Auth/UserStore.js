@@ -53,7 +53,7 @@
       passwordHash  : hash,
       passwordSalt  : salt,
       allowedModules: [],           // empty = all modules
-      preferences   : { theme: 'dark', currency: 'INR' }
+      preferences   : { theme: 'light', currency: 'INR' }
     };
     saveUsers([admin]);
     console.log('[LM] Default admin created – username: admin, password: admin123');

@@ -219,7 +219,7 @@
   <!-- ─── SIDEBAR ─────────────────────────────────────── -->
   <div id="sidebarOverlay"></div>
   <aside id="sidebar">
-    <div class="sidebar-logo" onclick="window.LM_ProfileModal ? window.LM_ProfileModal.open() : null" style="cursor:pointer;" title="Tap to open Account &amp; Vault Profile">
+    <div class="sidebar-logo" onclick="showPage('settings'); if(typeof window.closeSidebar==='function') window.closeSidebar();" style="cursor:pointer;" title="Open Account &amp; Settings">
       <div class="sidebar-logo-icon" data-lm-icon="brand" data-size="26"></div>
       <div style="flex: 1; min-width: 0;">
         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0;">
@@ -635,9 +635,9 @@
         <!-- Hidden button fallback for legacy selectors -->
         <button id="cloudSyncBtn" style="display:none;" aria-hidden="true"></button>
 
-        <!-- 👤 User profile (far right) -->
+        <!-- 👤 User profile -> Full Settings Page (far right) -->
         <div style="position:relative;">
-          <div class="topbar-user-chip" id="topbarUserChipWrap" onclick="window.LM_ProfileModal ? window.LM_ProfileModal.open() : document.getElementById('userDropdownMenu').classList.toggle('open')" title="Account &amp; Vault Profile">
+          <div class="topbar-user-chip" id="topbarUserChipWrap" onclick="showPage('settings')" title="Account &amp; Settings">
             <div class="topbar-user-avatar" id="topbarUserChip">A</div>
           </div>
           <div class="topbar-user-menu" id="userDropdownMenu">
@@ -2528,6 +2528,10 @@ function setGreeting() {
 
   window.LM_handleMobileTopBack = function () {
     try { window.LM_Haptic?.selection?.(); } catch (_) {}
+    if (window._currentActivePage === 'settings' && window._lmSettingsView && window._lmSettingsView !== 'main') {
+      window.LM_renderSettingsPage?.('main');
+      return 'handled';
+    }
     if (window._currentActivePage === 'trips' && document.querySelector('#page-trips .tp-workspace-header')) {
       if (window.LM_TripUI && typeof window.LM_TripUI.renderDirectory === 'function') {
         window.LM_TripUI.renderDirectory();
@@ -2579,6 +2583,10 @@ function setGreeting() {
         if (closeBtn) { closeBtn.click(); return 'handled'; }
         openModal.classList.remove('show', 'open');
         if (openModal.style && openModal.style.display === 'flex') openModal.style.display = 'none';
+        return 'handled';
+      }
+      if (window._currentActivePage === 'settings' && window._lmSettingsView && window._lmSettingsView !== 'main') {
+        window.LM_renderSettingsPage?.('main');
         return 'handled';
       }
       if (window._currentActivePage === 'trips' && document.querySelector('#page-trips .tp-workspace-header') && window.LM_TripUI?.renderDirectory) {

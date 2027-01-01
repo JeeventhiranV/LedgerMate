@@ -47,9 +47,9 @@
         '<stop offset="100%" stop-color="' + p.b2 + '"/>' +
       '</linearGradient>' +
       '<linearGradient id="lms_cream" x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse">' +
-        '<stop offset="0%" stop-color="#ffffff"/>' +
-        '<stop offset="65%" stop-color="#f1f5f9"/>' +
-        '<stop offset="100%" stop-color="#cbd5e1"/>' +
+        '<stop offset="0%" stop-color="#f8fafc"/>' +
+        '<stop offset="55%" stop-color="#cbd5e1"/>' +
+        '<stop offset="100%" stop-color="#94a3b8"/>' +
       '</linearGradient>' +
       '<linearGradient id="lms_gold" x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse">' +
         '<stop offset="0%" stop-color="#fef08a"/>' +
@@ -75,7 +75,7 @@
     var G = 'url(#lms_gold)';
     var SH = 'url(#lms_gloss)';
     var S = 'url(#lms_slate)';
-    var RIM = 'rgba(255,255,255,0.42)';
+    var RIM = 'rgba(15,23,42,0.18)';
 
     switch (type) {
       case 'dashboard':
@@ -660,6 +660,116 @@
     return META[name] || { tone: 'teal', anim: 'float' };
   }
 
+  /* Crisp Android Vector Outline Paths (stroke="currentColor" — razor sharp on Navy, Cobalt & Light surfaces) */
+  function _outlineShape(type) {
+    var sw = 'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"';
+    switch (type) {
+      case 'menu':
+        return '<path d="M4 6h16M4 12h16M4 18h16" ' + sw + '/>';
+      case 'search':
+        return '<circle cx="11" cy="11" r="7" ' + sw + '/><path d="m20 20-3.5-3.5" ' + sw + '/>';
+      case 'bell':
+        return '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" ' + sw + '/><path d="M13.73 21a2 2 0 0 1-3.46 0" ' + sw + '/>';
+      case 'sliders':
+        return '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" ' + sw + '/>';
+      case 'calendar':
+      case 'calendar-check':
+      case 'calendar-clock':
+        return '<rect x="3" y="4" width="18" height="18" rx="2" ' + sw + '/><path d="M16 2v4M8 2v4M3 10h18" ' + sw + '/>' + (type === 'calendar-check' ? '<path d="m9 16 2 2 4-4" ' + sw + '/>' : '');
+      case 'trending-up':
+        return '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17" ' + sw + '/><polyline points="16 7 22 7 22 13" ' + sw + '/>';
+      case 'dashboard':
+        return '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" ' + sw + '/><polyline points="9 22 9 12 15 12 15 22" ' + sw + '/>';
+      case 'transactions':
+        return '<path d="M8 7h12m0 0-4-4m4 4-4 4m-8 6H4m0 0 4 4m-4-4 4-4" ' + sw + '/>';
+      case 'modules':
+      case 'layout-grid':
+        return '<rect x="3" y="3" width="7" height="7" rx="1.5" ' + sw + '/><rect x="14" y="3" width="7" height="7" rx="1.5" ' + sw + '/><rect x="3" y="14" width="7" height="7" rx="1.5" ' + sw + '/><rect x="14" y="14" width="7" height="7" rx="1.5" ' + sw + '/>';
+      case 'loans':
+      case 'landmark':
+        return '<line x1="3" y1="22" x2="21" y2="22" ' + sw + '/><line x1="6" y1="18" x2="6" y2="11" ' + sw + '/><line x1="10" y1="18" x2="10" y2="11" ' + sw + '/><line x1="14" y1="18" x2="14" y2="11" ' + sw + '/><line x1="18" y1="18" x2="18" y2="11" ' + sw + '/><polygon points="12 2 20 7 4 7" ' + sw + '/>';
+      case 'plus':
+        return '<path d="M12 5v14M5 12h14" ' + sw + '/>';
+      case 'more':
+        return '<circle cx="12" cy="5" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="19" r="1.5" fill="currentColor"/>';
+      case 'arrow-up-right':
+        return '<line x1="7" y1="17" x2="17" y2="7" ' + sw + '/><polyline points="7 7 17 7 17 17" ' + sw + '/>';
+      case 'arrow-down-left':
+        return '<line x1="17" y1="7" x2="7" y2="17" ' + sw + '/><polyline points="17 17 7 17 7 7" ' + sw + '/>';
+      case 'wallet':
+        return '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" ' + sw + '/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5" ' + sw + '/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z" ' + sw + '/>';
+      case 'pie-chart':
+      case 'analytics':
+        return '<path d="M21.21 15.89A10 10 0 1 1 8 2.83" ' + sw + '/><path d="M22 12A10 10 0 0 0 12 2v10z" ' + sw + '/>';
+      case 'eye':
+        return '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" ' + sw + '/><circle cx="12" cy="12" r="3" ' + sw + '/>';
+      case 'lock':
+        return '<rect x="3" y="11" width="18" height="11" rx="2" ' + sw + '/><path d="M7 11V7a5 5 0 0 1 10 0v4" ' + sw + '/>';
+      case 'mic':
+        return '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" ' + sw + '/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8" ' + sw + '/>';
+      case 'repeat':
+      case 'refresh-cw':
+        return '<polyline points="17 1 21 5 17 9" ' + sw + '/><path d="M3 11V9a4 4 0 0 1 4-4h14" ' + sw + '/><polyline points="7 23 3 19 7 15" ' + sw + '/><path d="M21 13v2a4 4 0 0 1-4 4H3" ' + sw + '/>';
+      case 'bike':
+        return '<circle cx="5.5" cy="17.5" r="3.5" ' + sw + '/><circle cx="18.5" cy="17.5" r="3.5" ' + sw + '/><path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2" ' + sw + '/>';
+      case 'percent':
+        return '<line x1="19" y1="5" x2="5" y2="19" ' + sw + '/><circle cx="6.5" cy="6.5" r="2.5" ' + sw + '/><circle cx="17.5" cy="17.5" r="2.5" ' + sw + '/>';
+      case 'shield':
+      case 'shield-check':
+        return '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" ' + sw + '/>' + (type === 'shield-check' ? '<path d="m9 12 2 2 4-4" ' + sw + '/>' : '');
+      case 'chevron-right':
+        return '<polyline points="9 18 15 12 9 6" ' + sw + '/>';
+      case 'sun-moon':
+        return '<circle cx="12" cy="12" r="4" ' + sw + '/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" ' + sw + '/>';
+      case 'cloud':
+        return '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" ' + sw + '/>';
+      case 'info':
+        return '<circle cx="12" cy="12" r="10" ' + sw + '/><line x1="12" y1="16" x2="12" y2="12" ' + sw + '/><circle cx="12" cy="8" r="1" fill="currentColor"/>';
+      case 'help-circle':
+        return '<circle cx="12" cy="12" r="10" ' + sw + '/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" ' + sw + '/><circle cx="12" cy="17" r="1" fill="currentColor"/>';
+      case 'message-square':
+        return '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" ' + sw + '/>';
+      case 'log-out':
+        return '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" ' + sw + '/><polyline points="16 17 21 12 16 7" ' + sw + '/><line x1="21" y1="12" x2="9" y2="12" ' + sw + '/>';
+      case 'user':
+        return '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" ' + sw + '/><circle cx="12" cy="7" r="4" ' + sw + '/>';
+      case 'key':
+        return '<circle cx="7.5" cy="15.5" r="5.5" ' + sw + '/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3" ' + sw + '/>';
+      case 'smartphone':
+        return '<rect x="5" y="2" width="14" height="20" rx="2" ' + sw + '/><line x1="12" y1="18" x2="12.01" y2="18" ' + sw + '/>';
+      case 'package':
+      case 'layers':
+        return '<path d="m16.5 9.4-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" ' + sw + '/><polyline points="3.27 6.96 12 12.01 20.73 6.96" ' + sw + '/><line x1="12" y1="22.08" x2="12" y2="12" ' + sw + '/>';
+      case 'upload':
+        return '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" ' + sw + '/><polyline points="17 8 12 3 7 8" ' + sw + '/><line x1="12" y1="3" x2="12" y2="15" ' + sw + '/>';
+      case 'download':
+        return '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" ' + sw + '/><polyline points="7 10 12 15 17 10" ' + sw + '/><line x1="12" y1="15" x2="12" y2="3" ' + sw + '/>';
+      case 'trash':
+        return '<polyline points="3 6 5 6 21 6" ' + sw + '/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" ' + sw + '/>';
+      case 'settings':
+        return '<circle cx="12" cy="12" r="3" ' + sw + '/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" ' + sw + '/>';
+      case 'book':
+        return '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" ' + sw + '/>';
+      case 'zap':
+        return '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" ' + sw + '/>';
+      case 'award':
+        return '<circle cx="12" cy="8" r="7" ' + sw + '/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88" ' + sw + '/>';
+      case 'check':
+      case 'check-circle':
+        return '<polyline points="20 6 9 17 4 12" ' + sw + '/>';
+      case 'list':
+        return '<line x1="8" y1="6" x2="21" y2="6" ' + sw + '/><line x1="8" y1="12" x2="21" y2="12" ' + sw + '/><line x1="8" y1="18" x2="21" y2="18" ' + sw + '/><line x1="3" y1="6" x2="3.01" y2="6" ' + sw + '/><line x1="3" y1="12" x2="3.01" y2="12" ' + sw + '/><line x1="3" y1="18" x2="3.01" y2="18" ' + sw + '/>';
+      case 'tag':
+        return '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" ' + sw + '/><line x1="7" y1="7" x2="7.01" y2="7" ' + sw + '/>';
+      case 'edit':
+        return '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" ' + sw + '/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" ' + sw + '/>';
+      case 'credit-card':
+        return '<rect x="1" y="4" width="22" height="16" rx="2" ' + sw + '/><line x1="1" y1="10" x2="23" y2="10" ' + sw + '/>';
+      default:
+        return null;
+    }
+  }
+
   function svg(name, opts) {
     opts = opts || {};
     var m = meta(name);
@@ -671,6 +781,14 @@
     if (name === 'brand') {
       var bCls = 'lm-ico lm-ico-color lm-anim-' + anim + (tone ? ' lm-tone-' + tone : '') + (opts.className ? ' ' + opts.className : '');
       return '<svg class="' + bCls + '" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" ' + aria + '>' + BRAND_SVG_BODY + '</svg>';
+    }
+
+    if (opts.variant === 'outline') {
+      var outBody = _outlineShape(name);
+      if (outBody) {
+        var oCls = 'lm-ico lm-ico-outline' + (opts.className ? ' ' + opts.className : '');
+        return '<svg class="' + oCls + '" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" ' + aria + '>' + outBody + '</svg>';
+      }
     }
 
     if (!META[name]) return '';
@@ -690,6 +808,16 @@
     return '<span class="' + badgeClass + '">' + iconHtml + '</span>';
   }
 
+  function _shouldUseOutline(el) {
+    if (!el || !el.closest) return false;
+    if (el.hasAttribute('data-lm-outline')) return true;
+    return !!el.closest(
+      '#topbar, #bottomNav, #fabAddTx, #dashHeroPrivacyBtn, ' +
+      '.lm-pulse-ico, .lm-qa-circle-ref, .lm-settings-row-ico, .lm-settings-chevron, ' +
+      '#lmHomeMobileSearchStrip, .lm-eco-pill, .tx-quick-chip, .lm-drawer-dark-row, .lm-settings-logout-btn, #mobileBackBtn, #menuBtn, .topbar-quick-search'
+    );
+  }
+
   function hydrate(root) {
     if (typeof document === 'undefined') return 0;
     var scope = root || document;
@@ -702,11 +830,21 @@
       var tone = el.getAttribute('data-tone') || m.tone;
       var anim = el.getAttribute('data-anim') || m.anim;
       var size = Number(el.getAttribute('data-size')) || 18;
-      var html = svg(name, { size: size, tone: tone, anim: anim });
+      var useOutline = _shouldUseOutline(el);
+      var html = svg(name, { size: size, tone: tone, anim: anim, variant: useOutline ? 'outline' : undefined });
       if (html) {
         el.innerHTML = html;
-        if (tone) el.classList.add('lm-tone-' + tone);
-        if (anim) el.classList.add('lm-anim-host', 'lm-anim-' + anim, 'lm-sticker-badge');
+        if (!useOutline && tone) el.classList.add('lm-tone-' + tone);
+        var wantsSticker = !useOutline && (
+          el.classList.contains('nav-icon') ||
+          el.classList.contains('sidebar-nav-group-icon') ||
+          el.classList.contains('sidebar-nav-subitem-icon') ||
+          el.classList.contains('lm-menu-ico') ||
+          el.classList.contains('lm-ico-badge')
+        );
+        if (wantsSticker) {
+          el.classList.add('lm-anim-host', 'lm-anim-' + anim, 'lm-sticker-badge');
+        }
         el.removeAttribute('data-lm-icon');
         count++;
       }

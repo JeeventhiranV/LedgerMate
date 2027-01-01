@@ -241,7 +241,7 @@ async function seedDefaults(){
     /* Inherit from legacy shared key if present, else start fresh */
     const legacyRec = settingsAll.find(x => x.key === 'appSettings') ||
                       settingsAll.find(x => x.key === 'meta');
-    const defaultSettings = legacyRec?.value || { theme: 'dark', kpiRange: 90, currency: 'INR' };
+    const defaultSettings = legacyRec?.value || { theme: 'light', kpiRange: 30, currency: 'INR' };
     await put('settings', { key: seedKey, value: defaultSettings });
   }
 }
@@ -2132,7 +2132,7 @@ function renderCharts(){
  */
 window.LM_applyChartTheme = function(theme) {
   if (typeof Chart === 'undefined') return;
-  const activeTheme = theme || document.documentElement.getAttribute('data-theme') || 'dark';
+  const activeTheme = theme || document.documentElement.getAttribute('data-theme') || 'light';
   const isLight = activeTheme === 'light';
   const textColor = isLight ? '#334155' : '#94a3b8';
   const gridColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.07)';
@@ -4283,9 +4283,10 @@ async function fullImportJSONText(txt, source = "Unknown"){
         Object.assign(settings, data.appSettings);
         localStorage.setItem('appSettings', JSON.stringify(settings));
         if (currentUid) localStorage.setItem(`lm_u_${currentUid}_appSettings`, JSON.stringify(settings));
-        const theme = settings.theme || 'dark';
+        const theme = settings.theme || 'light';
         document.documentElement.setAttribute('data-theme', theme);
         document.body.setAttribute('data-theme', theme);
+        try { window.AndroidBridge?.setSystemBarTheme?.(theme === 'dark'); } catch (e) {}
         if (typeof updateThemeIconElements === 'function') updateThemeIconElements(theme);
       } catch(e) {
         console.warn('[LM] Error restoring app settings / theme:', e);
@@ -4883,9 +4884,10 @@ async function mergeRestore(payload) {
     }
     localStorage.setItem('appSettings', JSON.stringify(settings));
     if (uidForMode) localStorage.setItem(`lm_u_${uidForMode}_appSettings`, JSON.stringify(settings));
-    const theme = settings.theme || 'dark';
+    const theme = settings.theme || 'light';
     document.documentElement.setAttribute('data-theme', theme);
     document.body.setAttribute('data-theme', theme);
+    try { window.AndroidBridge?.setSystemBarTheme?.(theme === 'dark'); } catch (e) {}
     if (typeof updateThemeIconElements === 'function') updateThemeIconElements(theme);
   }
 
@@ -5624,7 +5626,7 @@ function onKpiRangeChange(e) {
  function toggleTheme() {
   /* Read from documentElement (html) — always the authoritative source */
   const currentTheme = document.documentElement.getAttribute('data-theme') ||
-                       document.body.getAttribute('data-theme') || 'dark';
+                       document.body.getAttribute('data-theme') || 'light';
   const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
 
   /* Apply immediately to both html and body */
@@ -5632,9 +5634,12 @@ function onKpiRangeChange(e) {
   document.body.setAttribute('data-theme', newTheme);
   try { window.AndroidBridge?.setSystemBarTheme?.(newTheme === 'dark'); } catch (e) {}
 
-  /* Keep BOTH settings objects in sync (module-level + state) */
+  /* Keep BOTH settings objects & localStorage theme keys in sync */
   settings.theme = newTheme;
   if (window.state) state.settings = { ...(state.settings || {}), theme: newTheme };
+  ['ledgerMate_theme', 'prep_theme', 'sr_theme', 'dsa_theme', 'ql_theme', 'react_prep_theme', 'theme'].forEach(k => {
+    try { localStorage.setItem(k, newTheme); } catch (_) {}
+  });
 
   /* Update icon */
   if (typeof updateThemeIconElements === 'function') {
@@ -5655,6 +5660,9 @@ function onKpiRangeChange(e) {
   if (typeof renderCashflow === 'function') renderCashflow();
   if (typeof renderDoughnut === 'function') renderDoughnut();
   if (typeof renderBudgetChart === 'function') renderBudgetChart();
+  if (window._currentActivePage === 'settings' && typeof window.LM_renderSettingsPage === 'function') {
+    window.LM_renderSettingsPage(window._lmSettingsView || 'main');
+  }
 }
 
 /* ═══════════════════════════════════════════════
@@ -5739,7 +5747,7 @@ window.LM_toggleDashMoreActions = function () {
 };
 
 function saveSettingsToStore() {
-  const merged = { ...(state.settings || {}), ...settings, theme: settings.theme || state.settings?.theme || 'dark' };
+  const merged = { ...(state.settings || {}), ...settings, theme: settings.theme || state.settings?.theme || 'light' };
 
   /* Determine current user — fall back to 'default' for single-user mode */
   const userId = window.LM_Auth?.getCurrentUserId?.() || 'default';
@@ -8038,9 +8046,12 @@ document.addEventListener('DOMContentLoaded', () => {
   settings = { ...loaded };
 
   /* Apply theme to BOTH html and body */
-  const theme = settings.theme || 'dark';
+  const theme = settings.theme || 'light';
   document.documentElement.setAttribute('data-theme', theme);
   document.body.setAttribute('data-theme', theme);
+  try { window.AndroidBridge?.setSystemBarTheme?.(theme === 'dark'); } catch (e) {}
+  const dSw = document.getElementById('drawerDarkModeSwitch');
+  if (dSw) dSw.classList.toggle('active', theme === 'dark');
 
   /* Sync icon */
   if (typeof updateThemeIconElements === 'function') {

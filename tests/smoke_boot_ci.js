@@ -300,10 +300,29 @@ function connectWs(wsUrl) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, 3000);
     await new Promise(r => setTimeout(r, 300));
     const uiCheck = await cdp('Runtime.evaluate', {
+      awaitPromise: true,
       returnByValue: true,
-      expression: `(function(){
+      expression: `(async function(){
         var overflow = document.documentElement.scrollWidth - window.innerWidth;
         var chip = document.getElementById('topbarUserChip');
+        var theme = document.documentElement.getAttribute('data-theme');
+        var topbar = document.getElementById('topbar');
+        var topbarBg = topbar ? getComputedStyle(topbar).backgroundColor : '';
+        var menuSvg = document.querySelector('#menuBtn svg');
+        var menuColor = menuSvg ? getComputedStyle(menuSvg).color : '';
+        var qa = document.querySelector('.lm-qa-add .lm-qa-circle-ref');
+        var qaBg = qa ? getComputedStyle(qa).backgroundColor : '';
+        if (window.showPage) window.showPage('settings');
+        if (window.LM_renderSettingsPage) await window.LM_renderSettingsPage('main');
+        await new Promise(function(r){ setTimeout(r, 80); });
+        var setHost = document.getElementById('settingsPageContent');
+        var setSvgs = setHost ? setHost.querySelectorAll('.lm-settings-row-ico svg').length : 0;
+        var setOverflow = document.documentElement.scrollWidth - window.innerWidth;
+        if (window.LM_renderSettingsPage) await window.LM_renderSettingsPage('profile');
+        var hasProfForm = !!document.getElementById('lmSetProfileForm');
+        if (window.LM_renderSettingsPage) await window.LM_renderSettingsPage('backup');
+        var hasBackupBtn = !!document.getElementById('lmSetCloudNow');
+        if (window.showPage) window.showPage('dashboard');
         if (window.LM_ProfileModal && typeof window.LM_ProfileModal.open === 'function') {
           window.LM_ProfileModal.open();
         }
@@ -313,12 +332,12 @@ function connectWs(wsUrl) {
         if (window.LM_ProfileModal && typeof window.LM_ProfileModal.close === 'function') {
           window.LM_ProfileModal.close();
         }
-        return { overflow: overflow, hasChip: !!chip, hasBpmAvatar: !!bpmAv, rowSvgs: rowSvgs };
+        return { overflow: overflow, theme: theme, topbarBg: topbarBg, menuColor: menuColor, qaBg: qaBg, setSvgs: setSvgs, setOverflow: setOverflow, hasProfForm: hasProfForm, hasBackupBtn: hasBackupBtn, hasChip: !!chip, hasBpmAvatar: !!bpmAv, rowSvgs: rowSvgs };
       })()`
-    }, 3000);
+    }, 5000);
     const uiVal = uiCheck?.result?.result?.value;
-    if (!uiVal || uiVal.overflow > 2 || !uiVal.hasChip || !uiVal.hasBpmAvatar || uiVal.rowSvgs < 5) {
-      throw new Error('Mobile layout / Profile modal smoke check failed: ' + JSON.stringify(uiVal));
+    if (!uiVal || uiVal.overflow > 2 || uiVal.setOverflow > 2 || uiVal.theme !== 'light' || uiVal.menuColor !== 'rgb(255, 255, 255)' || uiVal.qaBg === 'rgb(255, 255, 255)' || uiVal.setSvgs < 8 || !uiVal.hasProfForm || !uiVal.hasBackupBtn || !uiVal.hasChip || !uiVal.hasBpmAvatar || uiVal.rowSvgs < 5) {
+      throw new Error('Mobile layout / Light Mode icons / Full-Page Settings smoke check failed: ' + JSON.stringify(uiVal));
     }
 
     if (exceptions.length > 0) {
