@@ -401,7 +401,8 @@ public class MainActivity extends AppCompatActivity {
         }
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         applySystemBarTheme(isDarkTheme);
-        if (hasBundledIndex()) {
+        // Prefer live GitHub Pages deployment when online; fall back to bundled offline assets when offline
+        if (!isNetworkAvailable() && hasBundledIndex()) {
             useBundledOfflineShell = true;
         }
 
@@ -442,6 +443,9 @@ public class MainActivity extends AppCompatActivity {
                         || (webView != null && webView.getScrollY() > 2)
         );
         swipeRefreshLayout.setOnRefreshListener(() -> {
+            if (isNetworkAvailable()) {
+                useBundledOfflineShell = false;
+            }
             if (webView != null) {
                 webView.evaluateJavascript(
                         "if(window.LM_triggerNativePullRefresh){window.LM_triggerNativePullRefresh();}else{window.AndroidBridge?.setPullRefreshComplete?.();}",
@@ -3460,6 +3464,7 @@ public class MainActivity extends AppCompatActivity {
             nativeNetworkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
+                    useBundledOfflineShell = false;
                     if (!lastKnownNetworkOnline) {
                         lastKnownNetworkOnline = true;
                         dispatchNetworkEvent(true);

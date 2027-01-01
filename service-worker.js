@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.64.0';
+const CACHE_VERSION = 'lm-v2.65.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 const CACHE_STUDY_PDFS = 'lm-study-pdfs-v1';
 

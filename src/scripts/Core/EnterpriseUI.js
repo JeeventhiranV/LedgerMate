@@ -767,6 +767,9 @@
       var scrim = document.getElementById('lmFabScrim');
       var btn = document.getElementById('fabAddTx');
       _fabOpen = !!open;
+      if (document.body) {
+        document.body.classList.toggle('lm-fab-open', _fabOpen);
+      }
       if (menu) {
         menu.classList.toggle('open', _fabOpen);
         menu.setAttribute('aria-hidden', _fabOpen ? 'false' : 'true');
@@ -880,6 +883,28 @@
           }
         });
       }
+      if (!document.documentElement.dataset.lmBnavDelegated) {
+        document.documentElement.dataset.lmBnavDelegated = '1';
+        document.addEventListener('click', function (e) {
+          var bnavBtn = e.target && e.target.closest ? e.target.closest('#bottomNav .bnav-item') : null;
+          if (!bnavBtn) return;
+          var page = bnavBtn.id ? bnavBtn.id.replace('bnav-', '') : '';
+          if (!page) return;
+          document.querySelectorAll('#bottomNav .bnav-item').forEach(function (b) { b.classList.remove('active'); });
+          bnavBtn.classList.add('active');
+          if (typeof window.showPage === 'function') {
+            window.showPage(page);
+          } else if (page === 'more' && typeof window.LM_renderMorePage === 'function') {
+            window.LM_renderMorePage();
+          }
+          if (page === 'more') {
+            var mh = document.getElementById('moreHubContent');
+            if (mh && !mh.children.length && typeof window.LM_renderMorePage === 'function') {
+              window.LM_renderMorePage();
+            }
+          }
+        });
+      }
     }
 
     window.LM_FabSpeedDial = {
@@ -891,11 +916,20 @@
       execute: _execFabAction,
       init: _initFabSpeedDial
     };
+    window.LM_BnavDelegated = true;
     function _initFabOpen() { _initFabSpeedDial(); }
 
-    _initFabSpeedDial();
+    function _ensureInitialSubpages() {
+      _initFabSpeedDial();
+      var moreEl = document.getElementById('page-more');
+      var moreHost = document.getElementById('moreHubContent');
+      if (moreEl && moreHost && moreEl.classList.contains('active-page') && !moreHost.children.length && typeof window.LM_renderMorePage === 'function') {
+        window.LM_renderMorePage();
+      }
+    }
+    _ensureInitialSubpages();
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', _initFabSpeedDial);
+      document.addEventListener('DOMContentLoaded', _ensureInitialSubpages);
     }
 
     /* ── Categorized Native Android "More" Hub Page (#page-more) ───── */
@@ -908,8 +942,8 @@
           title: 'Banking & Credit',
           items: [
             { title: 'Credit Cards', sub: 'Bills, limits & rewards', icon: 'credit-card', bg: '#dbeafe', fg: '#0f5ce8', page: 'credit-cards' },
-            { title: 'Bank Accounts', sub: 'Balances & cards', icon: 'wallet', bg: '#ccfbf1', fg: '#0f766e', page: 'accounts' },
-            { title: 'Budgets & Limits', sub: 'Monthly caps & alerts', icon: 'target', bg: '#fef3c7', fg: '#b45309', page: 'budgets' },
+            { title: 'Accounts & Lists', sub: 'Bank accounts & categories', icon: 'wallet', bg: '#ccfbf1', fg: '#0f766e', action: 'accounts' },
+            { title: 'Budgets & Limits', sub: 'Monthly caps & alerts', icon: 'target', bg: '#fef3c7', fg: '#b45309', action: 'budgets' },
             { title: 'Reminders', sub: 'Upcoming bills & EMIs', icon: 'bell', bg: '#fee2e2', fg: '#e11d48', action: 'reminder' }
           ]
         },
@@ -1022,6 +1056,8 @@
             if (p && typeof window.showPage === 'function') window.showPage(p);
             else if (h) window.location.href = h;
             else if (a === 'reminder') window.showRemindersModal?.();
+            else if (a === 'accounts') document.getElementById('openDropdownManagerBtn')?.click();
+            else if (a === 'budgets') (typeof window.showBudgetsModal === 'function' ? window.showBudgetsModal() : window.openModal?.('budgetModal'));
             else if (a === 'vault') (typeof window.showCredentialsVault === 'function' ? window.showCredentialsVault() : window.LM_ProfileModal?.openCredentials?.());
             else if (a === 'alerts') document.getElementById('notifBell')?.click();
           });

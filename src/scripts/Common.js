@@ -8163,7 +8163,7 @@ window.toggleSidebar = toggleSidebar;
 window.closeSidebar = closeSidebar;
 
 const _bottomNavEl = document.getElementById('bottomNav');
-if (_bottomNavEl) {
+if (_bottomNavEl && !window.LM_BnavDelegated) {
   _bottomNavEl.addEventListener('click', function(e) {
     const btn = e.target.closest('.bnav-item');
     if (!btn) return;

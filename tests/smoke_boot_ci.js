@@ -404,7 +404,7 @@ function connectWs(wsUrl) {
           hasChip: !!chip, hasBpmAvatar: !!bpmAv, rowSvgs: rowSvgs
         };
       })()`
-    }, 8000);
+    }, 12000);
     const uiVal = uiCheck?.result?.result?.value;
     if (!uiVal || uiVal.overflow > 2 || uiVal.moreOverflow > 2 || uiVal.setOverflow > 2 ||
         uiVal.theme !== 'light' || uiVal.menuColor !== 'rgb(255, 255, 255)' ||
@@ -472,17 +472,33 @@ function connectWs(wsUrl) {
       await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 }, 2000);
       await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 }, 2000);
     }
-    // Tap + FAB at coordinates -> must open Speed-Dial menu immediately
+    // Tap + FAB at coordinates -> must open Speed-Dial menu immediately and visibly
     await dispatchTap(tapCoords.fab);
-    await new Promise(r => setTimeout(r, 40));
-    const fabTapRes = (await cdp('Runtime.evaluate', { returnByValue: true, expression: `document.getElementById('lmFabMenu')?.classList.contains('open')` }, 2000))?.result?.result?.value;
+    await new Promise(r => setTimeout(r, 380));
+    const fabTapRes = (await cdp('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(() => {
+        var m = document.getElementById('lmFabMenu');
+        if (!m) return null;
+        var itemStats = Array.from(m.querySelectorAll('.lm-fab-action')).map(function(a){
+          var rc = a.getBoundingClientRect();
+          return { op: getComputedStyle(a).opacity, w: Math.round(rc.width), h: Math.round(rc.height), top: Math.round(rc.top) };
+        });
+        return {
+          open: m.classList.contains('open'),
+          opac: getComputedStyle(m).opacity,
+          itemsVisible: itemStats.length === 5 && itemStats.every(function(s){ return Number(s.op) >= 0.9 && s.w > 80 && s.top >= 0; }),
+          itemStats: itemStats
+        };
+      })()`
+    }, 2000))?.result?.result?.value;
     await dispatchTap(tapCoords.fab); // close via second tap
     await new Promise(r => setTimeout(r, 40));
     // Tap More at coordinates -> must render #page-more IMMEDIATELY even while getProfileDetails waits 3.5s
     await dispatchTap(tapCoords.more);
     const moreTapRes = (await cdp('Runtime.evaluate', {
       returnByValue: true,
-      expression: `({ page: document.body.dataset.page, len: (document.getElementById('moreHubContent')?.innerHTML || '').length, cards: document.querySelectorAll('#moreHubContent .lm-more-card-item').length, vis: getComputedStyle(document.getElementById('page-more')).display })`
+      expression: `({ page: document.body.dataset.page, len: (document.getElementById('moreHubContent')?.innerHTML || '').length, cards: document.querySelectorAll('#moreHubContent .lm-more-card-item').length, vis: getComputedStyle(document.getElementById('page-more')).display, opac: getComputedStyle(document.getElementById('page-more')).opacity })`
     }, 2000))?.result?.result?.value;
     // Tap Profile Avatar at coordinates -> must open full-page #page-profile, NOT popup modal
     await dispatchTap(tapCoords.prof);
@@ -490,7 +506,8 @@ function connectWs(wsUrl) {
       returnByValue: true,
       expression: `({ page: document.body.dataset.page, bpmOpen: !!document.getElementById('bankProfileModal')?.classList.contains('open'), len: (document.getElementById('profilePageContent')?.innerHTML || '').length, wrapBg: getComputedStyle(document.getElementById('topbarUserChipWrap')).backgroundColor })`
     }, 2000))?.result?.result?.value;
-    if (!fabTapRes || !moreTapRes || moreTapRes.page !== 'more' || moreTapRes.cards < 18 || moreTapRes.vis !== 'block' ||
+    if (!fabTapRes || !fabTapRes.open || fabTapRes.opac !== '1' || !fabTapRes.itemsVisible ||
+        !moreTapRes || moreTapRes.page !== 'more' || moreTapRes.cards < 18 || moreTapRes.vis !== 'block' || moreTapRes.opac !== '1' ||
         !profTapRes || profTapRes.page !== 'profile' || profTapRes.bpmOpen || profTapRes.len < 400 || profTapRes.wrapBg === 'rgb(255, 255, 255)') {
       throw new Error('Real coordinate tap failed (FAB / instant More / full-page Profile): ' + JSON.stringify({ fabTapRes, moreTapRes, profTapRes }));
     }
@@ -502,8 +519,46 @@ function connectWs(wsUrl) {
       expression: `(async function(){
         var r = {};
         if (window.showPage) window.showPage('dashboard');
-        await new Promise(function(res){ setTimeout(res, 60); });
+        await new Promise(function(res){ setTimeout(res, 220); });
         r.overflow360 = document.documentElement.scrollWidth - window.innerWidth;
+
+        // Edge-to-edge full-bleed Dashboard check (no right gap, no top gap, single privacy label)
+        var tb = document.getElementById('topbar')?.getBoundingClientRect();
+        var nb = document.querySelector('#page-dashboard .lm-home-navy-band')?.getBoundingClientRect();
+        var wsEl = document.querySelector('#page-dashboard .lm-home-white-sheet')?.getBoundingClientRect();
+        r.topbarW = tb ? Math.round(tb.width) : 0;
+        r.navyW = nb ? Math.round(nb.width) : 0;
+        r.navyL = nb ? Math.round(nb.left) : -1;
+        r.navyR = nb ? Math.round(nb.right) : 0;
+        r.whiteW = wsEl ? Math.round(wsEl.width) : 0;
+        r.whiteR = wsEl ? Math.round(wsEl.right) : 0;
+        r.heroTopGap = (tb && nb) ? Math.round(nb.top - tb.bottom) : 99;
+        var pShow = document.querySelector('#dashHeroPrivacyBtn .privacy-eye-show');
+        var pMask = document.querySelector('#dashHeroPrivacyBtn .privacy-eye-mask');
+        r.privacySingle = !!(pShow && pMask && getComputedStyle(pShow).display !== 'none' && getComputedStyle(pMask).display === 'none');
+
+        // Quick Actions strip on mobile Dashboard
+        document.querySelector('.lm-home-quick-box .lm-qa-add')?.click();
+        await new Promise(function(res){ setTimeout(res, 60); });
+        var txOvQuick = document.getElementById('addTxOverlay');
+        var fabZ = parseInt(getComputedStyle(document.getElementById('fabAddTx')).zIndex || '0', 10) || 0;
+        var txZ = txOvQuick ? (parseInt(getComputedStyle(txOvQuick).zIndex || '0', 10) || 0) : 0;
+        r.qaAddTx = !!(txOvQuick && getComputedStyle(txOvQuick).display !== 'none' && txZ > fabZ);
+        if (typeof window.closeAddTransactionModal === 'function') window.closeAddTransactionModal();
+        else if (txOvQuick) txOvQuick.remove();
+
+        document.querySelector('.lm-home-quick-box .lm-qa-mor')?.click();
+        await new Promise(function(res){ setTimeout(res, 60); });
+        r.qaMoreCards = document.querySelectorAll('#moreHubContent .lm-more-card-item').length;
+        // Verify More Hub's Accounts & Budgets cards open real overlays rather than blank screens
+        document.querySelector('#moreHubContent .lm-more-card-item[data-more-act="budgets"]')?.click();
+        await new Promise(function(res){ setTimeout(res, 100); });
+        var bMod = document.querySelector('#modals .lm-subsheet-overlay') || document.getElementById('budgetModal');
+        r.moreBudgetOpen = !!bMod;
+        var modalsHost = document.getElementById('modals');
+        if (modalsHost) modalsHost.innerHTML = '';
+        if (window.showPage) window.showPage('dashboard');
+        await new Promise(function(res){ setTimeout(res, 80); });
 
         // Dashboard charts switch & verify non-zero canvas sizing
         if (window.LM_DashboardUpgrade && window.LM_DashboardUpgrade.switchDashChartTab) {
@@ -564,8 +619,11 @@ function connectWs(wsUrl) {
     }, 8000);
     const actVal = smallMobCheck?.result?.result?.value;
     if (!actVal || actVal.overflow360 > 2 || actVal.spendW < 80 || actVal.trendW < 80 ||
+        actVal.topbarW !== 360 || actVal.navyL !== 0 || actVal.navyR !== 360 || actVal.navyW !== 360 ||
+        actVal.whiteW !== 360 || actVal.whiteR !== 360 || actVal.heroTopGap > 2 ||
+        !actVal.privacySingle || !actVal.qaAddTx || actVal.qaMoreCards < 18 || !actVal.moreBudgetOpen ||
         !actVal.actTx || !actVal.actLoanSheet || !actVal.actLoanModal || !actVal.actTrip || !actVal.actInv || !actVal.actRem) {
-      throw new Error('5-Action FAB / Chart tab sizing / 360px layout verification failed: ' + JSON.stringify(actVal));
+      throw new Error('5-Action FAB / Chart tab sizing / 360px full-bleed layout verification failed: ' + JSON.stringify(actVal));
     }
 
     // 4. Interactive Headless E2E Flows (Desktop 1280x800 + CA Tax Pack, CAS Importer, Masked LM_Dialog, Study 3D Flashcards)

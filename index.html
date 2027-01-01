@@ -104,7 +104,7 @@
   <script defer src="./src/scripts/Auth/AuthManager.js"></script>
   <script defer src="./src/scripts/Auth/UserStore.js"></script>
 </head>
-<body>
+<body class="lm-home-active">
 
 <!-- ─── ANIMATED PAGE LOADER (Bank-Grade Startup Experience) ──────────────── -->
 <div id="lmPageLoader" class="lm-page-loader" aria-hidden="false">
@@ -726,8 +726,8 @@
                   <button type="button" class="lm-bal-pill" id="btnHeroNetWorth" onclick="window.LM_setHeroMode('net_worth')" role="tab">Net Worth</button>
                 </div>
                 <button type="button" class="lm-bal-eye-btn" id="dashHeroPrivacyBtn" onclick="window.LM_togglePrivacyMode?.()" aria-label="Hide or show balances" title="Hide or show balances">
-                  <span class="privacy-eye-show" style="display:inline-flex;align-items:center;gap:5px;"><span data-lm-icon="eye" data-size="14"></span><span>Hide</span></span>
-                  <span class="privacy-eye-mask" style="display:inline-flex;align-items:center;gap:5px;"><span data-lm-icon="lock" data-size="14"></span><span>Hidden</span></span>
+                  <span class="privacy-eye-show"><span data-lm-icon="eye" data-size="14"></span><span>Hide</span></span>
+                  <span class="privacy-eye-mask"><span data-lm-icon="lock" data-size="14"></span><span>Hidden</span></span>
                 </button>
               </div>
 
@@ -939,7 +939,7 @@
             <section class="lm-home-card lm-health-card lm-area-health fade-up fade-up-2" id="dashHealthGoalsCard" aria-label="Financial Health, Budgets and Goals">
               <div class="lm-home-sec-head">
                 <h2 class="lm-home-sec-title">Health &amp; Trackers</h2>
-                <button type="button" class="lm-home-text-btn" onclick="openModal('budgetModal')">Manage Budgets →</button>
+                <button type="button" class="lm-home-text-btn" onclick="if(typeof showBudgetsModal==='function'){showBudgetsModal();}else{openModal?.('budgetModal');}">Manage Budgets →</button>
               </div>
 
               <div id="healthScoreWidget"></div>
@@ -1723,7 +1723,22 @@ function showPage(page, skipHistory) {
     p.classList.remove('active-page', 'lm-page-enter-tab', 'lm-page-enter-drill');
     p.style.display = 'none';
   });
-  const pageEl = document.getElementById('page-' + page);
+  let pageEl = document.getElementById('page-' + page);
+  if (!pageEl) {
+    if (page === 'budgets') {
+      if (typeof window.showBudgetsModal === 'function') window.showBudgetsModal();
+      else if (typeof window.openModal === 'function') window.openModal('budgetModal');
+      return;
+    }
+    if (page === 'accounts') {
+      document.getElementById('openDropdownManagerBtn')?.click();
+      return;
+    }
+    page = 'more';
+    pageEl = document.getElementById('page-more') || document.getElementById('page-dashboard');
+    window._currentActivePage = pageEl ? pageEl.id.replace('page-', '') : 'dashboard';
+    if (document.body) document.body.dataset.page = window._currentActivePage;
+  }
   if (pageEl) {
     pageEl.classList.add('active-page');
     pageEl.style.display = 'block';
@@ -2869,8 +2884,8 @@ function setGreeting() {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (_swRefreshing) return;
       try {
-        if (sessionStorage.getItem('lm_sw_reloaded_v') === 'lm-v2.64.0') return;
-        sessionStorage.setItem('lm_sw_reloaded_v', 'lm-v2.64.0');
+        if (sessionStorage.getItem('lm_sw_reloaded_v') === 'lm-v2.65.0') return;
+        sessionStorage.setItem('lm_sw_reloaded_v', 'lm-v2.65.0');
       } catch (_) {}
       _swRefreshing = true;
       window.location.reload();

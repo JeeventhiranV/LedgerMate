@@ -982,9 +982,28 @@ select:disabled {
     border-radius: 50% !important;
   }
 
-  /* Page Content Gutter */
+  /* Page Content Gutter + Edge-to-Edge Full-Width Mobile Shell */
+  html,
+  body,
+  #app,
+  #main,
+  #topbar,
+  .topbar,
+  #bottomNav {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
   #pageContent {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    overflow-x: clip !important;
     padding: 0 14px calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  body.lm-home-active #pageContent {
+    padding: 0 0 calc(84px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   /* Non-home secondary pages get soft Royal Navy top lip transitioning into curved sheet */
@@ -1003,15 +1022,31 @@ select:disabled {
     min-height: calc(100dvh - 120px);
   }
 
-  /* Signature Curved Navy Hero Zone -> White Body Sheet on Home */
+  /* Signature Curved Navy Hero Zone -> White Body Sheet on Home (Full Bleed, Zero Right Gap) */
+  #page-dashboard,
+  #page-dashboard.active-page {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    overflow-x: clip !important;
+  }
   #page-dashboard .lm-home-layout {
     display: flex !important;
     flex-direction: column !important;
     gap: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
-  .lm-home-navy-band {
-    margin: 0 -14px 0;
-    padding: 4px 16px 26px;
+  #page-dashboard .lm-home-layout > .lm-home-navy-band {
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 6px 16px 26px !important;
     background: linear-gradient(180deg, var(--lm-navy) 0%, var(--lm-navy-deep) 100%);
     color: #ffffff;
   }
@@ -1088,15 +1123,19 @@ select:disabled {
     margin-bottom: 0 !important;
   }
 
-  /* Overlapping White/Surface Curved Body Sheet on Home */
-  .lm-home-white-sheet {
-    margin: -18px -14px 0;
-    padding: 18px 14px 10px;
+  /* Overlapping White/Surface Curved Body Sheet on Home (Full Width, Zero Right Gap) */
+  #page-dashboard .lm-home-layout > .lm-home-white-sheet {
+    margin: -18px 0 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 18px 14px 10px !important;
     background: var(--lm-m3-canvas);
     border-radius: 26px 26px 0 0;
     display: flex;
     flex-direction: column;
     gap: 14px;
+    overflow-x: clip !important;
   }
 
   /* 3-Column Financial Pulse Strip (Income | Expense | Savings) */
@@ -1619,21 +1658,24 @@ select:disabled {
   background: rgba(7, 11, 22, 0.56);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  z-index: 950;
+  z-index: 9590 !important;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.22s cubic-bezier(0.2, 0, 0, 1);
 }
 .lm-fab-scrim.open {
-  opacity: 1;
-  pointer-events: auto;
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
 }
 
 .lm-fab-menu {
   position: fixed;
   right: 16px;
   bottom: calc(144px + env(safe-area-inset-bottom, 0px));
-  z-index: 960;
+  max-width: calc(100vw - 32px);
+  z-index: 9600 !important;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1650,9 +1692,11 @@ select:disabled {
   }
 }
 .lm-fab-menu.open {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  transform: translateY(0) !important;
+  pointer-events: auto !important;
 }
 
 .lm-fab-action {
@@ -1665,18 +1709,19 @@ select:disabled {
   cursor: pointer;
   opacity: 0;
   transform: translateY(10px) scale(0.95);
-  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   -webkit-tap-highlight-color: transparent;
 }
 .lm-fab-menu.open .lm-fab-action {
-  opacity: 1;
-  transform: translateY(0) scale(1);
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translateY(0) scale(1) !important;
 }
-.lm-fab-menu.open .lm-fab-action:nth-child(5) { transition-delay: 20ms; }
-.lm-fab-menu.open .lm-fab-action:nth-child(4) { transition-delay: 45ms; }
-.lm-fab-menu.open .lm-fab-action:nth-child(3) { transition-delay: 70ms; }
-.lm-fab-menu.open .lm-fab-action:nth-child(2) { transition-delay: 95ms; }
-.lm-fab-menu.open .lm-fab-action:nth-child(1) { transition-delay: 120ms; }
+.lm-fab-menu.open .lm-fab-action:nth-child(5) { transition-delay: 0ms; }
+.lm-fab-menu.open .lm-fab-action:nth-child(4) { transition-delay: 15ms; }
+.lm-fab-menu.open .lm-fab-action:nth-child(3) { transition-delay: 30ms; }
+.lm-fab-menu.open .lm-fab-action:nth-child(2) { transition-delay: 45ms; }
+.lm-fab-menu.open .lm-fab-action:nth-child(1) { transition-delay: 60ms; }
 
 .lm-fab-action-label {
   background: var(--lm-m3-surface, #ffffff);
@@ -1718,8 +1763,14 @@ select:disabled {
 .lm-fab-action-ico.is-rem  { background: linear-gradient(135deg, #d97706, #f59e0b); }
 
 #fabAddTx {
-  z-index: 965 !important;
+  z-index: 9610 !important;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease !important;
+}
+body.lm-modal-open #fabAddTx,
+body.lm-sheet-open #fabAddTx,
+body.bpm-modal-open #fabAddTx {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 #fabAddTx.is-fab-open {
   background: #0f172a !important;
@@ -1970,10 +2021,13 @@ select:disabled {
 [data-theme="light"] #fabAddTx.is-fab-open {
   background: #0f172a !important;
 }
+#page-dashboard.active-page,
 #page-more.active-page,
 #page-profile.active-page,
 #page-settings.active-page {
   display: block !important;
   opacity: 1 !important;
   visibility: visible !important;
+  transform: none !important;
+  animation: none !important;
 }

@@ -797,13 +797,13 @@ html, body {
 #ccPayModal,
 #invFormModal,
 #modals {
-  z-index: var(--lm-z-modal, 400) !important;
+  z-index: 10020 !important;
 }
 
 .modal,
 .modal-box,
 .inv-modal-box {
-  z-index: calc(var(--lm-z-modal, 400) + 1) !important;
+  z-index: 10021 !important;
 }
 
 /* Command Palette sits above standard modals */
@@ -918,18 +918,16 @@ html {
   border-bottom-color: rgba(15, 23, 42, 0.12) !important;
 }
 
-/* Page Transition Entrance Animation */
+/* Page Transition Entrance Animation (snappy, zero vertical offset shift) */
 .page-enter {
-  animation: pageEnter 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+  animation: pageEnter 0.14s cubic-bezier(0.2, 0, 0, 1) forwards !important;
 }
 @keyframes pageEnter {
   from {
-    opacity: 0;
-    transform: translateY(14px);
+    opacity: 0.92;
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -7105,11 +7103,17 @@ body.light-mode .loan-quick-pill.pay {
 .dash-hero-privacy-btn:active {
   transform: scale(0.95);
 }
+body:not(.privacy-mode) .privacy-eye-show,
+body.privacy-mode .privacy-eye-mask {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 body:not(.privacy-mode) .privacy-eye-mask {
-  display: none;
+  display: none !important;
 }
 body.privacy-mode .privacy-eye-show {
-  display: none;
+  display: none !important;
 }
 
 /* 3. Inline Note Voice Input inside Add Transaction Sheet */
