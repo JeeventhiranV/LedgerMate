@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.70.0';
+const CACHE_VERSION = 'lm-v2.71.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 const CACHE_STUDY_PDFS = 'lm-study-pdfs-v1';
 
@@ -346,6 +346,8 @@ self.addEventListener('fetch', event => {
   /* External / network-only origins — never cache */
   const NETWORK_ONLY_HOSTS = [
     'supabase.co',
+    'supabase.in',
+    'accounts.google.com',
     'googleapis.com',
     'fonts.gstatic.com',
   ];

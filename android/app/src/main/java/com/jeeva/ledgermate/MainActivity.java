@@ -139,6 +139,7 @@ public class MainActivity extends AppCompatActivity {
     private String pendingDeepLinkRoute = null;
     private String pendingSharedDocumentJson = null;
     private volatile String lastSyncedDuesPayload = null;
+    private volatile String currentLoadedWebUrl = APP_URL;
     private ConnectivityManager.NetworkCallback nativeNetworkCallback = null;
     private volatile boolean lastKnownNetworkOnline = true;
     private static final String THEME_PREFS = "lm_native_ui_prefs";
@@ -536,13 +537,23 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             try {
-                Intent ext = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                ext.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(ext);
+                if (isSafeExternalLaunchUrl(url)) {
+                    Intent ext = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    ext.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(ext);
+                }
             } catch (Exception ignored) {}
         });
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (url != null && !url.isEmpty()) {
+                    currentLoadedWebUrl = url;
+                }
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (request != null && request.getUrl() != null) {
@@ -560,8 +571,8 @@ public class MainActivity extends AppCompatActivity {
             private boolean handleUrlLoading(WebView view, String url) {
                 if (url == null) return false;
 
-                // 1. If direct PDF link, launch in external/system PDF reader instead of loading raw bytes into WebView
-                if (isPdfUrl(url)) {
+                // 1. If direct HTTP(S) PDF link, launch in external/system PDF reader instead of loading raw bytes into WebView
+                if (isPdfUrl(url) && (url.startsWith("https://") || url.startsWith("http://"))) {
                     launchPdfViewerIntent(url, "Study Document");
                     return true;
                 }
@@ -571,14 +582,16 @@ public class MainActivity extends AppCompatActivity {
                     return false;
                 }
 
-                // 3. External URLs: open in external browser or app
+                // 3. External URLs: open in external browser or app only for safe external schemes
                 try {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(intent);
+                    if (isSafeExternalLaunchUrl(url)) {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(intent);
+                    }
                     return true;
                 } catch (Exception e) {
-                    return false;
+                    return true;
                 }
             }
 
@@ -598,6 +611,9 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (url != null && !url.isEmpty()) {
+                    currentLoadedWebUrl = url;
+                }
                 modalOrPopupOpen = false;
                 touchInsideScrollable = false;
                 if (swipeRefreshLayout != null) {
@@ -736,11 +752,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPermissionRequest(PermissionRequest request) {
                 Uri origin = request.getOrigin();
-                String host = (origin != null && origin.getHost() != null) ? origin.getHost().toLowerCase() : "";
-                boolean trustedOrigin = host.equals("jeeventhiranv.github.io") ||
-                        host.endsWith(".github.io") ||
-                        host.equals("localhost") ||
-                        host.equals("127.0.0.1");
+                boolean trustedOrigin = origin != null && isTrustedAppOrigin(origin.toString());
                 runOnUiThread(() -> {
                     if (trustedOrigin) {
                         request.grant(request.getResources());
@@ -983,57 +995,105 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private boolean isDebugBuild() {
+        return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
+
+    private boolean isTrustedAppOrigin(String url) {
+        if (url == null || url.trim().isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(url.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || host == null) return false;
+            String lh = host.toLowerCase();
+            if ("https".equalsIgnoreCase(scheme) && lh.equals("jeeventhiranv.github.io")) {
+                String path = uri.getPath();
+                return path == null || path.isEmpty() || "/".equals(path) || path.startsWith("/LedgerMate");
+            }
+            if (isDebugBuild() && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    && (lh.equals("localhost") || lh.equals("127.0.0.1"))) {
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private boolean isSafeExternalLaunchUrl(String url) {
+        if (url == null || url.trim().isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(url.trim());
+            String scheme = uri.getScheme();
+            if (scheme == null) return false;
+            String ls = scheme.toLowerCase();
+            return ls.equals("https") || ls.equals("http") || ls.equals("mailto")
+                    || ls.equals("tel") || ls.equals("upi") || ls.equals("geo");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isUriInsideAppPrivateStorage(Uri uri) {
+        if (uri == null || !"file".equalsIgnoreCase(uri.getScheme())) return false;
+        try {
+            String rawPath = uri.getPath();
+            if (rawPath == null) return true;
+            String canonical = new File(rawPath).getCanonicalPath();
+            String pkg = getPackageName();
+            if (canonical.startsWith("/proc/") || canonical.startsWith("/data/data/" + pkg) || canonical.startsWith("/data/user/")) {
+                return canonical.contains("/" + pkg + "/") || canonical.equals("/data/data/" + pkg) || canonical.startsWith("/proc/");
+            }
+            File dataDir = new File(getApplicationInfo().dataDir);
+            String dataCanon = dataDir.getCanonicalPath();
+            if (canonical.equals(dataCanon) || canonical.startsWith(dataCanon + File.separator)) {
+                return true;
+            }
+        } catch (Exception e) {
+            return true;
+        }
+        return false;
+    }
+
     private boolean isInternalOrAuthUrl(String url) {
         if (url == null || url.trim().isEmpty()) return false;
 
-        if (url.startsWith("about:") ||
-            url.startsWith("blob:") ||
+        if (url.equals("about:blank") ||
+            url.startsWith("blob:https://jeeventhiranv.github.io/") ||
             url.startsWith("ledgermate://")) {
+            return true;
+        }
+
+        if (isTrustedAppOrigin(url)) {
             return true;
         }
 
         try {
             Uri uri = Uri.parse(url);
             String scheme = uri.getScheme();
-            if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
+            if (scheme == null || !scheme.equalsIgnoreCase("https")) {
                 return false;
             }
 
             String host = uri.getHost();
             if (host == null) return false;
             String lowerHost = host.toLowerCase();
+            String path = uri.getPath() != null ? uri.getPath() : "";
 
-            // 1. LedgerMate app domain & local dev
-            if (lowerHost.equals("jeeventhiranv.github.io") ||
-                lowerHost.endsWith(".github.io") ||
-                lowerHost.equals("localhost") ||
-                lowerHost.equals("127.0.0.1")) {
-                return true;
+            // Supabase Auth OAuth endpoints only (never arbitrary third-party storage HTML)
+            if (lowerHost.endsWith(".supabase.co") || lowerHost.endsWith(".supabase.in")) {
+                return path.startsWith("/auth/v1");
             }
 
-            // 2. Supabase Auth & DB endpoints
-            if (lowerHost.endsWith(".supabase.co") ||
-                lowerHost.equals("supabase.co") ||
-                lowerHost.endsWith(".supabase.in") ||
-                lowerHost.equals("supabase.in")) {
-                return true;
-            }
-
-            // 3. Google OAuth & Sign-in endpoints (strict suffix matching)
+            // Google OAuth Sign-in endpoints only
             if (lowerHost.equals("accounts.google.com") ||
                 lowerHost.endsWith(".accounts.google.com") ||
                 lowerHost.matches("^accounts\\.google\\.[a-z.]{2,8}$") ||
-                lowerHost.endsWith(".google.com") ||
-                lowerHost.equals("google.com") ||
-                lowerHost.endsWith(".gstatic.com") ||
-                lowerHost.endsWith(".googleapis.com") ||
-                lowerHost.endsWith(".googleusercontent.com") ||
-                lowerHost.endsWith(".youtube.com")) {
+                lowerHost.equals("oauth2.googleapis.com")) {
                 return true;
             }
 
-            // 4. Other common OAuth endpoints (GitHub, Apple)
-            if (lowerHost.equals("github.com") && (uri.getPath() != null && uri.getPath().startsWith("/login"))) {
+            // GitHub / Apple OAuth sign-in endpoints
+            if (lowerHost.equals("github.com") && (path.startsWith("/login") || path.startsWith("/sessions"))) {
                 return true;
             }
             if (lowerHost.equals("appleid.apple.com")) {
@@ -1066,11 +1126,17 @@ public class MainActivity extends AppCompatActivity {
         return APP_URL + trimmed;
     }
 
+    private String scrubSensitiveUrlParams(String input) {
+        if (input == null || input.isEmpty()) return "";
+        return input.replaceAll("(?i)(access_token|refresh_token|code|apikey|api_key|token|password|pin)=[^&\\s\"']+", "$1=[REDACTED]");
+    }
+
     private void installCrashReporter() {
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             try {
-                String stack = android.util.Log.getStackTraceString(e);
+                String stack = scrubSensitiveUrlParams(android.util.Log.getStackTraceString(e));
+                if (stack.length() > 4096) stack = stack.substring(0, 4096);
                 getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
                         .edit()
                         .putString(KEY_CRASH_LOG, "[" + System.currentTimeMillis() + "] " + stack)
@@ -1082,6 +1148,9 @@ public class MainActivity extends AppCompatActivity {
 
     private void handleSharedDocumentUri(Uri uri, String mimeHint) {
         if (uri == null) return;
+        if ("file".equalsIgnoreCase(uri.getScheme()) && isUriInsideAppPrivateStorage(uri)) {
+            return;
+        }
         executorService.execute(() -> {
             try {
                 String name = "shared_statement";
@@ -1165,7 +1234,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                 }
             }
-            if (isInternalOrAuthUrl(dataUrl)) {
+            if (isInternalOrAuthUrl(dataUrl) && isTrustedAppOrigin(dataUrl)) {
                 if (isOAuthRedirect || webView == null || webView.getUrl() == null) {
                     if (webView != null && (isOAuthRedirect || webView.getUrl() != null)) {
                         webView.loadUrl(dataUrl);
@@ -1183,22 +1252,25 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        // Handle push / scheduled notification / shortcut / widget target URL
+        // Handle push / scheduled notification / shortcut / widget target URL (strictly same-origin APP_URL)
         if (intent.hasExtra("target_url")) {
             String rawTarget = intent.getStringExtra("target_url");
             if (rawTarget != null && !rawTarget.isEmpty()) {
                 String resolved = resolveTargetUrl(rawTarget);
+                if (!isTrustedAppOrigin(resolved)) {
+                    return;
+                }
                 boolean isSeparatePage = rawTarget.contains("study/") || resolved.contains("/study/");
                 if (!isSeparatePage && webView != null && webView.getUrl() != null
-                        && webView.getUrl().contains("LedgerMate") && !webView.getUrl().contains("/study/")) {
+                        && isTrustedAppOrigin(webView.getUrl()) && !webView.getUrl().contains("/study/")) {
                     webView.post(() -> webView.evaluateJavascript(
                             "if (window.LM_DeepLink && typeof window.LM_DeepLink.navigate === 'function') { window.LM_DeepLink.navigate(" + JSONObject.quote(rawTarget) + "); } else { window.location.href = " + JSONObject.quote(resolved) + "; }",
                             null
                     ));
-                } else if (isSeparatePage && webView != null && webView.getUrl() != null) {
+                } else if (isSeparatePage && webView != null && webView.getUrl() != null && isTrustedAppOrigin(webView.getUrl())) {
                     webView.post(() -> webView.loadUrl(resolved));
                 } else {
-                    pendingDeepLinkRoute = rawTarget;
+                    pendingDeepLinkRoute = resolved;
                 }
             }
         }
@@ -1280,16 +1352,19 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
 
-            // Verify package integrity using Android PackageManager before launching installer
-            PackageInfo archiveInfo = getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), PackageManager.GET_META_DATA);
-            if (archiveInfo == null) {
+            // Verify package integrity & signing certificate match before launching installer
+            int certFlags = PackageManager.GET_META_DATA;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                certFlags |= PackageManager.GET_SIGNING_CERTIFICATES;
+            } else {
+                certFlags |= PackageManager.GET_SIGNATURES;
+            }
+            PackageInfo archiveInfo = getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), certFlags);
+            if (archiveInfo == null || !hasMatchingSigningCertificate(archiveInfo)) {
                 try { apkFile.delete(); } catch (Exception ignored) {}
-                sendError(callbackId, "Corrupted update package (invalid archive). Please try downloading again.");
+                sendError(callbackId, "APK signature verification failed or archive corrupted. Please re-download.");
                 return;
             }
-
-            apkFile.setReadable(true, false);
-            apkFile.setWritable(true, false);
 
             pendingInstallApk = apkFile;
             pendingInstallCallbackId = callbackId;
@@ -1519,14 +1594,28 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void returnToJs(String callbackId, String jsonPayload) {
-        if (callbackId == null || callbackId.isEmpty()) return;
+        if (callbackId == null || callbackId.isEmpty() || jsonPayload == null) return;
         final String safeCallbackId = callbackId.replaceAll("[^a-zA-Z0-9_-]", "");
         if (safeCallbackId.isEmpty()) return;
+
+        final String safeJsonArg;
+        try {
+            String trimmed = jsonPayload.trim();
+            if (trimmed.startsWith("{")) {
+                safeJsonArg = new JSONObject(trimmed).toString();
+            } else if (trimmed.startsWith("[")) {
+                safeJsonArg = new JSONArray(trimmed).toString();
+            } else {
+                safeJsonArg = JSONObject.quote(jsonPayload);
+            }
+        } catch (Exception e) {
+            return;
+        }
 
         runOnUiThread(() -> {
             if (webView != null) {
                 String script = "if (window.LM_NativeBridgeCallbacks && typeof window.LM_NativeBridgeCallbacks['" + safeCallbackId + "'] === 'function') { " +
-                        "try { window.LM_NativeBridgeCallbacks['" + safeCallbackId + "'](" + jsonPayload + "); } catch(e) { console.error('Native callback error:', e); } }";
+                        "try { window.LM_NativeBridgeCallbacks['" + safeCallbackId + "'](" + safeJsonArg + "); } catch(e) { console.error('Native callback error:', e); } }";
                 webView.evaluateJavascript(script, null);
             }
         });
@@ -1548,13 +1637,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void launchPdfViewerIntent(String url, String title) {
-        if (url == null || url.isEmpty()) return;
+        if (url == null || url.trim().isEmpty()) return;
+        final String trimmed = url.trim();
+        Uri parsedUri = Uri.parse(trimmed);
+        String scheme = parsedUri.getScheme() != null ? parsedUri.getScheme().toLowerCase() : "";
+        if (!"https".equals(scheme) && !"http".equals(scheme) && !"content".equals(scheme) && !"file".equals(scheme)) {
+            return;
+        }
+        if ("file".equals(scheme) && isUriInsideAppPrivateStorage(parsedUri)) {
+            return;
+        }
         executorService.execute(() -> {
             try {
                 // If local file path or already a content URI
-                if (url.startsWith("file://") || url.startsWith("content://")) {
+                if ("file".equals(scheme) || "content".equals(scheme)) {
                     Intent intent = new Intent(Intent.ACTION_VIEW);
-                    intent.setDataAndType(Uri.parse(url), "application/pdf");
+                    intent.setDataAndType(parsedUri, "application/pdf");
                     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(Intent.createChooser(intent, "Open PDF with"));
                     return;
@@ -1570,8 +1668,11 @@ public class MainActivity extends AppCompatActivity {
                 if (!safeName.toLowerCase().endsWith(".pdf")) safeName += ".pdf";
 
                 File destFile = new File(pdfDir, safeName);
+                if (!destFile.getCanonicalPath().startsWith(pdfDir.getCanonicalPath() + File.separator)) {
+                    return;
+                }
 
-                URL u = new URL(url);
+                URL u = new URL(trimmed);
                 HttpURLConnection conn = (HttpURLConnection) u.openConnection();
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(30000);
@@ -1950,6 +2051,7 @@ public class MainActivity extends AppCompatActivity {
     public class AndroidBridge {
         @JavascriptInterface
         public void setScreenSecurityEnabled(final boolean enable) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return;
             try {
                 getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
                         .edit()
@@ -1974,6 +2076,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void syncRemindersToNative(String duesJson) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return;
             if (duesJson == null || duesJson.isEmpty()) return;
             executorService.execute(() -> {
                 try {
@@ -1988,11 +2091,13 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void showNativeNotification(String title, String message, String tag, String url) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return;
             runOnUiThread(() -> showNotification(title, message, tag, url));
         }
 
         @JavascriptInterface
         public String consumePendingNativeActions() {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return "[]";
             try {
                 SharedPreferences prefs = getSharedPreferences(NotificationScheduler.PREFS_NAME, Context.MODE_PRIVATE);
                 String pending = prefs.getString(NotificationScheduler.KEY_PENDING_ACTIONS, "[]");
@@ -2250,32 +2355,34 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String fetchLatestReleaseMeta() {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return null;
             try {
-                URL url = new URL("https://github.com/JeeventhiranV/LedgerMate/releases/download/latest/version.json");
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setInstanceFollowRedirects(true);
-                conn.setConnectTimeout(5000);
-                conn.setReadTimeout(5000);
-                conn.setRequestProperty("User-Agent", "LedgerMate-Android/" + getInstalledVersionCode());
-
-                int code = conn.getResponseCode();
+                String currentUrl = "https://github.com/JeeventhiranV/LedgerMate/releases/download/latest/version.json";
+                HttpURLConnection conn = null;
+                int code = -1;
                 int redirects = 0;
-                while ((code == 301 || code == 302 || code == 307 || code == 308) && redirects < 5) {
-                    String newUrl = conn.getHeaderField("Location");
-                    if (newUrl == null || newUrl.isEmpty()) break;
-                    conn.disconnect();
-                    url = new URL(newUrl);
+                while (redirects < 6) {
+                    if (!isTrustedApkUrl(currentUrl)) return null;
+                    URL url = new URL(currentUrl);
                     conn = (HttpURLConnection) url.openConnection();
-                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestMethod("GET");
+                    conn.setInstanceFollowRedirects(false);
                     conn.setConnectTimeout(5000);
                     conn.setReadTimeout(5000);
                     conn.setRequestProperty("User-Agent", "LedgerMate-Android/" + getInstalledVersionCode());
                     code = conn.getResponseCode();
-                    redirects++;
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                        String newUrl = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        if (newUrl == null || newUrl.isEmpty()) return null;
+                        currentUrl = newUrl;
+                        redirects++;
+                    } else {
+                        break;
+                    }
                 }
 
-                if (code == 200) {
+                if (conn != null && code == 200) {
                     BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
                     StringBuilder sb = new StringBuilder();
                     String line;
@@ -2284,15 +2391,19 @@ public class MainActivity extends AppCompatActivity {
                     }
                     reader.close();
                     conn.disconnect();
-                    return sb.toString();
+                    return new JSONObject(sb.toString()).toString();
                 }
-                conn.disconnect();
+                if (conn != null) conn.disconnect();
             } catch (Exception ignored) {}
             return null;
         }
 
         @JavascriptInterface
         public void fetchLatestReleaseMetaAsync(String callbackId) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) {
+                sendError(callbackId, "Untrusted origin");
+                return;
+            }
             executorService.execute(() -> {
                 String meta = fetchLatestReleaseMeta();
                 if (meta != null && !meta.isEmpty()) {
@@ -2313,8 +2424,9 @@ public class MainActivity extends AppCompatActivity {
                 String lh = h.toLowerCase();
                 return lh.equals("github.com")
                     || lh.equals("jeeventhiranv.github.io")
-                    || lh.endsWith(".github.io")
-                    || lh.endsWith(".githubusercontent.com");
+                    || lh.equals("objects.githubusercontent.com")
+                    || lh.equals("release-assets.githubusercontent.com")
+                    || lh.equals("raw.githubusercontent.com");
             } catch (Exception e) {
                 return false;
             }
@@ -2322,6 +2434,10 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void downloadAndInstallApk(String apkUrl, String callbackId) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) {
+                sendError(callbackId, "Untrusted origin");
+                return;
+            }
             executorService.execute(() -> {
                 HttpURLConnection conn = null;
                 InputStream input = null;
@@ -2345,7 +2461,7 @@ public class MainActivity extends AppCompatActivity {
                         URL url = new URL(currentUrl);
                         conn = (HttpURLConnection) url.openConnection();
                         conn.setRequestMethod("GET");
-                        conn.setInstanceFollowRedirects(true);
+                        conn.setInstanceFollowRedirects(false);
                         conn.setConnectTimeout(20000);
                         conn.setReadTimeout(30000);
                         conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android; Mobile; LedgerMate-AppUpdater/1.0)");
@@ -2373,10 +2489,14 @@ public class MainActivity extends AppCompatActivity {
                         currentUrl = "https://github.com/JeeventhiranV/LedgerMate/releases/download/latest/app-release.apk";
                         redirectCount = 0;
                         while (redirectCount < MAX_REDIRECTS) {
+                            if (!isTrustedApkUrl(currentUrl)) {
+                                sendError(callbackId, "Untrusted APK fallback redirect blocked");
+                                return;
+                            }
                             URL fallbackUrl = new URL(currentUrl);
                             conn = (HttpURLConnection) fallbackUrl.openConnection();
                             conn.setRequestMethod("GET");
-                            conn.setInstanceFollowRedirects(true);
+                            conn.setInstanceFollowRedirects(false);
                             conn.setConnectTimeout(20000);
                             conn.setReadTimeout(30000);
                             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android; Mobile; LedgerMate-AppUpdater/1.0)");
@@ -2499,7 +2619,6 @@ public class MainActivity extends AppCompatActivity {
                         targetApkFile = tempApkFile;
                     }
 
-                    targetApkFile.setReadable(true, false);
                     final File finalApkFile = targetApkFile;
 
                     // Trigger Android Package Installer
@@ -2543,12 +2662,16 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public boolean hasDownloadedUpdateForVersion(long targetVersionCode) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return false;
             try {
                 File updateDir = new File(getCacheDir(), "updates");
                 File apkFile = new File(updateDir, "LedgerMate-update.apk");
                 if (!apkFile.exists() || apkFile.length() < 100000) return false;
-                PackageInfo archiveInfo = getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
-                if (archiveInfo == null) {
+                int pkgFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                        ? PackageManager.GET_SIGNING_CERTIFICATES
+                        : PackageManager.GET_SIGNATURES;
+                PackageInfo archiveInfo = getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), pkgFlags);
+                if (archiveInfo == null || !hasMatchingSigningCertificate(archiveInfo)) {
                     try { apkFile.delete(); } catch (Exception ignored) {}
                     return false;
                 }
@@ -2574,12 +2697,19 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void installPendingUpdate(String callbackId) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) {
+                sendError(callbackId, "Untrusted origin");
+                return;
+            }
             try {
                 File updateDir = new File(getCacheDir(), "updates");
                 File apkFile = new File(updateDir, "LedgerMate-update.apk");
                 if (apkFile.exists() && apkFile.length() > 100000) {
-                    PackageInfo archiveInfo = getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
-                    if (archiveInfo != null) {
+                    int pkgFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                            ? PackageManager.GET_SIGNING_CERTIFICATES
+                            : PackageManager.GET_SIGNATURES;
+                    PackageInfo archiveInfo = getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), pkgFlags);
+                    if (archiveInfo != null && hasMatchingSigningCertificate(archiveInfo)) {
                         long archiveCode = getArchiveVersionCode(archiveInfo);
                         long installedCode = getInstalledVersionCode();
                         if (archiveCode > installedCode) {
@@ -2593,7 +2723,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                 }
             } catch (Exception ignored) {}
-            sendError(callbackId, "No newer update package found on disk. Please download the latest update.");
+            sendError(callbackId, "No newer valid update package found on disk. Please download the latest update.");
         }
 
         @JavascriptInterface
@@ -2682,6 +2812,10 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void writeBackupFile(String uriStr, String fileName, String jsonContent, String callbackId) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) {
+                sendError(callbackId, "Untrusted origin");
+                return;
+            }
             executorService.execute(() -> {
                 try {
                     String targetUriStr = uriStr;
@@ -2739,6 +2873,10 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void writeMediaFile(String uriStr, String fileName, String base64Content, String mimeType, long lastModified, String callbackId) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) {
+                sendError(callbackId, "Untrusted origin");
+                return;
+            }
             executorService.execute(() -> {
                 try {
                     String targetUriStr = uriStr;
@@ -2752,7 +2890,11 @@ public class MainActivity extends AppCompatActivity {
                     }
 
                     Uri treeUri = Uri.parse(targetUriStr);
-                    String name = (fileName != null && !fileName.isEmpty()) ? fileName : ("media_" + System.currentTimeMillis());
+                    String rawBaseName = (fileName != null && !fileName.isEmpty()) ? new File(fileName).getName() : ("media_" + System.currentTimeMillis());
+                    String name = rawBaseName.replaceAll("[^a-zA-Z0-9._-]", "_");
+                    if (name.isEmpty() || ".".equals(name) || "..".equals(name)) {
+                        name = "media_" + System.currentTimeMillis();
+                    }
                     String targetMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "application/octet-stream";
                     byte[] data = android.util.Base64.decode(base64Content, android.util.Base64.DEFAULT);
 
@@ -2769,6 +2911,10 @@ public class MainActivity extends AppCompatActivity {
                                 physicalDir.mkdirs();
                             }
                             File targetFile = new File(physicalDir, name);
+                            if (!targetFile.getCanonicalPath().startsWith(physicalDir.getCanonicalPath() + File.separator)) {
+                                sendError(callbackId, "Invalid target filename");
+                                return;
+                            }
                             if (targetFile.exists()) {
                                 try { targetFile.delete(); } catch (Exception ignored) {}
                             }
@@ -2965,16 +3111,22 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String getNativeCrashLog() {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return "";
             return getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).getString(KEY_CRASH_LOG, "");
         }
 
         @JavascriptInterface
         public void clearNativeCrashLog() {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return;
             getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE).edit().remove(KEY_CRASH_LOG).apply();
         }
 
         @JavascriptInterface
         public void authenticateBiometrics(String title, String subtitle, String callbackId) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) {
+                sendError(callbackId, "Untrusted origin");
+                return;
+            }
             runOnUiThread(() -> {
                 try {
                     Executor executor = ContextCompat.getMainExecutor(MainActivity.this);
@@ -3040,6 +3192,10 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void saveExportFile(String base64Content, String fileName, String mimeType, boolean openShareSheet, String callbackId) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) {
+                if (callbackId != null && !callbackId.isEmpty()) sendError(callbackId, "Untrusted origin");
+                return;
+            }
             executorService.execute(() -> {
                 try {
                     if (base64Content == null || base64Content.trim().isEmpty()) {
@@ -3152,10 +3308,11 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void openExternalUrl(String url) {
-            if (url == null || url.isEmpty()) return;
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return;
+            if (!isSafeExternalLaunchUrl(url)) return;
             runOnUiThread(() -> {
                 try {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url.trim()));
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(intent);
                 } catch (Exception ignored) {}
@@ -3164,6 +3321,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void shareText(String title, String text) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return;
             if (text == null || text.trim().isEmpty()) return;
             runOnUiThread(() -> {
                 try {
@@ -3180,8 +3338,12 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void shortenUrlAsync(String longUrl, String callbackId) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) {
+                sendError(callbackId, "Untrusted origin");
+                return;
+            }
             executorService.execute(() -> {
-                if (longUrl == null || !longUrl.startsWith("https://")) {
+                if (!isTrustedApkUrl(longUrl)) {
                     sendError(callbackId, "Invalid URL");
                     return;
                 }
@@ -3196,6 +3358,7 @@ public class MainActivity extends AppCompatActivity {
                         URL url = new URL(endpoint);
                         conn = (HttpURLConnection) url.openConnection();
                         conn.setRequestMethod("GET");
+                        conn.setInstanceFollowRedirects(false);
                         conn.setConnectTimeout(4500);
                         conn.setReadTimeout(4500);
                         conn.setRequestProperty("User-Agent", "LedgerMate-Android/" + getInstalledVersionCode());
@@ -3207,7 +3370,7 @@ public class MainActivity extends AppCompatActivity {
                             while ((line = reader.readLine()) != null) sb.append(line);
                             reader.close();
                             String result = sb.toString().trim();
-                            if (result.startsWith("https://") || result.startsWith("http://")) {
+                            if (result.startsWith("https://") && result.length() < 120) {
                                 JSONObject resp = new JSONObject();
                                 resp.put("status", "success");
                                 resp.put("shortUrl", result);
@@ -3227,21 +3390,25 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public boolean isUpiCaptureEnabled() {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return false;
             return UpiNotificationListener.isCaptureEnabled(MainActivity.this);
         }
 
         @JavascriptInterface
         public void setUpiCaptureEnabled(boolean enabled) {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return;
             UpiNotificationListener.setCaptureEnabled(MainActivity.this, enabled);
         }
 
         @JavascriptInterface
         public boolean isNotificationListenerGranted() {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return false;
             return UpiNotificationListener.isNotificationAccessGranted(MainActivity.this);
         }
 
         @JavascriptInterface
         public void openNotificationListenerSettings() {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return;
             runOnUiThread(() -> {
                 try {
                     startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
@@ -3251,6 +3418,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public String consumeCapturedUpiDrafts() {
+            if (!isTrustedAppOrigin(currentLoadedWebUrl)) return "[]";
             return UpiNotificationListener.consumeCapturedDrafts(MainActivity.this);
         }
 

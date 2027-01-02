@@ -34,7 +34,11 @@
 
   /* ── Helpers ─────────────────────────────────────────────────────────── */
   function _esc(s) {
-    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+  function _safeColor(c) {
+    var s = String(c || '').trim();
+    return /^#[0-9a-f]{3,8}$/i.test(s) ? s : '#4f8ef7';
   }
   function _ago(ts) {
     if (!ts) return '';
@@ -52,7 +56,7 @@
   }
   function _avatar(name, color) {
     var initials = (name||'?').split(' ').map(function(w){return w[0]||'';}).slice(0,2).join('').toUpperCase();
-    return '<div class="ch-avatar" style="background:' + _esc(color||'#4f8ef7') + '">' + _esc(initials) + '</div>';
+    return '<div class="ch-avatar" style="background:' + _safeColor(color) + '">' + _esc(initials) + '</div>';
   }
   function _toast(msg, type) {
     var tw = document.getElementById('ch-toast-wrap');
@@ -656,9 +660,10 @@
     var color = profile.avatar_color || '#4f8ef7';
     var reactions = msg.reactions && typeof msg.reactions === 'object' ? msg.reactions : {};
     var reactionHtml = Object.keys(reactions).map(function(emoji) {
-      var count = reactions[emoji];
+      var count = Number(reactions[emoji] || 0);
       if (!count) return '';
-      return '<span class="ch-reaction" onclick="CommunityHub._reactMsg(\'' + _esc(msg.id) + '\',\'' + emoji + '\')">' + emoji + ' ' + count + '</span>';
+      var safeEmoji = _esc(emoji);
+      return '<span class="ch-reaction" data-msg-id="' + _esc(msg.id) + '" data-emoji="' + safeEmoji + '" onclick="CommunityHub._reactMsg(this.dataset.msgId,this.dataset.emoji)">' + safeEmoji + ' ' + count + '</span>';
     }).join('');
 
     var replyHtml = '';
@@ -948,7 +953,7 @@
           '<div class="ch-list-body">' +
             '<div class="ch-list-title">' + _esc(d.title) + '</div>' +
             '<div class="ch-list-meta">' +
-              (topic.label ? '<span class="ch-topic-chip" style="background:' + _esc(topic.color||'#4f8ef7') + '22;color:' + _esc(topic.color||'#4f8ef7') + '">' + _esc(topic.icon||'') + ' ' + _esc(topic.label) + '</span>' : '') +
+              (topic.label ? '<span class="ch-topic-chip" style="background:' + _safeColor(topic.color||'#4f8ef7') + '22;color:' + _safeColor(topic.color||'#4f8ef7') + '">' + _esc(topic.icon||'') + ' ' + _esc(topic.label) + '</span>' : '') +
               '<span>' + _esc(profile.display_name||'Learner') + '</span>' +
               '<span>·</span><span>' + _ago(d.created_at) + '</span>' +
               '<span>· 👍 ' + (d.like_count||0) + '</span>' +

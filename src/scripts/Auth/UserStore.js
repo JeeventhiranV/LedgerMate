@@ -37,9 +37,12 @@
   /* ══════════════════════════════════════════════════════
      DEFAULT ADMIN (first-run bootstrap)
   ══════════════════════════════════════════════════════ */
-  async function ensureDefaultAdmin() {
+  async function ensureDefaultAdmin(initialPassword) {
     if (getUsers().length > 0) return;
-    const { hash, salt } = await window.LM_Auth.hashPassword('admin123');
+    if (!initialPassword || String(initialPassword).length < 8) {
+      throw new Error('Explicit initial admin password (>= 8 characters) is required');
+    }
+    const { hash, salt } = await window.LM_Auth.hashPassword(String(initialPassword));
     const admin = {
       id            : uid(),
       username      : 'admin',
@@ -56,7 +59,7 @@
       preferences   : { theme: 'light', currency: 'INR' }
     };
     saveUsers([admin]);
-    console.log('[LM] Default admin created – username: admin, password: admin123');
+    console.info('[LM] Default admin initialized with configured credentials');
   }
 
   /* ══════════════════════════════════════════════════════

@@ -139,9 +139,17 @@
   DROP POLICY IF EXISTS "admin_read_all_requests"             ON public.access_requests;
   DROP POLICY IF EXISTS "admin_update_requests"               ON public.access_requests;
 
-  -- Anyone can submit a request
+  -- Anyone can submit a request (constrained to initial pending state & length bounds)
   CREATE POLICY "Public can submit access requests"
-    ON public.access_requests FOR INSERT WITH CHECK (true);
+    ON public.access_requests FOR INSERT
+    WITH CHECK (
+      status = 'pending'
+      AND reviewed_at IS NULL
+      AND reviewed_by IS NULL
+      AND length(btrim(coalesce(email, ''))) BETWEEN 5 AND 160
+      AND length(coalesce(name, '')) <= 120
+      AND length(coalesce(reason, '')) <= 500
+    );
 
   -- Authenticated users read their own request
   CREATE POLICY "Users can view own access request"
@@ -155,7 +163,8 @@
 
   CREATE POLICY "admin_update_requests"
     ON public.access_requests FOR UPDATE
-    USING (public.is_admin());
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
 
 
   -- ─── 6. Grants ──────────────────────────────────────────────────────────────
@@ -176,7 +185,7 @@ CREATE OR REPLACE FUNCTION public.delete_user(user_id uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, auth
 AS $$
 BEGIN
   IF NOT public.is_admin() THEN
@@ -187,8 +196,11 @@ BEGIN
     RAISE EXCEPTION 'You cannot delete your own account';
   END IF;
 
-  -- Explicitly delete cloud sync data (also cascades, but being explicit)
+  -- Explicitly delete cloud sync data & owned storage objects
   DELETE FROM public.ledger_data   WHERE ledger_data.user_id   = delete_user.user_id;
+  IF to_regclass('storage.objects') IS NOT NULL THEN
+    DELETE FROM storage.objects WHERE owner = delete_user.user_id;
+  END IF;
   DELETE FROM public.user_profiles WHERE user_profiles.id      = delete_user.user_id;
 
   -- Delete auth user (cascades any remaining FK references)
@@ -196,6 +208,7 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.delete_user(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_user(uuid) TO authenticated;
 
 

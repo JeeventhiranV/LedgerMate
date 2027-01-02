@@ -96,13 +96,12 @@
 
   function hl(text, query) {
     const raw = text == null ? '' : String(text);
-    const safeRaw = _escSearch(raw);
-    if (!raw || !query) return safeRaw;
+    if (!raw || !query) return _escSearch(raw);
     const esc = String(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return safeRaw.replace(
-      new RegExp(`(${esc})`, 'gi'),
-      '<mark class="srch-mark">$1</mark>'
-    );
+    const re = new RegExp(`(${esc})`, 'gi');
+    return raw.split(re).map((part, i) =>
+      i % 2 === 1 ? `<mark class="srch-mark">${_escSearch(part)}</mark>` : _escSearch(part)
+    ).join('');
   }
 
   /* ── state ── */
@@ -160,7 +159,7 @@
     if (!groups.length) {
       res.innerHTML = `<div class="srch-empty">
         <div style="font-size:28px;margin-bottom:8px">😶</div>
-        <div>No results for <strong style="color:var(--text)">"${q}"</strong></div>
+        <div>No results for <strong style="color:var(--text)">"${_escSearch(q)}"</strong></div>
       </div>`;
       _flatResults = []; _activeIdx = -1;
       return;
@@ -185,7 +184,7 @@
             <div class="srch-item-icon">${itemIco}</div>
             <div class="srch-item-body">
               <div class="srch-item-title">${hl(title, q)}</div>
-              ${sub ? `<div class="srch-item-sub">${sub}</div>` : ''}
+              ${sub ? `<div class="srch-item-sub">${_escSearch(sub)}</div>` : ''}
             </div>
             <span class="srch-item-badge">${store.label}</span>
           </div>`;

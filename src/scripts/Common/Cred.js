@@ -317,15 +317,16 @@ async function copyPrimaryDecryptedPassword(credId) {
   }
 }
 function openCredentialActions(credId) {
+  const safeId = _escCred(credId);
   showSimpleModal(
     'Actions',
     `<button class="w-full p-3 rounded-xl bg-white/5"
-        onclick="editCredential('${credId}')">
+        onclick="editCredential('${safeId}')">
         ✏️ Edit
       </button>
 
       <button class="w-full p-3 rounded-xl bg-red-500/10 text-red-400"
-        onclick="deleteCredential('${credId}')">
+        onclick="deleteCredential('${safeId}')">
         🗑️ Delete
       </button>
     `
@@ -853,6 +854,20 @@ function restoreCredential(id) {
 
   showToast('Restored', 'success');
   showCredentialsVault();
+}
+
+function lockCredentialVault() {
+  VaultSession.unlocked = false;
+  VaultSession.masterPwd = null;
+  if (VaultSession.timer) {
+    clearTimeout(VaultSession.timer);
+    VaultSession.timer = null;
+  }
+}
+
+window.LM_lockCredVault = lockCredentialVault;
+if (window.LM_Bus && typeof window.LM_Bus.on === 'function') {
+  window.LM_Bus.on('lm:auth:logout', lockCredentialVault);
 }
 
 /* ================= END ================= */

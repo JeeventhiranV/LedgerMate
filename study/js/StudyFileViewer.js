@@ -176,6 +176,25 @@
       .replace(/'/g, '&#39;');
   }
 
+  function _safeUrl(url, allowDataImage) {
+    if (url === null || url === undefined) return '';
+    var raw = String(url).trim();
+    if (!raw || /[\u0000-\u001F\u007F]/.test(raw)) return '';
+    if (/^(?:\/(?!\/)|\.\/|\.\.\/)/.test(raw)) return raw;
+    if (/^blob:/i.test(raw)) return raw;
+    if (allowDataImage && /^data:image\/(?:png|jpe?g|gif|webp|bmp|ico);base64,/i.test(raw)) return raw;
+    try {
+      var base = (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null')
+        ? window.location.origin
+        : 'https://jeeventhiranv.github.io';
+      var parsed = new URL(raw, base);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.href;
+      }
+    } catch (e) {}
+    return '';
+  }
+
   // ── 3. CLOSE VIEWER ────────────────────────────────────────────────────────
   function close() {
     var modal = document.getElementById('studyFileViewerModal');
@@ -195,6 +214,7 @@
 
   // ── 4. LAUNCH IN NATIVE APP / EXTERNAL ──────────────────────────────────────
   function openInNativeApp(url, title) {
+    url = _safeUrl(url, false);
     if (!url) return;
     if (window.AndroidBridge && typeof window.AndroidBridge.openPdfUrl === 'function') {
       window.AndroidBridge.openPdfUrl(url, title || 'Study Document');
@@ -209,15 +229,19 @@
   }
 
   function openInGoogleDocs(url) {
+    url = _safeUrl(url, false);
+    if (!url) return;
     if (!url) return;
     var gUrl = 'https://docs.google.com/viewer?url=' + encodeURIComponent(url) + '&embedded=true';
     window.open(gUrl, '_blank', 'noopener,noreferrer');
   }
 
   function downloadFile(url, filename) {
+    url = _safeUrl(url, true);
+    if (!url) return;
     if (!url) return;
     var a = document.createElement('a');
-    a.href = url;
+    a.href = _safeUrl(url, true) || '#';
     a.download = (filename || 'document') + (filename && filename.toLowerCase().endsWith('.pdf') ? '' : (url.toLowerCase().includes('.pdf') ? '.pdf' : ''));
     a.target = '_blank';
     document.body.appendChild(a);
@@ -243,6 +267,8 @@
     } catch (e) { return false; }
   }
   async function toggleOfflinePdfCache(url) {
+    url = _safeUrl(url, false);
+    if (!url) return;
     var btn = document.getElementById('sfvOfflineSaveBtn');
     if (!url || typeof caches === 'undefined') {
       if (window.LMToast) window.LMToast.show('Offline storage unavailable in this browser.', 'warning');
@@ -293,7 +319,7 @@
 
     // Detect type from url extension if not provided
     var type = opts.type || '';
-    var url = opts.fileUrl || '';
+    var url = _safeUrl(opts.fileUrl || '', type === 'image');
     if (!type && url) {
       var cleanUrl = url.split('?')[0].toLowerCase();
       if (cleanUrl.endsWith('.pdf')) type = 'pdf';
@@ -696,6 +722,7 @@
 
   // ── 7. FALLBACK IF PDF.JS CANNOT LOAD CORS OR REMOTE BLOB ──────────────────
   function renderPdfFallback(url, opts, error) {
+    url = _safeUrl(url, false);
     var contentArea = document.getElementById('sfvContentArea');
     if (!contentArea) return;
 
@@ -749,6 +776,8 @@
   }
 
   function embedGoogleDocs(url) {
+    url = _safeUrl(url, false);
+    if (!url) return;
     var frameWrap = document.getElementById('sfvFallbackFrameWrap');
     var iframe = document.getElementById('sfvFallbackIframe');
     if (frameWrap && iframe) {
@@ -760,6 +789,7 @@
 
   // ── 8. IMAGE RENDERER ──────────────────────────────────────────────────────
   function renderImage(url, opts) {
+    url = _safeUrl(url, true);
     var contentArea = document.getElementById('sfvContentArea');
     var loadingEl = document.getElementById('sfvLoading');
     if (!contentArea) return;
@@ -875,6 +905,7 @@
 
   // ── 11. VIDEO RENDERER ─────────────────────────────────────────────────────
   function renderVideo(url, opts) {
+    url = _safeUrl(url, false);
     var contentArea = document.getElementById('sfvContentArea');
     var loadingEl = document.getElementById('sfvLoading');
     if (loadingEl) loadingEl.style.display = 'none';
@@ -909,6 +940,7 @@
 
   // ── 12. LINK RENDERER ──────────────────────────────────────────────────────
   function renderLink(url, opts) {
+    url = _safeUrl(url, false);
     var contentArea = document.getElementById('sfvContentArea');
     var loadingEl = document.getElementById('sfvLoading');
     if (loadingEl) loadingEl.style.display = 'none';

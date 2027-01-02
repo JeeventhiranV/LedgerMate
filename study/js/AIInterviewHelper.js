@@ -386,15 +386,22 @@
 
     // API Key config (optional BYO key fallback; signed-in users auto-use server proxy)
     document.getElementById('study-ai-key-btn').onclick = async function () {
-      var cur = localStorage.getItem('gemini_api_key') || '';
+      var cur = '';
+      try {
+        cur = sessionStorage.getItem('gemini_api_key') || '';
+        localStorage.removeItem('gemini_api_key');
+      } catch (e) {}
       var msg = 'Signed-in Study Hub accounts automatically try the server-side Gemini proxy first. Optional: enter a personal Gemini API key override below (leave blank to clear):';
       var entered = (window.LM_Dialog && typeof window.LM_Dialog.promptPassword === 'function')
         ? await window.LM_Dialog.promptPassword(msg, { title: 'Gemini AI Configuration', defaultValue: cur, confirmText: 'Save', placeholder: 'Optional AIza... key' })
         : null;
       if (entered !== null) {
-        if (entered.trim()) localStorage.setItem('gemini_api_key', entered.trim());
-        else localStorage.removeItem('gemini_api_key');
-        _notifyCoach(entered.trim() ? 'Gemini BYO key updated!' : 'Using secure server proxy / offline rubric.', 'success');
+        try {
+          if (entered.trim()) sessionStorage.setItem('gemini_api_key', entered.trim());
+          else sessionStorage.removeItem('gemini_api_key');
+          localStorage.removeItem('gemini_api_key');
+        } catch (e) {}
+        _notifyCoach(entered.trim() ? 'Gemini BYO key updated for this session!' : 'Using secure server proxy / offline rubric.', 'success');
       }
     };
 
@@ -676,7 +683,11 @@
       }
 
       // 2. Fallback to optional user BYO key if server proxy isn't configured
-      var apiKey = localStorage.getItem('gemini_api_key') || '';
+      var apiKey = '';
+      try {
+        apiKey = sessionStorage.getItem('gemini_api_key') || '';
+        localStorage.removeItem('gemini_api_key');
+      } catch (e) {}
       if (!reply && apiKey) {
         try {
           var endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;

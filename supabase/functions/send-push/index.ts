@@ -17,26 +17,55 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush          from 'https://esm.sh/web-push@3.6.7';
 
-const CORS = {
-  'Access-Control-Allow-Origin' : '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type',
-};
+const ALLOWED_ORIGINS = new Set([
+  'https://jeeventhiranv.github.io',
+  'http://localhost:8080',
+  'http://localhost:3000',
+  'http://127.0.0.1:8080',
+]);
+
+function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') || '';
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) ? origin : 'https://jeeventhiranv.github.io';
+  return {
+    'Access-Control-Allow-Origin' : allowOrigin,
+    'Access-Control-Allow-Headers': 'authorization, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary'                        : 'Origin',
+  };
+}
+
+function isAllowedOrigin(req: Request): boolean {
+  const origin = req.headers.get('origin');
+  return !origin || ALLOWED_ORIGINS.has(origin);
+}
 
 Deno.serve(async (req: Request) => {
+  const CORS = getCorsHeaders(req);
+
   /* Pre-flight */
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
+  if (!isAllowedOrigin(req)) {
+    return new Response(JSON.stringify({ error: 'Origin not allowed' }), { status: 403, headers: CORS });
+  }
+
   try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+    const serviceKey  = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    if (!supabaseUrl || !serviceKey) {
+      return new Response(JSON.stringify({ error: 'Server environment not configured' }), { status: 500, headers: CORS });
+    }
+
     /* ── Auth: verify the caller's JWT ── */
     const authHeader = req.headers.get('Authorization') ?? '';
-    const supabase   = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-    );
+    const jwt        = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!jwt) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: CORS });
+    }
+    const supabase   = createClient(supabaseUrl, serviceKey);
 
-    const { data: { user }, error: authErr } = await supabase.auth.getUser(
-      authHeader.replace('Bearer ', '')
-    );
+    const { data: { user }, error: authErr } = await supabase.auth.getUser(jwt);
     if (authErr || !user) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: CORS });
     }
@@ -55,12 +84,16 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: CORS });
     }
 
-    /* ── Load push subscription from DB ── */
+    /* ── Verify active profile & load push subscription from DB ── */
     const { data: profile, error: dbErr } = await supabase
       .from('user_profiles')
-      .select('push_subscription')
+      .select('active, push_subscription')
       .eq('id', userId)
       .single();
+
+    if (!profile || profile.active !== true) {
+      return new Response(JSON.stringify({ error: 'Account inactive or pending approval' }), { status: 403, headers: CORS });
+    }
 
     if (dbErr || !profile?.push_subscription) {
       return new Response(

@@ -942,7 +942,10 @@
         .order('created_at', { ascending: false });
 
       if (_userSearchQuery.trim()) {
-        query = query.or(`email.ilike.%${_userSearchQuery.trim()}%,display_name.ilike.%${_userSearchQuery.trim()}%`);
+        const cleanSearch = _userSearchQuery.trim().replace(/[,()\\*%"]/g, '');
+        if (cleanSearch) {
+          query = query.or(`email.ilike.%${cleanSearch}%,display_name.ilike.%${cleanSearch}%`);
+        }
       }
 
       const { data, error, count } = await query.range(from, to);

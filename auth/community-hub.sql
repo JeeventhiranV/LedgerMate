@@ -397,5 +397,5 @@ END;
 $$;
 GRANT EXECUTE ON FUNCTION public.community_cast_vote(TEXT,UUID,SMALLINT) TO authenticated;
 
-CREATE POLICY "allow_delete_room_messages" ON community_messages
-  FOR DELETE USING (auth.uid() IS NOT NULL);
+-- Removed permissive any-user DELETE policy ("allow_delete_room_messages"); authors manage their own messages.
+DROP POLICY IF EXISTS "allow_delete_room_messages" ON community_messages;

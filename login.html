@@ -4,6 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <meta name="google" content="notranslate"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com;"/>
 <script>(function(){try{var k=['ledgerMate_theme','prep_theme','sr_theme','dsa_theme','ql_theme','react_prep_theme','theme'];for(var i=0;i<k.length;i++){var t=localStorage.getItem(k[i]);if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);break;}}if(window.AndroidBridge&&typeof window.AndroidBridge.isNativeApp==='function'&&window.AndroidBridge.isNativeApp()){document.documentElement.classList.add('lm-native-apk');window.AndroidBridge.setSystemBarTheme&&window.AndroidBridge.setSystemBarTheme(document.documentElement.getAttribute('data-theme')!=='light');}}catch(e){}})();</script>
 <style>html.lm-native-apk #lmPageLoader{display:none!important;}html.lm-native-apk body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;}</style>
 <title>LedgerMate · Secure Gateway</title>
@@ -1513,7 +1514,13 @@ body {
     var el = document.getElementById(id);
     if (el) {
       var icon = type === 'error' ? '⚠️ ' : (type === 'success' ? '✅ ' : (type === 'warning' ? '⏳ ' : 'ℹ️ '));
-      el.innerHTML = '<span>' + icon + '</span><span>' + text + '</span>';
+      el.textContent = '';
+      var icoSpan = document.createElement('span');
+      icoSpan.textContent = icon;
+      var txtSpan = document.createElement('span');
+      txtSpan.textContent = String(text == null ? '' : text);
+      el.appendChild(icoSpan);
+      el.appendChild(txtSpan);
       el.className = 'msg-alert ' + type + ' show';
     }
     if (type === 'error') {
@@ -1968,11 +1975,22 @@ body {
           } catch (e) {}
         }
         if (sess && sess.user) {
+          var refreshAuthFailed = false;
           var nowSec = Math.floor(Date.now() / 1000);
           if (sess.expires_at && sess.expires_at <= nowSec + 30 && typeof sb.auth.refreshSession === 'function') {
             try {
               var ref = await _withTimeout(sb.auth.refreshSession(), 4000);
-              sess = (ref && !ref.__timedOut && ref.data && ref.data.session) ? ref.data.session : null;
+              if (ref && !ref.__timedOut && ref.data && ref.data.session) {
+                sess = ref.data.session;
+              } else {
+                if (ref && !ref.__timedOut && navigator.onLine) {
+                  var refErrMsg = String((ref.error && (ref.error.message || ref.error.code || ref.error.status)) || '');
+                  if (/invalid|revoked|expired|not_found|400|401|403/i.test(refErrMsg)) {
+                    refreshAuthFailed = true;
+                  }
+                }
+                sess = null;
+              }
             } catch (e) {
               sess = null;
             }
@@ -1989,14 +2007,19 @@ body {
             await checkProfileAndRedirect(sess.user.id);
             return;
           } else {
-            // Keep lm_session intact for offline APK continuity; only prompt re-auth if no cached session exists
-            try {
-              var existingCached = JSON.parse(localStorage.getItem('lm_session') || 'null');
-              if (existingCached && existingCached.userId && !_isLogout) {
-                redirect();
-                return;
-              }
-            } catch (e) {}
+            if (refreshAuthFailed) {
+              try { localStorage.removeItem('lm_session'); } catch (e) {}
+              showMsg('signinMsg', 'Session expired or revoked. Please sign in again.', 'error');
+            } else {
+              // Keep lm_session intact for offline APK continuity; only prompt re-auth if no cached session exists
+              try {
+                var existingCached = JSON.parse(localStorage.getItem('lm_session') || 'null');
+                if (existingCached && existingCached.userId && !_isLogout) {
+                  redirect();
+                  return;
+                }
+              } catch (e) {}
+            }
           }
         }
       } catch (e) {}
@@ -2206,6 +2229,41 @@ body {
   }
 
   /* Biometric Integration (Native APK Bridge - Strictly Optional) */
+  function _callNativeBiometric(methodName, args, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var bridge = window.AndroidBridge;
+      if (!bridge || typeof bridge[methodName] !== 'function') {
+        reject(new Error('Native biometric bridge unavailable'));
+        return;
+      }
+      var cbId = 'lm_bio_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      window.LM_NativeBridgeCallbacks = window.LM_NativeBridgeCallbacks || {};
+      var timer = setTimeout(function () {
+        if (window.LM_NativeBridgeCallbacks && window.LM_NativeBridgeCallbacks[cbId]) {
+          delete window.LM_NativeBridgeCallbacks[cbId];
+          reject(new Error('Biometric prompt timed out'));
+        }
+      }, timeoutMs || 60000);
+      window.LM_NativeBridgeCallbacks[cbId] = function (res) {
+        clearTimeout(timer);
+        if (window.LM_NativeBridgeCallbacks) delete window.LM_NativeBridgeCallbacks[cbId];
+        var parsed = res;
+        if (typeof res === 'string') {
+          try { parsed = JSON.parse(res); } catch (e) { parsed = { available: false, success: false, error: res }; }
+        }
+        resolve(parsed || {});
+      };
+      try {
+        var callArgs = (args || []).concat([cbId]);
+        bridge[methodName].apply(bridge, callArgs);
+      } catch (err) {
+        clearTimeout(timer);
+        if (window.LM_NativeBridgeCallbacks) delete window.LM_NativeBridgeCallbacks[cbId];
+        reject(err);
+      }
+    });
+  }
+
   function initNativeBiometrics() {
     var bioBtn = document.getElementById('bioQuickLoginBtn');
     if (!bioBtn) return;
@@ -2216,59 +2274,63 @@ body {
       return;
     }
 
-    var hasBridge = typeof window.AndroidBridge !== 'undefined' && window.AndroidBridge;
-    var canBio = false;
-    try {
-      if (hasBridge && typeof window.AndroidBridge.canAuthenticateBiometrics === 'function') {
-        canBio = window.AndroidBridge.canAuthenticateBiometrics();
-      }
-    } catch (e) {
-      canBio = false;
+    var hasBridge = typeof window.AndroidBridge !== 'undefined' && window.AndroidBridge &&
+      typeof window.AndroidBridge.canAuthenticateBiometrics === 'function';
+    if (!hasBridge) {
+      bioBtn.style.display = 'none';
+      return;
     }
 
-    if (canBio) {
+    _callNativeBiometric('canAuthenticateBiometrics', [], 5000).then(function (status) {
+      if (!status || !status.available) {
+        bioBtn.style.display = 'none';
+        return;
+      }
       bioBtn.style.display = 'flex';
       bioBtn.addEventListener('click', function () {
-        try {
-          var appName = (APPS[_app] && APPS[_app].name) || 'LedgerMate';
-          window.AndroidBridge.authenticateBiometrics('Unlock ' + appName, 'Authenticate using fingerprint or face unlock');
-        } catch (e) {
-          showMsg('signinMsg', 'Biometric prompt error: ' + (e.message || e), 'error');
-        }
-      });
-
-      window.onBiometricResult = function (success, err) {
-        if (success) {
-          var savedSession = localStorage.getItem('lm_session');
-          if (savedSession) {
-            try {
-              var sess = JSON.parse(savedSession);
-              if (sess && sess.userId) {
-                redirect();
-                return;
-              }
-            } catch (e) {}
-          }
-          if (hasSupabase) {
-            _supabase.auth.getSession().then(function (r) {
-              if (r && r.data && r.data.session) {
-                redirect();
-              } else {
-                showMsg('signinMsg', 'Biometrics verified. Please enter your password once to re-link session.', 'info');
-              }
-            });
+        var appName = (APPS[_app] && APPS[_app].name) || 'LedgerMate';
+        _callNativeBiometric(
+          'authenticateBiometrics',
+          ['Unlock ' + appName, 'Authenticate using fingerprint or face unlock'],
+          60000
+        ).then(function (result) {
+          if (result && result.success) {
+            if (hasSupabase && navigator.onLine) {
+              _supabase.auth.getSession().then(function (r) {
+                if (r && r.data && r.data.session) {
+                  redirect();
+                } else {
+                  showMsg('signinMsg', 'Biometrics verified. Your cloud session expired — please sign in once.', 'info');
+                }
+              }).catch(function () {
+                showMsg('signinMsg', 'Biometrics verified. Please sign in to verify your session.', 'info');
+              });
+              return;
+            }
+            var savedSession = localStorage.getItem('lm_session');
+            if (savedSession) {
+              try {
+                var sess = JSON.parse(savedSession);
+                if (sess && sess.userId) {
+                  redirect();
+                  return;
+                }
+              } catch (e) {}
+            }
+            showMsg('signinMsg', 'Biometrics verified. Please enter your password once to re-link session.', 'info');
           } else {
-            redirect();
+            var errMsg = (result && result.error) || '';
+            if (errMsg && errMsg !== 'User cancelled') {
+              showMsg('signinMsg', 'Biometric authentication failed: ' + errMsg, 'error');
+            }
           }
-        } else {
-          if (err && err !== 'User cancelled') {
-            showMsg('signinMsg', 'Biometric authentication failed: ' + err, 'error');
-          }
-        }
-      };
-    } else {
+        }).catch(function (e) {
+          showMsg('signinMsg', 'Biometric prompt error: ' + (e.message || e), 'error');
+        });
+      });
+    }).catch(function () {
       bioBtn.style.display = 'none';
-    }
+    });
   }
   initNativeBiometrics();
 

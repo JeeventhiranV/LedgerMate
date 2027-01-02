@@ -531,6 +531,12 @@
     }
 
     /* Unconditionally purge localStorage Supabase + session tokens so re-login always starts fresh */
+    try { window.LM_MasterCrypto?.lockVault?.(true); } catch {}
+    try { window.LM_lockCredVault?.(); } catch {}
+    try {
+      sessionStorage.removeItem('gemini_api_key');
+      localStorage.removeItem('gemini_api_key');
+    } catch {}
     clearSession();
     _purgeSupabaseStorage();
     _cloudSessionValid = null;
@@ -716,12 +722,13 @@
     return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
   }
 
-  function _saltedPinDigest(pin, salt) {
+  function _saltedPinDigest(pin, salt, iterations) {
+    const rounds = iterations || 256;
     let cur = salt + ':' + String(pin);
-    for (let i = 0; i < 256; i++) {
+    for (let i = 0; i < rounds; i++) {
       cur = _syncSha256(cur + ':' + i);
     }
-    return `pin_v2$${salt}$${cur}`;
+    return rounds >= 4096 ? `pin_v2s$${salt}$${cur}` : `pin_v2$${salt}$${cur}`;
   }
 
   function hashPin(pin, existingSalt) {
@@ -735,11 +742,119 @@
       }
       salt = Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
     }
-    return _saltedPinDigest(pin, salt);
+    return _saltedPinDigest(pin, salt, 4096);
   }
 
   function isPinSet(userId) {
     return !!localStorage.getItem(getPinKey(userId || getCurrentUserId()));
+  }
+
+  async function _derivePinPbkdf2(pin, salt, iterations) {
+    if (!(typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined')) {
+      return _saltedPinDigest(pin, salt, 4096);
+    }
+    const enc = new TextEncoder();
+    const keyMat = await crypto.subtle.importKey(
+      'raw',
+      enc.encode(String(pin)),
+      'PBKDF2',
+      false,
+      ['deriveBits']
+    );
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: enc.encode('lm_pin_v3:' + String(salt)),
+        iterations: iterations || 120000,
+        hash: 'SHA-256'
+      },
+      keyMat,
+      256
+    );
+    const bytes = new Uint8Array(bits);
+    let hex = '';
+    for (let i = 0; i < bytes.length; i++) {
+      hex += bytes[i].toString(16).padStart(2, '0');
+    }
+    return `pin_v3$${salt}$${hex}`;
+  }
+
+  function _constantTimeEqual(a, b) {
+    const sa = String(a || '');
+    const sb = String(b || '');
+    if (sa.length !== sb.length) return false;
+    let diff = 0;
+    for (let i = 0; i < sa.length; i++) {
+      diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+    }
+    return diff === 0;
+  }
+
+  async function setPinAsync(pin, userId) {
+    if (!pin) return;
+    const uid = userId || getCurrentUserId();
+    const arr = new Uint8Array(16);
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      crypto.getRandomValues(arr);
+    } else {
+      throw new Error('Secure random number generator unavailable for PIN hashing.');
+    }
+    const salt = Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+    const digest = await _derivePinPbkdf2(pin, salt, 120000);
+    localStorage.setItem(getPinKey(uid), digest);
+    try {
+      localStorage.removeItem(userKey(uid, 'pin_fails'));
+      localStorage.removeItem(userKey(uid, 'pin_locked_until'));
+    } catch (e) {}
+  }
+
+  async function verifyPinAsync(pin, userId) {
+    const uid = userId || getCurrentUserId();
+    if (getPinLockoutRemainingMs(uid) > 0) return false;
+    const stored = localStorage.getItem(getPinKey(uid));
+    if (!stored) return false;
+    let matched = false;
+    let needsUpgrade = false;
+    if (stored.startsWith('pin_v3$')) {
+      const parts = stored.split('$');
+      if (parts.length !== 3) return false;
+      const expected = await _derivePinPbkdf2(pin, parts[1], 120000);
+      matched = _constantTimeEqual(stored, expected);
+    } else if (stored.startsWith('pin_v2s$')) {
+      const parts = stored.split('$');
+      if (parts.length !== 3) return false;
+      matched = _constantTimeEqual(stored, _saltedPinDigest(pin, parts[1], 4096));
+      needsUpgrade = matched;
+    } else if (stored.startsWith('pin_v2$')) {
+      const parts = stored.split('$');
+      if (parts.length !== 3) return false;
+      matched = _constantTimeEqual(stored, _saltedPinDigest(pin, parts[1], 256));
+      needsUpgrade = matched;
+    } else if (stored === _legacyHashPin(pin)) {
+      matched = true;
+      needsUpgrade = true;
+    }
+
+    if (matched) {
+      if (needsUpgrade) {
+        try { await setPinAsync(pin, uid); } catch (e) {}
+      }
+      try {
+        localStorage.removeItem(userKey(uid, 'pin_fails'));
+        localStorage.removeItem(userKey(uid, 'pin_locked_until'));
+      } catch (e) {}
+      return true;
+    }
+
+    try {
+      const fails = Number(localStorage.getItem(userKey(uid, 'pin_fails')) || 0) + 1;
+      localStorage.setItem(userKey(uid, 'pin_fails'), String(fails));
+      if (fails >= 5) {
+        const lockMs = fails >= 8 ? (5 * 60 * 1000) : (30 * 1000);
+        localStorage.setItem(userKey(uid, 'pin_locked_until'), String(Date.now() + lockMs));
+      }
+    } catch (e) {}
+    return false;
   }
 
   function setPin(pin, userId) {
@@ -772,15 +887,17 @@
     const stored = localStorage.getItem(getPinKey(uid));
     if (!stored) return false;
     let matched = false;
-    if (stored.startsWith('pin_v2$')) {
+    if (stored.startsWith('pin_v2s$') || stored.startsWith('pin_v2$')) {
       const parts = stored.split('$');
       if (parts.length !== 3) return false;
-      const expected = _saltedPinDigest(pin, parts[1]);
+      const rounds = stored.startsWith('pin_v2s$') ? 4096 : 256;
+      const expected = _saltedPinDigest(pin, parts[1], rounds);
       let diff = stored.length ^ expected.length;
       for (let i = 0; i < Math.min(stored.length, expected.length); i++) {
         diff |= stored.charCodeAt(i) ^ expected.charCodeAt(i);
       }
       matched = (diff === 0);
+      if (matched && rounds < 4096) setPin(pin, uid);
     } else if (stored === _legacyHashPin(pin)) {
       // Transparent migration for legacy pin_ hashes
       setPin(pin, uid);
@@ -979,7 +1096,7 @@
       }, 250);
     }
 
-    function handlePinKey(k) {
+    async function handlePinKey(k) {
       if (k === '⌫') {
         if (entered.length > 0) {
           entered = entered.slice(0, -1);
@@ -992,7 +1109,7 @@
       updateLockUI();
 
       if (entered.length === 4) {
-        if (verifyPin(entered, uid)) {
+        if (await verifyPinAsync(entered, uid)) {
           grantUnlock();
         } else {
           try { navigator.vibrate?.([50, 50, 50]); } catch (e) {}
@@ -1061,6 +1178,22 @@
         const uid = getCurrentUserId();
         if (isAppLockEnabled(uid)) {
           showAppLockScreen();
+        }
+      }
+    });
+    window.addEventListener('lm:native:lifecycle', (e) => {
+      const st = String(e?.detail?.state || '').toLowerCase();
+      if (st === 'paused' || st === 'stopped' || st === 'background') {
+        _lastHiddenTime = Date.now();
+      } else if (st === 'resumed' || st === 'foreground') {
+        if (!_isAppLockScreenActive && isLoggedIn()) {
+          const uid = getCurrentUserId();
+          if (isAppLockEnabled(uid)) {
+            const timeout = getLockTimeout(uid);
+            if (_lastHiddenTime > 0 && (Date.now() - _lastHiddenTime >= timeout)) {
+              showAppLockScreen();
+            }
+          }
         }
       }
     });
@@ -1475,9 +1608,9 @@
         });
       }
 
-      function processPinStep(pinVal) {
+      async function processPinStep(pinVal) {
         if (mode === 'verifyToDisable' || step === 'verifyToDisable') {
-          if (verifyPin(pinVal, uid)) {
+          if (await verifyPinAsync(pinVal, uid)) {
             if (flowData?.onComplete) {
               flowData.onComplete();
             } else {
@@ -1494,7 +1627,7 @@
         }
 
         if (step === 'verifyCurrent') {
-          if (verifyPin(pinVal, uid)) {
+          if (await verifyPinAsync(pinVal, uid)) {
             step = 'enterNew';
             entered = '';
             updateUI();
@@ -1510,7 +1643,7 @@
           updateUI();
         } else if (step === 'confirmNew') {
           if (pinVal === firstPin) {
-            setPin(pinVal, uid);
+            await setPinAsync(pinVal, uid);
             if (flowData?.onComplete) flowData.onComplete();
             else {
               renderModal();
@@ -2284,8 +2417,10 @@
     // App Lock & PIN / Biometrics
     isPinSet,
     setPin,
+    setPinAsync,
     removePin,
     verifyPin,
+    verifyPinAsync,
     getPinLockoutRemainingMs,
     isAppLockEnabled,
     setAppLockEnabled,

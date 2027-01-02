@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self';"/>
 <title>Download LedgerMate Android App</title>
 <meta name="description" content="Download the latest LedgerMate Android APK or open the web app with an optional invite referral code."/>
 <meta name="theme-color" content="#0b3b8c"/>
@@ -117,7 +118,9 @@
     }).then(function (meta) {
       if (!meta) return;
       var btn = document.getElementById('apkDownloadBtn');
-      if (btn && meta.apkDownloadUrl) btn.href = meta.apkDownloadUrl;
+      if (btn && meta.apkDownloadUrl && /^https:\/\/(github\.com\/JeeventhiranV\/LedgerMate\/|jeeventhiranv\.github\.io\/LedgerMate\/)/i.test(String(meta.apkDownloadUrl))) {
+        btn.href = meta.apkDownloadUrl;
+      }
       var pill = document.getElementById('verPill');
       if (pill && meta.apkVersionName) {
         pill.textContent = 'LedgerMate v' + meta.apkVersionName + ' · Latest APK';

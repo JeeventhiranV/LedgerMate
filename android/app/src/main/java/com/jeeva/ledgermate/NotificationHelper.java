@@ -174,6 +174,14 @@ public final class NotificationHelper {
                 ? NotificationCompat.PRIORITY_HIGH
                 : NotificationCompat.PRIORITY_DEFAULT;
 
+        android.app.Notification publicVersion = new NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_stat_ledgermate)
+                .setColor(ACCENT_COLOR)
+                .setContentTitle("LedgerMate")
+                .setContentText("New reminder or bill due")
+                .setAutoCancel(true)
+                .build();
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_stat_ledgermate)
                 .setColor(ACCENT_COLOR)
@@ -182,6 +190,8 @@ public final class NotificationHelper {
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(safeBody))
                 .setPriority(compatPriority)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion)
                 .setAutoCancel(true)
                 .setGroup(GROUP_KEY_LEDGERMATE)
                 .setContentIntent(contentPendingIntent);
@@ -270,6 +280,7 @@ public final class NotificationHelper {
                     .setContentTitle("LedgerMate")
                     .setContentText(lines.size() + " reminders and dues pending")
                     .setStyle(inbox)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setGroup(GROUP_KEY_LEDGERMATE)
                     .setGroupSummary(true)
                     .setAutoCancel(true)

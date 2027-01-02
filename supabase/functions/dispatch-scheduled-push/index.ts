@@ -11,10 +11,28 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'https://esm.sh/web-push@3.6.7';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type, x-cron-secret',
-};
+const ALLOWED_ORIGINS = new Set([
+  'https://jeeventhiranv.github.io',
+  'http://localhost:8080',
+  'http://localhost:3000',
+  'http://127.0.0.1:8080',
+]);
+
+function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') || '';
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) ? origin : 'https://jeeventhiranv.github.io';
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Headers': 'authorization, content-type, x-cron-secret',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  };
+}
+
+function isAllowedOrigin(req: Request): boolean {
+  const origin = req.headers.get('origin');
+  return !origin || ALLOWED_ORIGINS.has(origin);
+}
 
 function sanitizeRelativeUrl(url: unknown): string {
   if (typeof url === 'string') {
@@ -37,11 +55,21 @@ function timingSafeEqualStr(a: string, b: string): boolean {
 }
 
 Deno.serve(async (req: Request) => {
+  const CORS = getCorsHeaders(req);
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+
+  if (!isAllowedOrigin(req)) {
+    return new Response(JSON.stringify({ error: 'Origin not allowed' }), { status: 403, headers: CORS });
+  }
 
   try {
     const cronSecret = Deno.env.get('CRON_PUSH_SECRET') || '';
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+    if (!supabaseUrl || !serviceKey) {
+      return new Response(JSON.stringify({ error: 'Server Supabase environment not configured' }), { status: 500, headers: CORS });
+    }
+
     const reqCron = req.headers.get('x-cron-secret') || '';
     const reqAuth = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
 
@@ -50,11 +78,10 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: CORS });
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
     const vapidSubject = Deno.env.get('VAPID_SUBJECT') || '';
     const vapidPub = Deno.env.get('VAPID_PUBLIC_KEY') || '';
     const vapidPriv = Deno.env.get('VAPID_PRIVATE_KEY') || '';
-    if (!supabaseUrl || !vapidSubject || !vapidPub || !vapidPriv) {
+    if (!vapidSubject || !vapidPub || !vapidPriv) {
       return new Response(JSON.stringify({ error: 'Server push environment not configured' }), { status: 500, headers: CORS });
     }
 

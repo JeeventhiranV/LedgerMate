@@ -656,5 +656,104 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     assert(aiCoach.includes('LM_NativeBridgeCallbacks') && aiCoach.includes('startSpeechRecognition'), 'AIInterviewHelper must register callback under LM_NativeBridgeCallbacks and invoke AndroidBridge.startSpeechRecognition');
   });
 
+  await suite.it('Full-Stack Security Hardening (Phases 1-4): Android, Web CSP/XSS, Auth/PIN KDF & Supabase', async () => {
+    // Phase 1: Android WebView, FileProvider, Notifications & OTA APK verification
+    const mainJava = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/MainActivity.java'), 'utf8');
+    ['isTrustedAppOrigin', 'isSafeExternalLaunchUrl', 'isUriInsideAppPrivateStorage',
+     'hasMatchingSigningCertificate', 'setInstanceFollowRedirects(false)', 'scrubSensitiveUrlParams'
+    ].forEach(sym => assert(mainJava.includes(sym), `MainActivity.java must implement ${sym}`));
+    assert(!mainJava.includes('endsWith(".github.io")'), 'MainActivity.java must not trust arbitrary *.github.io origins');
+    assert(!mainJava.includes('setReadable(true, false)') && !mainJava.includes('setWritable(true, false)'),
+      'MainActivity.java must not create world-readable/writable APK files');
+
+    const filePathsXml = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/res/xml/file_paths.xml'), 'utf8');
+    assert(!filePathsXml.includes('path="."'), 'file_paths.xml must not expose root "." directories');
+    assert(filePathsXml.includes('updates/') && filePathsXml.includes('exports/'), 'file_paths.xml must restrict sharing to scoped subdirectories');
+
+    const notifHelperJava = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/NotificationHelper.java'), 'utf8');
+    assert(notifHelperJava.includes('VISIBILITY_PRIVATE') && notifHelperJava.includes('setPublicVersion'),
+      'NotificationHelper.java must hide sensitive notification details on lock screen');
+
+    const apkWorkflow = fs.readFileSync(path.resolve(ROOT, '.github/workflows/build-apk.yml'), 'utf8');
+    assert(apkWorkflow.includes('KEYSTORE_BASE64') && apkWorkflow.includes('KEYSTORE_PATH'),
+      'build-apk.yml must support secret-backed KEYSTORE_BASE64 decoding');
+
+    // Phase 2: Web CSP, XSS & URL sanitization
+    ['index.html', 'login.html', 'r/index.html', 'widget.html', 'study/index.html', 'study/login.html', 'study/topic.html']
+      .forEach(rel => {
+        const html = fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
+        assert(html.includes('Content-Security-Policy'), `${rel} must define a Content-Security-Policy meta tag`);
+      });
+    const prepFiles = fs.readdirSync(path.resolve(ROOT, 'study/prep')).filter(f => f.endsWith('.html'));
+    prepFiles.forEach(f => {
+      const html = fs.readFileSync(path.resolve(ROOT, 'study/prep', f), 'utf8');
+      assert(html.includes('Content-Security-Policy'), `study/prep/${f} must define a Content-Security-Policy meta tag`);
+    });
+
+    const idxHtml = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
+    assert(!idxHtml.includes("'unsafe-eval'"), "index.html CSP must not permit 'unsafe-eval'");
+
+    const loginHtml = fs.readFileSync(path.resolve(ROOT, 'login.html'), 'utf8');
+    assert(loginHtml.includes('txtSpan.textContent = String(text') && loginHtml.includes('_callNativeBiometric') && loginHtml.includes('refreshAuthFailed'),
+      'login.html must safely render messages via textContent, use callback-based biometrics, and reject revoked refresh sessions');
+
+    const refHtml = fs.readFileSync(path.resolve(ROOT, 'r/index.html'), 'utf8');
+    assert(refHtml.includes('jeeventhiranv\\.github\\.io\\/LedgerMate\\/') && refHtml.includes('github\\.com\\/JeeventhiranV\\/LedgerMate\\/'),
+      'r/index.html must allowlist trusted download hosts');
+
+    const widgetHtml = fs.readFileSync(path.resolve(ROOT, 'widget.html'), 'utf8');
+    assert(!widgetHtml.includes('javascript:'), 'widget.html must not use javascript: URLs');
+
+    const searchJs = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/Search.js'), 'utf8');
+    assert(searchJs.includes('_escSearch'), 'Search.js must HTML-escape user queries and subtitles');
+    const credJs = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/Cred.js'), 'utf8');
+    assert(credJs.includes('LM_lockCredVault') && credJs.includes('_escCred(credId)'),
+      'Cred.js must escape credId and lock VaultSession on logout');
+    const adminJs = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'), 'utf8');
+    assert(!adminJs.includes('.or(`email.ilike.%${q}%'), 'AdminPanel.js must sanitize search queries before interpolating PostgREST .or() filters');
+    const sfvCode = fs.readFileSync(path.resolve(ROOT, 'study/js/StudyFileViewer.js'), 'utf8');
+    assert(sfvCode.includes('function _safeUrl'), 'StudyFileViewer.js must enforce _safeUrl scheme validation');
+    const chJs = fs.readFileSync(path.resolve(ROOT, 'study/js/community-hub.js'), 'utf8');
+    assert(chJs.includes('_safeColor(topic.color') && chJs.includes('data-emoji='),
+      'community-hub.js must sanitize topic colors via _safeColor and store reaction emoji via data attributes');
+
+    // Phase 3: Auth, PIN KDF, & Session Hygiene
+    const userStoreJs = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Auth/UserStore.js'), 'utf8');
+    assert(!userStoreJs.includes('admin123'), 'UserStore.js must not contain hardcoded default admin passwords');
+    const authJs = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Auth/AuthManager.js'), 'utf8');
+    assert(authJs.includes('pin_v3$') && authJs.includes('PBKDF2') && authJs.includes('lm:native:lifecycle') && authJs.includes('LM_lockCredVault'),
+      'AuthManager.js must support PBKDF2 PIN hashing, native lifecycle lock watcher, and vault locking on logout');
+    const aiJs = fs.readFileSync(path.resolve(ROOT, 'study/js/AIInterviewHelper.js'), 'utf8');
+    assert(!aiJs.includes("localStorage.setItem('gemini_api_key'") && aiJs.includes("sessionStorage.setItem('gemini_api_key'"),
+      'AIInterviewHelper.js must keep optional BYO Gemini keys in sessionStorage only');
+    const swCode = fs.readFileSync(path.resolve(ROOT, 'service-worker.js'), 'utf8');
+    assert(swCode.includes("'supabase.in'") && swCode.includes("'accounts.google.com'"),
+      'service-worker.js must keep supabase.in and accounts.google.com strictly network-only');
+
+    // Phase 4: Supabase SQL & Edge Functions
+    const hardeningSql = fs.readFileSync(path.resolve(ROOT, 'supabase/migrations/20270102_security_hardening_v2.sql'), 'utf8');
+    ['stock_price_cache', 'REVOKE INSERT, UPDATE, DELETE', 'lm.internal_referral_rpc',
+     'DROP POLICY IF EXISTS "allow_delete_room_messages"', 'SET search_path = public, auth', 'storage.objects'
+    ].forEach(tok => assert(hardeningSql.includes(tok), `20270102_security_hardening_v2.sql must enforce ${tok}`));
+
+    const setupSql = fs.readFileSync(path.resolve(ROOT, 'auth/setup.sql'), 'utf8');
+    assert(!setupSql.includes('FOR INSERT WITH CHECK (true)'), 'auth/setup.sql must constrain access_requests INSERT');
+    assert(setupSql.includes('SET search_path = public, auth'), 'auth/setup.sql delete_user must lock search_path');
+
+    const chSql = fs.readFileSync(path.resolve(ROOT, 'auth/community-hub.sql'), 'utf8');
+    assert(!chSql.includes('CREATE POLICY "allow_delete_room_messages"'), 'auth/community-hub.sql must not recreate open delete policy');
+
+    ['supabase/functions/send-push/index.ts',
+     'supabase/functions/study-gemini-proxy/index.ts',
+     'supabase/functions/dispatch-scheduled-push/index.ts'
+    ].forEach(rel => {
+      const fnCode = fs.readFileSync(path.resolve(ROOT, rel), 'utf8');
+      assert(!fnCode.includes("'Access-Control-Allow-Origin': '*'") && !fnCode.includes("'Access-Control-Allow-Origin' : '*'"),
+        `${rel} must restrict Access-Control-Allow-Origin via ALLOWED_ORIGINS`);
+      assert(fnCode.includes('isAllowedOrigin') && fnCode.includes('SUPABASE_SERVICE_ROLE_KEY'),
+        `${rel} must enforce ALLOWED_ORIGINS and guard SUPABASE_SERVICE_ROLE_KEY`);
+    });
+  });
+
   suite.summary();
 })();
