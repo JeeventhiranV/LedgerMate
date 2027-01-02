@@ -404,6 +404,7 @@
 
       const initial = (req.name || req.email || '?').charAt(0).toUpperCase();
       const appBadge = req.app === 'study' ? '📚 Study Hub' : (req.app === 'ledger' || req.app === 'finance' ? '💰 LedgerMate' : '🌐 All Modules');
+      const refBadge = req.referral_code ? `<span class="adm-badge" style="background:rgba(15,92,232,0.14);color:#0f5ce8;border:1px solid rgba(15,92,232,0.3);">🎁 Ref: ${_esc(req.referral_code)}</span>` : '';
       const timeStr  = req.created_at ? new Date(req.created_at).toLocaleString() : 'Recent';
 
       const statusBadge = isPending
@@ -423,6 +424,7 @@
         <div style="font-weight:700;color:var(--adm-text-primary);font-size:13.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span>${_esc(req.name || (req.email ? req.email.split('@')[0] : 'Applicant'))}</span>
           <span class="adm-badge" style="background:var(--adm-surface-3);color:var(--adm-text-secondary);">${appBadge}</span>
+          ${refBadge}
         </div>
         <div class="adm-card-meta" style="margin-top:2px;">
           <span>✉️ ${_esc(req.email)}</span>
@@ -495,6 +497,7 @@
         <div style="font-weight:700;color:var(--adm-text-primary);font-size:13.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span>${_esc(u.display_name || (u.email ? u.email.split('@')[0] : 'User'))}</span>
           <span class="adm-badge ${u.role==='admin'?'adm-badge-admin':'adm-badge-user'}">${u.role || 'user'}</span>
+          ${u.referred_code_used ? `<span class="adm-badge" style="background:rgba(15,92,232,0.14);color:#0f5ce8;border:1px solid rgba(15,92,232,0.3);">🎁 Ref: ${_esc(u.referred_code_used)}</span>` : ''}
         </div>
         <div class="adm-card-meta" style="margin-top:2px;">
           <span>✉️ ${_esc(u.email)}</span>

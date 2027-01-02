@@ -1177,6 +1177,14 @@ body {
             </svg>
             <span>Continue with Google</span>
           </button>
+
+          <div style="margin-top:12px;text-align:center;">
+            <button type="button" class="btn-link" id="signinRefToggleBtn" style="font-size:12px;">+ New user? Have a referral code? (Optional)</button>
+            <div id="signinReferralWrap" style="display:none;margin-top:8px;text-align:left;">
+              <input class="field-input" type="text" id="signinReferralCode" placeholder="Referral code e.g. LM4A9B2C (optional)" maxlength="24" style="text-transform:uppercase;padding-left:12px;"/>
+              <div id="signinRefHint" style="font-size:11px;margin-top:4px;color:var(--text-muted);"></div>
+            </div>
+          </div>
         </div>
 
         <!-- Section 2: Request Access -->
@@ -1211,6 +1219,14 @@ body {
               </span>
               <input class="field-input" type="email" id="reqEmail" placeholder="name@domain.com" required/>
             </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="reqReferralCode">Referral Code <span class="field-optional">(optional)</span></label>
+            <div class="input-wrap">
+              <input class="field-input" type="text" id="reqReferralCode" placeholder="e.g. LM4A9B2C (leave blank if none)" maxlength="24" style="text-transform:uppercase;padding-left:12px;"/>
+            </div>
+            <div id="reqRefHint" style="font-size:11px;margin-top:4px;color:var(--text-muted);"></div>
           </div>
 
           <div class="field">
@@ -1250,6 +1266,30 @@ body {
             </svg>
           </button>
           <button type="button" class="btn-link" id="mfaCancelBtn" style="display:block;margin:0 auto;font-size:12px;">← Back to Sign In</button>
+        </div>
+
+        <!-- Section 4: Optional Referral Code Step on Brand-New Login -->
+        <div class="section" id="sectionFirstLoginRef">
+          <div style="text-align:center;margin-bottom:12px;">
+            <div style="width:46px;height:46px;border-radius:14px;background:rgba(59,130,246,0.14);border:1px solid rgba(59,130,246,0.3);display:flex;align-items:center;justify-content:center;margin:0 auto 8px;font-size:20px;">🎁</div>
+            <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:3px;">Have a Referral Code? (Optional)</div>
+            <div style="font-size:12px;color:var(--text-muted);line-height:1.45;">If a friend invited you to LedgerMate, enter their referral code below or skip to continue.</div>
+          </div>
+
+          <div class="msg-alert" id="firstRefMsg"></div>
+
+          <div class="field">
+            <label class="field-label" for="firstLoginRefInput">Referral Code <span class="field-optional">(optional)</span></label>
+            <input class="field-input" type="text" id="firstLoginRefInput" placeholder="e.g. LM4A9B2C" maxlength="24" style="text-transform:uppercase;padding-left:12px;"/>
+            <div id="firstLoginRefHint" style="font-size:11px;margin-top:4px;color:var(--text-muted);"></div>
+          </div>
+
+          <div style="display:flex;gap:10px;">
+            <button type="button" class="btn-google" id="firstLoginRefSkipBtn" style="flex:1;justify-content:center;">Skip</button>
+            <button type="button" class="btn-primary btn-ledger" id="firstLoginRefApplyBtn" style="flex:1.3;">
+              <span>Apply &amp; Continue</span>
+            </button>
+          </div>
         </div>
 
       </div>
@@ -1505,8 +1545,78 @@ body {
   var _params   = new URLSearchParams(window.location.search);
   var _isLogout = _params.get('action') === 'logout';
   var _msgParam = _params.get('msg');
+  var _refParam = (_params.get('ref') || _params.get('c') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (_refParam.length >= 4) {
+    try { localStorage.setItem('lm_pending_referral_code', _refParam); } catch (e) {}
+  }
   var urlApp    = _params.get('app') || localStorage.getItem('lm_oauth_app');
   selectApp(urlApp === 'study' ? 'study' : 'ledger');
+
+  /* Hydrate optional referral code fields from URL / localStorage */
+  function _cleanRefInput(v) {
+    return String(v || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  }
+
+  function _bindOptionalReferralField(inputId, hintId, syncPending) {
+    var inp = document.getElementById(inputId);
+    var hint = document.getElementById(hintId);
+    if (!inp) return;
+    var pending = '';
+    try { pending = _cleanRefInput(localStorage.getItem('lm_pending_referral_code')); } catch (e) {}
+    if (pending.length >= 4 && !inp.value) {
+      inp.value = pending;
+      if (inputId === 'signinReferralCode') {
+        var wrap = document.getElementById('signinReferralWrap');
+        if (wrap) wrap.style.display = 'block';
+      }
+    }
+    var timer = null;
+    async function validateNow() {
+      var code = _cleanRefInput(inp.value);
+      inp.value = code;
+      if (syncPending) {
+        try {
+          if (code.length >= 4) localStorage.setItem('lm_pending_referral_code', code);
+          else localStorage.removeItem('lm_pending_referral_code');
+        } catch (e) {}
+      }
+      if (!hint) return;
+      if (!code) { hint.textContent = ''; return; }
+      if (code.length < 4) {
+        hint.style.color = 'var(--amber)';
+        hint.textContent = 'Referral code must be at least 4 characters (optional).';
+        return;
+      }
+      var sb = getSupabaseClient();
+      if (!sb) return;
+      try {
+        var vRes = await sb.rpc('validate_referral_code', { p_code: code });
+        if (vRes && vRes.data && vRes.data.valid) {
+          hint.style.color = 'var(--teal)';
+          hint.textContent = '✓ Valid invite from ' + (vRes.data.referrer_name || 'LedgerMate user');
+        } else {
+          hint.style.color = 'var(--amber)';
+          hint.textContent = 'Code not found — you can still proceed without it.';
+        }
+      } catch (_) {}
+    }
+    inp.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(validateNow, 300);
+    });
+    if (inp.value) setTimeout(validateNow, 350);
+  }
+
+  document.getElementById('signinRefToggleBtn')?.addEventListener('click', function () {
+    var wrap = document.getElementById('signinReferralWrap');
+    if (!wrap) return;
+    var show = wrap.style.display === 'none' || !wrap.style.display;
+    wrap.style.display = show ? 'block' : 'none';
+    if (show) document.getElementById('signinReferralCode')?.focus();
+  });
+  _bindOptionalReferralField('signinReferralCode', 'signinRefHint', true);
+  _bindOptionalReferralField('reqReferralCode', 'reqRefHint', true);
+  _bindOptionalReferralField('firstLoginRefInput', 'firstLoginRefHint', false);
 
   /* Show parameter-based notification banner */
   if (_msgParam === 'pending') {
@@ -1551,60 +1661,140 @@ body {
     } catch (e) {}
   }
 
-  /* Check user_profiles.active before redirecting */
+  /* Check user_profiles.active & optional first-login referral before redirecting */
+  async function _finalizeAfterReferralCheck(sb, prof) {
+    if (!prof || !prof.active) {
+      try { await _withTimeout(sb.auth.signOut({ scope: 'local' }), 1500); } catch (_) {}
+      _purgeAuthStorage();
+      var tabs = document.querySelector('.mode-pill-tabs');
+      if (tabs) tabs.style.display = 'flex';
+      setTab('signin');
+      showMsg('signinMsg', 'Account pending approval — once the admin approves you, you can sign in.', 'warning');
+      setLoading(document.getElementById('signinBtn'), false, BTN_SIGNIN_HTML);
+      _dismissLoader();
+      return;
+    }
+    var s = await _supabase.auth.getSession();
+    var sess = s && s.data && s.data.session;
+    if (sess && sess.user) {
+      var em = sess.user.email || '';
+      var meta = sess.user.user_metadata || {};
+      var rawName = prof.display_name || meta.display_name || meta.full_name || meta.name || (em ? em.split('@')[0] : 'User');
+      var disp = rawName ? (rawName.charAt(0).toUpperCase() + rawName.slice(1)) : 'User';
+      var rawAv = (meta.avatar_cleared === true && !meta.avatar_url) ? '' : String(meta.avatar_url || meta.picture || '').trim();
+      var cleanAv = (/^data:image\/(webp|png|jpeg|jpg);base64,[A-Za-z0-9+/=]+$/.test(rawAv) && rawAv.length <= 250000) || (/^https:\/\/[^\s"'<>]+$/i.test(rawAv) && rawAv.length <= 500) ? rawAv : '';
+      var avColor = meta.avatar_color || 'indigo';
+      localStorage.setItem('study_user_meta', JSON.stringify({
+        displayName: disp,
+        username: em,
+        email: em,
+        role: prof.role || 'user',
+        userId: sess.user.id,
+        phone: meta.phone || '',
+        bio: meta.bio || '',
+        avatarColor: avColor,
+        avatarUrl: cleanAv
+      }));
+      localStorage.setItem('lm_session', JSON.stringify({
+        userId: sess.user.id,
+        username: em,
+        displayName: disp,
+        role: prof.role || 'user',
+        email: em,
+        phone: meta.phone || '',
+        bio: meta.bio || '',
+        avatarColor: avColor,
+        avatarUrl: cleanAv,
+        preferredCurrency: meta.preferred_currency || '',
+        fyStartMonth: meta.fy_start_month || null,
+        loginAt: Date.now()
+      }));
+    }
+    redirect();
+  }
+
   async function checkProfileAndRedirect(userId) {
     var sb = getSupabaseClient();
     if (!sb) { redirect(); return; }
     try {
-      var r = await _withTimeout(sb.from('user_profiles').select('active,role,display_name').eq('id', userId).single(), 5000);
+      var r = await _withTimeout(sb.from('user_profiles').select('active,role,display_name,referred_by,referral_prompted').eq('id', userId).single(), 5000);
       if (r && r.__timedOut) {
         throw new Error('Account verification timed out.');
       }
       var prof = r && r.data;
-      if (!prof || !prof.active) {
-        try { await _withTimeout(sb.auth.signOut({ scope: 'local' }), 1500); } catch (_) {}
-        _purgeAuthStorage();
-        showMsg('signinMsg', 'Account pending approval — once the admin approves you, you can sign in.', 'warning');
-        setLoading(document.getElementById('signinBtn'), false, BTN_SIGNIN_HTML);
+
+      // Auto-apply any pending referral code entered pre-login or captured via ?ref= URL
+      var pendingRef = '';
+      try { pendingRef = _cleanRefInput(localStorage.getItem('lm_pending_referral_code')); } catch (_) {}
+      if (prof && !prof.referred_by && pendingRef.length >= 4) {
+        try {
+          await _withTimeout(sb.rpc('claim_referral_code', {
+            p_code: pendingRef,
+            p_channel: 'login_prompt',
+            p_short_apk_url: null
+          }), 4000);
+          prof.referred_by = 'claimed';
+          prof.referral_prompted = true;
+          localStorage.removeItem('lm_pending_referral_code');
+        } catch (_) {}
+      }
+
+      // Brand-new account that has not entered or skipped a referral code yet -> show optional 1-time card
+      if (prof && prof.referral_prompted === false && !prof.referred_by) {
         _dismissLoader();
+        var tabs = document.querySelector('.mode-pill-tabs');
+        if (tabs) tabs.style.display = 'none';
+        document.querySelectorAll('.card-body .section').forEach(function (sec) { sec.classList.remove('active'); });
+        var refSec = document.getElementById('sectionFirstLoginRef');
+        if (refSec) refSec.classList.add('active');
+
+        var skipBtn = document.getElementById('firstLoginRefSkipBtn');
+        var applyBtn = document.getElementById('firstLoginRefApplyBtn');
+        if (skipBtn) {
+          skipBtn.onclick = async function () {
+            skipBtn.disabled = true;
+            try { await _withTimeout(sb.rpc('mark_referral_prompt_skipped'), 3000); } catch (_) {}
+            prof.referral_prompted = true;
+            await _finalizeAfterReferralCheck(sb, prof);
+          };
+        }
+        if (applyBtn) {
+          applyBtn.onclick = async function () {
+            clearMsg('firstRefMsg');
+            var codeVal = _cleanRefInput(document.getElementById('firstLoginRefInput')?.value || '');
+            if (!codeVal) {
+              try { await _withTimeout(sb.rpc('mark_referral_prompt_skipped'), 3000); } catch (_) {}
+              prof.referral_prompted = true;
+              await _finalizeAfterReferralCheck(sb, prof);
+              return;
+            }
+            applyBtn.disabled = true;
+            try {
+              var cl = await _withTimeout(sb.rpc('claim_referral_code', {
+                p_code: codeVal,
+                p_channel: 'login_prompt',
+                p_short_apk_url: null
+              }), 4500);
+              var d = cl && cl.data;
+              if (d && d.ok) {
+                prof.referral_prompted = true;
+                prof.referred_by = 'claimed';
+                try { localStorage.removeItem('lm_pending_referral_code'); } catch (_) {}
+                await _finalizeAfterReferralCheck(sb, prof);
+                return;
+              }
+              showMsg('firstRefMsg', (d && d.reason) || 'Invalid referral code. Check the code or tap Skip.', 'error');
+            } catch (err) {
+              showMsg('firstRefMsg', 'Could not verify code right now. You can tap Skip.', 'error');
+            } finally {
+              applyBtn.disabled = false;
+            }
+          };
+        }
         return;
       }
-      var s = await _supabase.auth.getSession();
-      var sess = s && s.data && s.data.session;
-      if (sess && sess.user) {
-        var em = sess.user.email || '';
-        var meta = sess.user.user_metadata || {};
-        var rawName = prof.display_name || meta.display_name || meta.full_name || meta.name || (em ? em.split('@')[0] : 'User');
-        var disp = rawName ? (rawName.charAt(0).toUpperCase() + rawName.slice(1)) : 'User';
-        var rawAv = (meta.avatar_cleared === true && !meta.avatar_url) ? '' : String(meta.avatar_url || meta.picture || '').trim();
-        var cleanAv = (/^data:image\/(webp|png|jpeg|jpg);base64,[A-Za-z0-9+/=]+$/.test(rawAv) && rawAv.length <= 250000) || (/^https:\/\/[^\s"'<>]+$/i.test(rawAv) && rawAv.length <= 500) ? rawAv : '';
-        var avColor = meta.avatar_color || 'indigo';
-        localStorage.setItem('study_user_meta', JSON.stringify({
-          displayName: disp,
-          username: em,
-          email: em,
-          role: prof.role || 'user',
-          userId: sess.user.id,
-          phone: meta.phone || '',
-          bio: meta.bio || '',
-          avatarColor: avColor,
-          avatarUrl: cleanAv
-        }));
-        localStorage.setItem('lm_session', JSON.stringify({
-          userId: sess.user.id,
-          username: em,
-          displayName: disp,
-          role: prof.role || 'user',
-          email: em,
-          phone: meta.phone || '',
-          bio: meta.bio || '',
-          avatarColor: avColor,
-          avatarUrl: cleanAv,
-          preferredCurrency: meta.preferred_currency || '',
-          fyStartMonth: meta.fy_start_month || null,
-          loginAt: Date.now()
-        }));
-      }
+
+      await _finalizeAfterReferralCheck(sb, prof);
     } catch (e) {
       // Offline / flaky network check: preserve valid local session if already signed in
       showMsg('signinMsg', 'Unable to verify account online right now. Please check your connection.', 'error');
@@ -1612,7 +1802,6 @@ body {
       _dismissLoader();
       return;
     }
-    redirect();
   }
 
   /* ── MFA Authenticator Handler (Microsoft Authenticator / TOTP) ── */
@@ -1954,6 +2143,7 @@ body {
       clearMsg('reqMsg');
       var name  = (document.getElementById('reqName')?.value || '').trim();
       var email = (document.getElementById('reqEmail')?.value || '').trim();
+      var refCode = _cleanRefInput(document.getElementById('reqReferralCode')?.value || '');
       var note  = (document.getElementById('reqNote')?.value || '').trim();
       if (!name)  { showMsg('reqMsg', 'Please enter your name.', 'error'); return; }
       if (!email) { showMsg('reqMsg', 'Please enter your email.', 'error'); return; }
@@ -1961,7 +2151,9 @@ body {
       setLoading(this, true, BTN_REQ_HTML);
       
       if (hasSupabase) {
-        var res = await _supabase.from('access_requests').insert({ name: name, email: email, message: note || null, status: 'pending', app: _app });
+        var reqPayload = { name: name, email: email, message: note || null, status: 'pending', app: _app };
+        if (refCode.length >= 4) reqPayload.referral_code = refCode;
+        var res = await _supabase.from('access_requests').insert(reqPayload);
         if (res.error) {
           var err = res.error.message || 'Failed to submit.';
           if (err.includes('unique') || err.includes('duplicate')) err = 'A request from this email already exists.';
@@ -1972,10 +2164,13 @@ body {
             : 'Request submitted! Admin will review and send an invite if approved.';
           showMsg('reqMsg', reqOkMsg, 'success');
           document.getElementById('reqName').value = document.getElementById('reqEmail').value = document.getElementById('reqNote').value = '';
+          if (document.getElementById('reqReferralCode')) document.getElementById('reqReferralCode').value = '';
+          try { localStorage.removeItem('lm_pending_referral_code'); } catch (_) {}
         }
       } else {
         showMsg('reqMsg', 'Request registered! (Running in Local Mode)', 'success');
         document.getElementById('reqName').value = document.getElementById('reqEmail').value = document.getElementById('reqNote').value = '';
+        if (document.getElementById('reqReferralCode')) document.getElementById('reqReferralCode').value = '';
       }
       setLoading(this, false, BTN_REQ_HTML);
     });

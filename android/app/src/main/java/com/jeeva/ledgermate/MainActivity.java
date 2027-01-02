@@ -3163,6 +3163,69 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void shareText(String title, String text) {
+            if (text == null || text.trim().isEmpty()) return;
+            runOnUiThread(() -> {
+                try {
+                    Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                    sendIntent.setType("text/plain");
+                    sendIntent.putExtra(Intent.EXTRA_SUBJECT, (title != null && !title.trim().isEmpty()) ? title : "LedgerMate App");
+                    sendIntent.putExtra(Intent.EXTRA_TEXT, text);
+                    Intent chooser = Intent.createChooser(sendIntent, (title != null && !title.trim().isEmpty()) ? title : "Share LedgerMate");
+                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(chooser);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void shortenUrlAsync(String longUrl, String callbackId) {
+            executorService.execute(() -> {
+                if (longUrl == null || !longUrl.startsWith("https://")) {
+                    sendError(callbackId, "Invalid URL");
+                    return;
+                }
+                String[] shorteners = new String[] { "is.gd", "tinyurl" };
+                for (String provider : shorteners) {
+                    HttpURLConnection conn = null;
+                    try {
+                        String encoded = java.net.URLEncoder.encode(longUrl, "UTF-8");
+                        String endpoint = "is.gd".equals(provider)
+                            ? "https://is.gd/create.php?format=simple&url=" + encoded
+                            : "https://tinyurl.com/api-create.php?url=" + encoded;
+                        URL url = new URL(endpoint);
+                        conn = (HttpURLConnection) url.openConnection();
+                        conn.setRequestMethod("GET");
+                        conn.setConnectTimeout(4500);
+                        conn.setReadTimeout(4500);
+                        conn.setRequestProperty("User-Agent", "LedgerMate-Android/" + getInstalledVersionCode());
+                        int code = conn.getResponseCode();
+                        if (code == 200) {
+                            BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                            StringBuilder sb = new StringBuilder();
+                            String line;
+                            while ((line = reader.readLine()) != null) sb.append(line);
+                            reader.close();
+                            String result = sb.toString().trim();
+                            if (result.startsWith("https://") || result.startsWith("http://")) {
+                                JSONObject resp = new JSONObject();
+                                resp.put("status", "success");
+                                resp.put("shortUrl", result);
+                                returnToJs(callbackId, resp.toString());
+                                conn.disconnect();
+                                return;
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    } finally {
+                        if (conn != null) conn.disconnect();
+                    }
+                }
+                sendError(callbackId, "Unable to shorten URL");
+            });
+        }
+
+        @JavascriptInterface
         public boolean isUpiCaptureEnabled() {
             return UpiNotificationListener.isCaptureEnabled(MainActivity.this);
         }

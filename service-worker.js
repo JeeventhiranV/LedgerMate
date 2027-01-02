@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.69.0';
+const CACHE_VERSION = 'lm-v2.70.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 const CACHE_STUDY_PDFS = 'lm-study-pdfs-v1';
 
@@ -189,6 +189,7 @@ const STATIC_ASSETS = [
   './src/scripts/Modules/ProtectionVault.js',
   './src/scripts/Modules/LifeEventSimulator.js',
   './src/scripts/Modules/HelpFeedbackModal.js',
+  './src/scripts/Modules/ReferApp.js',
 
   /* Auth (config excluded — see note below) */
   './auth/auth-guard.js',

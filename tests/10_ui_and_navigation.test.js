@@ -234,7 +234,7 @@ require(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'));
     const entCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/EnterpriseUI.js'), 'utf8');
     assert(html.includes('onclick="showPage(\'about\')"') && html.includes('About LedgerMate'), 'Sidebar must include About LedgerMate link');
     assert(html.includes('id="dashDailyQuoteWrap"') && html.includes('FinancialQuotes.js'), 'index.html must mount Dashboard Daily Quote and load FinancialQuotes.js');
-    ['page-about', 'page-budgets', 'page-reminders', 'page-protection-vault', 'page-life-simulator',
+    ['page-refer', 'page-about', 'page-budgets', 'page-reminders', 'page-protection-vault', 'page-life-simulator',
       'page-fire-simulator', 'page-debt-optimizer', 'page-sankey', 'page-financial-reports',
       'page-general-ledger', 'page-bill-splitter', 'page-receipt-vault', 'page-receipt-ocr',
       'page-category-rules', 'page-notes', 'page-credentials', 'page-accounts',
@@ -267,6 +267,32 @@ require(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'));
     assert(studyHtml.includes('study-hero-royal') && studyHtml.includes('studyThemeBtn') && !studyHtml.includes('id="studyMobileBottomNav"'), 'study/index.html must use Royal Navy hero, theme switcher & single mobile bottom nav');
     assert(studyChrome.includes('lm-study-finance-ui-css') && studyChrome.includes('toggleTheme'), 'StudyChrome.js must apply Finance M3 styles & synchronized theme toggle');
     assert(studyHubCss.includes('--lm-navy:#0b3b8c') && studyRespCss.includes('var(--lm-navy, #0b3b8c)'), 'Study stylesheets must share LedgerMate Royal Navy & Cobalt design tokens');
+  });
+
+  await suite.it('Refer & Share App: verifies ReferApp, APK shortener, Sidebar/Settings, Android bridge & Login referral capture', () => {
+    const html = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
+    const entCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/EnterpriseUI.js'), 'utf8');
+    const loginHtml = fs.readFileSync(path.resolve(ROOT, 'login.html'), 'utf8');
+    const javaSrc = fs.readFileSync(path.resolve(ROOT, 'android/app/src/main/java/com/jeeva/ledgermate/MainActivity.java'), 'utf8');
+    const rHtml = fs.readFileSync(path.resolve(ROOT, 'r/index.html'), 'utf8');
+    const sqlMig = fs.readFileSync(path.resolve(ROOT, 'supabase/migrations/20270102_referrals_and_tracking.sql'), 'utf8');
+    const admCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'), 'utf8');
+
+    assert(html.includes("onclick=\"showPage('refer')\"") && html.includes('Refer &amp; Share App') && html.includes('ReferApp.js'), 'Sidebar and index.html must expose Refer & Share App');
+    assert(entCode.includes("case 'refer':") && entCode.includes('Refer &amp; Share App'), 'EnterpriseUI must mount Refer page and expose it in Settings');
+    assert(loginHtml.includes('signinReferralCode') && loginHtml.includes('reqReferralCode') && loginHtml.includes('sectionFirstLoginRef') && loginHtml.includes('firstLoginRefSkipBtn'), 'login.html must support optional referral codes on Sign In, Request Access, and first-time login');
+    assert(javaSrc.includes('public void shareText(') && javaSrc.includes('public void shortenUrlAsync('), 'MainActivity.java must expose shareText & shortenUrlAsync bridges');
+    assert(rHtml.includes('app-release.apk') && rHtml.includes('lm_pending_referral_code'), 'r/index.html must handle branded APK short redirect & store referral attribution');
+    assert(sqlMig.includes('app_referrals') && sqlMig.includes('claim_referral_code') && sqlMig.includes('validate_referral_code') && sqlMig.includes('mark_referral_prompt_skipped'), 'Supabase migration must create referral ledger, code validator, and idempotent claim/skip RPCs');
+    assert(admCode.includes('req.referral_code') && admCode.includes('u.referred_code_used'), 'AdminPanel must display referrer code badges');
+
+    delete require.cache[require.resolve(path.resolve(ROOT, 'src/scripts/Modules/ReferApp.js'))];
+    require(path.resolve(ROOT, 'src/scripts/Modules/ReferApp.js'));
+    assert(window.LM_ReferApp && typeof window.LM_ReferApp.buildShareMessage === 'function', 'ReferApp must attach window.LM_ReferApp');
+    const sampleUrl = window.LM_ReferApp.getBrandedInviteUrl('lm999888');
+    assert(sampleUrl.endsWith('/r/?c=LM999888'), 'Branded invite URL must format referral query uppercase cleanly');
+    const msg = window.LM_ReferApp.buildShareMessage('LM999888', 'https://is.gd/testlm', sampleUrl);
+    assert(msg.includes('LM999888') && msg.includes('https://is.gd/testlm'), 'Share message must include referral code and short APK link');
   });
 
   suite.summary();

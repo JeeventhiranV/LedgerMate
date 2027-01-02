@@ -277,6 +277,9 @@
       <button class="sidebar-nav-item" onclick="showPage('help-feedback')" data-module="help-feedback">
         <span class="nav-icon" data-lm-icon="help-circle" data-size="16"></span> <span class="nav-label">Help &amp; FAQ</span>
       </button>
+      <button class="sidebar-nav-item" onclick="showPage('refer')" data-module="refer">
+        <span class="nav-icon" data-lm-icon="share" data-size="16"></span> <span class="nav-label">Refer &amp; Share App</span>
+      </button>
       <button class="sidebar-nav-item" onclick="showPage('about')" data-module="about">
         <span class="nav-icon" data-lm-icon="info" data-size="16"></span> <span class="nav-label">About LedgerMate</span>
       </button>
@@ -1132,6 +1135,7 @@
       </div>
 
       <!-- ─── DEDICATED NATIVE MODULE & TOOL PAGES (REPLACING POPUPS) ─ -->
+      <div id="page-refer" style="display:none;"><div id="referPageContent" class="lm-tool-page-host"></div></div>
       <div id="page-about" style="display:none;"><div id="aboutPageContent" class="lm-tool-page-host"></div></div>
       <div id="page-budgets" style="display:none;"><div id="budgetsPageContent" class="lm-tool-page-host"></div></div>
       <div id="page-reminders" style="display:none;"><div id="remindersPageContent" class="lm-tool-page-host"></div></div>
@@ -1450,6 +1454,7 @@ function showPage(page, skipHistory) {
     alerts: 'Alerts',
     accounts: 'Accounts',
     settings: 'Settings',
+    refer: 'Refer & Share App',
     about: 'About LedgerMate',
     notifications: 'Notifications',
     reminders: 'Reminders',
@@ -1694,7 +1699,7 @@ if (page === 'templates') {
   setTimeout(() => {
     if (window._lmNavEpoch === _navEpoch) window.LM_resetScrollToTop();
   }, 60);
-  closeSidebar();
+  if (typeof window.closeSidebar === 'function') window.closeSidebar();
 }
 function renderAccountBalances() {
   const wrap = document.getElementById('accountBalances');
@@ -1921,6 +1926,8 @@ function setGreeting() {
   <script defer src="./src/scripts/Modules/LifeEventSimulator.js"></script>
   <!-- Community Knowledge Base, FAQ & Feedback Reviews Module -->
   <script defer src="./src/scripts/Modules/HelpFeedbackModal.js"></script>
+  <!-- App Referral, Short APK Link & Native Sharing Module -->
+  <script defer src="./src/scripts/Modules/ReferApp.js"></script>
   <!-- Media Compressor Module (Lossless EXIF Photos & Videos) -->
   <script defer src="./src/scripts/Modules/MediaCompressor/MediaCompressorService.js"></script>
   <script defer src="./src/scripts/Modules/MediaCompressor/MediaCompressorUI.js"></script>
@@ -1967,10 +1974,17 @@ function setGreeting() {
               showPage('credit-cards');
             } else if (action === 'modules' && typeof showPage === 'function') {
               showPage('more');
+            } else if (action === 'refer' && typeof showPage === 'function') {
+              showPage('refer');
             }
           }, 600);
         });
       }
+      window.addEventListener('DOMContentLoaded', function () {
+        setTimeout(function () {
+          try { window.LM_ReferApp?.checkAndPromptOptionalReferral?.(); } catch (_) {}
+        }, 1200);
+      });
     } catch(e) {}
   })();
 

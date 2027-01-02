@@ -406,6 +406,7 @@ function connectWs(wsUrl) {
       })()`
     }, 12000);
     const uiVal = uiCheck?.result?.result?.value;
+    const uiErr = uiCheck?.result?.exceptionDetails?.exception?.description || uiCheck?.result?.result?.description || '';
     if (!uiVal || uiVal.overflow > 2 || uiVal.moreOverflow > 2 || uiVal.setOverflow > 2 ||
         uiVal.theme !== 'light' || uiVal.menuColor !== 'rgb(255, 255, 255)' ||
         uiVal.qaBg === 'rgb(255, 255, 255)' || uiVal.heroGap > 32 ||
@@ -416,7 +417,7 @@ function connectWs(wsUrl) {
         uiVal.darkTheme !== 'dark' || uiVal.darkTextVar === '#0f172a' || uiVal.darkInputVar === '#ffffff' ||
         uiVal.restoredTheme !== 'light' || uiVal.darkChartTick === uiVal.lightChartTick ||
         !uiVal.hasChip || !uiVal.hasBpmAvatar || uiVal.rowSvgs < 5) {
-      throw new Error('Mobile layout / Dark+Light tokens / TopBar / Profile+Settings+More / 5-Action FAB smoke check failed: ' + JSON.stringify(uiVal));
+      throw new Error('Mobile layout / Dark+Light tokens / TopBar / Profile+Settings+More / 5-Action FAB smoke check failed: ' + JSON.stringify(uiVal) + (uiErr ? ' | err=' + uiErr : '') + ' | ex=' + JSON.stringify(exceptions));
     }
 
     if (exceptions.length > 0) {
@@ -802,6 +803,13 @@ function connectWs(wsUrl) {
         window.showPage('help-feedback');
         await new Promise(r => setTimeout(r, 80));
         out.helpFaqOk = !!(document.getElementById('helpFeedbackPageContent')?.querySelector('.lm-help-hero') && (document.getElementById('lmFaqAccordionList')?.textContent || '').includes('Dropdown Manager'));
+        window.showPage('settings');
+        await new Promise(r => setTimeout(r, 60));
+        out.settingsReferOk = !!(document.getElementById('settingsPageContent')?.textContent?.includes('Refer & Share App'));
+        window.showPage('refer');
+        await new Promise(r => setTimeout(r, 80));
+        var refHost = document.getElementById('referPageContent');
+        out.referPageOk = !!(document.body.dataset.page === 'refer' && refHost?.querySelector('#lmMyRefCodeVal')?.textContent?.trim()?.length >= 4 && refHost?.querySelector('#lmShortApkUrlTxt')?.textContent?.includes('http') && refHost?.querySelector('#lmShareWhatsappBtn') && refHost?.querySelector('#lmShareAppsBtn') && refHost?.querySelector('#lmReferralsListHost'));
         window.showPage('dashboard');
         if (window.LM_PrintReport && typeof window.LM_PrintReport.open === 'function') {
           window.LM_PrintReport.open({ title: 'CI Print Check', bodyHtml: '<p>Verified</p>' });
@@ -812,8 +820,28 @@ function connectWs(wsUrl) {
       })()`
     }, 5000);
     const fVal = e2eFinance?.result?.result?.value;
-    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.casPageOk || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal || !fVal.dailyQuoteOk || !fVal.sideAboutOk || !fVal.moreDropdownOk || !fVal.helpFaqOk || !fVal.printModal) {
+    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.casPageOk || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal || !fVal.dailyQuoteOk || !fVal.sideAboutOk || !fVal.moreDropdownOk || !fVal.helpFaqOk || !fVal.settingsReferOk || !fVal.referPageOk || !fVal.printModal) {
       throw new Error('Interactive Finance E2E flow check failed: ' + JSON.stringify(fVal));
+    }
+
+    // Short APK Redirect / Referral Landing route check
+    await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/r/?c=LM887766` }, 6000);
+    await new Promise(r => setTimeout(r, 350));
+    const rCheck = await cdp('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(function(){
+        var box = document.getElementById('refBox');
+        var code = document.getElementById('refCodeTxt')?.textContent || '';
+        var apkHref = document.getElementById('apkDownloadBtn')?.getAttribute('href') || '';
+        var webHref = document.getElementById('openWebBtn')?.getAttribute('href') || '';
+        var stored = '';
+        try { stored = localStorage.getItem('lm_pending_referral_code') || ''; } catch(_) {}
+        return { shown: !!(box && box.classList.contains('show')), code: code, hasApk: apkHref.includes('.apk'), webPassRef: webHref.includes('ref=LM887766'), stored: stored };
+      })()`
+    }, 3000);
+    const rv = rCheck?.result?.result?.value;
+    if (!rv || !rv.shown || rv.code !== 'LM887766' || !rv.hasApk || !rv.webPassRef || rv.stored !== 'LM887766') {
+      throw new Error('Referral APK landing route /r/ check failed: ' + JSON.stringify(rv));
     }
 
     // Study Hub 3D Flashcard E2E flip check + Finance M3 UI + Mobile 360px Overflow + Theme Sync

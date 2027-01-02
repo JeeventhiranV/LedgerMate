@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<title>Download LedgerMate Android App</title>
+<meta name="description" content="Download the latest LedgerMate Android APK or open the web app with an optional invite referral code."/>
+<meta name="theme-color" content="#0b3b8c"/>
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/icons/icon-192.png"/>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f7fc;color:#0f172a;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px}
+  .card{width:100%;max-width:440px;background:#fff;border:1px solid rgba(15,23,42,.11);border-radius:24px;overflow:hidden;box-shadow:0 18px 48px rgba(11,59,140,.14)}
+  .hero{background:linear-gradient(155deg,#08296b 0%,#0b3b8c 65%,#1152c4 100%);color:#fff;padding:26px 22px 24px;text-align:center}
+  .logo{width:64px;height:64px;border-radius:18px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px}
+  .logo img{width:44px;height:44px;border-radius:10px}
+  .hero h1{font-size:22px;font-weight:800;letter-spacing:-.02em}
+  .hero p{font-size:13px;color:rgba(224,242,254,.9);margin-top:6px;line-height:1.45}
+  .ver-pill{display:inline-flex;align-items:center;gap:6px;margin-top:12px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700;color:#e0f2fe}
+  .body{padding:20px 20px 24px;display:flex;flex-direction:column;gap:14px}
+  .ref-box{background:#eff6ff;border:1px dashed #0f5ce8;border-radius:16px;padding:12px 14px;display:none;align-items:center;justify-content:space-between;gap:10px}
+  .ref-box.show{display:flex}
+  .ref-lbl{font-size:11px;font-weight:700;text-transform:uppercase;color:#1e40af;letter-spacing:.04em}
+  .ref-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:17px;font-weight:800;color:#0b3b8c;margin-top:2px;letter-spacing:.06em}
+  .btn-copy{background:#0f5ce8;color:#fff;border:none;border-radius:10px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .btn-apk{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;background:linear-gradient(135deg,#0f5ce8 0%,#0b3b8c 100%);color:#fff;border:none;border-radius:14px;font-size:14.5px;font-weight:800;text-decoration:none;cursor:pointer;box-shadow:0 8px 22px rgba(15,92,232,.28)}
+  .btn-web{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;background:#f1f5f9;color:#0f172a;border:1px solid rgba(15,23,42,.12);border-radius:14px;font-size:13.5px;font-weight:700;text-decoration:none;cursor:pointer}
+  .steps{background:#f8fafc;border:1px solid rgba(15,23,42,.08);border-radius:14px;padding:12px 14px;font-size:12px;color:#475569;line-height:1.55}
+  .steps strong{color:#0f172a}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:9px 16px;border-radius:999px;font-size:12.5px;font-weight:700;display:none;z-index:99}
+</style>
+</head>
+<body>
+  <main class="card">
+    <section class="hero">
+      <div class="logo"><img src="../assets/icons/icon-192.png" alt="LedgerMate"/></div>
+      <h1>LedgerMate Android App</h1>
+      <p>Track Expenses, Wealth, Stocks, Loans, Trips &amp; Study Hub — fast, private &amp; offline-first.</p>
+      <div class="ver-pill" id="verPill">Latest Release APK · Ready to Install</div>
+    </section>
+
+    <section class="body">
+      <div class="ref-box" id="refBox">
+        <div>
+          <div class="ref-lbl">Friend Invite Code</div>
+          <div class="ref-code" id="refCodeTxt">—</div>
+        </div>
+        <button type="button" class="btn-copy" id="copyCodeBtn">Copy Code</button>
+      </div>
+
+      <a class="btn-apk" id="apkDownloadBtn" href="https://github.com/JeeventhiranV/LedgerMate/releases/download/latest/app-release.apk" rel="noopener">
+        <span>⬇</span>
+        <span>Download Android APK</span>
+      </a>
+
+      <a class="btn-web" id="openWebBtn" href="../login.html">
+        <span>Continue in Web App / Request Access ›</span>
+      </a>
+
+      <div class="steps" id="installHint">
+        <strong>How to join with referral code:</strong><br/>
+        1. Install the APK &amp; open LedgerMate.<br/>
+        2. Tap <strong>Continue with Google</strong> or <strong>Request Access</strong> and enter code <strong id="hintCode">—</strong> (optional).
+      </div>
+    </section>
+  </main>
+  <div class="toast" id="toast">Copied!</div>
+
+  <script>
+  (function () {
+    var DEFAULT_APK = 'https://github.com/JeeventhiranV/LedgerMate/releases/download/latest/app-release.apk';
+    var params = new URLSearchParams(window.location.search || '');
+    var rawCode = params.get('c') || params.get('ref') || (window.location.hash || '').replace(/^#/, '');
+    var code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+
+    function showToast(msg) {
+      var t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(function () { t.style.display = 'none'; }, 2400);
+    }
+
+    if (code.length >= 4) {
+      try { localStorage.setItem('lm_pending_referral_code', code); } catch (_) {}
+      var box = document.getElementById('refBox');
+      if (box) box.classList.add('show');
+      var codeEl = document.getElementById('refCodeTxt');
+      if (codeEl) codeEl.textContent = code;
+      var hintEl = document.getElementById('hintCode');
+      if (hintEl) hintEl.textContent = code;
+      var webBtn = document.getElementById('openWebBtn');
+      if (webBtn) webBtn.href = '../login.html?ref=' + encodeURIComponent(code);
+    } else {
+      var inst = document.getElementById('installHint');
+      if (inst) inst.innerHTML = '<strong>Quick Install:</strong> Download and open the signed LedgerMate Android APK package.';
+    }
+
+    document.getElementById('copyCodeBtn')?.addEventListener('click', function () {
+      if (!code) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(function () { showToast('Referral code copied: ' + code); });
+      } else {
+        showToast('Code: ' + code);
+      }
+    });
+
+    document.getElementById('apkDownloadBtn')?.addEventListener('click', function () {
+      if (code && navigator.clipboard && navigator.clipboard.writeText) {
+        try { navigator.clipboard.writeText(code); } catch (_) {}
+        showToast('Downloading APK · Code ' + code + ' copied!');
+      }
+    });
+
+    fetch('../version.json?t=' + Date.now()).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).then(function (meta) {
+      if (!meta) return;
+      var btn = document.getElementById('apkDownloadBtn');
+      if (btn && meta.apkDownloadUrl) btn.href = meta.apkDownloadUrl;
+      var pill = document.getElementById('verPill');
+      if (pill && meta.apkVersionName) {
+        pill.textContent = 'LedgerMate v' + meta.apkVersionName + ' · Latest APK';
+      }
+    }).catch(function () {
+      var btn = document.getElementById('apkDownloadBtn');
+      if (btn && !btn.getAttribute('href')) btn.href = DEFAULT_APK;
+    });
+  })();
+  </script>
+</body>
+</html>

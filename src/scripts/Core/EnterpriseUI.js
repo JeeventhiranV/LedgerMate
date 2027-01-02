@@ -1071,6 +1071,7 @@
       window._lmRenderingPage = page;
       try {
         switch (page) {
+          case 'refer': window.LM_ReferApp?.renderReferPage?.(); break;
           case 'about': window.LM_renderAboutPage?.(); break;
           case 'budgets': window.showBudgetsModal?.(); break;
           case 'reminders': window.showRemindersModal?.(); break;
@@ -1900,6 +1901,12 @@
                 '<span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="refresh-cw" data-size="18"></span>' +
                 '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">App Version &amp; Updates</span><span class="lm-settings-row-sub">Current build ' + _esc(verLabel) + '</span></span>' +
                 '<span class="lm-settings-row-val">Check</span>' +
+                icoArrow +
+              '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'refer\')">' +
+                '<span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="share" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Refer &amp; Share App</span><span class="lm-settings-row-sub">Short APK download link, WhatsApp invite &amp; referral tracker</span></span>' +
+                '<span class="lm-settings-row-val">' + _esc(window.LM_ReferApp?.getCachedReferralCode?.() || 'Invite') + '</span>' +
                 icoArrow +
               '</button>' +
               '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'about\')">' +
