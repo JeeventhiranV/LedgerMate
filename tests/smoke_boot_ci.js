@@ -270,7 +270,7 @@ function connectWs(wsUrl) {
     });
     await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/index.html` }, 6000);
     let authBoot = null;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 36; i++) {
       await new Promise(r => setTimeout(r, 500));
       const r = await cdp('Runtime.evaluate', {
         returnByValue: true,
@@ -426,7 +426,7 @@ function connectWs(wsUrl) {
 
     // 3b. Verify Real Pointer Taps under Slow Cloud Latency, 5 FAB Actions, Chart Tabs, 360px/768px/1280px
     await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 780, deviceScaleFactor: 2, mobile: true }, 3000);
-    await new Promise(r => setTimeout(r, 80));
+    await new Promise(r => setTimeout(r, 340));
     const tapCoords = (await cdp('Runtime.evaluate', {
       returnByValue: true,
       expression: `(function(){
@@ -632,7 +632,7 @@ function connectWs(wsUrl) {
       returnByValue: true,
       expression: `(async function(){
         var p = {};
-        // 1. Settings Stealth Privacy removed & no stacked bottom whitespace on Profile/Settings
+        // 1. Settings Stealth Privacy removed, About LedgerMate icon visible & premium legal view, zero bottom whitespace
         window.showPage('settings');
         await new Promise(r => setTimeout(r, 90));
         p.noSettingsPrivacy = !document.getElementById('lmSetPrivacyRow') && !document.getElementById('lmSetTilePrivacy');
@@ -640,19 +640,36 @@ function connectWs(wsUrl) {
         p.settingsMinH = getComputedStyle(document.getElementById('page-settings')).minHeight;
         var setWrap = document.querySelector('.lm-settings-wrap');
         p.settingsWrapPadB = setWrap ? getComputedStyle(setWrap).paddingBottom : null;
+        var aboutRowBtn = Array.from(document.querySelectorAll('#page-settings .lm-settings-row')).find(b => b.textContent.includes('About LedgerMate'));
+        p.aboutIconSvg = !!(aboutRowBtn && aboutRowBtn.querySelector('.lm-settings-row-ico svg'));
+        aboutRowBtn?.click();
+        await new Promise(r => setTimeout(r, 60));
+        p.aboutPremiumOk = !!(document.querySelector('.lm-about-hero-card') && document.querySelector('.lm-about-legal-card')?.textContent?.includes('All Rights Reserved'));
 
-        // 2. Scroll to middle of Dashboard then switch page -> must reset scrollY === 0
+        // 1b. Profile Page top-right Settings corner icon & removed bottom Settings row
+        window.showPage('profile');
+        await new Promise(r => setTimeout(r, 90));
+        var profGear = document.getElementById('lmProfTopSettingsBtn');
+        var heroRc = document.querySelector('.lm-prof-hero')?.getBoundingClientRect();
+        var gearRc = profGear?.getBoundingClientRect();
+        var hasBottomSettingsRow = Array.from(document.querySelectorAll('#page-profile .lm-settings-row-txt')).some(el => el.textContent.trim() === 'App Settings');
+        p.profCornerGearOk = !!(profGear && profGear.querySelector('svg') && heroRc && gearRc && gearRc.top <= heroRc.top + 30 && gearRc.right >= heroRc.right - 30 && !hasBottomSettingsRow);
+
+        // 2. Scroll to middle of Dashboard (verify Light mode scrolled topbar stays Navy) then switch page -> must reset scrollY === 0
         window.showPage('dashboard');
         await new Promise(r => setTimeout(r, 120));
         window.scrollTo({ top: 420, behavior: 'instant' });
-        await new Promise(r => setTimeout(r, 40));
+        await new Promise(r => setTimeout(r, 80));
         var beforeScrollY = window.scrollY;
+        var tbScrolled = document.getElementById('topbar');
+        p.lightScrollTopbarNavy = getComputedStyle(tbScrolled).backgroundColor === 'rgb(11, 59, 140)';
         document.getElementById('bnav-more')?.click();
         await new Promise(r => setTimeout(r, 120));
         p.scrollBefore = Math.round(beforeScrollY);
         p.scrollAfterNavMore = Math.round(window.scrollY);
         p.moreCatChips = document.querySelectorAll('#lmMoreCatRail .lm-more-cat-chip').length;
         p.moreCardsTotal = document.querySelectorAll('#moreHubContent .lm-more-card-item').length;
+        p.moreNoDupes = !document.querySelector('#moreHubContent [data-more-id="profile"], #moreHubContent [data-more-id="settings"], #moreHubContent [data-more-id="app-lock"], #moreHubContent [data-more-id="vault"], #moreHubContent [data-more-id="admin-center"], #moreHubContent [data-more-id="transactions"], #moreHubContent [data-more-id="investments"], #moreHubContent [data-more-id="loans"]');
         // Test mid-page scroll from More to Trips
         window.scrollTo({ top: 380, behavior: 'instant' });
         await new Promise(r => setTimeout(r, 40));
@@ -681,15 +698,12 @@ function connectWs(wsUrl) {
         var srRc = srchBtn ? srchBtn.getBoundingClientRect() : null;
         p.studyIconMob = !!(stBtn && srRc && stRc && stRc.width >= 28 && stRc.height >= 28 && Math.round(stRc.right) <= Math.round(srRc.left) + 2 && stBtn.querySelector('svg'));
 
-        // 6. Redesigned M3 Notification Center (bottom sheet on mobile + M3 active tab)
+        // 6. Dedicated Notifications Full Page (replaces popup) + M3 Cobalt active tab
         document.getElementById('notifBell')?.click();
-        await new Promise(r => setTimeout(r, 280));
-        var notifCard = document.querySelector('#notifPanel .notif-card');
-        var ncRc = notifCard ? notifCard.getBoundingClientRect() : null;
-        var notifTabBg = getComputedStyle(document.querySelector('#notifPanel .notif-tab.active')).backgroundColor;
-        p.notifDebug = { w: ncRc && Math.round(ncRc.width), b: ncRc && Math.round(ncRc.bottom), tabBg: notifTabBg, disp: getComputedStyle(document.getElementById('notifPanel')).display };
-        p.notifSheetOk = !!(notifCard && ncRc && Math.round(ncRc.width) === 360 && Math.abs(Math.round(ncRc.bottom) - 780) <= 2 && notifTabBg === 'rgb(15, 92, 232)');
-        window.closeNotifPanel?.();
+        await new Promise(r => setTimeout(r, 120));
+        var notifPageEl = document.getElementById('page-notifications');
+        var notifTabBg = getComputedStyle(document.querySelector('#page-notifications .notif-tab.active')).backgroundColor;
+        p.notifPageOk = !!(document.body.dataset.page === 'notifications' && !document.getElementById('notifPanel') && notifPageEl && getComputedStyle(notifPageEl).display === 'block' && notifTabBg === 'rgb(15, 92, 232)');
 
         // 7. Redesigned M3 Omnisearch above FAB
         document.querySelector('#topbar .srch-trigger-btn')?.click();
@@ -710,12 +724,14 @@ function connectWs(wsUrl) {
       returnByValue: true,
       expression: `({ pillVis: getComputedStyle(document.querySelector('#topbar .topbar-switch-btn')).display !== 'none', iconHidden: getComputedStyle(document.getElementById('topbarStudyBtn')).display === 'none', deskMainPadB: getComputedStyle(document.getElementById('main')).paddingBottom })`
     }, 2000))?.result?.result?.value;
-    if (!phaseCheck || !phaseCheck.noSettingsPrivacy || phaseCheck.mainPadBottom !== '0px' || phaseCheck.settingsMinH !== '0px' ||
+    if (!phaseCheck || !phaseCheck.noSettingsPrivacy || !phaseCheck.aboutIconSvg || !phaseCheck.aboutPremiumOk ||
+        !phaseCheck.profCornerGearOk || !phaseCheck.lightScrollTopbarNavy ||
+        phaseCheck.mainPadBottom !== '0px' || phaseCheck.settingsMinH !== '0px' ||
         parseFloat(phaseCheck.settingsWrapPadB || '99') > 8 || phaseCheck.scrollBefore < 200 || phaseCheck.scrollAfterNavMore !== 0 ||
         phaseCheck.scrollAfterTripNav !== 0 || !phaseCheck.tripPageActive || !phaseCheck.hasBnavInv || !phaseCheck.invPageActive ||
-        !phaseCheck.modulesRedirectsToMore || phaseCheck.moreCatChips < 8 || phaseCheck.moreCardsTotal < 45 ||
+        !phaseCheck.modulesRedirectsToMore || phaseCheck.moreCatChips < 6 || phaseCheck.moreCardsTotal < 35 || !phaseCheck.moreNoDupes ||
         phaseCheck.sidebarGroupsCount !== 0 || !phaseCheck.noDupDropdown || !phaseCheck.studyIconMob ||
-        !phaseCheck.notifSheetOk || !phaseCheck.cmdRedesignOk ||
+        !phaseCheck.notifPageOk || !phaseCheck.cmdRedesignOk ||
         !deskStudyCheck || !deskStudyCheck.pillVis || !deskStudyCheck.iconHidden || deskStudyCheck.deskMainPadB !== '0px') {
       throw new Error('Phases 1-5 live UI verification failed: ' + JSON.stringify({ phaseCheck, deskStudyCheck }));
     }

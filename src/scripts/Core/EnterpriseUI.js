@@ -943,17 +943,17 @@
       var groups = [
         {
           id: 'banking',
-          title: 'Banking & Daily Cash',
-          chip: 'Banking',
+          title: 'Banking, Cards & Debt',
+          chip: 'Banking & Debt',
           items: [
-            { id: 'transactions', title: 'Transactions Ledger', sub: 'Income, expense & transfers', icon: 'transactions', bg: '#dbeafe', fg: '#0f5ce8', page: 'transactions' },
             { id: 'credit-cards', title: 'Credit Cards', sub: 'Bills, limits & rewards', icon: 'credit-card', bg: '#e0e7ff', fg: '#4338ca', page: 'credit-cards' },
             { id: 'budgets', title: 'Budgets & Limits', sub: 'Monthly caps & alerts', icon: 'target', bg: '#fef3c7', fg: '#b45309', action: 'budgets' },
             { id: 'subscriptions', title: 'Subscriptions', sub: 'Recurring auto-debits', icon: 'repeat', bg: '#fce7f3', fg: '#be185d', page: 'subscriptions' },
-            { id: 'reminders', title: 'Reminders & Dues', sub: 'Upcoming bills & EMIs', icon: 'bell', bg: '#fee2e2', fg: '#e11d48', action: 'reminder' },
             { id: 'templates', title: 'Tx Templates', sub: '1-tap preset stamps', icon: 'template', bg: '#ccfbf1', fg: '#0f766e', page: 'templates' },
-            { id: 'dropdowns', title: 'Accounts & Lists', sub: 'Bank accounts & categories', icon: 'list', bg: '#dcfce7', fg: '#15803d', action: 'accounts' },
-            { id: 'warranty-refunds', title: 'Warranties & Refunds', sub: 'Return windows & claims', icon: 'file-spreadsheet', bg: '#f3e8ff', fg: '#7e22ce', action: 'warranty' }
+            { id: 'warranty-refunds', title: 'Warranties & Refunds', sub: 'Return windows & claims', icon: 'file-spreadsheet', bg: '#f3e8ff', fg: '#7e22ce', action: 'warranty' },
+            { id: 'debt-payoff', title: 'Debt Payoff Engine', sub: 'Snowball vs Avalanche', icon: 'zap', bg: '#fef3c7', fg: '#d97706', page: 'debt-payoff' },
+            { id: 'debt-optimizer', title: 'Debt Optimizer', sub: 'Interest savings engine', icon: 'compass', bg: '#dcfce7', fg: '#15803d', action: 'debt-optimizer' },
+            { id: 'emi-calc', title: 'EMI Calculator', sub: 'Monthly EMI & prepay math', icon: 'calculator', bg: '#dbeafe', fg: '#0f5ce8', action: 'emi-calc' }
           ]
         },
         {
@@ -961,7 +961,6 @@
           title: 'Wealth, Goals & Protection',
           chip: 'Wealth',
           items: [
-            { id: 'investments', title: 'Investments', sub: 'Mutual funds, FD & PPF', icon: 'briefcase', bg: '#dcfce7', fg: '#15803d', page: 'investments' },
             { id: 'stocks', title: 'Stock Portfolio', sub: 'Holdings, P&L & sectors', icon: 'trending-up', bg: '#dbeafe', fg: '#1d4ed8', page: 'stocks' },
             { id: 'wealth', title: 'Net Worth', sub: 'Assets vs liabilities', icon: 'gem', bg: '#f3e8ff', fg: '#7e22ce', page: 'wealth' },
             { id: 'gold', title: 'Gold & Silver Rates', sub: 'Bullion rates & holdings', icon: 'coins', bg: '#fef3c7', fg: '#b45309', page: 'gold' },
@@ -974,17 +973,6 @@
           ]
         },
         {
-          id: 'debt',
-          title: 'Loans & Debt Control',
-          chip: 'Loans',
-          items: [
-            { id: 'loans', title: 'Loans & EMIs', sub: 'Friends, bank EMIs & logs', icon: 'loans', bg: '#e0e7ff', fg: '#4338ca', page: 'loans' },
-            { id: 'debt-payoff', title: 'Debt Payoff Engine', sub: 'Snowball vs Avalanche', icon: 'zap', bg: '#fef3c7', fg: '#d97706', page: 'debt-payoff' },
-            { id: 'debt-optimizer', title: 'Debt Optimizer', sub: 'Interest savings engine', icon: 'compass', bg: '#dcfce7', fg: '#15803d', action: 'debt-optimizer' },
-            { id: 'emi-calc', title: 'EMI Calculator', sub: 'Monthly EMI & prepay math', icon: 'calculator', bg: '#dbeafe', fg: '#0f5ce8', action: 'emi-calc' }
-          ]
-        },
-        {
           id: 'business',
           title: 'Business & Tax',
           chip: 'Business',
@@ -992,8 +980,7 @@
             { id: 'business', title: 'Business Hub', sub: 'Revenue, P&L & ledger', icon: 'building', bg: '#fef3c7', fg: '#b45309', page: 'business' },
             { id: 'khata', title: 'Party Book (Khata)', sub: 'Customer dues & UPI alerts', icon: 'handshake', bg: '#dcfce7', fg: '#15803d', action: 'khata' },
             { id: 'invoicing', title: 'Invoices & Billing', sub: 'GST receipts & PDF bills', icon: 'receipt', bg: '#dbeafe', fg: '#0f5ce8', action: 'invoicing' },
-            { id: 'tax-planner', title: 'Tax Planner (FY)', sub: '80C, STCG & tax regimes', icon: 'percent', bg: '#f3e8ff', fg: '#7e22ce', page: 'tax-planner' },
-            { id: 'category-rules', title: 'Auto-Category Rules', sub: 'Smart keyword auto-tag', icon: 'tag', bg: '#ccfbf1', fg: '#0f766e', action: 'category-rules' }
+            { id: 'tax-planner', title: 'Tax Planner (FY)', sub: '80C, STCG & tax regimes', icon: 'percent', bg: '#f3e8ff', fg: '#7e22ce', page: 'tax-planner' }
           ]
         },
         {
@@ -1014,36 +1001,23 @@
         },
         {
           id: 'lifestyle',
-          title: 'Lifestyle, Travel & Study',
-          chip: 'Lifestyle',
+          title: 'Travel, Tools & Import',
+          chip: 'Tools',
           items: [
             { id: 'trips', title: 'Trip Planner', sub: 'Group splits & settlement', icon: 'plane', bg: '#e0f2fe', fg: '#0284c7', page: 'trips' },
             { id: 'bill-splitter', title: 'Bill Splitter', sub: 'Group splits & UPI share', icon: 'users', bg: '#dbeafe', fg: '#0f5ce8', action: 'bill-splitter' },
             { id: 'vehicles', title: 'Vehicle Garage', sub: 'Fuel logs, service & RC', icon: 'bike', bg: '#dcfce7', fg: '#15803d', page: 'vehicles' },
-            { id: 'study', title: 'Study Hub', sub: '538+ tech & interview prep', icon: 'book', bg: '#ccfbf1', fg: '#0f766e', href: './study/index.html' },
             { id: 'notes', title: 'Quick Notes', sub: 'Encrypted scratchpad', icon: 'note', bg: '#fef3c7', fg: '#b45309', action: 'notes' },
             { id: 'media-compressor', title: 'Media Compressor', sub: 'Compress bills & photos', icon: 'minimize', bg: '#f3e8ff', fg: '#7e22ce', page: 'media-compressor' },
-            { id: 'widget', title: 'PWA Home Widget', sub: 'Minimal balance widget', icon: 'smartphone', bg: '#e0e7ff', fg: '#4338ca', action: 'widget' }
-          ]
-        },
-        {
-          id: 'vault',
-          title: 'Account, Vault & System',
-          chip: 'Vault',
-          items: [
-            { id: 'profile', title: 'My Profile', sub: 'Avatar, account & devices', icon: 'user', bg: '#e0e7ff', fg: '#4338ca', page: 'profile' },
-            { id: 'settings', title: 'App Settings', sub: 'Theme, alerts, E2EE & backup', icon: 'settings', bg: '#dbeafe', fg: '#0f5ce8', page: 'settings' },
-            { id: 'app-lock', title: 'App Security & Lock', sub: 'PIN lock & biometrics', icon: 'shield-check', bg: '#dcfce7', fg: '#15803d', action: 'app-lock' },
-            { id: 'vault', title: 'Credentials Vault', sub: 'Encrypted secrets manager', icon: 'lock', bg: '#fef3c7', fg: '#b45309', action: 'vault' },
             { id: 'receipt-vault', title: 'Receipts & OCR Vault', sub: 'Scan bills & extract text', icon: 'scan', bg: '#ccfbf1', fg: '#0f766e', action: 'receipt-vault' },
             { id: 'statement-parser', title: 'CSV Bank Import', sub: 'Normalize bank statements', icon: 'upload', bg: '#e0f2fe', fg: '#0284c7', action: 'statement-parser' },
-            { id: 'dashboard-customizer', title: 'Dashboard Layout', sub: 'Show/hide KPI widgets', icon: 'sliders', bg: '#f3e8ff', fg: '#7e22ce', action: 'dashboard-customizer' },
-            { id: 'command-palette', title: 'Command Bar (⌘K)', sub: 'Universal quick launcher', icon: 'command', bg: '#dbeafe', fg: '#0f5ce8', action: 'command-palette' }
-          ].concat(ctx.isAdmin ? [
-            { id: 'admin-center', title: 'Admin Center', sub: 'Users, approvals & logs', icon: 'award', bg: '#fee2e2', fg: '#e11d48', action: 'admin-center' }
-          ] : [])
+            { id: 'widget', title: 'PWA Home Widget', sub: 'Minimal balance widget', icon: 'smartphone', bg: '#e0e7ff', fg: '#4338ca', action: 'widget' }
+          ]
         }
       ];
+      if (_moreActiveCat !== 'all' && _moreActiveCat !== 'pinned' && !groups.some(function (g) { return g.id === _moreActiveCat; })) {
+        _moreActiveCat = 'all';
+      }
 
       function _getPinnedSet() {
         try {
@@ -1271,6 +1245,9 @@
         container.innerHTML =
           '<div class="lm-prof-wrap">' +
             '<div class="lm-prof-hero">' +
+              '<button type="button" class="lm-prof-settings-ico-btn lm-pressable" id="lmProfTopSettingsBtn" onclick="window.showPage?.(\'settings\')" aria-label="App Settings" title="App Settings">' +
+                '<span data-lm-icon="settings" data-size="18"></span>' +
+              '</button>' +
               ctx.avatarMarkup('lm-settings-avatar', 'width:76px;height:76px;font-size:30px;border:3px solid rgba(255,255,255,0.28);') +
               '<div style="font-size:19px;font-weight:800;letter-spacing:-0.01em;">' + _esc(ctx.dispName) + '</div>' +
               '<div style="font-size:13px;color:rgba(255,255,255,0.82);">' + _esc(ctx.email) + '</div>' +
@@ -1303,15 +1280,6 @@
               '<button type="button" class="lm-settings-row" onclick="window.LM_renderProfilePage(\'security\')">' +
                 '<span class="lm-settings-row-ico" style="background:#fef3c7;color:#b45309;" data-lm-icon="key" data-size="18"></span>' +
                 '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Password, Email &amp; Signed-In Devices</span><span class="lm-settings-row-sub">Update credentials &amp; sign out other devices</span></span>' +
-                icoArrow +
-              '</button>' +
-            '</div>' +
-
-            '<div class="lm-settings-section-label">Application Preferences</div>' +
-            '<div class="lm-settings-group">' +
-              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'settings\')">' +
-                '<span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="settings" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">App Settings</span><span class="lm-settings-row-sub">Theme, notifications, PIN/E2EE lock &amp; cloud backup</span></span>' +
                 icoArrow +
               '</button>' +
             '</div>' +
@@ -1670,7 +1638,7 @@
               '</button>' +
               '<button type="button" class="lm-settings-row" onclick="window.LM_renderSettingsPage(\'about\')">' +
                 '<span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="info" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">About LedgerMate</span><span class="lm-settings-row-sub">Security architecture, release info &amp; Study Hub</span></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">About LedgerMate</span><span class="lm-settings-row-sub">Release ' + _esc(verLabel) + ', architecture, security &amp; copyright</span></span>' +
                 icoArrow +
               '</button>' +
               '<button type="button" class="lm-settings-row" onclick="window.LM_HelpModal?.openFAQ ? window.LM_HelpModal.openFAQ() : window.LM_ProfileModal?.openFAQ?.()">' +
@@ -1927,18 +1895,68 @@
       }
 
       else if (view === 'about') {
+        var curYear = new Date().getFullYear();
+        var copyrightYear = curYear > 2025 ? ('2025–' + curYear) : '2025';
         container.innerHTML =
           '<div class="lm-settings-wrap">' +
             subBar('About LedgerMate') +
-            '<div class="lm-settings-form-card" style="text-align:center;padding:24px 16px;">' +
-              '<div style="width:68px;height:68px;border-radius:20px;background:linear-gradient(155deg,#08296b,#0f5ce8);display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px;" data-lm-icon="brand" data-size="38"></div>' +
-              '<div style="font-size:20px;font-weight:800;color:var(--text);">LedgerMate</div>' +
-              '<div style="font-size:13px;color:var(--lm-cobalt);font-weight:700;margin-top:2px;">Track · Plan · Grow</div>' +
-              '<div style="font-size:12px;color:var(--text-3);margin-top:8px;">Build ' + _esc(verLabel) + ' · Offline IndexedDB + AES-256-GCM Cloud Vault</div>' +
-              '<div style="display:flex;justify-content:center;gap:10px;margin-top:16px;flex-wrap:wrap;">' +
-                '<button type="button" class="lm-settings-back-btn" onclick="if(window.LM_AppUpdateService){window.LM_AppUpdateService.checkForUpdates(true);}">Check for Updates</button>' +
-                '<button type="button" class="lm-settings-back-btn" onclick="window.open(\'./study/index.html\',\'_self\')">Open Study Hub</button>' +
+            '<div class="lm-about-hero-card">' +
+              '<div class="lm-about-emblem" data-lm-icon="brand" data-size="40"></div>' +
+              '<div class="lm-about-title">LedgerMate</div>' +
+              '<div class="lm-about-tagline">Track · Plan · Grow</div>' +
+              '<div class="lm-about-badges">' +
+                '<span class="lm-about-pill">' + _esc(verLabel) + ' Enterprise</span>' +
+                '<span class="lm-about-pill">Android &amp; PWA</span>' +
+                '<span class="lm-about-pill">Zero-Knowledge AES-256</span>' +
               '</div>' +
+              '<p class="lm-about-desc">Your private, offline-first Personal Finance, Wealth Management, Loans, Trips &amp; Business Operating System.</p>' +
+            '</div>' +
+
+            '<div class="lm-settings-section-label">Security &amp; Platform Architecture</div>' +
+            '<div class="lm-settings-group">' +
+              '<div class="lm-settings-row" style="cursor:default;">' +
+                '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="shield-check" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">End-to-End Client Encryption</span><span class="lm-settings-row-sub">AES-256-GCM zero-knowledge vault keeps financial secrets on your device</span></span>' +
+              '</div>' +
+              '<div class="lm-settings-row" style="cursor:default;">' +
+                '<span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="cloud" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Offline-First Storage &amp; Sync</span><span class="lm-settings-row-sub">IndexedDB local ledger with encrypted cloud backup &amp; tombstone sync</span></span>' +
+              '</div>' +
+              '<div class="lm-settings-row" style="cursor:default;">' +
+                '<span class="lm-settings-row-ico" style="background:#fef3c7;color:#b45309;" data-lm-icon="award" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Enterprise Financial Suite</span><span class="lm-settings-row-sub">Cashflow, Credit Cards, Investments, EMIs, GST Business &amp; Trip Splits</span></span>' +
+              '</div>' +
+              '<button type="button" class="lm-settings-row" onclick="if(window.LM_AppUpdateService){window.LM_AppUpdateService.checkForUpdates(true);}else{window.LM_ProfileModal?.checkUpdates?.();}">' +
+                '<span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="refresh-cw" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Software Updates &amp; Diagnostics</span><span class="lm-settings-row-sub">Check for latest build (' + _esc(verLabel) + ')</span></span>' +
+                '<span class="lm-settings-row-val">Check</span>' +
+                icoArrow +
+              '</button>' +
+            '</div>' +
+
+            '<div class="lm-settings-section-label">Support &amp; Learning</div>' +
+            '<div class="lm-settings-group">' +
+              '<button type="button" class="lm-settings-row" onclick="window.LM_HelpModal?.openFAQ ? window.LM_HelpModal.openFAQ() : window.LM_ProfileModal?.openFAQ?.()">' +
+                '<span class="lm-settings-row-ico" style="background:#ccfbf1;color:#0f766e;" data-lm-icon="help-circle" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Knowledge Base &amp; User Guides</span><span class="lm-settings-row-sub">Module walkthroughs &amp; shortcuts</span></span>' +
+                icoArrow +
+              '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="window.LM_HelpModal?.openFeedback ? window.LM_HelpModal.openFeedback() : window.LM_ProfileModal?.openFeedback?.()">' +
+                '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="message-square" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Feedback &amp; Feature Requests</span><span class="lm-settings-row-sub">Share suggestions or report an issue</span></span>' +
+                icoArrow +
+              '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="window.open(\'./study/index.html\',\'_self\')">' +
+                '<span class="lm-settings-row-ico" style="background:#f3e8ff;color:#7e22ce;" data-lm-icon="book" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">LedgerMate Study Hub</span><span class="lm-settings-row-sub">538+ engineering &amp; interview prep modules</span></span>' +
+                icoArrow +
+              '</button>' +
+            '</div>' +
+
+            '<div class="lm-about-legal-card">' +
+              '<div class="lm-about-copy">© ' + copyrightYear + ' LedgerMate. All Rights Reserved.</div>' +
+              '<div class="lm-about-author">Designed &amp; Engineered by <strong>Jeeventhiran V</strong></div>' +
+              '<div class="lm-about-legal-note">All ledger records, budgets, cards, investments, and encrypted notes remain under your sole ownership. Client-side encryption guarantees your secrets stay private.</div>' +
             '</div>' +
           '</div>';
       }

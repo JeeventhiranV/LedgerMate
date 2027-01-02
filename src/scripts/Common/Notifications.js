@@ -481,7 +481,6 @@
 
   function _navigateAlertItem(item) {
     if (!item || !item.route) return;
-    closeNotifPanel();
     if (window.LM_DeepLink && typeof window.LM_DeepLink.navigate === 'function') {
       window.LM_DeepLink.navigate(item.route);
     } else if (item.cardId && window.LM_CreditCardsUI) {
@@ -639,7 +638,7 @@
 
     const summaryEl = document.getElementById('notifFilterSummary');
     if (summaryEl) {
-      summaryEl.innerHTML = `<span style="color:#fda4af;font-weight:700;">${overdueCount} overdue</span> · ${dueNowCount} urgent · ${exposureSum > 0 ? _esc(_fmtMoney(exposureSum)) + ' due' : allItems.length + ' total'}`;
+      summaryEl.innerHTML = `<span style="color:var(--rose);font-weight:700;">${overdueCount} overdue</span> · ${dueNowCount} urgent · ${exposureSum > 0 ? _esc(_fmtMoney(exposureSum)) + ' due' : allItems.length + ' total'}`;
     }
 
     // Batch quick actions bar
@@ -792,7 +791,6 @@
         if (e.target.closest('button')) return;
         const cardId = card.dataset.cardId;
         if (cardId && window.LM_CreditCardsUI) {
-          closeNotifPanel();
           window.LM_CreditCardsUI.showPayBillModal(cardId);
         } else {
           _navigateAlertItem({ route: card.dataset.route, cardId });
@@ -805,7 +803,6 @@
         e.stopPropagation();
         const cardId = btn.dataset.cardId;
         if (cardId && window.LM_CreditCardsUI) {
-          closeNotifPanel();
           window.LM_CreditCardsUI.showPayBillModal(cardId);
         } else {
           _navigateAlertItem({ route: btn.dataset.route, cardId });
@@ -815,7 +812,6 @@
 
     listEl.querySelectorAll('.payCcBillBtn').forEach(btn => {
       btn.onclick = () => {
-        closeNotifPanel();
         window.LM_CreditCardsUI?.showPayBillModal?.(btn.dataset.cardId);
       };
     });
@@ -872,24 +868,26 @@
   }
 
   function closeNotifPanel() {
-    const panel = document.getElementById('notifPanel');
-    if (panel) panel.style.display = 'none';
+    if (window._currentActivePage === 'notifications') {
+      if (typeof window.LM_handleMobileTopBack === 'function') {
+        window.LM_handleMobileTopBack();
+      } else if (typeof window.showPage === 'function') {
+        window.showPage('dashboard');
+      }
+    }
   }
 
   function toggleNotifPanel(forceTab) {
-    const panel = document.getElementById('notifPanel');
-    if (!panel) return;
     if (forceTab) _activeTab = forceTab;
-    const isHidden = panel.style.display === 'none' || !panel.style.display;
-    if (isHidden || forceTab) {
-      panel.style.display = 'block';
+    if (!forceTab && window._currentActivePage === 'notifications') {
+      closeNotifPanel();
+      return;
+    }
+    if (typeof window.showPage === 'function') {
+      window.showPage('notifications');
+    } else {
       renderNotifications();
       renderNativeHealthBanner();
-      if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
-        try { window.LM_Icons.hydrate(panel); } catch (_) {}
-      }
-    } else {
-      panel.style.display = 'none';
     }
   }
 
@@ -1678,11 +1676,8 @@
     const bell = document.getElementById('notifBell');
     if (bell) bell.onclick = (e) => { e.stopPropagation(); toggleNotifPanel(); };
 
-    document.getElementById('notifCloseBtn')?.addEventListener('click', closeNotifPanel);
-    document.getElementById('notifBackdrop')?.addEventListener('click', closeNotifPanel);
     document.getElementById('markAllRead')?.addEventListener('click', markAllNotificationsSeen);
     document.getElementById('openRemindersBtn')?.addEventListener('click', () => {
-      closeNotifPanel();
       showRemindersModal();
     });
 
@@ -1697,8 +1692,6 @@
     document.getElementById('notifPriorityFilter')?.addEventListener('change', renderNotifications);
     document.getElementById('notifSearch')?.addEventListener('input', debounce(renderNotifications, 200));
     document.getElementById('testNotifBtn')?.addEventListener('click', () => triggerSelfTestNotification());
-
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNotifPanel(); });
 
     document.addEventListener('lm:app:ready', () => {
       reconcilePendingNativeActions().then(() => {

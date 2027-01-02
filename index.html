@@ -1058,6 +1058,61 @@
         <div id="profilePageContent"></div>
       </div>
 
+      <!-- ─── NATIVE ANDROID NOTIFICATIONS PAGE ──────── -->
+      <div id="page-notifications" style="display:none;">
+        <div class="lm-notif-page-wrap">
+          <div class="lm-notif-summary-card">
+            <div class="lm-notif-summary-left">
+              <span class="lm-notif-summary-ico" data-lm-icon="bell" data-size="18"></span>
+              <div style="min-width:0;">
+                <div class="lm-notif-summary-title">Due &amp; Alert Inbox</div>
+                <div id="notifFilterSummary" class="lm-notif-summary-sub">—</div>
+              </div>
+            </div>
+            <button id="openRemindersBtn" type="button" class="notif-action-btn primary lm-pressable" title="Add Reminder">
+              <span data-lm-icon="plus" data-size="14"></span><span>+ Reminder</span>
+            </button>
+          </div>
+
+          <div class="notif-tabs" id="notifTabBar" role="tablist" aria-label="Notification Views">
+            <button type="button" class="notif-tab active" data-tab="inbox" role="tab" aria-selected="true">Actionable</button>
+            <button type="button" class="notif-tab" data-tab="upcoming" role="tab" aria-selected="false">Upcoming</button>
+            <button type="button" class="notif-tab" data-tab="done" role="tab" aria-selected="false">Completed</button>
+            <button type="button" class="notif-tab" data-tab="prefs" role="tab" aria-selected="false">Prefs</button>
+          </div>
+
+          <div class="notif-actions">
+            <button id="markAllRead" type="button" class="notif-action-btn lm-pressable"><span data-lm-icon="check-circle" data-size="13"></span> Mark All Seen</button>
+            <button id="testNotifBtn" type="button" class="notif-action-btn lm-pressable" title="Send a test alert"><span data-lm-icon="bell" data-size="13"></span> Test Alert</button>
+          </div>
+
+          <div id="notifNativeHealthBanner" class="notif-native-banner" style="display:none;"></div>
+          <div id="notifBatchBar" class="notif-batch-bar" style="display:none;"></div>
+
+          <div class="notif-filters" id="notifFiltersBar">
+            <select id="notifTypeFilter" class="notif-select">
+              <option value="all">All modules</option>
+              <option value="reminder">Custom Reminders</option>
+              <option value="credit card">Credit Cards</option>
+              <option value="loan">Loans &amp; EMIs</option>
+              <option value="budget">Budgets</option>
+              <option value="vehicle">Bike &amp; Vehicles</option>
+              <option value="business">Business Khata</option>
+              <option value="subscription">Subscriptions</option>
+            </select>
+            <select id="notifPriorityFilter" class="notif-select">
+              <option value="all">All priority</option>
+              <option value="high">High priority</option>
+              <option value="medium">Medium priority</option>
+              <option value="low">Low priority</option>
+            </select>
+            <input id="notifSearch" class="notif-search" placeholder="Search alerts &amp; dues…"/>
+          </div>
+
+          <div id="notifList" class="notif-list"></div>
+        </div>
+      </div>
+
     </div><!-- /pageContent -->
   </main>
 </div>
@@ -1113,69 +1168,8 @@
   </button>
 </nav>
 
-<!-- ─── NOTIFICATION DRAWER ──────────────────────────── 
-<div id="notifDrawer">
-  <div class="drawer-header">
-    <div class="drawer-title">🔔 Notifications</div>
-    <button class="modal-close" onclick="toggleNotifDrawer()">✕</button>
-  </div>
-  <div class="drawer-body" id="notifList"></div>
-</div>-->
-
 <!-- ─── TOAST CONTAINER ──────────────────────────────── -->
 <div id="toastContainer"></div>
-
-<!-- ─── NOTIFICATION PANEL (body-level, before scripts so INIT block can wire events) ── -->
-<div id="notifPanel" style="display:none;" aria-modal="true" role="dialog" aria-label="Notifications">
-  <div class="notif-backdrop" id="notifBackdrop"></div>
-  <div class="notif-card">
-    <div class="notif-header">
-      <div class="notif-header-left">
-        <span class="notif-header-icon" data-lm-icon="bell" data-size="18"></span>
-        <div>
-          <div class="notif-header-title">Notifications &amp; Dues</div>
-          <div id="notifFilterSummary" class="notif-header-sub">—</div>
-        </div>
-      </div>
-      <div class="notif-header-right">
-        <button id="openRemindersBtn" class="notif-hdr-pill" title="Add Reminder"><span data-lm-icon="plus" data-size="14"></span> <span>Reminder</span></button>
-        <button id="notifCloseBtn" class="notif-close-btn" aria-label="Close">✕</button>
-      </div>
-    </div>
-    <div class="notif-tabs" id="notifTabBar" role="tablist" aria-label="Notification Views">
-      <button type="button" class="notif-tab active" data-tab="inbox" role="tab" aria-selected="true">Actionable</button>
-      <button type="button" class="notif-tab" data-tab="upcoming" role="tab" aria-selected="false">Upcoming</button>
-      <button type="button" class="notif-tab" data-tab="done" role="tab" aria-selected="false">Completed</button>
-      <button type="button" class="notif-tab" data-tab="prefs" role="tab" aria-selected="false">Prefs</button>
-    </div>
-    <div class="notif-actions">
-      <button id="markAllRead" class="notif-action-btn"><span data-lm-icon="check-circle" data-size="13"></span> Mark Seen</button>
-      <button id="testNotifBtn" class="notif-action-btn" title="Send a test alert"><span data-lm-icon="bell" data-size="13"></span> Test Alert</button>
-    </div>
-    <div id="notifNativeHealthBanner" class="notif-native-banner" style="display:none;"></div>
-    <div id="notifBatchBar" class="notif-batch-bar" style="display:none;"></div>
-    <div class="notif-filters" id="notifFiltersBar">
-      <select id="notifTypeFilter" class="notif-select">
-        <option value="all">All modules</option>
-        <option value="reminder">⏰ Custom Reminders</option>
-        <option value="credit card">💳 Credit Cards</option>
-        <option value="loan">🤝 Loans &amp; EMIs</option>
-        <option value="budget">📊 Budgets</option>
-        <option value="vehicle">🏍️ Bike &amp; Vehicles</option>
-        <option value="business">📒 Business Khata</option>
-        <option value="subscription">🔁 Subscriptions</option>
-      </select>
-      <select id="notifPriorityFilter" class="notif-select">
-        <option value="all">All priority</option>
-        <option value="high">🔴 High</option>
-        <option value="medium">🟡 Medium</option>
-        <option value="low">🟢 Low</option>
-      </select>
-      <input id="notifSearch" class="notif-search" placeholder="🔍 Search…"/>
-    </div>
-    <div id="notifList" class="notif-list"></div>
-  </div>
-</div>
 
 <!-- ─── GLOBAL SEARCH OVERLAY (before scripts so INIT can wire events) ── -->
 <div id="searchOverlay" style="display:none;" aria-modal="true" role="dialog" aria-label="Global Search">
@@ -1376,7 +1370,7 @@ function updateFabVisibility(page) {
 
   try { window.LM_FabSpeedDial?.close?.(); } catch (_) {}
 
-  const hiddenFabPages = { settings: 1, profile: 1, 'media-compressor': 1, 'views-browser': 1 };
+  const hiddenFabPages = { settings: 1, profile: 1, notifications: 1, 'media-compressor': 1, 'views-browser': 1 };
   const showMainFab = !hiddenFabPages[page];
 
   if (fabAddTx) {
@@ -1514,7 +1508,8 @@ function showPage(page, skipHistory) {
     alerts: 'Alerts',
     accounts: 'Accounts',
     settings: 'Settings',
-    reminders: 'Reminders'
+    notifications: 'Notifications',
+    reminders: 'Notifications'
   };
   const _topLevelTabs = { dashboard: true, transactions: true, investments: true, loans: true, more: true };
   let _defaultSub = '';
@@ -1708,6 +1703,13 @@ if (page === 'templates') {
     }
     if (page === 'settings') {
       try { window.LM_renderSettingsPage?.(); } catch (e) { console.warn('[LM] Settings error:', e); }
+    }
+    if (page === 'notifications') {
+      try {
+        window.LM_Notifications?.renderNotifications?.();
+        const np = document.getElementById('page-notifications');
+        if (np && window.LM_Icons?.hydrate) window.LM_Icons.hydrate(np);
+      } catch (e) { console.warn('[LM] Notifications error:', e); }
     }
   } catch (e) {
     // ignore – main navigation must always complete
@@ -2387,16 +2389,6 @@ function setGreeting() {
       if (cmdPalette && cmdPalette.style.display && cmdPalette.style.display !== 'none') {
         if (window.LM_CommandPalette?.close) window.LM_CommandPalette.close();
         else cmdPalette.style.display = 'none';
-        return 'handled';
-      }
-      const notifPanel = document.getElementById('notifPanel');
-      if (notifPanel && notifPanel.style.display && notifPanel.style.display !== 'none') {
-        notifPanel.style.display = 'none';
-        return 'handled';
-      }
-      const userMenu = document.getElementById('userDropdownMenu');
-      if (userMenu && userMenu.classList.contains('open')) {
-        userMenu.classList.remove('open');
         return 'handled';
       }
       if (document.body.classList.contains('sidebar-open') && typeof window.closeSidebar === 'function') {

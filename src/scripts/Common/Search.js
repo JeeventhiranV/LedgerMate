@@ -224,7 +224,8 @@
   function selectItem(page) {
     closeSearch();
     if (page === 'notifications') {
-      if (typeof toggleNotifPanel === 'function') toggleNotifPanel();
+      if (typeof showPage === 'function') showPage('notifications');
+      else if (typeof toggleNotifPanel === 'function') toggleNotifPanel();
     } else if (page === 'budgets') {
       if (typeof window.showBudgetsModal === 'function') window.showBudgetsModal();
     } else if (page === 'notes') {

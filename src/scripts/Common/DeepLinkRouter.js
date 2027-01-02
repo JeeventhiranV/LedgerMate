@@ -138,23 +138,24 @@
     }
 
     if (page === 'notifications' || page === 'reminders') {
-      if (typeof window.showPage === 'function') window.showPage('dashboard');
-      setTimeout(function () {
-        if (act === 'manage' && typeof window.showRemindersModal === 'function') {
-          window.showRemindersModal();
-        } else if (typeof window.toggleNotifPanel === 'function') {
-          var panel = document.getElementById('notifPanel');
-          if (!panel || panel.style.display === 'none' || !panel.style.display) {
-            window.toggleNotifPanel();
-          }
-          if (id) {
-            var escId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(id) : String(id).replace(/"/g, '\\"');
-            _flashElement('.nr-btn[data-id="' + escId + '"]');
-          }
-        } else if (typeof window.showRemindersModal === 'function') {
-          window.showRemindersModal();
-        }
-      }, 180);
+      if (act === 'manage' && typeof window.showRemindersModal === 'function') {
+        if (typeof window.showPage === 'function') window.showPage('notifications');
+        setTimeout(function () { window.showRemindersModal(); }, 150);
+        return true;
+      }
+      if (typeof window.showPage === 'function') {
+        window.showPage('notifications');
+      } else if (typeof window.toggleNotifPanel === 'function') {
+        window.toggleNotifPanel();
+      } else if (typeof window.showRemindersModal === 'function') {
+        window.showRemindersModal();
+      }
+      if (id) {
+        setTimeout(function () {
+          var escId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(id) : String(id).replace(/"/g, '\\"');
+          _flashElement('.nr-btn[data-id="' + escId + '"]');
+        }, 180);
+      }
       return true;
     }
 

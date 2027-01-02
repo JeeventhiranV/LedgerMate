@@ -631,6 +631,7 @@
     'smartphone':       { tone: 'sky',     anim: 'float' },
     'users':            { tone: 'pink',    anim: 'float' },
     'sun-moon':         { tone: 'amber',   anim: 'gear' },
+    'info':             { tone: 'sky',     anim: 'float' },
     'help-circle':      { tone: 'sky',     anim: 'float' },
     'message-square':   { tone: 'emerald', anim: 'float' },
     'log-out':          { tone: 'rose',    anim: 'warn' },
@@ -813,7 +814,7 @@
     if (el.hasAttribute('data-lm-outline')) return true;
     return !!el.closest(
       '#topbar, #bottomNav, #fabAddTx, #dashHeroPrivacyBtn, ' +
-      '.lm-pulse-ico, .lm-qa-circle-ref, .lm-settings-row-ico, .lm-settings-chevron, ' +
+      '.lm-pulse-ico, .lm-qa-circle-ref, .lm-settings-row-ico, .lm-settings-chevron, .lm-prof-settings-ico-btn, ' +
       '#lmHomeMobileSearchStrip, .lm-eco-pill, .tx-quick-chip, .lm-drawer-dark-row, .lm-settings-logout-btn, #mobileBackBtn, #menuBtn, .topbar-quick-search'
     );
   }
