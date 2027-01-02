@@ -127,5 +127,30 @@ require(path.resolve(ROOT, 'src/scripts/Common/AMFINavService.js'));
     assert.strictEqual(netWorth, 1150000);
   });
 
+  await suite.it('StockPortfolioService: hydrates local stock cache synchronously before async init() so initial Net Worth includes stocks', () => {
+    const fs = require('fs');
+    const prevAuth = window.LM_Auth;
+    window.LM_Auth = { getCurrentUserId: () => 'u_nw_test' };
+    localStorage.setItem('lm_u_u_nw_test_stock_portfolio_data', JSON.stringify({
+      portfolios: [{ id: 'p1', name: 'Main Portfolio', is_default: true }],
+      activePortfolioId: 'p1',
+      holdings: [{ id: 'h1', portfolio_id: 'p1', symbol: 'TCS', company_name: 'TCS', exchange: 'NSE' }],
+      transactions: [{ id: 't1', holding_id: 'h1', portfolio_id: 'p1', transaction_type: 'BUY', quantity: 10, price: 6000, brokerage: 0, taxes: 0, transaction_date: '2026-01-10' }]
+    }));
+
+    delete require.cache[require.resolve(path.resolve(ROOT, 'src/scripts/Modules/Stocks/StockPortfolioService.js'))];
+    require(path.resolve(ROOT, 'src/scripts/Modules/Stocks/StockPortfolioService.js'));
+
+    const summary = window.LM_StockPortfolioService.getPortfolioSummary();
+    assert.strictEqual(summary.totalCurrentValue, 60000, 'Cached ₹60,000 stock portfolio must hydrate synchronously on Frame 1 before init() completes');
+
+    localStorage.removeItem('lm_u_u_nw_test_stock_portfolio_data');
+    window.LM_Auth = prevAuth;
+
+    const commonCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common.js'), 'utf8');
+    ['hydrateLocal', 'LM_computeWealthBreakdown', 'lm:stocks:ready', 'lm:stocks:quotes_updated', 'cancelAnimationFrame(element._lmAnimRafId)']
+      .forEach(tok => assert(commonCode.includes(tok), `Common.js must include ${tok}`));
+  });
+
   suite.summary();
 })();

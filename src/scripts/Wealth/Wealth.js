@@ -438,6 +438,18 @@ function getTotalAssets() {
     return s + getAssetCurrentValue(a);
   }, 0);
 
+  // Active FD/RD Tracker entries (separate store from state.investments)
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const fdRdAssets = (Array.isArray(state.fd_rd) ? state.fd_rd : []).reduce((s, item) => {
+    if (!item) return s;
+    if (item.maturityDate) {
+      const mDt = new Date(item.maturityDate);
+      if (!isNaN(mDt.getTime()) && mDt < todayStart) return s;
+    }
+    return s + toNum(item.currentValue || item.amount || item.principal || 0);
+  }, 0);
+
   // Money OWED TO you (given loans not yet collected, including accrued interest)
   const givenOutstanding = (state.loans || [])
     .filter(l => l.type === 'given')
@@ -452,7 +464,7 @@ function getTotalAssets() {
     } catch (e) {}
   }
 
-  return liquidCash + investments + givenOutstanding + stockVal;
+  return liquidCash + investments + fdRdAssets + givenOutstanding + stockVal;
 }
 
 function getTotalLiabilities() {
@@ -5210,6 +5222,8 @@ window.calculateAssetMaturityValue = calculateAssetMaturityValue;
 window.calculateMaturity = window.calculateMaturity || calculateAssetMaturityValue;
 window.getAssetCategory = getAssetCategory;
 window.getTotalAssets = getTotalAssets;
+window.getTotalLiabilities = getTotalLiabilities;
+window.getNetWorth = getNetWorth;
 window.ASSET_CATEGORIES = ASSET_CATEGORIES;
 window.LM_Wealth = {
   isAssetClosedOrMatured,
@@ -5218,6 +5232,8 @@ window.LM_Wealth = {
   calculateAssetMaturityValue,
   getAssetCategory,
   getTotalAssets,
+  getTotalLiabilities,
+  getNetWorth,
   ASSET_CATEGORIES,
   getLoanFinancialDetails,
   getLoanSummary,

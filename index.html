@@ -678,13 +678,13 @@
             <section class="lm-home-snapshot lm-area-snapshot fade-up fade-up-3" id="dashWealthLoanSnapshot" aria-label="Wealth and Loans Summary"></section>
 
             <!-- ECOSYSTEM QUICK PILLS -->
-            <nav class="lm-eco-footer lm-area-footer fade-up fade-up-3" aria-label="Quick Modules">
+            <nav id="dashEcoFooter" class="lm-eco-footer lm-area-footer fade-up fade-up-3" aria-label="Quick Modules">
               <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('subscriptions')"><span data-lm-icon="repeat" data-size="13"></span><span>Recurring</span></button>
               <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('vehicles')"><span data-lm-icon="bike" data-size="13"></span><span>Vehicles</span></button>
               <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('business')"><span data-lm-icon="building" data-size="13"></span><span>Business</span></button>
               <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('tax-planner')"><span data-lm-icon="percent" data-size="13"></span><span>Tax</span></button>
               <button type="button" class="lm-eco-pill lm-pressable" onclick="showPage('essentials')"><span data-lm-icon="shield-check" data-size="13"></span><span>Essentials</span></button>
-              <button type="button" class="lm-eco-pill lm-pressable" onclick="window.LM_ProtectionVault?.openModal('insurance')"><span data-lm-icon="shield" data-size="13"></span><span>ICE Vault</span></button>
+              <button type="button" class="lm-eco-pill lm-pressable" onclick="window._lmProtTab='insurance';showPage('protection-vault')"><span data-lm-icon="shield" data-size="13"></span><span>ICE Vault</span></button>
             </nav>
           </div>
         </div>
@@ -1740,13 +1740,19 @@ function getChartColors() {
    RANGE
 ───────────────────────────────────────────── */
 function setRange(days) {
-  state.settings.range = days;
+  const cleanDays = String(days || '30');
+  state.settings = state.settings || {};
+  state.settings.range = isNaN(Number(cleanDays)) ? cleanDays : Number(cleanDays);
+  state.timeRange = cleanDays;
   saveState();
-  document.querySelectorAll('.range-pill').forEach(b => b.classList.toggle('active', +b.dataset.days===days));
+  document.querySelectorAll('.range-pill').forEach(b => b.classList.toggle('active', String(b.dataset.days) === cleanDays || b.id === ('btn-' + cleanDays)));
+  if (typeof window.setTimeRange === 'function') {
+    window.setTimeRange(cleanDays);
+    return;
+  }
   renderKPIs();
   renderCashflow();
   renderBudgetChart();
-  //renderTopCategories();
   renderHeatmap();
 }
 window.LM_setReportsTab = function (tab) {
@@ -2593,12 +2599,13 @@ function setGreeting() {
 
   /* ── Register service worker & enforce clean bundle reload on SW upgrade ── */
   if ('serviceWorker' in navigator) {
+    const _hadSwController = !!navigator.serviceWorker.controller;
     let _swRefreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (_swRefreshing) return;
+      if (!_hadSwController || _swRefreshing) return;
       try {
-        if (sessionStorage.getItem('lm_sw_reloaded_v') === 'lm-v2.65.0') return;
-        sessionStorage.setItem('lm_sw_reloaded_v', 'lm-v2.65.0');
+        if (sessionStorage.getItem('lm_sw_reloaded_v') === 'lm-v2.71.1') return;
+        sessionStorage.setItem('lm_sw_reloaded_v', 'lm-v2.71.1');
       } catch (_) {}
       _swRefreshing = true;
       window.location.reload();
