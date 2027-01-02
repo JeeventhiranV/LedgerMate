@@ -43,22 +43,46 @@ END $$;
 
 -- ─── 2. access_requests: constrain public INSERT & admin UPDATE WITH CHECK ───
 DO $$
+DECLARE
+  v_has_ref_col boolean;
 BEGIN
   IF to_regclass('public.access_requests') IS NOT NULL THEN
     DROP POLICY IF EXISTS "Public can submit access requests" ON public.access_requests;
     DROP POLICY IF EXISTS "admin_update_requests"             ON public.access_requests;
 
-    CREATE POLICY "Public can submit access requests"
-      ON public.access_requests FOR INSERT
-      WITH CHECK (
-        status = 'pending'
-        AND reviewed_at IS NULL
-        AND reviewed_by IS NULL
-        AND length(btrim(coalesce(email, ''))) BETWEEN 5 AND 160
-        AND length(coalesce(name, '')) <= 120
-        AND length(coalesce(reason, '')) <= 500
-        AND length(coalesce(referral_code, '')) <= 32
-      );
+    SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name   = 'access_requests'
+        AND column_name  = 'referral_code'
+    ) INTO v_has_ref_col;
+
+    IF v_has_ref_col THEN
+      EXECUTE $pol$
+        CREATE POLICY "Public can submit access requests"
+          ON public.access_requests FOR INSERT
+          WITH CHECK (
+            status = 'pending'
+            AND reviewed_at IS NULL
+            AND length(btrim(coalesce(email, ''))) BETWEEN 5 AND 160
+            AND length(coalesce(name, '')) <= 120
+            AND length(coalesce(message, '')) <= 500
+            AND length(coalesce(referral_code, '')) <= 32
+          )
+      $pol$;
+    ELSE
+      EXECUTE $pol$
+        CREATE POLICY "Public can submit access requests"
+          ON public.access_requests FOR INSERT
+          WITH CHECK (
+            status = 'pending'
+            AND reviewed_at IS NULL
+            AND length(btrim(coalesce(email, ''))) BETWEEN 5 AND 160
+            AND length(coalesce(name, '')) <= 120
+            AND length(coalesce(message, '')) <= 500
+          )
+      $pol$;
+    END IF;
 
     CREATE POLICY "admin_update_requests"
       ON public.access_requests FOR UPDATE
@@ -279,18 +303,15 @@ BEGIN
     RAISE EXCEPTION 'You cannot delete your own account';
   END IF;
 
-  IF to_regclass('public.ledger_data') IS NOT NULL THEN
-    DELETE FROM public.ledger_data WHERE ledger_data.user_id = delete_user.user_id;
-  END IF;
-  IF to_regclass('public.push_subscriptions') IS NOT NULL THEN
-    DELETE FROM public.push_subscriptions WHERE push_subscriptions.user_id = delete_user.user_id;
-  END IF;
-  IF to_regclass('public.referral_events') IS NOT NULL THEN
-    DELETE FROM public.referral_events WHERE referrer_user_id = delete_user.user_id;
-  END IF;
-  IF to_regclass('storage.objects') IS NOT NULL THEN
-    DELETE FROM storage.objects WHERE owner = delete_user.user_id;
-  END IF;
+  BEGIN EXECUTE 'DELETE FROM public.ledger_data WHERE user_id = $1' USING delete_user.user_id; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.push_subscriptions WHERE user_id = $1' USING delete_user.user_id; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN EXECUTE 'DELETE FROM public.app_referrals WHERE referrer_user_id = $1 OR referred_user_id = $1' USING delete_user.user_id; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN
+    DELETE FROM storage.objects
+    WHERE owner = delete_user.user_id
+       OR name LIKE (delete_user.user_id::text || '/%');
+  EXCEPTION WHEN undefined_table OR insufficient_privilege THEN NULL;
+  END;
 
   DELETE FROM public.user_profiles WHERE user_profiles.id = delete_user.user_id;
   DELETE FROM auth.users WHERE id = delete_user.user_id;

@@ -145,10 +145,9 @@
     WITH CHECK (
       status = 'pending'
       AND reviewed_at IS NULL
-      AND reviewed_by IS NULL
       AND length(btrim(coalesce(email, ''))) BETWEEN 5 AND 160
       AND length(coalesce(name, '')) <= 120
-      AND length(coalesce(reason, '')) <= 500
+      AND length(coalesce(message, '')) <= 500
     );
 
   -- Authenticated users read their own request
@@ -197,11 +196,14 @@ BEGIN
   END IF;
 
   -- Explicitly delete cloud sync data & owned storage objects
-  DELETE FROM public.ledger_data   WHERE ledger_data.user_id   = delete_user.user_id;
-  IF to_regclass('storage.objects') IS NOT NULL THEN
-    DELETE FROM storage.objects WHERE owner = delete_user.user_id;
-  END IF;
-  DELETE FROM public.user_profiles WHERE user_profiles.id      = delete_user.user_id;
+  BEGIN EXECUTE 'DELETE FROM public.ledger_data WHERE user_id = $1' USING delete_user.user_id; EXCEPTION WHEN undefined_table THEN NULL; END;
+  BEGIN
+    DELETE FROM storage.objects
+    WHERE owner = delete_user.user_id
+       OR name LIKE (delete_user.user_id::text || '/%');
+  EXCEPTION WHEN undefined_table OR insufficient_privilege THEN NULL;
+  END;
+  DELETE FROM public.user_profiles WHERE user_profiles.id = delete_user.user_id;
 
   -- Delete auth user (cascades any remaining FK references)
   DELETE FROM auth.users WHERE id = delete_user.user_id;

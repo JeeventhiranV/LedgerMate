@@ -733,11 +733,16 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
     // Phase 4: Supabase SQL & Edge Functions
     const hardeningSql = fs.readFileSync(path.resolve(ROOT, 'supabase/migrations/20270102_security_hardening_v2.sql'), 'utf8');
     ['stock_price_cache', 'REVOKE INSERT, UPDATE, DELETE', 'lm.internal_referral_rpc',
-     'DROP POLICY IF EXISTS "allow_delete_room_messages"', 'SET search_path = public, auth', 'storage.objects'
+     'DROP POLICY IF EXISTS "allow_delete_room_messages"', 'SET search_path = public, auth', 'storage.objects',
+     'coalesce(message,', 'app_referrals'
     ].forEach(tok => assert(hardeningSql.includes(tok), `20270102_security_hardening_v2.sql must enforce ${tok}`));
+    assert(!hardeningSql.includes('reviewed_by') && !hardeningSql.includes('coalesce(reason,') && !hardeningSql.includes('referral_events'),
+      '20270102_security_hardening_v2.sql must reference real schema columns (message, app_referrals) rather than non-existent columns');
 
     const setupSql = fs.readFileSync(path.resolve(ROOT, 'auth/setup.sql'), 'utf8');
     assert(!setupSql.includes('FOR INSERT WITH CHECK (true)'), 'auth/setup.sql must constrain access_requests INSERT');
+    assert(!setupSql.includes('reviewed_by') && !setupSql.includes('coalesce(reason,') && setupSql.includes('coalesce(message,'),
+      'auth/setup.sql access_requests policy must match table schema columns');
     assert(setupSql.includes('SET search_path = public, auth'), 'auth/setup.sql delete_user must lock search_path');
 
     const chSql = fs.readFileSync(path.resolve(ROOT, 'auth/community-hub.sql'), 'utf8');
