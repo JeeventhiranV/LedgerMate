@@ -168,6 +168,7 @@
         });
       }
 
+      window.LM_resetScrollToTop?.();
       container.innerHTML = `
         <div class="tp-page-container fade-up fade-up-1">
           <!-- HERO OVERVIEW BANNER -->
@@ -360,6 +361,7 @@
         });
       }
 
+      window.LM_resetScrollToTop?.();
       container.innerHTML = `
         <div class="tp-page-container fade-up fade-up-1">
           <!-- WORKSPACE HEADER -->

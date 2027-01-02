@@ -547,7 +547,7 @@ function connectWs(wsUrl) {
         if (typeof window.closeAddTransactionModal === 'function') window.closeAddTransactionModal();
         else if (txOvQuick) txOvQuick.remove();
 
-        document.querySelector('.lm-home-quick-box .lm-qa-mor')?.click();
+        document.querySelector('#page-dashboard .lm-home-quick-box .lm-home-text-btn')?.click();
         await new Promise(function(res){ setTimeout(res, 60); });
         r.qaMoreCards = document.querySelectorAll('#moreHubContent .lm-more-card-item').length;
         // Verify More Hub's Accounts & Budgets cards open real overlays rather than blank screens
@@ -625,6 +625,101 @@ function connectWs(wsUrl) {
         !actVal.actTx || !actVal.actLoanSheet || !actVal.actLoanModal || !actVal.actTrip || !actVal.actInv || !actVal.actRem) {
       throw new Error('5-Action FAB / Chart tab sizing / 360px full-bleed layout verification failed: ' + JSON.stringify(actVal));
     }
+
+    // 3c. Verify Phases 1-5: Scroll-to-Top Reset, Investments Bnav, Unified More, Streamlined Sidebar, Study Topbar Icon, M3 Notif & Omnisearch, Zero Bottom Whitespace
+    const phaseCheck = (await cdp('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async function(){
+        var p = {};
+        // 1. Settings Stealth Privacy removed & no stacked bottom whitespace on Profile/Settings
+        window.showPage('settings');
+        await new Promise(r => setTimeout(r, 90));
+        p.noSettingsPrivacy = !document.getElementById('lmSetPrivacyRow') && !document.getElementById('lmSetTilePrivacy');
+        p.mainPadBottom = getComputedStyle(document.getElementById('main')).paddingBottom;
+        p.settingsMinH = getComputedStyle(document.getElementById('page-settings')).minHeight;
+        var setWrap = document.querySelector('.lm-settings-wrap');
+        p.settingsWrapPadB = setWrap ? getComputedStyle(setWrap).paddingBottom : null;
+
+        // 2. Scroll to middle of Dashboard then switch page -> must reset scrollY === 0
+        window.showPage('dashboard');
+        await new Promise(r => setTimeout(r, 120));
+        window.scrollTo({ top: 420, behavior: 'instant' });
+        await new Promise(r => setTimeout(r, 40));
+        var beforeScrollY = window.scrollY;
+        document.getElementById('bnav-more')?.click();
+        await new Promise(r => setTimeout(r, 120));
+        p.scrollBefore = Math.round(beforeScrollY);
+        p.scrollAfterNavMore = Math.round(window.scrollY);
+        p.moreCatChips = document.querySelectorAll('#lmMoreCatRail .lm-more-cat-chip').length;
+        p.moreCardsTotal = document.querySelectorAll('#moreHubContent .lm-more-card-item').length;
+        // Test mid-page scroll from More to Trips
+        window.scrollTo({ top: 380, behavior: 'instant' });
+        await new Promise(r => setTimeout(r, 40));
+        document.querySelector('#moreHubContent .lm-more-card-item[data-more-page="trips"]')?.click();
+        await new Promise(r => setTimeout(r, 120));
+        p.scrollAfterTripNav = Math.round(window.scrollY);
+        p.tripPageActive = document.body.dataset.page === 'trips';
+
+        // 3. Bottom Nav Investments tab & legacy 'modules' redirect -> 'more'
+        p.hasBnavInv = !!document.getElementById('bnav-investments') && !document.getElementById('bnav-modules');
+        document.getElementById('bnav-investments')?.click();
+        await new Promise(r => setTimeout(r, 90));
+        p.invPageActive = document.body.dataset.page === 'investments' && !!document.getElementById('bnav-investments')?.classList.contains('active');
+        window.showPage('modules');
+        await new Promise(r => setTimeout(r, 60));
+        p.modulesRedirectsToMore = document.body.dataset.page === 'more';
+
+        // 4. Streamlined Sidebar & No Duplicate User Dropdown / Topbar Hub
+        p.sidebarGroupsCount = document.querySelectorAll('#sidebar .sidebar-nav-group').length;
+        p.noDupDropdown = !document.getElementById('userDropdownMenu') && !document.querySelector('.topbar-hub-btn');
+
+        // 5. Study Hub Icon near Search on mobile
+        var stBtn = document.getElementById('topbarStudyBtn');
+        var srchBtn = document.querySelector('#topbar .srch-trigger-btn');
+        var stRc = stBtn ? stBtn.getBoundingClientRect() : null;
+        var srRc = srchBtn ? srchBtn.getBoundingClientRect() : null;
+        p.studyIconMob = !!(stBtn && srRc && stRc && stRc.width >= 28 && stRc.height >= 28 && Math.round(stRc.right) <= Math.round(srRc.left) + 2 && stBtn.querySelector('svg'));
+
+        // 6. Redesigned M3 Notification Center (bottom sheet on mobile + M3 active tab)
+        document.getElementById('notifBell')?.click();
+        await new Promise(r => setTimeout(r, 280));
+        var notifCard = document.querySelector('#notifPanel .notif-card');
+        var ncRc = notifCard ? notifCard.getBoundingClientRect() : null;
+        var notifTabBg = getComputedStyle(document.querySelector('#notifPanel .notif-tab.active')).backgroundColor;
+        p.notifDebug = { w: ncRc && Math.round(ncRc.width), b: ncRc && Math.round(ncRc.bottom), tabBg: notifTabBg, disp: getComputedStyle(document.getElementById('notifPanel')).display };
+        p.notifSheetOk = !!(notifCard && ncRc && Math.round(ncRc.width) === 360 && Math.abs(Math.round(ncRc.bottom) - 780) <= 2 && notifTabBg === 'rgb(15, 92, 232)');
+        window.closeNotifPanel?.();
+
+        // 7. Redesigned M3 Omnisearch above FAB
+        document.querySelector('#topbar .srch-trigger-btn')?.click();
+        await new Promise(r => setTimeout(r, 90));
+        var cmdOv = document.getElementById('lm-command-palette');
+        var cmdZ = cmdOv ? parseInt(getComputedStyle(cmdOv).zIndex || '0', 10) : 0;
+        var fabZ = parseInt(getComputedStyle(document.getElementById('fabAddTx')).zIndex || '0', 10);
+        p.cmdRedesignOk = !!(cmdOv && getComputedStyle(cmdOv).display === 'flex' && cmdZ > fabZ && document.querySelector('#lm-command-palette .lm-cmd-prompt-chip') && getComputedStyle(document.querySelector('#lm-command-palette .lm-cmd-scope-chip.active')).backgroundColor === 'rgb(15, 92, 232)');
+        window.LM_CommandPalette?.close();
+        window.showPage('dashboard');
+        await new Promise(r => setTimeout(r, 60));
+        return p;
+      })()`
+    }, 8000))?.result?.result?.value;
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, 3000);
+    await new Promise(r => setTimeout(r, 80));
+    const deskStudyCheck = (await cdp('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `({ pillVis: getComputedStyle(document.querySelector('#topbar .topbar-switch-btn')).display !== 'none', iconHidden: getComputedStyle(document.getElementById('topbarStudyBtn')).display === 'none', deskMainPadB: getComputedStyle(document.getElementById('main')).paddingBottom })`
+    }, 2000))?.result?.result?.value;
+    if (!phaseCheck || !phaseCheck.noSettingsPrivacy || phaseCheck.mainPadBottom !== '0px' || phaseCheck.settingsMinH !== '0px' ||
+        parseFloat(phaseCheck.settingsWrapPadB || '99') > 8 || phaseCheck.scrollBefore < 200 || phaseCheck.scrollAfterNavMore !== 0 ||
+        phaseCheck.scrollAfterTripNav !== 0 || !phaseCheck.tripPageActive || !phaseCheck.hasBnavInv || !phaseCheck.invPageActive ||
+        !phaseCheck.modulesRedirectsToMore || phaseCheck.moreCatChips < 8 || phaseCheck.moreCardsTotal < 45 ||
+        phaseCheck.sidebarGroupsCount !== 0 || !phaseCheck.noDupDropdown || !phaseCheck.studyIconMob ||
+        !phaseCheck.notifSheetOk || !phaseCheck.cmdRedesignOk ||
+        !deskStudyCheck || !deskStudyCheck.pillVis || !deskStudyCheck.iconHidden || deskStudyCheck.deskMainPadB !== '0px') {
+      throw new Error('Phases 1-5 live UI verification failed: ' + JSON.stringify({ phaseCheck, deskStudyCheck }));
+    }
+    console.log('✅ Smoke 3c Passed (Phases 1-5 M3 Navigation, Scroll Reset, Study Icon, Notif/Search & Zero Bottom Gap):', JSON.stringify({ phaseCheck, deskStudyCheck }));
 
     // 4. Interactive Headless E2E Flows (Desktop 1280x800 + CA Tax Pack, CAS Importer, Masked LM_Dialog, Study 3D Flashcards)
     await cdp('Emulation.clearDeviceMetricsOverride', {}, 3000);

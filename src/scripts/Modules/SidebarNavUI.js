@@ -244,9 +244,15 @@
         el.classList.remove('active');
       });
 
-      // 2. Highlight direct sidebar-nav-item if in top section (dashboard, transactions, analytics, modules)
-      var directItem = document.querySelector('#sidebar .sidebar-nav-item[data-module="' + page + '"]') ||
-                       document.querySelector('#sidebar .sidebar-nav-item[onclick*="showPage(\'' + page + '\')"]');
+      // 2. Highlight direct sidebar-nav-item, or map wealth/secondary tools to Investments / All Tools
+      var resolvedPage = page;
+      var directItem = document.querySelector('#sidebar .sidebar-nav-item[data-module="' + resolvedPage + '"]') ||
+                       document.querySelector('#sidebar .sidebar-nav-item[onclick*="showPage(\'' + resolvedPage + '\')"]');
+      if (!directItem) {
+        var invPages = { stocks: 1, wealth: 1, 'wealth-goals': 1, 'savings-goals': 1, 'emergency-fund': 1, gold: 1 };
+        var fallbackMod = invPages[resolvedPage] ? 'investments' : 'more';
+        directItem = document.querySelector('#sidebar .sidebar-nav-item[data-module="' + fallbackMod + '"]');
+      }
       if (directItem) {
         directItem.classList.add('active');
       }

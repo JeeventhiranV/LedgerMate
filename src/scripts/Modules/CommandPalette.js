@@ -44,7 +44,7 @@
 
   var STATIC_COMMANDS = [
     // Executive Hub & Financial Statements
-    { title: 'Executive Apps & Modules Hub', desc: 'Browse all 44+ financial engines, telemetry & tools', icon: '⊞', ico: 'modules', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('modules'); } },
+    { title: 'All Tools & Modules Directory', desc: 'Browse all 44+ financial engines, telemetry & tools', icon: '⊞', ico: 'modules', group: 'NAV', action: () => { if (typeof showPage === 'function') showPage('more'); } },
     { title: 'Generate Audit Financial Reports', desc: 'Auditor-ready Balance Sheet, P&L, Capital Gains & Cash Flow statements', icon: '📑', ico: 'file-spreadsheet', group: 'REPORTS', action: () => window.LM_FinancialReporting?.showReportingModal() },
     { title: 'Double-Entry General Ledger & Trial Balance', desc: 'Audit Trial Balance, Balance Sheet integrity & journal entries', icon: '⚖️', ico: 'scale', group: 'REPORTS', action: () => window.LM_GeneralLedger?.showGeneralLedgerModal() },
     { title: 'Indian Tax & Capital Gains Harvester', desc: 'Compare Old vs New Regime (Budget 2024), advance tax & LTCG harvesting', icon: '🌾', ico: 'percent', group: 'TAX', action: () => { if (typeof showPage === 'function') showPage('tax-planner'); } },
@@ -387,10 +387,18 @@
     el.innerHTML = `
       <div class="lm-cmd-box">
         <div class="lm-cmd-header">
-          <button type="button" id="lm-cmd-back-btn" class="lm-cmd-icon-btn" aria-label="Close search">←</button>
-          <input type="text" id="lm-cmd-input" class="lm-cmd-input" placeholder="Search transactions, stocks, cards, or type +500 Coffee..." autocomplete="off"/>
-          <button type="button" id="lm-cmd-clear-btn" class="lm-cmd-icon-btn" style="display:none;" aria-label="Clear search">✕</button>
-          <button type="button" id="lm-cmd-voice-btn" class="lm-cmd-icon-btn lm-cmd-mic-btn" title="Voice Entry" aria-label="Voice entry">🎙️</button>
+          <div class="lm-cmd-pill">
+            <button type="button" id="lm-cmd-back-btn" class="lm-cmd-icon-btn" aria-label="Close search">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <input type="text" id="lm-cmd-input" class="lm-cmd-input" placeholder="Search activity, stocks, cards or +500 Coffee…" autocomplete="off"/>
+            <button type="button" id="lm-cmd-clear-btn" class="lm-cmd-icon-btn" style="display:none;" aria-label="Clear search">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+            <button type="button" id="lm-cmd-voice-btn" class="lm-cmd-icon-btn lm-cmd-mic-btn" title="Voice Entry" aria-label="Voice entry">
+              <span data-lm-icon="mic" data-size="16"></span>
+            </button>
+          </div>
           <button type="button" id="lm-cmd-esc-btn" class="lm-cmd-esc-pill">ESC</button>
         </div>
 
@@ -399,6 +407,8 @@
         </div>
 
         <div id="lm-cmd-recent-wrap" class="lm-cmd-recent-wrap"></div>
+
+        <div id="lm-cmd-prompts-wrap" class="lm-cmd-prompts-wrap"></div>
 
         <div id="lm-cmd-list" class="lm-cmd-list"></div>
 
@@ -456,7 +466,7 @@
       recentWrap.innerHTML =
         '<div class="lm-cmd-recent-head"><span>Recent Searches</span><button type="button" id="lm-cmd-clear-recent">Clear</button></div>' +
         '<div class="lm-cmd-recent-chips">' +
-        recents.map(r => '<button type="button" class="lm-cmd-recent-chip" data-rq="' + r.replace(/"/g, '&quot;') + '">🕒 ' + r.replace(/</g, '&lt;') + '</button>').join('') +
+        recents.map(r => '<button type="button" class="lm-cmd-recent-chip" data-rq="' + r.replace(/"/g, '&quot;') + '">' + r.replace(/</g, '&lt;') + '</button>').join('') +
         '</div>';
       var clr = document.getElementById('lm-cmd-clear-recent');
       if (clr) {
@@ -472,10 +482,39 @@
       });
     }
 
+    function renderPrompts() {
+      var pWrap = document.getElementById('lm-cmd-prompts-wrap');
+      if (!pWrap) return;
+      var q = (input.value || '').trim();
+      if (q) {
+        pWrap.style.display = 'none';
+        return;
+      }
+      pWrap.style.display = 'flex';
+      var quickExamples = [
+        { label: '-250 Coffee', q: '-250 Coffee' },
+        { label: '+5000 Bonus', q: '+5000 Bonus' },
+        { label: '25000 * 0.18', q: '25000 * 0.18' },
+        { label: 'How much dining?', q: 'dining' }
+      ];
+      pWrap.innerHTML = quickExamples.map(ex =>
+        '<button type="button" class="lm-cmd-prompt-chip" data-pq="' + ex.q.replace(/"/g, '&quot;') + '">' + ex.label.replace(/</g, '&lt;') + '</button>'
+      ).join('');
+      pWrap.querySelectorAll('.lm-cmd-prompt-chip').forEach(function (btn) {
+        btn.onclick = function () {
+          input.value = btn.dataset.pq || '';
+          _selectedIdx = 0;
+          updateList();
+          input.focus();
+        };
+      });
+    }
+
     function updateList() {
       var query = input.value;
       if (clearBtn) clearBtn.style.display = query ? 'inline-flex' : 'none';
       renderRecent();
+      renderPrompts();
 
       var items = getSuggestions(query);
       if (_activeScope !== 'all') {
@@ -569,10 +608,15 @@
       if (e.target === el) close();
     };
 
+    if (typeof window !== 'undefined' && window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
+      try { window.LM_Icons.hydrate(el); } catch (_) {}
+    }
+
     updateList();
   }
 
   function open() {
+    try { window.LM_FabSpeedDial?.close?.(); } catch (_) {}
     renderPalette();
     var el = document.getElementById('lm-command-palette');
     if (el) {

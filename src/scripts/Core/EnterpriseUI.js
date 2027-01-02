@@ -933,77 +933,182 @@
     }
 
     /* ── Categorized Native Android "More" Hub Page (#page-more) ───── */
-    window.LM_renderMorePage = function () {
+    var _moreActiveCat = 'all';
+    window.LM_renderMorePage = function (preserveFilter) {
       var container = document.getElementById('moreHubContent');
       if (!container) return;
+      var prevFilterInput = container.querySelector('#lmMoreFilterInput');
+      var activeQuery = (preserveFilter && prevFilterInput) ? prevFilterInput.value : '';
       var ctx = _lmBuildCtx();
       var groups = [
         {
-          title: 'Banking & Credit',
+          id: 'banking',
+          title: 'Banking & Daily Cash',
+          chip: 'Banking',
           items: [
-            { title: 'Credit Cards', sub: 'Bills, limits & rewards', icon: 'credit-card', bg: '#dbeafe', fg: '#0f5ce8', page: 'credit-cards' },
-            { title: 'Accounts & Lists', sub: 'Bank accounts & categories', icon: 'wallet', bg: '#ccfbf1', fg: '#0f766e', action: 'accounts' },
-            { title: 'Budgets & Limits', sub: 'Monthly caps & alerts', icon: 'target', bg: '#fef3c7', fg: '#b45309', action: 'budgets' },
-            { title: 'Reminders', sub: 'Upcoming bills & EMIs', icon: 'bell', bg: '#fee2e2', fg: '#e11d48', action: 'reminder' }
+            { id: 'transactions', title: 'Transactions Ledger', sub: 'Income, expense & transfers', icon: 'transactions', bg: '#dbeafe', fg: '#0f5ce8', page: 'transactions' },
+            { id: 'credit-cards', title: 'Credit Cards', sub: 'Bills, limits & rewards', icon: 'credit-card', bg: '#e0e7ff', fg: '#4338ca', page: 'credit-cards' },
+            { id: 'budgets', title: 'Budgets & Limits', sub: 'Monthly caps & alerts', icon: 'target', bg: '#fef3c7', fg: '#b45309', action: 'budgets' },
+            { id: 'subscriptions', title: 'Subscriptions', sub: 'Recurring auto-debits', icon: 'repeat', bg: '#fce7f3', fg: '#be185d', page: 'subscriptions' },
+            { id: 'reminders', title: 'Reminders & Dues', sub: 'Upcoming bills & EMIs', icon: 'bell', bg: '#fee2e2', fg: '#e11d48', action: 'reminder' },
+            { id: 'templates', title: 'Tx Templates', sub: '1-tap preset stamps', icon: 'template', bg: '#ccfbf1', fg: '#0f766e', page: 'templates' },
+            { id: 'dropdowns', title: 'Accounts & Lists', sub: 'Bank accounts & categories', icon: 'list', bg: '#dcfce7', fg: '#15803d', action: 'accounts' },
+            { id: 'warranty-refunds', title: 'Warranties & Refunds', sub: 'Return windows & claims', icon: 'file-spreadsheet', bg: '#f3e8ff', fg: '#7e22ce', action: 'warranty' }
           ]
         },
         {
-          title: 'Wealth & Analytics',
+          id: 'wealth',
+          title: 'Wealth, Goals & Protection',
+          chip: 'Wealth',
           items: [
-            { title: 'Reports & Charts', sub: 'Cashflow, trends & CSV', icon: 'analytics', bg: '#e0e7ff', fg: '#4338ca', page: 'analytics' },
-            { title: 'Investments', sub: 'Mutual Funds, FD & Gold', icon: 'gem', bg: '#dcfce7', fg: '#15803d', page: 'investments' },
-            { title: 'Stock Portfolio', sub: 'Holdings, P&L & sectors', icon: 'trending-up', bg: '#dbeafe', fg: '#1d4ed8', page: 'stocks' },
-            { title: 'Wealth Manager', sub: 'Net worth & SIP planner', icon: 'award', bg: '#f3e8ff', fg: '#7e22ce', page: 'wealth' },
-            { title: 'Savings Goals', sub: 'Track milestones', icon: 'trophy', bg: '#ccfbf1', fg: '#0f766e', page: 'savings-goals' },
-            { title: 'Tax & FY Summary', sub: '80C, STCG & reports', icon: 'file-spreadsheet', bg: '#fef3c7', fg: '#b45309', page: 'tax-planner' }
+            { id: 'investments', title: 'Investments', sub: 'Mutual funds, FD & PPF', icon: 'briefcase', bg: '#dcfce7', fg: '#15803d', page: 'investments' },
+            { id: 'stocks', title: 'Stock Portfolio', sub: 'Holdings, P&L & sectors', icon: 'trending-up', bg: '#dbeafe', fg: '#1d4ed8', page: 'stocks' },
+            { id: 'wealth', title: 'Net Worth', sub: 'Assets vs liabilities', icon: 'gem', bg: '#f3e8ff', fg: '#7e22ce', page: 'wealth' },
+            { id: 'gold', title: 'Gold & Silver Rates', sub: 'Bullion rates & holdings', icon: 'coins', bg: '#fef3c7', fg: '#b45309', page: 'gold' },
+            { id: 'savings-goals', title: 'Savings Goals', sub: 'Track target milestones', icon: 'trophy', bg: '#ccfbf1', fg: '#0f766e', page: 'savings-goals' },
+            { id: 'wealth-goals', title: 'Financial Milestones', sub: 'Long-term wealth ladder', icon: 'award', bg: '#e0e7ff', fg: '#4338ca', page: 'wealth-goals' },
+            { id: 'emergency-fund', title: 'Emergency Runway', sub: 'Liquid survival buffer', icon: 'shield-check', bg: '#dcfce7', fg: '#15803d', page: 'emergency-fund' },
+            { id: 'essentials', title: 'Essentials Basket', sub: '50-30-20 spend audit', icon: 'pie-chart', bg: '#e0f2fe', fg: '#0284c7', page: 'essentials' },
+            { id: 'protection-vault', title: 'Insurance & ICE Vault', sub: 'Coverage gaps & nominees', icon: 'shield', bg: '#fce7f3', fg: '#be185d', action: 'insurance' },
+            { id: 'life-simulator', title: 'Runway Simulator', sub: '24-mo cashflow scenarios', icon: 'compass', bg: '#dbeafe', fg: '#0f5ce8', action: 'runway' }
           ]
         },
         {
-          title: 'Lifestyle, Business & Tools',
+          id: 'debt',
+          title: 'Loans & Debt Control',
+          chip: 'Loans',
           items: [
-            { title: 'Trip Planner', sub: 'Group splits & settlement', icon: 'plane', bg: '#e0f2fe', fg: '#0284c7', page: 'trips' },
-            { title: 'Business Hub', sub: 'Khata, GST & invoices', icon: 'briefcase', bg: '#fef3c7', fg: '#b45309', page: 'business' },
-            { title: 'Vehicle Garage', sub: 'Fuel logs, service & RC', icon: 'bike', bg: '#dcfce7', fg: '#15803d', page: 'vehicles' },
-            { title: 'Subscriptions', sub: 'Recurring auto-debits', icon: 'refresh-cw', bg: '#fce7f3', fg: '#be185d', page: 'subscriptions' },
-            { title: 'Essentials Hub', sub: 'Spend audits & retirement', icon: 'compass', bg: '#e0e7ff', fg: '#4338ca', page: 'essentials' },
-            { title: 'All 40+ Modules', sub: 'Full utility launcher', icon: 'modules', bg: '#dbeafe', fg: '#0f5ce8', page: 'modules' }
+            { id: 'loans', title: 'Loans & EMIs', sub: 'Friends, bank EMIs & logs', icon: 'loans', bg: '#e0e7ff', fg: '#4338ca', page: 'loans' },
+            { id: 'debt-payoff', title: 'Debt Payoff Engine', sub: 'Snowball vs Avalanche', icon: 'zap', bg: '#fef3c7', fg: '#d97706', page: 'debt-payoff' },
+            { id: 'debt-optimizer', title: 'Debt Optimizer', sub: 'Interest savings engine', icon: 'compass', bg: '#dcfce7', fg: '#15803d', action: 'debt-optimizer' },
+            { id: 'emi-calc', title: 'EMI Calculator', sub: 'Monthly EMI & prepay math', icon: 'calculator', bg: '#dbeafe', fg: '#0f5ce8', action: 'emi-calc' }
           ]
         },
         {
-          title: 'Learning, Account & App',
+          id: 'business',
+          title: 'Business & Tax',
+          chip: 'Business',
           items: [
-            { title: 'My Profile', sub: 'Avatar, account & devices', icon: 'user', bg: '#e0e7ff', fg: '#4338ca', page: 'profile' },
-            { title: 'App Settings', sub: 'Theme, alerts, E2EE & backup', icon: 'settings', bg: '#dbeafe', fg: '#0f5ce8', page: 'settings' },
-            { title: 'Study Hub', sub: '538+ tech & interview prep', icon: 'book', bg: '#ccfbf1', fg: '#0f766e', href: './study/index.html' },
-            { title: 'Credentials Vault', sub: 'Encrypted secrets manager', icon: 'lock', bg: '#fef3c7', fg: '#b45309', action: 'vault' },
-            { title: 'Media Compressor', sub: 'Compress bills & images', icon: 'minimize', bg: '#f3e8ff', fg: '#7e22ce', page: 'media-compressor' },
-            { title: 'Quick Alerts', sub: 'System & bill inbox', icon: 'bell', bg: '#fee2e2', fg: '#e11d48', action: 'alerts' }
+            { id: 'business', title: 'Business Hub', sub: 'Revenue, P&L & ledger', icon: 'building', bg: '#fef3c7', fg: '#b45309', page: 'business' },
+            { id: 'khata', title: 'Party Book (Khata)', sub: 'Customer dues & UPI alerts', icon: 'handshake', bg: '#dcfce7', fg: '#15803d', action: 'khata' },
+            { id: 'invoicing', title: 'Invoices & Billing', sub: 'GST receipts & PDF bills', icon: 'receipt', bg: '#dbeafe', fg: '#0f5ce8', action: 'invoicing' },
+            { id: 'tax-planner', title: 'Tax Planner (FY)', sub: '80C, STCG & tax regimes', icon: 'percent', bg: '#f3e8ff', fg: '#7e22ce', page: 'tax-planner' },
+            { id: 'category-rules', title: 'Auto-Category Rules', sub: 'Smart keyword auto-tag', icon: 'tag', bg: '#ccfbf1', fg: '#0f766e', action: 'category-rules' }
           ]
+        },
+        {
+          id: 'reports',
+          title: 'Reports & Intelligence',
+          chip: 'Reports',
+          items: [
+            { id: 'analytics', title: 'Reports & Charts', sub: 'Cashflow, trends & CSV', icon: 'analytics', bg: '#e0e7ff', fg: '#4338ca', page: 'analytics' },
+            { id: 'financial-reports', title: 'CA Audit Pack', sub: 'Balance Sheet & P&L PDF', icon: 'scale', bg: '#fef3c7', fg: '#b45309', action: 'financial-reports' },
+            { id: 'sankey', title: 'Cashflow Sankey', sub: 'Income-to-savings flow', icon: 'git-branch', bg: '#ccfbf1', fg: '#0f766e', action: 'sankey' },
+            { id: 'spending-heatmap', title: 'Daily Spend Heatmap', sub: 'Year calendar intensity', icon: 'flame', bg: '#fee2e2', fg: '#e11d48', page: 'spending-heatmap' },
+            { id: 'cash-flow-calendar', title: 'Cash Flow Calendar', sub: 'Paydays, bills & forecast', icon: 'calendar-clock', bg: '#dbeafe', fg: '#0f5ce8', page: 'cash-flow-calendar' },
+            { id: 'fy-summary', title: 'FY Annual Summary', sub: 'Fiscal Q1–Q4 performance', icon: 'file-spreadsheet', bg: '#dcfce7', fg: '#15803d', page: 'fy-summary' },
+            { id: 'month-comparison', title: 'Month vs Month', sub: 'Variance & spend delta', icon: 'scale', bg: '#f3e8ff', fg: '#7e22ce', page: 'month-comparison' },
+            { id: 'what-if', title: 'What-If Simulator', sub: 'Income & purchase model', icon: 'sparkles', bg: '#e0e7ff', fg: '#4338ca', action: 'what-if' },
+            { id: 'fire-sim', title: 'FIRE Simulator', sub: 'Monte Carlo retirement', icon: 'flame', bg: '#fef3c7', fg: '#d97706', action: 'fire-sim' }
+          ]
+        },
+        {
+          id: 'lifestyle',
+          title: 'Lifestyle, Travel & Study',
+          chip: 'Lifestyle',
+          items: [
+            { id: 'trips', title: 'Trip Planner', sub: 'Group splits & settlement', icon: 'plane', bg: '#e0f2fe', fg: '#0284c7', page: 'trips' },
+            { id: 'bill-splitter', title: 'Bill Splitter', sub: 'Group splits & UPI share', icon: 'users', bg: '#dbeafe', fg: '#0f5ce8', action: 'bill-splitter' },
+            { id: 'vehicles', title: 'Vehicle Garage', sub: 'Fuel logs, service & RC', icon: 'bike', bg: '#dcfce7', fg: '#15803d', page: 'vehicles' },
+            { id: 'study', title: 'Study Hub', sub: '538+ tech & interview prep', icon: 'book', bg: '#ccfbf1', fg: '#0f766e', href: './study/index.html' },
+            { id: 'notes', title: 'Quick Notes', sub: 'Encrypted scratchpad', icon: 'note', bg: '#fef3c7', fg: '#b45309', action: 'notes' },
+            { id: 'media-compressor', title: 'Media Compressor', sub: 'Compress bills & photos', icon: 'minimize', bg: '#f3e8ff', fg: '#7e22ce', page: 'media-compressor' },
+            { id: 'widget', title: 'PWA Home Widget', sub: 'Minimal balance widget', icon: 'smartphone', bg: '#e0e7ff', fg: '#4338ca', action: 'widget' }
+          ]
+        },
+        {
+          id: 'vault',
+          title: 'Account, Vault & System',
+          chip: 'Vault',
+          items: [
+            { id: 'profile', title: 'My Profile', sub: 'Avatar, account & devices', icon: 'user', bg: '#e0e7ff', fg: '#4338ca', page: 'profile' },
+            { id: 'settings', title: 'App Settings', sub: 'Theme, alerts, E2EE & backup', icon: 'settings', bg: '#dbeafe', fg: '#0f5ce8', page: 'settings' },
+            { id: 'app-lock', title: 'App Security & Lock', sub: 'PIN lock & biometrics', icon: 'shield-check', bg: '#dcfce7', fg: '#15803d', action: 'app-lock' },
+            { id: 'vault', title: 'Credentials Vault', sub: 'Encrypted secrets manager', icon: 'lock', bg: '#fef3c7', fg: '#b45309', action: 'vault' },
+            { id: 'receipt-vault', title: 'Receipts & OCR Vault', sub: 'Scan bills & extract text', icon: 'scan', bg: '#ccfbf1', fg: '#0f766e', action: 'receipt-vault' },
+            { id: 'statement-parser', title: 'CSV Bank Import', sub: 'Normalize bank statements', icon: 'upload', bg: '#e0f2fe', fg: '#0284c7', action: 'statement-parser' },
+            { id: 'dashboard-customizer', title: 'Dashboard Layout', sub: 'Show/hide KPI widgets', icon: 'sliders', bg: '#f3e8ff', fg: '#7e22ce', action: 'dashboard-customizer' },
+            { id: 'command-palette', title: 'Command Bar (⌘K)', sub: 'Universal quick launcher', icon: 'command', bg: '#dbeafe', fg: '#0f5ce8', action: 'command-palette' }
+          ].concat(ctx.isAdmin ? [
+            { id: 'admin-center', title: 'Admin Center', sub: 'Users, approvals & logs', icon: 'award', bg: '#fee2e2', fg: '#e11d48', action: 'admin-center' }
+          ] : [])
         }
       ];
 
+      function _getPinnedSet() {
+        try {
+          var arr = window.LM_ModuleHubUI?.getPinned?.() || [];
+          return new Set(Array.isArray(arr) ? arr : []);
+        } catch (_) { return new Set(); }
+      }
+
       function renderCards(filterQ) {
         var q = String(filterQ || '').trim().toLowerCase();
-        return groups.map(function (grp) {
+        var pinnedSet = _getPinnedSet();
+        var displayGroups = groups;
+        if (!q && _moreActiveCat === 'pinned') {
+          var pinnedItems = [];
+          groups.forEach(function (g) {
+            g.items.forEach(function (it) { if (pinnedSet.has(it.id)) pinnedItems.push(it); });
+          });
+          displayGroups = [{ id: 'pinned', title: 'Pinned Favorites', items: pinnedItems }];
+        } else if (!q && _moreActiveCat !== 'all') {
+          displayGroups = groups.filter(function (g) { return g.id === _moreActiveCat; });
+        }
+
+        var html = '';
+        if (!q && _moreActiveCat === 'all' && pinnedSet.size > 0) {
+          var favs = [];
+          groups.forEach(function (g) {
+            g.items.forEach(function (it) { if (pinnedSet.has(it.id)) favs.push(it); });
+          });
+          if (favs.length) {
+            displayGroups = [{ id: 'pinned', title: 'Pinned Favorites', items: favs }].concat(groups);
+          }
+        }
+
+        html = displayGroups.map(function (grp) {
           var matched = grp.items.filter(function (it) {
             if (!q) return true;
-            return (it.title + ' ' + it.sub).toLowerCase().indexOf(q) !== -1;
+            return (it.title + ' ' + it.sub + ' ' + it.id).toLowerCase().indexOf(q) !== -1;
           });
           if (!matched.length) return '';
-          return '<div class="lm-settings-section-label">' + _esc(grp.title) + '</div>' +
+          return '<div class="lm-settings-section-label">' + _esc(grp.title) + ' <span style="opacity:0.65;font-weight:700;">(' + matched.length + ')</span></div>' +
             '<div class="lm-more-grid">' +
               matched.map(function (it) {
-                return '<button type="button" class="lm-more-card-item lm-pressable" data-more-page="' + _esc(it.page || '') + '" data-more-href="' + _esc(it.href || '') + '" data-more-act="' + _esc(it.action || '') + '">' +
+                var isPin = pinnedSet.has(it.id);
+                return '<div class="lm-more-card-item lm-pressable" role="button" tabindex="0" data-more-id="' + _esc(it.id) + '" data-more-page="' + _esc(it.page || '') + '" data-more-href="' + _esc(it.href || '') + '" data-more-act="' + _esc(it.action || '') + '">' +
                   '<span class="lm-more-item-ico" style="background:' + it.bg + ';color:' + it.fg + ';" data-lm-icon="' + _esc(it.icon) + '" data-size="18"></span>' +
                   '<span style="min-width:0;flex:1;">' +
                     '<div class="lm-more-item-title">' + _esc(it.title) + '</div>' +
                     '<div class="lm-more-item-sub">' + _esc(it.sub) + '</div>' +
                   '</span>' +
-                '</button>';
+                  '<button type="button" class="lm-more-pin-btn' + (isPin ? ' is-pinned' : '') + '" data-pin-id="' + _esc(it.id) + '" aria-label="' + (isPin ? 'Unpin ' : 'Pin ') + _esc(it.title) + '" title="' + (isPin ? 'Unpin favorite' : 'Pin to favorites') + '">' + (isPin ? '★' : '☆') + '</button>' +
+                '</div>';
               }).join('') +
             '</div>';
-        }).join('') || '<div class="lm-settings-form-card" style="text-align:center;color:var(--text-3);">No matching modules found.</div>';
+        }).join('');
+
+        return html || '<div class="lm-settings-form-card" style="text-align:center;color:var(--text-3);">' + (_moreActiveCat === 'pinned' ? 'Tap ☆ on any module to pin it here.' : 'No matching modules found.') + '</div>';
       }
+
+      var pinnedCount = _getPinnedSet().size;
+      var filterChipsHtml =
+        '<button type="button" class="lm-more-cat-chip' + (_moreActiveCat === 'all' ? ' active' : '') + '" data-cat="all">All</button>' +
+        (pinnedCount > 0 ? '<button type="button" class="lm-more-cat-chip' + (_moreActiveCat === 'pinned' ? ' active' : '') + '" data-cat="pinned">★ Pinned (' + pinnedCount + ')</button>' : '') +
+        groups.map(function (g) {
+          return '<button type="button" class="lm-more-cat-chip' + (_moreActiveCat === g.id ? ' active' : '') + '" data-cat="' + _esc(g.id) + '">' + _esc(g.chip) + '</button>';
+        }).join('');
 
       container.innerHTML =
         '<div class="lm-more-wrap">' +
@@ -1018,48 +1123,71 @@
             '</button>' +
           '</div>' +
 
-          '<div class="lm-more-quick-strip">' +
-            '<button type="button" class="lm-more-quick-btn lm-pressable" id="lmMoreThemeBtn">' +
-              '<span class="lm-more-item-ico" style="width:32px;height:32px;background:#fef3c7;color:#d97706;" data-lm-icon="sun-moon" data-size="16"></span>' +
-              '<span>' + (ctx.isDark ? 'Light' : 'Dark') + '</span>' +
-            '</button>' +
-            '<button type="button" class="lm-more-quick-btn lm-pressable" id="lmMorePrivacyBtn">' +
-              '<span class="lm-more-item-ico" style="width:32px;height:32px;background:#e0e7ff;color:#4338ca;" data-lm-icon="' + (ctx.isPrivacy ? 'lock' : 'eye') + '" data-size="16"></span>' +
-              '<span>' + (ctx.isPrivacy ? 'Hidden' : 'Visible') + '</span>' +
-            '</button>' +
-            '<button type="button" class="lm-more-quick-btn lm-pressable" onclick="document.getElementById(\'notifBell\')?.click()">' +
-              '<span class="lm-more-item-ico" style="width:32px;height:32px;background:#fee2e2;color:#e11d48;" data-lm-icon="bell" data-size="16"></span>' +
-              '<span>Alerts</span>' +
-            '</button>' +
-            '<button type="button" class="lm-more-quick-btn lm-pressable" onclick="window.LM_CommandPalette ? window.LM_CommandPalette.open() : window.openSearch?.()">' +
-              '<span class="lm-more-item-ico" style="width:32px;height:32px;background:#dbeafe;color:#0f5ce8;" data-lm-icon="search" data-size="16"></span>' +
-              '<span>Search</span>' +
-            '</button>' +
-          '</div>' +
-
           '<div class="lm-more-search-box">' +
             '<span class="lm-more-search-ico" data-lm-icon="search" data-size="16"></span>' +
-            '<input id="lmMoreFilterInput" type="search" class="lm-more-search-input" placeholder="Find module, report, tax, vault or settings..." autocomplete="off"/>' +
+            '<input id="lmMoreFilterInput" type="search" class="lm-more-search-input" value="' + _esc(activeQuery) + '" placeholder="Find module, report, tax, vault or settings..." autocomplete="off"/>' +
           '</div>' +
 
-          '<div id="lmMoreGroupsHost">' + renderCards('') + '</div>' +
+          '<div class="lm-more-cat-rail" id="lmMoreCatRail" role="tablist" aria-label="Module Categories">' +
+            filterChipsHtml +
+          '</div>' +
+
+          '<div id="lmMoreGroupsHost">' + renderCards(activeQuery) + '</div>' +
         '</div>';
 
       function bindCards() {
         var host = container.querySelector('#lmMoreGroupsHost');
         if (!host) return;
-        host.querySelectorAll('.lm-more-card-item').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            var p = btn.getAttribute('data-more-page');
-            var h = btn.getAttribute('data-more-href');
-            var a = btn.getAttribute('data-more-act');
+        host.querySelectorAll('.lm-more-pin-btn').forEach(function (pinBtn) {
+          pinBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var pid = pinBtn.getAttribute('data-pin-id');
+            if (pid && window.LM_ModuleHubUI?.togglePin) {
+              window.LM_ModuleHubUI.togglePin(pid);
+              window.LM_renderMorePage(true);
+            }
+          });
+        });
+        host.querySelectorAll('.lm-more-card-item').forEach(function (card) {
+          var activate = function () {
+            var p = card.getAttribute('data-more-page');
+            var h = card.getAttribute('data-more-href');
+            var a = card.getAttribute('data-more-act');
             if (p && typeof window.showPage === 'function') window.showPage(p);
             else if (h) window.location.href = h;
             else if (a === 'reminder') window.showRemindersModal?.();
             else if (a === 'accounts') document.getElementById('openDropdownManagerBtn')?.click();
             else if (a === 'budgets') (typeof window.showBudgetsModal === 'function' ? window.showBudgetsModal() : window.openModal?.('budgetModal'));
             else if (a === 'vault') (typeof window.showCredentialsVault === 'function' ? window.showCredentialsVault() : window.LM_ProfileModal?.openCredentials?.());
-            else if (a === 'alerts') document.getElementById('notifBell')?.click();
+            else if (a === 'warranty') window.LM_ProtectionVault?.openModal?.('warranty');
+            else if (a === 'insurance') window.LM_ProtectionVault?.openModal?.('insurance');
+            else if (a === 'runway') window.LM_LifeSimulator?.openModal?.('runway');
+            else if (a === 'debt-optimizer') window.LM_DebtOptimizer?.showModal?.();
+            else if (a === 'emi-calc') window.openEMIModal?.();
+            else if (a === 'khata') { window.showPage?.('business'); setTimeout(function () { window.LM_BusinessUI?.setTab?.('ledger'); }, 80); }
+            else if (a === 'invoicing') { window.showPage?.('business'); setTimeout(function () { window.LM_BusinessUI?.setTab?.('invoices'); }, 80); }
+            else if (a === 'category-rules') window.LM_CategoryRules?.showRulesModal?.();
+            else if (a === 'financial-reports') window.LM_FinancialReporting?.showReportingModal?.();
+            else if (a === 'sankey') (window.LM_Sankey?.showModal ? window.LM_Sankey.showModal() : window.openSankeyModal?.());
+            else if (a === 'what-if') window.openWhatIfModal?.();
+            else if (a === 'fire-sim') window.LM_MonteCarloFIRE?.open?.();
+            else if (a === 'bill-splitter') (window.LM_BillSplitter?.openBillSplitterModal ? window.LM_BillSplitter.openBillSplitterModal() : window.LM_BillSplitter?.open?.());
+            else if (a === 'notes') window.showNotesModal?.();
+            else if (a === 'widget') window.openWidgetPage?.();
+            else if (a === 'app-lock') window.openAppLockSettingsModal?.();
+            else if (a === 'receipt-vault') window.LM_ReceiptVault?.open?.();
+            else if (a === 'statement-parser') window.LM_StatementParser?.openFilePicker?.();
+            else if (a === 'dashboard-customizer') window.openDashboardCustomizer?.();
+            else if (a === 'command-palette') window.LM_CommandPalette?.open?.();
+            else if (a === 'admin-center') window.LM_Admin?.show?.('approvals');
+          };
+          card.addEventListener('click', function (e) {
+            if (e.target && e.target.closest && e.target.closest('.lm-more-pin-btn')) return;
+            activate();
+          });
+          card.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
           });
         });
         if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
@@ -1068,19 +1196,26 @@
       }
       bindCards();
 
+      container.querySelector('#lmMoreCatRail')?.querySelectorAll('.lm-more-cat-chip').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          _moreActiveCat = chip.getAttribute('data-cat') || 'all';
+          container.querySelectorAll('#lmMoreCatRail .lm-more-cat-chip').forEach(function (c) {
+            c.classList.toggle('active', c === chip);
+          });
+          var host = container.querySelector('#lmMoreGroupsHost');
+          var inp = container.querySelector('#lmMoreFilterInput');
+          if (host) {
+            host.innerHTML = renderCards(inp ? inp.value : '');
+            bindCards();
+          }
+        });
+      });
+
       container.querySelector('#lmMoreFilterInput')?.addEventListener('input', function (e) {
         var host = container.querySelector('#lmMoreGroupsHost');
         if (!host) return;
         host.innerHTML = renderCards(e.target.value);
         bindCards();
-      });
-      container.querySelector('#lmMoreThemeBtn')?.addEventListener('click', function () {
-        window.toggleTheme?.();
-        setTimeout(function () { window.LM_renderMorePage(); }, 35);
-      });
-      container.querySelector('#lmMorePrivacyBtn')?.addEventListener('click', function () {
-        window.LM_togglePrivacyMode?.();
-        setTimeout(function () { window.LM_renderMorePage(); }, 35);
       });
       if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
         try { window.LM_Icons.hydrate(container); } catch (_) {}
@@ -1097,7 +1232,9 @@
       var container = document.getElementById('profilePageContent');
       if (!container) return;
       var view = subView || 'view';
+      var _prevProfView = window._lmProfileView;
       window._lmProfileView = view;
+      if (_prevProfView !== view) window.LM_resetScrollToTop?.();
 
       var subTitles = {
         'view': 'My Profile',
@@ -1398,7 +1535,9 @@
         return;
       }
 
+      var _prevSettingsView = window._lmSettingsView;
       window._lmSettingsView = view;
+      if (_prevSettingsView !== view) window.LM_resetScrollToTop?.();
 
       var subTitles = {
         'main': 'Settings',
@@ -1429,7 +1568,6 @@
       var email = ctx.email;
       var isAdmin = ctx.isAdmin;
       var isDark = ctx.isDark;
-      var isPrivacy = ctx.isPrivacy;
       var isOffline = ctx.isOffline;
       var isLockOn = ctx.isLockOn;
       var cs = ctx.cs;
@@ -1469,10 +1607,6 @@
                 '<div class="lm-settings-tile-top"><span class="lm-settings-row-ico" style="width:30px;height:30px;border-radius:10px;background:#dbeafe;color:#0f5ce8;" data-lm-icon="' + (isOffline ? 'package' : 'cloud') + '" data-size="15"></span><span class="lm-settings-tile-val">' + (isOffline ? 'Offline' : 'Cloud') + '</span></div>' +
                 '<div class="lm-settings-tile-lbl">Sync Mode · Tap switch</div>' +
               '</button>' +
-              '<button type="button" class="lm-settings-tile lm-pressable" id="lmSetTilePrivacy">' +
-                '<div class="lm-settings-tile-top"><span class="lm-settings-row-ico" style="width:30px;height:30px;border-radius:10px;background:#e0e7ff;color:#4338ca;" data-lm-icon="' + (isPrivacy ? 'lock' : 'eye') + '" data-size="15"></span><span class="lm-settings-tile-val">' + (isPrivacy ? 'Masked' : 'Visible') + '</span></div>' +
-                '<div class="lm-settings-tile-lbl">Balances · Tap mask</div>' +
-              '</button>' +
               '<button type="button" class="lm-settings-tile lm-pressable" onclick="window.LM_renderSettingsPage(\'security\')">' +
                 '<div class="lm-settings-tile-top"><span class="lm-settings-row-ico" style="width:30px;height:30px;border-radius:10px;background:' + (isLockOn ? '#dcfce7;color:#15803d;' : '#fef3c7;color:#b45309;') + '" data-lm-icon="' + (isLockOn ? 'shield-check' : 'lock') + '" data-size="15"></span><span class="lm-settings-tile-val">' + lockBadgeTxt + '</span></div>' +
                 '<div class="lm-settings-tile-lbl">Vault Lock · Configure</div>' +
@@ -1486,11 +1620,6 @@
                 '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Dark Mode</span><span class="lm-settings-row-sub">' + (isDark ? 'Dark palette active' : 'Crisp Royal Navy Light active') + '</span></span>' +
                 '<span class="lm-settings-row-val" id="lmSettingsAppearanceVal">' + (isDark ? 'Dark' : 'Light') + '</span>' +
                 '<div class="lm-m3-switch' + (isDark ? ' active' : '') + '" aria-hidden="true"></div>' +
-              '</div>' +
-              '<div class="lm-settings-row" role="button" tabindex="0" id="lmSetPrivacyRow">' +
-                '<span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="eye" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Stealth Privacy Mode</span><span class="lm-settings-row-sub">Mask currency balances on dashboard &amp; lists</span></span>' +
-                '<div class="lm-m3-switch' + (isPrivacy ? ' active' : '') + '" aria-hidden="true"></div>' +
               '</div>' +
               '<button type="button" class="lm-settings-row" onclick="window.LM_renderSettingsPage(\'notifications\')">' +
                 '<span class="lm-settings-row-ico" style="background:#fee2e2;color:#e11d48;" data-lm-icon="bell" data-size="18"></span>' +
@@ -1567,14 +1696,6 @@
           if (window.LM_CloudSync?.setSyncMode) window.LM_CloudSync.setSyncMode(next);
           else localStorage.setItem('lm_sync_mode', next);
           notify(next === 'cloud' ? 'Switched to Cloud Sync' : 'Switched to Offline Local Vault', 'success');
-          window.LM_renderSettingsPage('main');
-        });
-        container.querySelector('#lmSetTilePrivacy')?.addEventListener('click', function () {
-          window.LM_togglePrivacyMode?.();
-          window.LM_renderSettingsPage('main');
-        });
-        container.querySelector('#lmSetPrivacyRow')?.addEventListener('click', function () {
-          window.LM_togglePrivacyMode?.();
           window.LM_renderSettingsPage('main');
         });
       }

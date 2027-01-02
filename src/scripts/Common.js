@@ -652,7 +652,7 @@ function bindUI(){
     if (e.key === 'f' || (e.key === '/' && !window.openSearch)) { e.preventDefault(); document.getElementById('searchTx')?.focus(); }
     if (e.key === 'd') { e.preventDefault(); showPage('dashboard'); }
     if (e.key === 't') { e.preventDefault(); showPage('transactions'); }
-    if (e.key === 'm') { e.preventDefault(); showPage('modules'); }
+    if (e.key === 'm') { e.preventDefault(); showPage('more'); }
     if (e.key === '?') { e.preventDefault(); window.LM_showShortcutGuide(); }
   });
 
@@ -949,6 +949,7 @@ window.closeModal = closeModal;
  */
 window.LM_preserveScreenState = function(fn) {
   const scrollPos = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+  const _navEpoch = window._lmNavEpoch || 0;
   const userId = window.LM_Auth?.getCurrentUserId() || 'default';
   const activePage = localStorage.getItem(`lm_u_${userId}_lastPage`) || localStorage.getItem('ledgerMate_lastPage') || 'dashboard';
 
@@ -957,7 +958,8 @@ window.LM_preserveScreenState = function(fn) {
     result = fn(activePage, scrollPos);
   }
 
-  // Ensure active page stays visible
+  // Ensure active page stays visible (only if no navigation occurred inside fn)
+  if ((window._lmNavEpoch || 0) !== _navEpoch) return result;
   const activePageEl = document.getElementById('page-' + activePage);
   if (activePageEl && activePageEl.style.display === 'none') {
     document.querySelectorAll('[id^="page-"]').forEach(p => p.style.display = 'none');
@@ -967,6 +969,7 @@ window.LM_preserveScreenState = function(fn) {
   // Restore scroll position
   if (scrollPos > 0) {
     const restore = () => {
+      if ((window._lmNavEpoch || 0) !== _navEpoch) return;
       window.scrollTo({ top: scrollPos, behavior: 'instant' });
       document.documentElement.scrollTop = scrollPos;
       document.body.scrollTop = scrollPos;
@@ -1624,6 +1627,7 @@ function openAddLoanModal(prefill = {}) {
     autoBackup();
     showToast('Loan(s) added!', 'success');
     const scrollPos = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+    const _navEpoch = window._lmNavEpoch || 0;
     closeAddLoanModal();
     const loanContainer = document.querySelector('#loansOverview') || document.querySelector('#wealth-tab-content');
     if (loanContainer && typeof renderWealthLoans === 'function') {
@@ -1632,9 +1636,10 @@ function openAddLoanModal(prefill = {}) {
       showLoansModal();
     }
     if (scrollPos > 0) {
-      requestAnimationFrame(() => { window.scrollTo({ top: scrollPos, behavior: 'instant' }); });
-      setTimeout(() => { window.scrollTo({ top: scrollPos, behavior: 'instant' }); }, 50);
-      setTimeout(() => { window.scrollTo({ top: scrollPos, behavior: 'instant' }); }, 150);
+      const restore = () => { if ((window._lmNavEpoch || 0) === _navEpoch) window.scrollTo({ top: scrollPos, behavior: 'instant' }); };
+      requestAnimationFrame(restore);
+      setTimeout(restore, 50);
+      setTimeout(restore, 150);
     }
   };
 }
@@ -3883,6 +3888,7 @@ function openAddTransactionModal(prefill = {}) {
 
     try {
       const scrollPos = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+      const _navEpoch = window._lmNavEpoch || 0;
       const _lmUid = window.LM_Auth?.getCurrentUserId() || 'default';
       const _activePage = localStorage.getItem(`lm_u_${_lmUid}_lastPage`) || localStorage.getItem('ledgerMate_lastPage') || 'dashboard';
 
@@ -3923,9 +3929,10 @@ function openAddTransactionModal(prefill = {}) {
         activeEl.style.display = 'block';
       }
       if (scrollPos > 0) {
-        requestAnimationFrame(() => { window.scrollTo({ top: scrollPos, behavior: 'instant' }); });
-        setTimeout(() => { window.scrollTo({ top: scrollPos, behavior: 'instant' }); }, 50);
-        setTimeout(() => { window.scrollTo({ top: scrollPos, behavior: 'instant' }); }, 150);
+        const restore = () => { if ((window._lmNavEpoch || 0) === _navEpoch) window.scrollTo({ top: scrollPos, behavior: 'instant' }); };
+        requestAnimationFrame(restore);
+        setTimeout(restore, 50);
+        setTimeout(restore, 150);
       }
     } catch (err) {
       console.error('[AddTransaction] Error:', err);

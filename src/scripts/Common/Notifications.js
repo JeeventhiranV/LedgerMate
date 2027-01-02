@@ -639,7 +639,7 @@
 
     const summaryEl = document.getElementById('notifFilterSummary');
     if (summaryEl) {
-      summaryEl.innerHTML = `<span style="color:var(--rose);font-weight:700;">${overdueCount} overdue</span> · ${dueNowCount} urgent · ${exposureSum > 0 ? _esc(_fmtMoney(exposureSum)) + ' due' : allItems.length + ' total'}`;
+      summaryEl.innerHTML = `<span style="color:#fda4af;font-weight:700;">${overdueCount} overdue</span> · ${dueNowCount} urgent · ${exposureSum > 0 ? _esc(_fmtMoney(exposureSum)) + ' due' : allItems.length + ' total'}`;
     }
 
     // Batch quick actions bar
@@ -687,7 +687,7 @@
     });
 
     const renderItemCard = (it) => {
-      const accentColor = it.isOverdue ? 'var(--rose)' : it.isDueToday ? 'var(--gold)' : (PRIORITY_COLORS[it.priority] || 'var(--teal)');
+      const accentColor = it.isOverdue ? 'var(--rose)' : it.isDueToday ? 'var(--gold)' : (it.priority === 'medium' ? 'var(--gold)' : it.priority === 'low' ? 'var(--emerald)' : 'var(--lm-cobalt, #0f5ce8)');
       const dueBadge = !it.dueDate ? '' : it.isOverdue
         ? `<span class="nr-badge overdue">Overdue</span>`
         : it.isDueToday ? `<span class="nr-badge today">Today</span>` : '';
@@ -712,8 +712,8 @@
               </div>
               ${it.note ? `<div class="nr-note">${_esc(it.note)}</div>` : ''}
               <div class="nr-actions">
-                <button type="button" class="nr-btn nrOpenRouteBtn" data-route="${_esc(it.route)}" data-card-id="${_esc(it.cardId || '')}" style="background:rgba(45,212,191,0.14);color:var(--teal);border-color:rgba(45,212,191,0.35);">
-                  ${it.cardId ? '💳 Pay Card →' : '↗ Open Module'}
+                <button type="button" class="nr-btn nr-cta-primary nrOpenRouteBtn" data-route="${_esc(it.route)}" data-card-id="${_esc(it.cardId || '')}">
+                  ${it.cardId ? 'Pay Card →' : 'Open Module →'}
                 </button>
               </div>
             </div>
@@ -742,13 +742,13 @@
             ${it.note ? `<div class="nr-note">${_esc(it.note)}</div>` : ''}
             <div class="nr-actions">
               ${it.cardId && !it.completed ? `
-                <button type="button" class="nr-btn payCcBillBtn" data-card-id="${_esc(it.cardId)}" style="background:#0f766e;color:#fff;border-color:#0f766e;font-weight:600;">💳 Pay Bill</button>
+                <button type="button" class="nr-btn nr-cta-primary payCcBillBtn" data-card-id="${_esc(it.cardId)}">Pay Card Bill</button>
               ` : ''}
               ${(!it.cardId && it.amount > 0 && !it.completed) ? `
-                <button type="button" class="nr-btn payAndDoneBtn" data-id="${_esc(it.id)}" style="background:rgba(16,185,129,0.15);color:#10b981;border-color:rgba(16,185,129,0.35);font-weight:700;" title="Create expense transaction & complete reminder">💸 Pay &amp; Log</button>
+                <button type="button" class="nr-btn nr-cta-success payAndDoneBtn" data-id="${_esc(it.id)}" title="Create expense transaction & complete reminder">Pay &amp; Log</button>
               ` : ''}
               ${it.vehicleId && !it.completed ? `
-                <button type="button" class="nr-btn nrOpenRouteBtn" data-route="./?route=vehicles&id=${_esc(it.vehicleId)}#page-vehicles" style="background:#0284c7;color:#fff;border-color:#0284c7;">🏍️ Vehicle</button>
+                <button type="button" class="nr-btn nr-cta-primary nrOpenRouteBtn" data-route="./?route=vehicles&id=${_esc(it.vehicleId)}#page-vehicles">Open Vehicle</button>
               ` : ''}
               <button type="button" class="nr-btn markDone ${it.completed ? 'active' : ''}" data-id="${_esc(it.id)}">
                 ${it.completed ? '↩ Undo' : '✓ Done'}
@@ -885,6 +885,9 @@
       panel.style.display = 'block';
       renderNotifications();
       renderNativeHealthBanner();
+      if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
+        try { window.LM_Icons.hydrate(panel); } catch (_) {}
+      }
     } else {
       panel.style.display = 'none';
     }

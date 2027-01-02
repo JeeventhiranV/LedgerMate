@@ -624,9 +624,10 @@ require(path.resolve(ROOT, 'src/scripts/Modules/ReceiptVault.js'));
   });
 
   await suite.it('Items 1-4: Sidebar Discoverability, In-App Print Viewer, Statement-Due Auto-Reconcile & Android Speech Bridge', async () => {
-    // 1. Sidebar & Dashboard quick discoverability
+    // 1. Unified More Hub & Dashboard quick discoverability (after streamlining Sidebar to core routes)
     const idxHtml = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
-    assert(idxHtml.includes('data-module="protection-vault"') && idxHtml.includes('data-module="warranty-refunds"') && idxHtml.includes('data-module="life-simulator"'), 'Sidebar must expose ProtectionVault, Warranties & Refunds, and Runway Simulator');
+    const entJs = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/EnterpriseUI.js'), 'utf8');
+    assert(entJs.includes("id: 'protection-vault'") && entJs.includes("id: 'warranty-refunds'") && entJs.includes("id: 'life-simulator'"), 'More Hub must expose ProtectionVault, Warranties & Refunds, and Runway Simulator');
     assert(idxHtml.includes('Ask AI') && idxHtml.includes('ICE Vault'), 'Dashboard quick actions must include Ask AI and ICE Vault buttons');
 
     // 2. Zero document.write popup print dependencies; use shared in-app preview modal
