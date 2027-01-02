@@ -182,29 +182,33 @@
     var base = deriveBaselineFromState();
     var roi = computeCareerROI();
     var activeTab = defaultTab === 'roi' ? 'roi' : 'runway';
+    var pageHost = document.getElementById('lifeSimulatorPageContent');
+    var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
 
-    var overlay = document.createElement('div');
-    overlay.id = 'lm-life-sim-modal';
-    overlay.className = 'modal-overlay show';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.82);backdrop-filter:blur(8px);z-index:10045;display:flex;align-items:center;justify-content:center;padding:14px;';
+    var overlay = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      overlay.id = 'lm-life-sim-modal';
+      overlay.className = 'modal-overlay show';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.82);backdrop-filter:blur(8px);z-index:10045;display:flex;align-items:center;justify-content:center;padding:14px;';
+    }
 
-    overlay.innerHTML = `
-      <div class="modal" style="max-width:820px;width:100%;max-height:90vh;display:flex;flex-direction:column;background:var(--bg2,#0f172a);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:18px;overflow:hidden;">
-        <div style="padding:16px 20px;border-bottom:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;">
+    var innerHtml = `
+      <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal'}" style="${isPageMode ? '' : 'max-width:820px;width:100%;max-height:90vh;display:flex;flex-direction:column;background:var(--lm-m3-surface);border:1px solid var(--lm-m3-divider);border-radius:18px;overflow:hidden;'}">
+        <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'padding:16px 20px;border-bottom:1px solid var(--lm-m3-divider);display:flex;justify-content:space-between;align-items:center;'}">
           <div>
-            <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--text,#f8fafc);">🔮 Life-Event Runway Simulator &amp; Career ROI</h3>
-            <div style="font-size:11.5px;color:var(--text-3,#94a3b8);margin-top:2px;">Test big purchases, sabbaticals &amp; salary hikes over real balances · Study Hub Upskilling ROI</div>
+            <h3 class="lm-tool-title">🔮 Life-Event Runway Simulator &amp; Career ROI</h3>
+            <div class="lm-tool-sub">Test big purchases, sabbaticals &amp; salary hikes over real balances · Study Hub Upskilling ROI</div>
           </div>
-          <button type="button" id="lmSimClose" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;">&times;</button>
+          ${isPageMode ? '' : '<button type="button" id="lmSimClose" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;">&times;</button>'}
         </div>
-        <div style="display:flex;gap:8px;padding:10px 20px;border-bottom:1px solid var(--border,rgba(255,255,255,0.08));">
-          <button type="button" id="lmSimTabRunway" style="padding:6px 14px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">🔮 What-If Runway</button>
-          <button type="button" id="lmSimTabRoi" style="padding:6px 14px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">🎓 Career &amp; Study ROI</button>
+        <div class="lm-tool-tabs" style="${isPageMode ? '' : 'padding:10px 20px;border-bottom:1px solid var(--lm-m3-divider);'}">
+          <button type="button" id="lmSimTabRunway" class="lm-tool-tab">🔮 What-If Runway</button>
+          <button type="button" id="lmSimTabRoi" class="lm-tool-tab">🎓 Career &amp; Study ROI</button>
         </div>
-        <div id="lmSimRunwayPane" style="padding:16px 20px;overflow-y:auto;flex:1;display:${activeTab === 'runway' ? 'block' : 'none'};">
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px;">
+        <div id="lmSimRunwayPane" class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? '' : 'padding:16px 20px;overflow-y:auto;flex:1;'}display:${activeTab === 'runway' ? 'block' : 'none'};">
+          <div class="lm-tool-form-grid" style="margin-bottom:12px;">
             <div><label class="form-label">Starting Cash (₹)</label><input id="simCash" type="number" class="form-input" value="${base.startingCash}" /></div>
             <div><label class="form-label">Monthly Income (₹)</label><input id="simInc" type="number" class="form-input" value="${base.monthlyIncome}" /></div>
             <div><label class="form-label">Monthly Expense (₹)</label><input id="simExp" type="number" class="form-input" value="${base.monthlyExpense}" /></div>
@@ -214,46 +218,52 @@
             <div><label class="form-label">Sabbatical Mo #</label><input id="simSabMo" type="number" class="form-input" value="0" min="0" max="60" /></div>
             <div><label class="form-label">Sabbatical Dur (mo)</label><input id="simSabDur" type="number" class="form-input" value="0" min="0" max="24" /></div>
           </div>
-          <div id="simSummaryHost" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px;"></div>
-          <div id="simTableHost" style="max-height:240px;overflow-y:auto;border:1px solid rgba(255,255,255,0.08);border-radius:10px;"></div>
+          <div id="simSummaryHost" class="lm-tool-kpi-grid" style="margin-bottom:12px;"></div>
+          <div id="simTableHost" style="max-height:300px;overflow-y:auto;border:1px solid var(--lm-m3-divider);border-radius:12px;"></div>
         </div>
-        <div id="lmSimRoiPane" style="padding:16px 20px;overflow-y:auto;flex:1;display:${activeTab === 'roi' ? 'block' : 'none'};">
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px;">
-            <div style="padding:14px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-              <div style="font-size:11px;color:var(--text-3);">Upskilling Spend (${roi.expenseCount} txns)</div>
-              <div style="font-size:18px;font-weight:800;color:#fb7185;">${_fmtINR(roi.upskillingSpend)}</div>
+        <div id="lmSimRoiPane" class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? '' : 'padding:16px 20px;overflow-y:auto;flex:1;'}display:${activeTab === 'roi' ? 'block' : 'none'};">
+          <div class="lm-tool-kpi-grid" style="margin-bottom:14px;">
+            <div class="lm-tool-kpi">
+              <div class="lm-tool-kpi-lbl">Upskilling Spend (${roi.expenseCount} txns)</div>
+              <div class="lm-tool-kpi-val" style="color:#e11d48;">${_fmtINR(roi.upskillingSpend)}</div>
             </div>
-            <div style="padding:14px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-              <div style="font-size:11px;color:var(--text-3);">Study Hours Logged</div>
-              <div style="font-size:18px;font-weight:800;color:#14b8a6;">${roi.studyHours} hrs</div>
+            <div class="lm-tool-kpi">
+              <div class="lm-tool-kpi-lbl">Study Hours Logged</div>
+              <div class="lm-tool-kpi-val" style="color:#0d9488;">${roi.studyHours} hrs</div>
             </div>
-            <div style="padding:14px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-              <div style="font-size:11px;color:var(--text-3);">AI Mock Interviews Completed</div>
-              <div style="font-size:18px;font-weight:800;color:#a855f7;">${roi.interviewsPracticed}</div>
+            <div class="lm-tool-kpi">
+              <div class="lm-tool-kpi-lbl">AI Mock Interviews Completed</div>
+              <div class="lm-tool-kpi-val" style="color:#7e22ce;">${roi.interviewsPracticed}</div>
             </div>
           </div>
-          <div style="padding:12px 14px;border-radius:12px;background:rgba(20,184,166,0.08);border:1px solid rgba(20,184,166,0.28);font-size:12.5px;line-height:1.6;">
+          <div style="padding:12px 14px;border-radius:12px;background:rgba(20,184,166,0.08);border:1px solid rgba(20,184,166,0.28);font-size:12.5px;line-height:1.6;color:var(--text);">
             <strong>Payback Benchmark:</strong> Effective cost per focused study hour is <strong>${_fmtINR(roi.costPerStudyHour)}/hr</strong>. Tag transactions with keywords like <code>course</code>, <code>cert</code>, <code>bootcamp</code>, or <code>education</code> to track career investments alongside Study Hub sessions.
           </div>
         </div>
       </div>
     `;
 
-    document.body.appendChild(overlay);
-    document.getElementById('lmSimClose').onclick = function () { overlay.remove(); };
-    overlay.onclick = function (e) { if (e.target === overlay) overlay.remove(); };
+    if (isPageMode) {
+      window.LM_mountToolPage('life-simulator', overlay, innerHtml, {
+        title: 'Runway & Career ROI',
+        sub: '24-month cashflow simulator',
+        subpage: true
+      });
+    } else {
+      overlay.innerHTML = innerHtml;
+      document.body.appendChild(overlay);
+      overlay.onclick = function (e) { if (e.target === overlay) overlay.remove(); };
+    }
+    var closeBtn = document.getElementById('lmSimClose');
+    if (closeBtn) closeBtn.onclick = function () { overlay.remove(); };
 
     function syncTabs() {
       var bRun = document.getElementById('lmSimTabRunway');
       var bRoi = document.getElementById('lmSimTabRoi');
       document.getElementById('lmSimRunwayPane').style.display = activeTab === 'runway' ? 'block' : 'none';
       document.getElementById('lmSimRoiPane').style.display = activeTab === 'roi' ? 'block' : 'none';
-      [bRun, bRoi].forEach(function (btn, idx) {
-        var on = (idx === 0 && activeTab === 'runway') || (idx === 1 && activeTab === 'roi');
-        btn.style.border = on ? '1px solid rgba(20,184,166,0.45)' : '1px solid rgba(255,255,255,0.12)';
-        btn.style.background = on ? 'rgba(20,184,166,0.16)' : 'transparent';
-        btn.style.color = on ? '#14b8a6' : 'var(--text-2,#cbd5e1)';
-      });
+      if (bRun) bRun.classList.toggle('active', activeTab === 'runway');
+      if (bRoi) bRoi.classList.toggle('active', activeTab === 'roi');
     }
 
     function updateSim() {
@@ -272,28 +282,28 @@
       });
 
       document.getElementById('simSummaryHost').innerHTML = `
-        <div style="padding:10px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-          <div style="font-size:11px;color:var(--text-3);">24-Month Ending Cash</div>
-          <div style="font-size:16px;font-weight:800;color:${sim.endingCash >= 0 ? '#10b981' : '#f43f5e'};">${_fmtINR(sim.endingCash)}</div>
+        <div class="lm-tool-kpi">
+          <div class="lm-tool-kpi-lbl">24-Month Ending Cash</div>
+          <div class="lm-tool-kpi-val" style="color:${sim.endingCash >= 0 ? '#10b981' : '#e11d48'};">${_fmtINR(sim.endingCash)}</div>
         </div>
-        <div style="padding:10px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-          <div style="font-size:11px;color:var(--text-3);">Lowest Trough Cash</div>
-          <div style="font-size:16px;font-weight:800;color:${sim.lowestCash >= 0 ? '#38bdf8' : '#f43f5e'};">${_fmtINR(sim.lowestCash)}</div>
+        <div class="lm-tool-kpi">
+          <div class="lm-tool-kpi-lbl">Lowest Trough Cash</div>
+          <div class="lm-tool-kpi-val" style="color:${sim.lowestCash >= 0 ? 'var(--lm-cobalt,#0f5ce8)' : '#e11d48'};">${_fmtINR(sim.lowestCash)}</div>
         </div>
-        <div style="padding:10px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-          <div style="font-size:11px;color:var(--text-3);">Runway Status</div>
-          <div style="font-size:14px;font-weight:800;color:${sim.negativeMonths === 0 ? '#10b981' : '#fbbf24'};">${sim.negativeMonths === 0 ? '✅ Solvent all 24 mos' : ('⚠️ Deficit from Mo ' + sim.firstShortfallMonth)}</div>
+        <div class="lm-tool-kpi">
+          <div class="lm-tool-kpi-lbl">Runway Status</div>
+          <div class="lm-tool-kpi-val" style="font-size:14px;color:${sim.negativeMonths === 0 ? '#10b981' : '#d97706'};">${sim.negativeMonths === 0 ? '✅ Solvent all 24 mos' : ('⚠️ Deficit from Mo ' + sim.firstShortfallMonth)}</div>
         </div>
       `;
 
-      document.getElementById('simTableHost').innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:11.5px;">' +
-        '<thead><tr style="background:rgba(255,255,255,0.04);text-align:left;color:var(--text-3);"><th style="padding:6px 8px;">Mo</th><th style="padding:6px 8px;text-align:right;">Income</th><th style="padding:6px 8px;text-align:right;">Outflow</th><th style="padding:6px 8px;text-align:right;">Closing Cash</th></tr></thead><tbody>' +
+      document.getElementById('simTableHost').innerHTML = '<table>' +
+        '<thead><tr><th>Mo</th><th style="text-align:right;">Income</th><th style="text-align:right;">Outflow</th><th style="text-align:right;">Closing Cash</th></tr></thead><tbody>' +
         sim.timeline.map(function (r) {
-          return '<tr style="border-top:1px solid rgba(255,255,255,0.06);">' +
-            '<td style="padding:5px 8px;">M' + r.month + (r.lumpSum > 0 ? ' 💸' : '') + (r.isSabbatical ? ' 🌴' : '') + '</td>' +
-            '<td style="padding:5px 8px;text-align:right;">' + _fmtINR(r.income) + '</td>' +
-            '<td style="padding:5px 8px;text-align:right;">' + _fmtINR(r.outflow) + '</td>' +
-            '<td style="padding:5px 8px;text-align:right;font-weight:700;color:' + (r.closingCash >= 0 ? '#10b981' : '#fb7185') + ';">' + _fmtINR(r.closingCash) + '</td>' +
+          return '<tr>' +
+            '<td>M' + r.month + (r.lumpSum > 0 ? ' 💸' : '') + (r.isSabbatical ? ' 🌴' : '') + '</td>' +
+            '<td style="text-align:right;">' + _fmtINR(r.income) + '</td>' +
+            '<td style="text-align:right;">' + _fmtINR(r.outflow) + '</td>' +
+            '<td style="text-align:right;font-weight:700;color:' + (r.closingCash >= 0 ? '#10b981' : '#e11d48') + ';">' + _fmtINR(r.closingCash) + '</td>' +
             '</tr>';
         }).join('') +
         '</tbody></table>';

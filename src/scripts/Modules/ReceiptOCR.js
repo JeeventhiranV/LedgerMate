@@ -134,79 +134,85 @@
     const existing = document.getElementById('lm-receipt-ocr-modal');
     if (existing) existing.remove();
 
-    const modal = document.createElement('div');
-    modal.id = 'lm-receipt-ocr-modal';
-    modal.className = 'modal-overlay show';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);';
+    const pageHost = (!onFillCallback) ? document.getElementById('receiptOcrPageContent') : null;
+    const isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
+    const modal = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      modal.id = 'lm-receipt-ocr-modal';
+      modal.className = 'modal-overlay show';
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);';
+    }
 
-    modal.innerHTML = `
-      <div style="background:var(--card-bg, #111420);border:1px solid var(--border, #262f45);border-radius:20px;max-width:540px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,0.8);overflow:hidden;color:var(--text, #f1f4fd);font-family:Inter,-apple-system,sans-serif;">
-        <!-- Header -->
-        <div style="padding:16px 20px;border-bottom:1px solid var(--border, #262f45);display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.02);">
+    const innerHtml = `
+      <div class="${isPageMode ? 'lm-tool-page-wrap' : ''}" style="${isPageMode ? '' : 'background:var(--lm-m3-surface);border:1px solid var(--lm-m3-divider);border-radius:20px;max-width:540px;width:100%;overflow:hidden;color:var(--text);'}">
+        <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'padding:16px 20px;border-bottom:1px solid var(--lm-m3-divider);display:flex;justify-content:space-between;align-items:center;'}">
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="font-size:20px;">📸</span>
             <div>
-              <div style="font-size:15px;font-weight:700;">AI Smart Receipt & Bill Scanner</div>
-              <div style="font-size:11px;color:var(--text-3, #7b88aa);">Instant OCR & Auto-Categorization</div>
+              <h2 class="lm-tool-title" style="font-size:16px;margin:0;">AI Smart Receipt &amp; Bill Scanner</h2>
+              <p class="lm-tool-sub" style="margin:2px 0 0;">Instant on-device OCR &amp; Auto-Categorization</p>
             </div>
           </div>
-          <button id="ocrCloseBtn" style="background:none;border:none;color:var(--text-3,#8896b8);font-size:22px;cursor:pointer;">&times;</button>
+          ${isPageMode ? '<button type="button" class="lm-tool-btn-ghost" onclick="window.showPage?.(\'receipt-vault\')">🧾 Receipt Vault</button>' : '<button id="ocrCloseBtn" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;">&times;</button>'}
         </div>
 
-        <!-- Body -->
-        <div style="padding:20px;display:flex;flex-direction:column;gap:16px;">
-          <div id="ocrDropZone" style="border:2px dashed var(--border, #3a4563);border-radius:14px;padding:28px 16px;text-align:center;cursor:pointer;transition:all .2s ease;background:rgba(255,255,255,0.01);">
+        <div class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? 'display:flex;flex-direction:column;gap:14px;' : 'padding:20px;display:flex;flex-direction:column;gap:16px;'}">
+          <div id="ocrDropZone" style="border:2px dashed var(--lm-m3-divider);border-radius:14px;padding:28px 16px;text-align:center;cursor:pointer;background:var(--lm-m3-surface-high);">
             <div style="font-size:36px;margin-bottom:8px;">🧾</div>
-            <div style="font-size:13px;font-weight:600;">Upload Receipt, Bill or UPI Screenshot</div>
-            <div style="font-size:11px;color:var(--text-3, #7b88aa);margin-top:4px;">Supports JPG, PNG, WebP · Drag & Drop or Click</div>
+            <div style="font-size:13.5px;font-weight:700;color:var(--text);">Upload Receipt, Bill or UPI Screenshot</div>
+            <div style="font-size:11.5px;color:var(--text-3);margin-top:4px;">Supports JPG, PNG, WebP · Tap to choose image</div>
             <input type="file" id="ocrFileInput" accept="image/*" style="display:none;" />
           </div>
 
-          <!-- Preview & Editable Extracted Fields -->
-          <div id="ocrResultsWrap" style="display:none;background:rgba(16,185,129,0.05);border:1px solid rgba(16,185,129,0.3);border-radius:12px;padding:14px;">
-            <div style="font-size:12px;font-weight:700;color:#10b981;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <div id="ocrResultsWrap" style="display:none;background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.32);border-radius:12px;padding:14px;">
+            <div style="font-size:12px;font-weight:700;color:#059669;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
               <span>✅ Extracted Receipt Details (Editable)</span>
-              <span id="ocrEngineBadge" style="font-size:10px;color:var(--text-3,#94a3b8);font-weight:500;"></span>
+              <span id="ocrEngineBadge" style="font-size:10.5px;color:var(--text-3);font-weight:600;"></span>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;">
+            <div class="lm-tool-form-grid" style="font-size:12px;">
               <div>
-                <label style="color:var(--text-3, #8896b8);font-size:10px;display:block;margin-bottom:2px;">Merchant / Note</label>
-                <input id="ocrResMerchant" type="text" class="form-input" style="padding:6px 8px;font-size:12.5px;width:100%;" />
+                <label class="form-label" style="font-size:10.5px;">Merchant / Note</label>
+                <input id="ocrResMerchant" type="text" class="form-input" style="padding:7px 9px;font-size:12.5px;" />
               </div>
               <div>
-                <label style="color:var(--text-3, #8896b8);font-size:10px;display:block;margin-bottom:2px;">Total Amount (₹)</label>
-                <input id="ocrResAmount" type="number" step="0.01" min="0" class="form-input" style="padding:6px 8px;font-size:12.5px;width:100%;font-weight:700;color:#10b981;" />
+                <label class="form-label" style="font-size:10.5px;">Total Amount (₹)</label>
+                <input id="ocrResAmount" type="number" step="0.01" min="0" class="form-input" style="padding:7px 9px;font-size:12.5px;font-weight:700;color:#059669;" />
               </div>
               <div>
-                <label style="color:var(--text-3, #8896b8);font-size:10px;display:block;margin-bottom:2px;">Category</label>
-                <input id="ocrResCategory" type="text" class="form-input" style="padding:6px 8px;font-size:12.5px;width:100%;" />
+                <label class="form-label" style="font-size:10.5px;">Category</label>
+                <input id="ocrResCategory" type="text" class="form-input" style="padding:7px 9px;font-size:12.5px;" />
               </div>
               <div>
-                <label style="color:var(--text-3, #8896b8);font-size:10px;display:block;margin-bottom:2px;">Date</label>
-                <input id="ocrResDate" type="date" class="form-input" style="padding:6px 8px;font-size:12.5px;width:100%;" />
+                <label class="form-label" style="font-size:10.5px;">Date</label>
+                <input id="ocrResDate" type="date" class="form-input" style="padding:7px 9px;font-size:12.5px;" />
               </div>
             </div>
           </div>
 
-          <!-- Manual text paste fallback -->
-          <div>
-            <details style="font-size:11px;color:var(--text-3,#8896b8);">
-              <summary style="cursor:pointer;margin-bottom:6px;">Or paste SMS / receipt text manually</summary>
-              <textarea id="ocrTextManual" placeholder="Paste SMS e.g. 'Rs. 450.00 spent on Swiggy on 02-Oct-2026 via UPI'" style="width:100%;height:60px;background:var(--bg,#0a0f1a);border:1px solid var(--border,#262f45);border-radius:8px;padding:8px;color:#fff;font-size:11px;resize:vertical;"></textarea>
-              <button id="ocrParseTextBtn" style="margin-top:6px;padding:5px 12px;background:var(--surface,#1a2234);border:1px solid var(--border,#262f45);border-radius:6px;color:#fff;font-size:11px;cursor:pointer;">Parse Text</button>
-            </details>
-          </div>
-        </div>
+          <details class="lm-tool-card-muted" style="font-size:12px;">
+            <summary style="cursor:pointer;font-weight:700;color:var(--text-2);">Or paste SMS / receipt text manually</summary>
+            <textarea id="ocrTextManual" placeholder="Paste SMS e.g. 'Rs. 450.00 spent on Swiggy via UPI'" class="form-input" style="width:100%;height:70px;margin-top:8px;padding:8px;font-size:12px;resize:vertical;"></textarea>
+            <button id="ocrParseTextBtn" type="button" class="lm-tool-btn-ghost" style="margin-top:8px;">Parse Text</button>
+          </details>
 
-        <!-- Footer -->
-        <div style="padding:14px 20px;border-top:1px solid var(--border,#262f45);display:flex;justify-content:flex-end;gap:10px;background:rgba(255,255,255,0.02);">
-          <button id="ocrCancelBtn" style="padding:8px 16px;background:transparent;border:1px solid var(--border,#262f45);border-radius:8px;color:var(--text,#e8eaf6);font-size:12px;cursor:pointer;">Cancel</button>
-          <button id="ocrApplyBtn" disabled style="padding:8px 18px;background:linear-gradient(135deg,#10b981,#059669);border:none;border-radius:8px;color:#fff;font-weight:700;font-size:12px;cursor:pointer;opacity:0.5;">Auto-Fill Transaction</button>
+          <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:4px;">
+            ${isPageMode ? '' : '<button id="ocrCancelBtn" class="lm-tool-btn-ghost">Cancel</button>'}
+            <button id="ocrApplyBtn" disabled class="lm-tool-btn-primary" style="opacity:0.5;">Auto-Fill Transaction</button>
+          </div>
         </div>
       </div>
     `;
 
-    document.body.appendChild(modal);
+    if (isPageMode) {
+      window.LM_mountToolPage('receipt-ocr', modal, innerHtml, {
+        title: 'Receipt OCR Scanner',
+        sub: 'Scan bills & UPI slips',
+        subpage: true
+      });
+    } else {
+      modal.innerHTML = innerHtml;
+      document.body.appendChild(modal);
+    }
 
     const closeBtn = document.getElementById('ocrCloseBtn');
     const cancelBtn = document.getElementById('ocrCancelBtn');
@@ -220,9 +226,9 @@
     let currentParsedData = null;
     let selectedFile = null;
 
-    const closeModal = () => modal.remove();
-    closeBtn.onclick = closeModal;
-    cancelBtn.onclick = closeModal;
+    const closeModal = () => { if (!isPageMode) modal.remove(); };
+    if (closeBtn) closeBtn.onclick = closeModal;
+    if (cancelBtn) cancelBtn.onclick = closeModal;
 
     dropZone.onclick = () => fileInput.click();
 

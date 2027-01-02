@@ -377,53 +377,40 @@ const rows = creds.map(c => {
 </div>`;
 }).join('');
 
-  showSimpleModal(
-    '🔐 Credentials Vault',
-    `
-    <div class="p-3 space-y-3 max-h-[80vh] overflow-y-auto">
-      <input id="credSearch"
-        placeholder="🔍 Search website"
-        class="w-full p-3 rounded-lg bg-transparent border border-white/10" />
-
-      ${rows || `<p class="text-center text-gray-500">No credentials saved</p>`}
-
-      <button onclick="openCredentialForm()"
-        class="w-full py-3 rounded-xl bg-indigo-600 text-white font-semibold">
-        ➕ Add Credentials
-      </button>
-
-     <div class="space-y-2 text-center">
-
-  <a onclick="showCredentialAudit()"
-    class="block text-xs text-indigo-400 underline cursor-pointer">
-    📜 View Audit Logs / Restore
-  </a>
-
-  <div class="flex justify-center gap-4 text-xs">
-    <button onclick="exportVault()"
-      class="text-emerald-400 hover:underline">
-      📤 Export (Encrypted)
-    </button>
-
-    <label class="text-indigo-400 hover:underline cursor-pointer">
-      📥 Import
-      <input type="file"
-        accept=".json"
-        hidden
-        onchange="importVaultMerge(this.files[0])" />
-    </label>
-  </div>
-
-</div>
-
-      <button onclick="changeMasterPassword()"
-  class="w-full mt-2 py-2 text-xs rounded-xl
-         bg-indigo-500/10 text-indigo-400">
-  🔑 Change Master Password
-</button> 
+  const bodyHtml = `
+    <div class="lm-tool-page-wrap">
+      <div class="lm-tool-top-head">
+        <div>
+          <h2 class="lm-tool-title">🔐 Credentials Vault</h2>
+          <p class="lm-tool-sub">Zero-knowledge encrypted logins, cards &amp; private secrets</p>
+        </div>
+        <button type="button" onclick="openCredentialForm()" class="lm-tool-btn-primary">➕ Add Credentials</button>
+      </div>
+      <div class="lm-tool-card" style="display:flex;flex-direction:column;gap:12px;">
+        <input id="credSearch" placeholder="🔍 Search website, bank or note" class="form-input" style="padding:10px 12px;" />
+        ${rows || `<p style="text-align:center;color:var(--text-3);padding:16px 0;">No credentials saved yet.</p>`}
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-top:8px;border-top:1px solid var(--lm-m3-divider);">
+          <button type="button" onclick="showCredentialAudit()" class="lm-tool-btn-ghost">📜 Audit Logs / Restore</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" onclick="exportVault()" class="lm-tool-btn-ghost">📤 Export</button>
+            <label class="lm-tool-btn-ghost" style="cursor:pointer;">📥 Import<input type="file" accept=".json" hidden onchange="importVaultMerge(this.files[0])" /></label>
+            <button type="button" onclick="changeMasterPassword()" class="lm-tool-btn-ghost">🔑 Master Password</button>
+          </div>
+        </div>
+      </div>
     </div>
-    `
-  );
+  `;
+
+  const host = document.getElementById('credentialsPageContent');
+  if (host && typeof window.LM_mountToolPage === 'function') {
+    window.LM_mountToolPage('credentials', host, bodyHtml, {
+      title: 'Credentials Vault',
+      sub: `${creds.length} encrypted items`,
+      subpage: true
+    });
+  } else {
+    showSimpleModal('🔐 Credentials Vault', `<div class="p-3 space-y-3 max-h-[80vh] overflow-y-auto">${bodyHtml}</div>`);
+  }
 
   document.getElementById('credSearch')?.addEventListener('input', e => {
     const q = e.target.value.toLowerCase();
@@ -435,24 +422,44 @@ const rows = creds.map(c => {
 /* ===================== MASTER PASSWORD PROMPT ===================== */
 async function askMasterPassword(title = '🔐 Master Password') {
 
-  // ✅ Already unlocked → reuse
+  // If already unlocked → reuse
   if (VaultSession.unlocked && VaultSession.masterPwd) {
     return VaultSession.masterPwd;
   }
 
+  const host = document.getElementById('credentialsPageContent');
+  if (host && typeof window.LM_mountToolPage === 'function' && window._currentActivePage === 'credentials') {
+    host.innerHTML = `
+      <div class="lm-tool-page-wrap">
+        <div class="lm-tool-top-head">
+          <div>
+            <h2 class="lm-tool-title">🔐 Unlock Credentials Vault</h2>
+            <p class="lm-tool-sub">Enter your master password to decrypt saved vault entries on this device</p>
+          </div>
+        </div>
+        <div class="lm-tool-card" style="display:flex;flex-direction:column;gap:12px;">
+          <input id="mpwd" type="password" class="form-input" placeholder="Enter master password" />
+          <div id="mpwdMeter" style="font-size:12px;color:var(--text-3);"></div>
+          <button id="unlockBtn" type="button" class="lm-tool-btn-primary">🔓 Unlock Vault</button>
+        </div>
+      </div>`;
+  }
+
   return new Promise(resolve => {
-    showSimpleModal(title, `
-      <div class="p-4 space-y-3">
-        <input id="mpwd" type="password"
-          class="w-full p-3 rounded border border-white/10 bg-transparent"
-          placeholder="Enter master password" />
-        <div id="mpwdMeter" class="text-xs"></div>
-        <button id="unlockBtn"
-          class="w-full py-2 bg-indigo-600 text-white rounded">
-          Unlock
-        </button>
-      </div>
-    `);
+    if (!(host && window._currentActivePage === 'credentials')) {
+      showSimpleModal(title, `
+        <div class="p-4 space-y-3">
+          <input id="mpwd" type="password"
+            class="w-full p-3 rounded border border-white/10 bg-transparent"
+            placeholder="Enter master password" />
+          <div id="mpwdMeter" class="text-xs"></div>
+          <button id="unlockBtn"
+            class="w-full py-2 bg-indigo-600 text-white rounded">
+            Unlock
+          </button>
+        </div>
+      `);
+    }
 
     const inp = document.getElementById('mpwd');
     const meter = document.getElementById('mpwdMeter');

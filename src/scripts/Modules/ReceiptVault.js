@@ -267,20 +267,28 @@
     if (existing) existing.remove();
     var receipts = await getReceipts();
 
-    var modal = document.createElement('div');
-    modal.id = 'lm-receipt-vault-modal';
-    modal.className = 'modal-overlay show';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.78);backdrop-filter:blur(6px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;';
-    modal.innerHTML = `
-      <div style="background:var(--surface-card,#0c1026);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:16px;max-width:740px;width:100%;max-height:86vh;display:flex;flex-direction:column;overflow:hidden;">
-        <div style="padding:14px 20px;border-bottom:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;">
-          <h3 style="margin:0;font-size:16px;font-weight:700;color:var(--text,#f1f5f9);">🧾 Private Receipt Vault (${receipts.length})</h3>
+    var pageHost = document.getElementById('receiptVaultPageContent');
+    var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
+    var modal = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      modal.id = 'lm-receipt-vault-modal';
+      modal.className = 'modal-overlay show';
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.78);backdrop-filter:blur(6px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;';
+    }
+
+    var innerHtml = `
+      <div class="${isPageMode ? 'lm-tool-page-wrap' : ''}" style="${isPageMode ? '' : 'background:var(--lm-m3-surface);border:1px solid var(--lm-m3-divider);border-radius:16px;max-width:740px;width:100%;max-height:86vh;display:flex;flex-direction:column;overflow:hidden;'}">
+        <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'padding:14px 20px;border-bottom:1px solid var(--lm-m3-divider);display:flex;justify-content:space-between;align-items:center;'}">
+          <div>
+            <h3 class="lm-tool-title">🧾 Private Receipt Vault (${receipts.length})</h3>
+            <p class="lm-tool-sub">Compressed WebP bills &amp; private attachment storage</p>
+          </div>
           <div style="display:flex;gap:8px;align-items:center;">
-            ${window.LM_ReceiptOCR ? `<button id="lm-rv-scan-btn" style="padding:6px 12px;border:none;border-radius:8px;background:linear-gradient(135deg,#00f0ff,#3b82f6);color:#070914;font-weight:700;font-size:11px;cursor:pointer;">+ Scan Receipt</button>` : ''}
-            <button id="lm-rv-close" style="background:none;border:none;color:var(--text-3,#64748b);font-size:22px;cursor:pointer;">×</button>
+            ${window.LM_ReceiptOCR ? `<button id="lm-rv-scan-btn" class="lm-tool-btn-primary">+ Scan Receipt</button>` : ''}
+            ${isPageMode ? '' : '<button id="lm-rv-close" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;">×</button>'}
           </div>
         </div>
-        <div style="flex:1;overflow-y:auto;padding:16px 20px;">
+        <div class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? '' : 'flex:1;overflow-y:auto;padding:16px 20px;'}">
           ${receipts.length ? `
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:12px;">
               ${receipts.map(r => {
@@ -289,26 +297,37 @@
                 var rDate = _escVault(r.receiptDate || r.receipt_date || '');
                 var rAmt = Number(r.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
                 return `
-                  <div style="background:var(--bg3,#111736);border:1px solid rgba(255,255,255,0.08);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;">
-                    ${imgSrc ? `<img src="${_escVault(imgSrc)}" alt="${mName}" style="width:100%;height:120px;object-fit:cover;background:#070914;cursor:pointer;" onclick="window.open('${_escVault(imgSrc)}','_blank','noopener')" />` : `<div style="height:120px;display:flex;align-items:center;justify-content:center;font-size:28px;background:#070914;">🧾</div>`}
-                    <div style="padding:10px;font-size:11.5px;display:flex;justify-content:space-between;align-items:flex-end;gap:6px;">
+                  <div class="lm-tool-card-muted" style="padding:0;overflow:hidden;display:flex;flex-direction:column;">
+                    ${imgSrc ? `<img src="${_escVault(imgSrc)}" alt="${mName}" style="width:100%;height:120px;object-fit:cover;cursor:pointer;" onclick="window.open('${_escVault(imgSrc)}','_blank','noopener')" />` : `<div style="height:120px;display:flex;align-items:center;justify-content:center;font-size:28px;">🧾</div>`}
+                    <div style="padding:10px;font-size:12px;display:flex;justify-content:space-between;align-items:flex-end;gap:6px;">
                       <div style="min-width:0;">
-                        <div style="font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${mName}</div>
-                        <div style="color:#10b981;font-weight:700;margin-top:2px;">₹${rAmt}</div>
-                        <div style="color:#94a3b8;font-size:10px;margin-top:2px;">${rDate}</div>
+                        <div style="font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${mName}</div>
+                        <div style="color:#059669;font-weight:700;margin-top:2px;">₹${rAmt}</div>
+                        <div style="color:var(--text-3);font-size:10.5px;margin-top:2px;">${rDate}</div>
                       </div>
-                      <button type="button" class="lm-rv-del-btn" data-id="${_escVault(String(r.id))}" title="Delete receipt" style="background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:#fb7185;border-radius:6px;padding:3px 7px;cursor:pointer;font-size:11px;">🗑️</button>
+                      <button type="button" class="lm-rv-del-btn" data-id="${_escVault(String(r.id))}" title="Delete receipt" style="background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:#e11d48;border-radius:6px;padding:3px 7px;cursor:pointer;font-size:11px;">🗑️</button>
                     </div>
                   </div>
                 `;
               }).join('')}
             </div>
-          ` : `<div style="text-align:center;padding:36px;color:var(--text-3,#94a3b8);font-size:13px;">No stored receipts yet. Scan or attach a receipt to store encrypted/private WebP copies securely.</div>`}
+          ` : `<div style="text-align:center;padding:32px;color:var(--text-3);font-size:13px;">No stored receipts yet. Scan or attach a receipt to store private WebP copies securely.</div>`}
         </div>
       </div>
     `;
-    document.body.appendChild(modal);
-    document.getElementById('lm-rv-close').onclick = () => modal.remove();
+
+    if (isPageMode) {
+      window.LM_mountToolPage('receipt-vault', modal, innerHtml, {
+        title: 'Receipt Vault',
+        sub: receipts.length + ' stored receipts',
+        subpage: true
+      });
+    } else {
+      modal.innerHTML = innerHtml;
+      document.body.appendChild(modal);
+    }
+    var closeBtn = document.getElementById('lm-rv-close');
+    if (closeBtn) closeBtn.onclick = () => modal.remove();
     modal.querySelectorAll('.lm-rv-del-btn').forEach(btn => {
       btn.onclick = async () => {
         var ok = window.LM_Dialog?.confirm ? await window.LM_Dialog.confirm('Delete this receipt attachment?', { danger: true }) : true;
@@ -319,7 +338,11 @@
     });
     var scanBtn = document.getElementById('lm-rv-scan-btn');
     if (scanBtn) {
-      scanBtn.onclick = () => { modal.remove(); window.LM_ReceiptOCR.openReceiptScannerModal(); };
+      scanBtn.onclick = () => {
+        if (!isPageMode) modal.remove();
+        if (window.showPage && document.getElementById('page-receipt-ocr')) window.showPage('receipt-ocr');
+        else window.LM_ReceiptOCR.openReceiptScannerModal();
+      };
     }
   }
 
@@ -331,7 +354,8 @@
     getReceiptsForTransaction,
     getReceipts,
     deleteReceipt,
-    open: openReceiptVaultModal
+    open: openReceiptVaultModal,
+    openReceiptVaultModal: openReceiptVaultModal
   };
 
   console.log('[LM] ReceiptVault initialized (WebP compression & Private Signed Storage ready).');

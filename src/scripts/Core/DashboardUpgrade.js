@@ -57,6 +57,7 @@
     },
 
     refresh: function () {
+      this.renderDailyQuote();
       this.renderSafeSpendPill();
       this.renderAttentionRail();
       this.renderCardPulse();
@@ -66,6 +67,34 @@
       this.renderWealthLoanSnapshot();
       if (window.LM_OnboardingWizard && typeof window.LM_OnboardingWizard.render === 'function') {
         try { window.LM_OnboardingWizard.render(); } catch (_) {}
+      }
+    },
+
+    renderDailyQuote: function (forceNext) {
+      var wrap = document.getElementById('dashDailyQuoteWrap');
+      if (!wrap || !window.LM_FinancialQuotes) return;
+      var item = forceNext ? window.LM_FinancialQuotes.nextRandomQuote() : window.LM_FinancialQuotes.getDailyQuote();
+      if (!item) return;
+      var refreshIco = window.LM_Icons?.svg ? window.LM_Icons.svg('refresh-cw', { size: 14 }) : '↻';
+      var sparkIco = window.LM_Icons?.svg ? window.LM_Icons.svg('sparkles', { size: 15 }) : '💡';
+      wrap.innerHTML =
+        '<div class="lm-quote-card" role="region" aria-label="Daily Financial Quote">' +
+          '<div class="lm-quote-ico" aria-hidden="true">' + sparkIco + '</div>' +
+          '<div class="lm-quote-body">' +
+            '<div class="lm-quote-top">' +
+              '<span class="lm-quote-badge">Daily Wisdom · ' + _esc(item.tag || 'Finance') + '</span>' +
+              '<span class="lm-quote-counter">#' + (item.index + 1) + '/' + item.total + '</span>' +
+            '</div>' +
+            '<blockquote class="lm-quote-text">“' + _esc(item.q) + '”</blockquote>' +
+            '<div class="lm-quote-author">— ' + _esc(item.a) + '</div>' +
+          '</div>' +
+          '<button type="button" id="lmDashQuoteNextBtn" class="lm-quote-next-btn lm-pressable" title="Show another financial quote" aria-label="Next financial quote">' + refreshIco + '</button>' +
+        '</div>';
+      var btn = document.getElementById('lmDashQuoteNextBtn');
+      if (btn) {
+        btn.onclick = function () {
+          window.LM_DashboardUpgrade?.renderDailyQuote(true);
+        };
       }
     },
 

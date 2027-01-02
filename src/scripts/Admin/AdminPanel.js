@@ -131,6 +131,9 @@
 
   function closeAdminPanel() {
     document.getElementById('adminPanelOverlay')?.remove();
+    if (window._currentActivePage === 'admin' && typeof window.showPage === 'function') {
+      window.showPage('settings');
+    }
   }
 
   /* ══════════════════════════════════════════════════════
@@ -138,18 +141,11 @@
   ══════════════════════════════════════════════════════ */
   function _renderPanel(defaultTab) {
     document.getElementById('adminPanelOverlay')?.remove();
+    const host = document.getElementById('adminPageContent');
+    const isPage = !!(host && typeof window.LM_mountToolPage === 'function');
 
-    const overlay = document.createElement('div');
-    overlay.id = 'adminPanelOverlay';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', 'Admin Command Center');
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) closeAdminPanel();
-    });
-
-    overlay.innerHTML = `
-<div id="adminPanel">
+    const shellInner = `
+<div id="adminPanel" style="${isPage ? 'max-width:100%;max-height:none;height:auto;border-radius:18px;box-shadow:none;' : ''}">
   <!-- Enterprise Header -->
   <header class="adm-header">
     <div class="adm-brand-group">
@@ -169,7 +165,7 @@
         ${window.LM_Icons?.svg ? window.LM_Icons.svg('refresh-cw', { size: 14 }) : '🔄'}
         <span>Refresh</span>
       </button>
-      <button onclick="window.LM_Admin.close()" class="adm-btn adm-btn-icon" title="Close console (Esc)" aria-label="Close Admin Panel">✕</button>
+      ${isPage ? '' : '<button onclick="window.LM_Admin.close()" class="adm-btn adm-btn-icon" title="Close console (Esc)" aria-label="Close Admin Panel">✕</button>'}
     </div>
   </header>
 
@@ -202,7 +198,25 @@
   </div>
 </div>`;
 
-    document.body.appendChild(overlay);
+    if (isPage) {
+      window.LM_mountToolPage('admin', host, `<div class="lm-tool-page-wrap">${shellInner}</div>`, {
+        title: 'Admin Command Center',
+        sub: 'Governance, approvals & telemetry',
+        subpage: true
+      });
+    } else {
+      const overlay = document.createElement('div');
+      overlay.id = 'adminPanelOverlay';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', 'Admin Command Center');
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) closeAdminPanel();
+      });
+      overlay.innerHTML = shellInner;
+      document.body.appendChild(overlay);
+    }
+
     _switchTab(defaultTab || 'approvals');
     _bindTabKeyNav();
   }

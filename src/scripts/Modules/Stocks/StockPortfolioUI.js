@@ -175,7 +175,7 @@
             <button class="btn-stock-secondary lm-pressable" id="btnRefreshPrices" onclick="window.LM_StockPortfolioUI.handleRefreshPrices()">
               <span class="spin-icon">🔄</span> Refresh Prices
             </button>
-            <button class="btn-stock-secondary lm-desktop-only-action" id="btnImportCas" onclick="window.LM_BrokerCASImporter?.showImportModal()" title="Import Zerodha/Groww Tradebook, CDSL/CAMS CAS or Form 26AS CSV">
+            <button class="btn-stock-secondary lm-desktop-only-action" id="btnImportCas" onclick="window.showPage ? window.showPage('cas-import') : window.LM_BrokerCASImporter?.showImportModal()" title="Import Zerodha/Groww Tradebook, CDSL/CAMS CAS or Form 26AS CSV">
               <span>📥</span> Import CAS / 26AS
             </button>
             <button class="btn-stock-primary lm-pressable" onclick="window.LM_StockPortfolioUI.openAddTransactionModal()">

@@ -123,37 +123,39 @@
       ? window.LM_TripService.getTrips()
       : [];
 
-    const modal = document.createElement('div');
-    modal.id = 'lm-bill-splitter-modal';
-    modal.className = 'modal-overlay show';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);';
+    const pageHost = document.getElementById('billSplitterPageContent');
+    const isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
+    const modal = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      modal.id = 'lm-bill-splitter-modal';
+      modal.className = 'modal-overlay show';
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);';
+    }
 
-    modal.innerHTML = `
-      <div class="modal-box" style="background:var(--card-bg, #111420);border:1px solid var(--border, #262f45);border-radius:20px;max-width:640px;width:100%;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.5);overflow:hidden;color:var(--text, #f1f4fd);font-family:var(--font-b,sans-serif);">
-        <!-- Header -->
-        <div class="modal-header" style="padding:16px 20px;border-bottom:1px solid var(--border, #262f45);display:flex;justify-content:space-between;align-items:center;background:var(--surface,rgba(255,255,255,0.02));">
+    const innerHtml = `
+      <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal-box'}" style="${isPageMode ? '' : 'background:var(--lm-m3-surface);border:1px solid var(--lm-m3-divider);border-radius:20px;max-width:640px;width:100%;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;color:var(--text);'}">
+        <div class="${isPageMode ? 'lm-tool-top-head' : 'modal-header'}" style="${isPageMode ? '' : 'padding:16px 20px;border-bottom:1px solid var(--lm-m3-divider);display:flex;justify-content:space-between;align-items:center;'}">
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="font-size:20px;">👥</span>
             <div>
-              <div style="font-size:15px;font-weight:700;">Smart Bill Splitter &amp; UPI Settlement</div>
-              <div style="font-size:11px;color:var(--text-3, #7b88aa);">Optimal Debt Graph · Persisted Groups · Trip Sync</div>
+              <h2 class="lm-tool-title" style="font-size:16px;margin:0;">Smart Bill Splitter &amp; UPI Settlement</h2>
+              <p class="lm-tool-sub" style="margin:2px 0 0;">Optimal Debt Graph · Persisted Groups · Trip Sync</p>
             </div>
           </div>
-          <button id="bsCloseBtn" style="background:none;border:none;color:var(--text-3,#8896b8);font-size:22px;cursor:pointer;">&times;</button>
+          ${isPageMode ? '' : '<button id="bsCloseBtn" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;">&times;</button>'}
         </div>
 
-        <!-- Body -->
-        <div style="padding:18px 20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch;">
+        <div class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? 'display:flex;flex-direction:column;gap:14px;' : 'padding:18px 20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:14px;'}">
           ${savedGroups.length || tripsList.length ? `
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:11px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;">
               ${savedGroups.length ? `
-                <select id="bsLoadGroupSel" style="flex:1;min-width:160px;background:var(--input-bg,var(--bg));border:1px solid var(--border,#262f45);border-radius:8px;padding:6px 8px;color:var(--text,#f1f4fd);font-size:11px;">
+                <select id="bsLoadGroupSel" class="form-input" style="flex:1;min-width:160px;padding:8px 10px;font-size:12px;">
                   <option value="">📂 Load Saved Group (${savedGroups.length})…</option>
                   ${savedGroups.map((g, i) => `<option value="${i}">${_esc(g.name || 'Group')} (₹${Number(g.totalAmount || 0).toLocaleString('en-IN')})</option>`).join('')}
                 </select>
               ` : ''}
               ${tripsList.length ? `
-                <select id="bsImportTripSel" style="flex:1;min-width:160px;background:var(--input-bg,var(--bg));border:1px solid var(--border,#262f45);border-radius:8px;padding:6px 8px;color:var(--text,#f1f4fd);font-size:11px;">
+                <select id="bsImportTripSel" class="form-input" style="flex:1;min-width:160px;padding:8px 10px;font-size:12px;">
                   <option value="">🧳 Import Companions from Trip…</option>
                   ${tripsList.map(tr => `<option value="${_esc(tr.id)}">${_esc(tr.name || 'Trip')} (${(tr.persons || []).length} people)</option>`).join('')}
                 </select>
@@ -161,48 +163,50 @@
             </div>
           ` : ''}
 
-          <div class="lm-grid-2" style="gap:12px;">
+          <div class="lm-tool-form-grid">
             <div>
-              <label style="font-size:11px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:4px;">Group / Expense Name:</label>
-              <input type="text" id="bsGroupName" value="${_esc(initialExpense?.description || 'Weekend Outing')}" style="width:100%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:8px;padding:8px 10px;color:var(--input-text,var(--text));font-size:12px;" />
+              <label class="form-label" style="font-size:11px;">Group / Expense Name:</label>
+              <input type="text" id="bsGroupName" value="${_esc(initialExpense?.description || 'Weekend Outing')}" class="form-input" style="padding:8px 10px;font-size:13px;" />
             </div>
             <div>
-              <label style="font-size:11px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:4px;">Total Amount (₹):</label>
-              <input type="number" id="bsTotalAmount" value="${_esc(initialExpense?.amount || '3000')}" style="width:100%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:8px;padding:8px 10px;color:var(--emerald,#10b981);font-weight:700;font-size:13px;" />
+              <label class="form-label" style="font-size:11px;">Total Amount (₹):</label>
+              <input type="number" id="bsTotalAmount" value="${_esc(initialExpense?.amount || '3000')}" class="form-input" style="padding:8px 10px;color:#059669;font-weight:700;font-size:13px;" />
             </div>
           </div>
 
-          <!-- Members List -->
           <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <span style="font-size:12px;font-weight:700;">Members &amp; Contributions</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+              <span style="font-size:13px;font-weight:700;">Members &amp; Contributions</span>
               <div style="display:flex;gap:6px;">
-                <button id="bsSplitEqualBtn" style="padding:4px 9px;background:rgba(16,185,129,0.14);border:1px solid #10b981;border-radius:6px;color:#10b981;font-size:11px;font-weight:600;cursor:pointer;">⚖️ Equal Share</button>
-                <button id="bsAddMemberBtn" style="padding:4px 10px;background:rgba(79,142,247,0.15);border:1px solid #4f8ef7;border-radius:6px;color:#4f8ef7;font-size:11px;font-weight:600;cursor:pointer;">+ Add Member</button>
+                <button id="bsSplitEqualBtn" class="lm-tool-btn-ghost" style="color:#059669;border-color:rgba(16,185,129,0.4);">⚖️ Equal Share</button>
+                <button id="bsAddMemberBtn" class="lm-tool-btn-ghost" style="color:var(--lm-cobalt,#0f5ce8);border-color:rgba(15,92,232,0.35);">+ Add Member</button>
               </div>
             </div>
             <div id="bsMembersContainer" style="display:flex;flex-direction:column;gap:8px;"></div>
           </div>
 
-          <!-- Calculate & Save Button -->
-          <div style="display:flex;gap:8px;margin-top:4px;">
-            <button id="bsCalculateBtn" style="flex:1;padding:10px;background:linear-gradient(135deg,#4f8ef7,#8b5cf6);border:none;border-radius:10px;color:#fff;font-weight:700;font-size:13px;cursor:pointer;">
-              ⚡ Calculate &amp; Save Settlements
-            </button>
-          </div>
+          <button id="bsCalculateBtn" class="lm-tool-btn-primary">
+            ⚡ Calculate &amp; Save Settlements
+          </button>
 
-          <!-- Settlements Result Wrap -->
-          <div id="bsSettlementsWrap" style="display:none;background:rgba(255,255,255,0.02);border:1px solid var(--border,#262f45);border-radius:14px;padding:16px;">
-            <div style="font-size:13px;font-weight:700;color:#10b981;margin-bottom:10px;display:flex;align-items:center;gap:6px;">
-              <span>💸 Simplified Settlements (Minimum Cash Transfers)</span>
-            </div>
+          <div id="bsSettlementsWrap" class="lm-tool-card-muted" style="display:none;">
+            <div style="font-size:13px;font-weight:700;color:#059669;margin-bottom:10px;">💸 Simplified Settlements (Minimum Cash Transfers)</div>
             <div id="bsSettlementsList" style="display:flex;flex-direction:column;gap:8px;"></div>
           </div>
         </div>
       </div>
     `;
 
-    document.body.appendChild(modal);
+    if (isPageMode) {
+      window.LM_mountToolPage('bill-splitter', modal, innerHtml, {
+        title: 'Bill Splitter',
+        sub: 'Split expenses & UPI settlements',
+        subpage: true
+      });
+    } else {
+      modal.innerHTML = innerHtml;
+      document.body.appendChild(modal);
+    }
 
     const closeBtn = document.getElementById('bsCloseBtn');
     const container = document.getElementById('bsMembersContainer');
@@ -214,7 +218,7 @@
     const totalAmountInput = document.getElementById('bsTotalAmount');
     const groupNameInput = document.getElementById('bsGroupName');
 
-    closeBtn.onclick = () => modal.remove();
+    if (closeBtn) closeBtn.onclick = () => modal.remove();
 
     let members = Array.isArray(initialExpense?.members) && initialExpense.members.length >= 2
       ? initialExpense.members.map(m => Object.assign({}, m))

@@ -211,5 +211,42 @@ require(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'));
     assert(icoCode.includes('_outlineShape') && icoCode.includes('_shouldUseOutline'), 'IconSystem must support crisp outline icons for Navy TopBar & Light mode controls');
   });
 
+  // ── 100 Financial Quotes & Full-Page Migration Checks ─────────────────
+  await suite.it('FinancialQuotes: provides 100 unique curated short quotes with daily persistence & non-repeating cycle', () => {
+    const fq = require(path.resolve(ROOT, 'src/scripts/Core/FinancialQuotes.js'));
+    assert(fq && Array.isArray(fq.QUOTES), 'FinancialQuotes must export QUOTES array');
+    assert.strictEqual(fq.QUOTES.length, 100, 'Expected exactly 100 curated financial quotes');
+    const uniqueTexts = new Set(fq.QUOTES.map(x => String(x.q || '').trim()));
+    assert.strictEqual(uniqueTexts.size, 100, 'All 100 quotes must be unique');
+    fq.QUOTES.forEach((item, idx) => {
+      assert(item.q && item.q.length >= 12 && item.q.length <= 150, `Quote #${idx + 1} should be concise and meaningful`);
+      assert(item.a && item.tag, `Quote #${idx + 1} must include author/source and tag`);
+    });
+    const d1 = fq.getDailyQuote();
+    const d2 = fq.getDailyQuote();
+    assert(d1 && d1.q && d1.index === d2.index, 'getDailyQuote must stabilize on same calendar day');
+    const next1 = fq.nextRandomQuote();
+    assert(next1 && next1.q && next1.index !== d1.index, 'nextRandomQuote must advance to another unseen quote');
+  });
+
+  await suite.it('Native Full Pages & About Sidebar: verifies converted popup pages and About sidebar route', () => {
+    const html = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
+    const entCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/EnterpriseUI.js'), 'utf8');
+    assert(html.includes('onclick="showPage(\'about\')"') && html.includes('About LedgerMate'), 'Sidebar must include About LedgerMate link');
+    assert(html.includes('id="dashDailyQuoteWrap"') && html.includes('FinancialQuotes.js'), 'index.html must mount Dashboard Daily Quote and load FinancialQuotes.js');
+    ['page-about', 'page-budgets', 'page-reminders', 'page-protection-vault', 'page-life-simulator',
+      'page-fire-simulator', 'page-debt-optimizer', 'page-sankey', 'page-financial-reports',
+      'page-general-ledger', 'page-bill-splitter', 'page-receipt-vault', 'page-receipt-ocr',
+      'page-category-rules', 'page-notes', 'page-credentials', 'page-accounts',
+      'page-emi-calculator', 'page-what-if', 'page-monthly-summary', 'page-cas-import',
+      'page-profit-loss', 'page-sync-health', 'page-help-feedback', 'page-customize-dashboard',
+      'page-app-lock', 'page-admin', 'page-reconcile', 'page-statement-import',
+      'page-card-simulator', 'page-card-history'
+    ].forEach(pid => {
+      assert(html.includes(`id="${pid}"`), `index.html must include full page container #${pid}`);
+    });
+    assert(entCode.includes('LM_mountToolPage') && entCode.includes('LM_renderToolPageById') && entCode.includes('LM_renderAboutPage'), 'EnterpriseUI must provide shared native page mounter and dispatcher');
+  });
+
   suite.summary();
 })();

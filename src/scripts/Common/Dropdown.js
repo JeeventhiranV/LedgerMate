@@ -68,15 +68,34 @@ function renderDropdownManager() {
   };
 
   const html = `
-    <div class="dd-manager">
-      <div class="dd-info-banner">
-        <span style="color:var(--teal);">⭐</span>
-        Mark an item as <b>Default</b> — it will be pre-selected when you add new transactions, loans, or reminders.
+    <div class="lm-tool-page-wrap">
+      <div class="lm-tool-top-head">
+        <div>
+          <h2 class="lm-tool-title">🔽 Accounts, Categories &amp; People</h2>
+          <p class="lm-tool-sub">Manage your bank accounts, spend categories, loan contacts &amp; defaults</p>
+        </div>
       </div>
-      ${Object.keys(DD_META).map(k => makeSection(k)).join('')}
+      <div class="lm-tool-card">
+        <div class="dd-manager">
+          <div class="dd-info-banner">
+            <span style="color:var(--teal);">⭐</span>
+            Mark an item as <b>Default</b> — it will be pre-selected when you add new transactions, loans, or reminders.
+          </div>
+          ${Object.keys(DD_META).map(k => makeSection(k)).join('')}
+        </div>
+      </div>
     </div>`;
 
-  showSimpleModal('🔽 Manage Dropdowns', html);
+  const host = document.getElementById('accountsPageContent');
+  if (host && typeof window.LM_mountToolPage === 'function') {
+    window.LM_mountToolPage('accounts', host, html, {
+      title: 'Accounts & Categories',
+      sub: 'Dropdowns & defaults',
+      subpage: true
+    });
+  } else {
+    showSimpleModal('🔽 Manage Dropdowns', html);
+  }
 
   setTimeout(() => {
     /* ── Opening Balance button for accounts ── */
@@ -203,6 +222,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btn = document.getElementById('openDropdownManagerBtn');
   if (btn) btn.onclick = () => renderDropdownManager();
 });
+window.renderDropdownManagerPage = renderDropdownManager;
 
 /* ── Expose helper: get default value for a key ── */
 function getDropdownDefault(key) {

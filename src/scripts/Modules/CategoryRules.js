@@ -142,59 +142,69 @@
     if (existing) existing.remove();
 
     var rules = getRules();
-    var modal = document.createElement('div');
-    modal.id = 'lm-cat-rules-modal';
-    modal.className = 'modal-overlay show';
-    modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.75);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(4px);';
+    var pageHost = document.getElementById('categoryRulesPageContent');
+    var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
+    var modal = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      modal.id = 'lm-cat-rules-modal';
+      modal.className = 'modal-overlay show';
+      modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.75);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(4px);';
+    }
 
     function renderContent() {
-      modal.innerHTML = `
-        <div style="background:var(--card,#151922);border:1px solid var(--border,#262f45);border-radius:16px;max-width:680px;width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.6);color:var(--text,#e8eaf6);font-family:Inter,sans-serif;">
-          <div style="padding:14px 18px;border-bottom:1px solid var(--border,#262f45);display:flex;justify-content:space-between;align-items:center;">
+      var markup = `
+        <div class="${isPageMode ? 'lm-tool-page-wrap' : ''}" style="${isPageMode ? '' : 'background:var(--lm-m3-surface);border:1px solid var(--lm-m3-divider);border-radius:16px;max-width:680px;width:100%;max-height:85vh;display:flex;flex-direction:column;color:var(--text);'}">
+          <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'padding:14px 18px;border-bottom:1px solid var(--lm-m3-divider);display:flex;justify-content:space-between;align-items:center;'}">
             <div>
-              <h3 style="font-size:16px;font-weight:700;">🏷️ Auto-Categorization Rules</h3>
-              <p style="font-size:11px;color:var(--text2,#8896b8);margin-top:2px;">Transactions matching these keywords or regex patterns will be auto-categorized.</p>
+              <h3 class="lm-tool-title">🏷️ Auto-Categorization Rules</h3>
+              <p class="lm-tool-sub">Transactions matching these keywords or regex patterns will be auto-categorized.</p>
             </div>
-            <button id="lm-cat-close" style="background:none;border:none;color:var(--text2,#8896b8);font-size:22px;cursor:pointer;">&times;</button>
+            ${isPageMode ? '<button id="lm-rule-reset" class="lm-tool-btn-ghost">Reset Defaults</button>' : '<button id="lm-cat-close" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;">&times;</button>'}
           </div>
 
-          <!-- Add new rule (Responsive Wrap) -->
-          <div style="padding:12px 18px;background:rgba(255,255,255,0.02);border-bottom:1px solid var(--border,#262f45);display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <input type="text" id="lm-rule-pattern" placeholder="Pattern (e.g. uber|ola|fuel)" style="flex:2;min-width:140px;background:rgba(0,0,0,.3);border:1px solid var(--border,#262f45);border-radius:8px;padding:8px 10px;color:var(--text,#e8eaf6);font-size:12px;"/>
-            <input type="text" id="lm-rule-category" placeholder="Category" style="flex:1.5;min-width:120px;background:rgba(0,0,0,.3);border:1px solid var(--border,#262f45);border-radius:8px;padding:8px 10px;color:var(--text,#e8eaf6);font-size:12px;"/>
-            <select id="lm-rule-type" style="flex:1;min-width:90px;background:rgba(0,0,0,.3);border:1px solid var(--border,#262f45);border-radius:8px;padding:8px;color:var(--text,#e8eaf6);font-size:12px;">
+          <div class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;' : 'padding:12px 18px;border-bottom:1px solid var(--lm-m3-divider);display:flex;flex-wrap:wrap;gap:8px;align-items:center;'}">
+            <input type="text" id="lm-rule-pattern" placeholder="Pattern (e.g. uber|ola|fuel)" class="form-input" style="flex:2;min-width:140px;padding:8px 10px;font-size:12.5px;"/>
+            <input type="text" id="lm-rule-category" placeholder="Category" class="form-input" style="flex:1.5;min-width:120px;padding:8px 10px;font-size:12.5px;"/>
+            <select id="lm-rule-type" class="form-input" style="flex:1;min-width:95px;padding:8px;font-size:12.5px;">
               <option value="out">Expense</option>
               <option value="in">Income</option>
             </select>
-            <button id="lm-rule-add" style="padding:8px 16px;background:#00d4b4;color:#000;font-weight:600;border:none;border-radius:8px;cursor:pointer;font-size:12px;margin-left:auto;">+ Add</button>
+            <button id="lm-rule-add" class="lm-tool-btn-primary">+ Add</button>
           </div>
 
-          <!-- Rules list -->
-          <div style="flex:1;overflow-y:auto;padding:12px 18px;-webkit-overflow-scrolling:touch;">
-            <div style="display:flex;flex-direction:column;gap:6px;">
+          <div class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? '' : 'flex:1;overflow-y:auto;padding:12px 18px;'}">
+            <div style="display:flex;flex-direction:column;gap:8px;">
               ${rules.map((r, i) => `
-                <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:rgba(255,255,255,0.03);border:1px solid var(--border,#262f45);border-radius:10px;font-size:11px;flex-wrap:wrap;gap:6px;">
+                <div class="lm-tool-card-muted" style="display:flex;align-items:center;justify-content:space-between;font-size:12px;flex-wrap:wrap;gap:6px;">
                   <div style="flex:1;min-width:180px;overflow:hidden;">
-                    <div style="font-family:monospace;color:#4f8ef7;font-size:11px;word-break:break-all;">${r.pattern}</div>
-                    <div style="color:var(--text2,#8896b8);font-size:10px;margin-top:2px;">Assigns to: <strong style="color:var(--text,#e8eaf6);">${r.category}</strong> (${r.type === 'in' ? 'Income' : 'Expense'})</div>
+                    <div style="font-family:monospace;color:var(--lm-cobalt,#0f5ce8);font-size:12px;font-weight:700;word-break:break-all;">${r.pattern}</div>
+                    <div style="color:var(--text-3);font-size:11px;margin-top:2px;">Assigns to: <strong style="color:var(--text);">${r.category}</strong> (${r.type === 'in' ? 'Income' : 'Expense'})</div>
                   </div>
-                  <button class="lm-rule-del" data-idx="${i}" style="background:none;border:none;color:#f43f5e;font-size:15px;cursor:pointer;padding:4px;" title="Delete Rule">🗑️</button>
+                  <button class="lm-rule-del" data-idx="${i}" style="background:none;border:none;color:#e11d48;font-size:15px;cursor:pointer;padding:4px;" title="Delete Rule">🗑️</button>
                 </div>
               `).join('')}
             </div>
           </div>
 
-          <div style="padding:14px 24px;border-top:1px solid var(--border,#262f45);display:flex;justify-content:space-between;align-items:center;">
-            <button id="lm-rule-reset" style="background:none;border:1px solid var(--border,#262f45);color:var(--text2,#8896b8);border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer;">Reset Defaults</button>
-            <button id="lm-rule-done" style="padding:8px 20px;background:linear-gradient(135deg,#00d4b4,#4f8ef7);border:none;border-radius:8px;color:#fff;font-weight:600;cursor:pointer;font-size:12px;">Done</button>
-          </div>
+          ${isPageMode ? '' : '<div style="padding:14px 24px;border-top:1px solid var(--lm-m3-divider);display:flex;justify-content:space-between;align-items:center;"><button id="lm-rule-reset" class="lm-tool-btn-ghost">Reset Defaults</button><button id="lm-rule-done" class="lm-tool-btn-primary">Done</button></div>'}
         </div>
       `;
 
-      document.body.appendChild(modal);
+      if (isPageMode) {
+        window.LM_mountToolPage('category-rules', modal, markup, {
+          title: 'Category Rules',
+          sub: rules.length + ' auto-tagging rules',
+          subpage: true
+        });
+      } else {
+        modal.innerHTML = markup;
+        if (!modal.parentElement) document.body.appendChild(modal);
+      }
 
-      document.getElementById('lm-cat-close').onclick = () => modal.remove();
-      document.getElementById('lm-rule-done').onclick = () => modal.remove();
+      var closeBtn = document.getElementById('lm-cat-close');
+      var doneBtn = document.getElementById('lm-rule-done');
+      if (closeBtn) closeBtn.onclick = () => modal.remove();
+      if (doneBtn) doneBtn.onclick = () => modal.remove();
 
       document.getElementById('lm-rule-add').onclick = function () {
         var pat = document.getElementById('lm-rule-pattern').value.trim();

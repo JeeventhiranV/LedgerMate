@@ -12,6 +12,99 @@
 
   let _modalEl = null;
 
+  function _buildInnerHtml(isPage) {
+    return `
+      <div class="lm-tool-page-wrap">
+        <div class="lm-tool-top-head">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:36px;height:36px;border-radius:10px;background:var(--lm-cobalt-soft,rgba(15,92,232,0.12));display:flex;align-items:center;justify-content:center;font-size:18px;">☁️</div>
+            <div>
+              <h2 class="lm-tool-title">Sync &amp; Vault Health</h2>
+              <p class="lm-tool-sub">Real-time multi-device sync status, queue &amp; encryption</p>
+            </div>
+          </div>
+          ${isPage ? '' : '<button type="button" class="icon-btn" onclick="window.LM_SyncHealthModal.close()" style="border:none;background:transparent;font-size:18px;color:var(--text-3);cursor:pointer;">✕</button>'}
+        </div>
+
+        <div class="lm-tool-card" style="display:flex;flex-direction:column;gap:16px;">
+          <div class="lm-tool-kpi-grid">
+            <div class="lm-tool-kpi">
+              <div class="lm-tool-kpi-lbl">Cloud State</div>
+              <div id="shmCloudState" class="lm-tool-kpi-val" style="font-size:14px;display:flex;align-items:center;gap:6px;color:#10b981;">
+                <span class="sync-dot" style="width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;"></span>
+                <span>Connected</span>
+              </div>
+            </div>
+
+            <div class="lm-tool-kpi">
+              <div class="lm-tool-kpi-lbl">Pending Offline</div>
+              <div id="shmPendingCount" class="lm-tool-kpi-val" style="font-size:14px;">0 changes</div>
+            </div>
+          </div>
+
+          <div class="lm-tool-card-muted" style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;">
+            <div style="display:flex;justify-content:space-between;color:var(--text-2);">
+              <span>Last Cloud Sync:</span>
+              <span id="shmLastSyncTime" style="font-weight:700;color:var(--text);">Just now</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;color:var(--text-2);">
+              <span>Remote Revision:</span>
+              <span id="shmRemoteRev" style="font-family:monospace;font-size:11px;color:var(--lm-cobalt,#0f5ce8);">—</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;color:var(--text-2);">
+              <span>Active Tombstones (Deletions):</span>
+              <span id="shmTombstoneCount" style="font-weight:700;color:var(--text);">0 tracked</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;color:var(--text-2);">
+              <span>Storage Footprint:</span>
+              <span id="shmStorageUsage" style="font-weight:700;color:#7e22ce;">Calculating…</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;color:var(--text-2);padding-top:6px;border-top:1px solid var(--lm-m3-divider);">
+              <span>Zero-Knowledge E2EE:</span>
+              <span id="shmE2eeStatus" style="font-weight:700;color:var(--text-3);">Standard GZIP</span>
+            </div>
+          </div>
+
+          <div id="shmE2eePanel" style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.25);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:700;color:var(--text);">🔐 End-to-End Encrypted Cloud Vault</div>
+                <div style="font-size:11.5px;color:var(--text-3);">AES-256-GCM encryption before upload via MasterCrypto</div>
+              </div>
+              <button type="button" id="shmE2eeActionBtn" onclick="window.LM_SyncHealthModal.handleE2eeAction()" class="lm-tool-btn-ghost" style="color:#059669;border-color:rgba(16,185,129,0.4);">Enable E2EE</button>
+            </div>
+          </div>
+
+          <div id="shmConflictPanel" style="display:none;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.3);border-radius:14px;padding:12px 14px;flex-direction:column;gap:8px;font-size:12.5px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="color:#d97706;">⚖️ Sync Conflicts Detected (<span id="shmConflictCount">0</span>)</strong>
+              <span style="font-size:11px;color:var(--text-3);">Choose winner to override LWW</span>
+            </div>
+            <div id="shmConflictList" style="display:flex;flex-direction:column;gap:6px;max-height:170px;overflow-y:auto;"></div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <button id="shmForceSyncBtn" class="lm-tool-btn-primary" onclick="window.LM_SyncHealthModal.forceSync()">
+              <span>⚡ Force Full Cloud Sync</span>
+            </button>
+
+            <div class="lm-grid-2" style="gap:10px;">
+              <button class="lm-tool-btn-ghost" onclick="window.LM_SyncHealthModal.downloadBackup()">
+                <span>📦 Export Backup</span>
+              </button>
+              <button class="lm-tool-btn-ghost" onclick="window.LM_SyncHealthModal.runDiagnostics()">
+                <span>🔍 Health Check</span>
+              </button>
+            </div>
+            <button type="button" class="lm-tool-btn-ghost" onclick="window.LM_SyncHealthModal.pruneStorage()" style="color:#059669;border-color:rgba(16,185,129,0.35);">
+              <span>🧹 Prune Old Audit Logs &amp; Optimize Storage</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function _createModal() {
     if (_modalEl) return _modalEl;
 
@@ -20,105 +113,7 @@
     div.className = 'modal-overlay';
     div.style.display = 'none';
     div.style.zIndex = 'var(--lm-z-modal, 400)';
-
-    div.innerHTML = `
-      <div class="modal-card modal-box sync-modal-dialog sync-health-card" style="max-width:520px;width:92%;background:var(--bg2,#0f172a);border:1px solid var(--border,#1e293b);border-radius:18px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.5);overflow:hidden;animation:modalScaleIn 0.22s cubic-bezier(0.16,1,0.3,1);">
-        <!-- Header -->
-        <div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--border,#1e293b);background:var(--surface,rgba(255,255,255,0.02));">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div style="width:34px;height:34px;border-radius:10px;background:rgba(0,240,255,0.1);display:flex;align-items:center;justify-content:center;font-size:18px;">☁️</div>
-            <div>
-              <div style="font-weight:700;font-size:15px;color:var(--text,#f8fafc);">Sync & Vault Health</div>
-              <div style="font-size:11px;color:var(--text-3,#64748b);">Real-time multi-device sync status</div>
-            </div>
-          </div>
-          <button type="button" class="icon-btn" onclick="window.LM_SyncHealthModal.close()" style="border:none;background:transparent;font-size:18px;color:var(--text-3,#94a3b8);cursor:pointer;">✕</button>
-        </div>
-
-        <!-- Body -->
-        <div style="padding:22px;display:flex;flex-direction:column;gap:18px;max-height:75vh;overflow-y:auto;">
-          <!-- Status Grid -->
-          <div class="lm-grid-2" style="gap:12px;">
-            <div style="background:var(--bg3,#1e293b);padding:14px;border-radius:12px;border:1px solid var(--border2,rgba(255,255,255,0.06));">
-              <div style="font-size:11px;color:var(--text-3,#94a3b8);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.5px;">Cloud State</div>
-              <div id="shmCloudState" style="font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;color:#10b981;">
-                <span class="sync-dot" style="width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;"></span>
-                <span>Connected</span>
-              </div>
-            </div>
-
-            <div style="background:var(--bg3,#1e293b);padding:14px;border-radius:12px;border:1px solid var(--border2,rgba(255,255,255,0.06));">
-              <div style="font-size:11px;color:var(--text-3,#94a3b8);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.5px;">Pending Offline</div>
-              <div id="shmPendingCount" style="font-size:14px;font-weight:700;color:var(--text,#f8fafc);">0 changes</div>
-            </div>
-          </div>
-
-          <!-- Metadata List -->
-          <div style="background:var(--bg3,#1e293b);border-radius:14px;padding:16px;border:1px solid var(--border2,rgba(255,255,255,0.06));display:flex;flex-direction:column;gap:10px;font-size:12px;">
-            <div style="display:flex;justify-content:space-between;color:var(--text-2,#cbd5e1);">
-              <span>Last Cloud Sync:</span>
-              <span id="shmLastSyncTime" style="font-weight:600;color:var(--text,#f8fafc);">Just now</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;color:var(--text-2,#cbd5e1);">
-              <span>Remote Revision:</span>
-              <span id="shmRemoteRev" style="font-family:monospace;font-size:11px;color:#38bdf8;">—</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;color:var(--text-2,#cbd5e1);">
-              <span>Active Tombstones (Deletions):</span>
-              <span id="shmTombstoneCount" style="font-weight:600;color:var(--text,#f8fafc);">0 tracked</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;color:var(--text-2,#cbd5e1);">
-              <span>Storage Footprint:</span>
-              <span id="shmStorageUsage" style="font-weight:600;color:#a855f7;">Calculating…</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;color:var(--text-2,#cbd5e1);padding-top:6px;border-top:1px solid rgba(255,255,255,0.06);">
-              <span>Zero-Knowledge E2EE:</span>
-              <span id="shmE2eeStatus" style="font-weight:600;color:#94a3b8;">Standard GZIP</span>
-            </div>
-          </div>
-
-          <!-- Zero-Knowledge & Conflict Resolution Panels -->
-          <div id="shmE2eePanel" style="background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.2);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;font-size:12px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div>
-                <div style="font-weight:700;color:var(--text,#f8fafc);">🔐 End-to-End Encrypted Cloud Vault</div>
-                <div style="font-size:11px;color:var(--text-3,#94a3b8);">AES-256-GCM encryption before upload via MasterCrypto</div>
-              </div>
-              <div style="display:flex;gap:6px;">
-                <button type="button" id="shmE2eeActionBtn" onclick="window.LM_SyncHealthModal.handleE2eeAction()" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.15);color:#10b981;font-weight:600;font-size:11px;cursor:pointer;">Enable E2EE</button>
-              </div>
-            </div>
-          </div>
-
-          <div id="shmConflictPanel" style="display:none;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.3);border-radius:12px;padding:12px 14px;flex-direction:column;gap:8px;font-size:12px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="color:#f59e0b;">⚖️ Sync Conflicts Detected (<span id="shmConflictCount">0</span>)</strong>
-              <span style="font-size:11px;color:var(--text-3,#94a3b8);">Choose winner to override LWW</span>
-            </div>
-            <div id="shmConflictList" style="display:flex;flex-direction:column;gap:6px;max-height:170px;overflow-y:auto;"></div>
-          </div>
-
-          <!-- Action Buttons -->
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <button id="shmForceSyncBtn" class="btn-submit" onclick="window.LM_SyncHealthModal.forceSync()" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;font-size:13px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#3b82f6);color:#fff;border:none;cursor:pointer;font-weight:600;">
-              <span>⚡ Force Full Cloud Sync</span>
-            </button>
-
-            <div class="lm-grid-2" style="gap:10px;">
-              <button class="admin-btn" onclick="window.LM_SyncHealthModal.downloadBackup()" style="display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;font-size:12px;border-radius:9px;background:var(--bg3,#1e293b);color:var(--text,#f8fafc);border:1px solid var(--border,#334155);cursor:pointer;">
-                <span>📦 Export Backup</span>
-              </button>
-              <button class="admin-btn" onclick="window.LM_SyncHealthModal.runDiagnostics()" style="display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;font-size:12px;border-radius:9px;background:var(--bg3,#1e293b);color:var(--text,#f8fafc);border:1px solid var(--border,#334155);cursor:pointer;">
-                <span>🔍 Health Check</span>
-              </button>
-            </div>
-            <button type="button" class="admin-btn" onclick="window.LM_SyncHealthModal.pruneStorage()" style="display:flex;align-items:center;justify-content:center;gap:6px;padding:9px;font-size:12px;border-radius:9px;background:rgba(16,185,129,0.08);color:#10b981;border:1px solid rgba(16,185,129,0.28);cursor:pointer;font-weight:600;">
-              <span>🧹 Prune Old Audit Logs &amp; Optimize Storage</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
+    div.innerHTML = `<div class="modal-card modal-box sync-modal-dialog sync-health-card" style="max-width:540px;width:92%;padding:16px;border-radius:18px;overflow:auto;max-height:88vh;">${_buildInnerHtml(false)}</div>`;
 
     document.body.appendChild(div);
     div.addEventListener('click', function (e) {
@@ -268,14 +263,27 @@
   }
 
   function open() {
+    const host = document.getElementById('syncHealthPageContent');
+    if (host && typeof window.LM_mountToolPage === 'function') {
+      _modalEl = host;
+      window.LM_mountToolPage('sync-health', host, _buildInnerHtml(true), {
+        title: 'Sync & Vault Health',
+        sub: 'Cloud sync, E2EE & storage',
+        subpage: true
+      });
+      _refreshDetails();
+      return;
+    }
     const modal = _createModal();
     _refreshDetails();
     modal.style.display = 'flex';
   }
 
   function close() {
-    if (_modalEl) {
+    if (_modalEl && _modalEl.id === 'syncHealthModalOverlay') {
       _modalEl.style.display = 'none';
+    } else if (window._currentActivePage === 'sync-health' && typeof window.showPage === 'function') {
+      window.showPage('settings');
     }
   }
 
@@ -410,5 +418,6 @@
     resolveConflict: resolveConflict,
     pruneStorage: pruneStorage
   };
+  window.LM_SyncHealth = window.LM_SyncHealthModal;
 
 })();

@@ -1067,7 +1067,7 @@
   }
   _setupAppLockResumeWatcher();
 
-  /* ── Modern App Security (PIN & Biometrics) Settings Modal ── */
+  /* ── Modern App Security (PIN & Biometrics) Settings Page ── */
   async function openAppLockSettingsModal(initialView) {
     const uid = getCurrentUserId();
     let lockEnabled = isAppLockEnabled(uid);
@@ -1080,11 +1080,15 @@
       try { bioSupported = await window.LM_Biometrics.isAvailable(); } catch (e) { bioSupported = false; }
     }
 
-    const modal = document.createElement('div');
-    modal.className = 'modal-overlay';
-    modal.id = 'appLockSettingsModal';
-    modal.style.display = 'flex';
-    modal.style.zIndex = '10005';
+    const pageHost = (!initialView) ? document.getElementById('appLockPageContent') : null;
+    const isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
+    const modal = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      modal.className = 'modal-overlay';
+      modal.id = 'appLockSettingsModal';
+      modal.style.display = 'flex';
+      modal.style.zIndex = '10005';
+    }
 
     function renderModal(view, viewData) {
       if (view === 'setPin' || view === 'changePin' || view === 'verifyToDisable') {
@@ -1096,20 +1100,20 @@
       bioEnabled = isBiometricEnabled(uid);
       hasPin = isPinSet(uid);
 
-      modal.innerHTML = `
-        <div class="modal" style="max-width:440px;width:92%;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:0;overflow:hidden;box-shadow:var(--shadow), 0 10px 40px rgba(0,0,0,0.5);">
-          <div class="modal-header" style="padding:18px 22px;border-bottom:1px solid var(--border);background:linear-gradient(135deg,rgba(0,212,180,0.08),rgba(167,139,250,0.05));display:flex;align-items:center;justify-content:space-between;">
+      const contentMarkup = `
+        <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal'}" style="${isPageMode ? '' : 'max-width:440px;width:92%;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:0;overflow:hidden;box-shadow:var(--shadow), 0 10px 40px rgba(0,0,0,0.5);'}">
+          <div class="${isPageMode ? 'lm-tool-top-head' : 'modal-header'}" style="${isPageMode ? '' : 'padding:18px 22px;border-bottom:1px solid var(--border);background:linear-gradient(135deg,rgba(0,212,180,0.08),rgba(167,139,250,0.05));display:flex;align-items:center;justify-content:space-between;'}">
             <div style="display:flex;align-items:center;gap:10px;">
               <span style="font-size:22px;">🛡️</span>
               <div>
-                <div style="font-size:16px;font-weight:700;color:var(--text);">App Security & Lock</div>
-                <div style="font-size:11px;color:var(--text-3);">Protect LedgerMate with Biometrics & PIN</div>
+                <h2 class="lm-tool-title" style="font-size:16px;font-weight:800;margin:0;color:var(--text);">App Security &amp; Lock</h2>
+                <div class="lm-tool-sub" style="font-size:12px;color:var(--text-3);">Protect LedgerMate with Biometrics &amp; PIN</div>
               </div>
             </div>
-            <button type="button" class="modal-close" id="closeSecurityModalBtn" style="background:none;border:none;color:var(--text-3);font-size:20px;cursor:pointer;">&times;</button>
+            ${isPageMode ? '' : '<button type="button" class="modal-close" id="closeSecurityModalBtn" style="background:none;border:none;color:var(--text-3);font-size:20px;cursor:pointer;">&times;</button>'}
           </div>
 
-          <div class="modal-body" style="padding:22px;display:flex;flex-direction:column;gap:16px;max-height:75vh;overflow-y:auto;">
+          <div class="${isPageMode ? 'lm-tool-card' : 'modal-body'}" style="${isPageMode ? 'display:flex;flex-direction:column;gap:14px;' : 'padding:22px;display:flex;flex-direction:column;gap:16px;max-height:75vh;overflow-y:auto;'}">
             <!-- Master Lock Toggle Card -->
             <div style="background:var(--surface);border:1px solid ${lockEnabled ? 'rgba(0,212,180,0.3)' : 'var(--border)'};border-radius:14px;padding:16px;display:flex;align-items:center;justify-content:space-between;transition:all 0.2s;">
               <div style="max-width:75%;">
@@ -1218,8 +1222,18 @@
         </div>
       `;
 
+      if (isPageMode) {
+        window.LM_mountToolPage('app-lock', modal, contentMarkup, {
+          title: 'App Security & PIN',
+          sub: 'Biometrics & vault lock',
+          subpage: true
+        });
+      } else {
+        modal.innerHTML = contentMarkup;
+      }
+
       // Event Bindings
-      modal.querySelector('#closeSecurityModalBtn')?.addEventListener('click', () => modal.remove());
+      modal.querySelector('#closeSecurityModalBtn')?.addEventListener('click', () => { if (!isPageMode) modal.remove(); });
 
       // Master App Lock Toggle
       const appLockToggle = modal.querySelector('#appLockToggle');
@@ -1321,7 +1335,7 @@
 
       // Lock Now test button
       modal.querySelector('#lockNowTestBtn')?.addEventListener('click', () => {
-        modal.remove();
+        if (!isPageMode) modal.remove();
         showAppLockScreen();
       });
 
@@ -1409,7 +1423,7 @@
       function setupDOM() {
         const info = getStepInfo();
         modal.innerHTML = `
-          <div class="modal" style="max-width:340px;width:90%;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:24px;text-align:center;box-shadow:var(--shadow), 0 10px 40px rgba(0,0,0,0.5);">
+          <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal'}" style="${isPageMode ? 'max-width:380px;margin:12px auto;' : 'max-width:340px;width:90%;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:24px;'}text-align:center;padding:24px;">
             <div style="font-size:32px;margin-bottom:8px;">🔐</div>
             <div id="pinFlowTitle" style="font-size:16px;font-weight:700;color:var(--text);margin-bottom:4px;">${info.title}</div>
             <div id="pinFlowSub" style="font-size:12px;color:var(--text-3);margin-bottom:16px;">${info.sub}</div>
@@ -1550,7 +1564,9 @@
     } else {
       renderModal();
     }
-    document.body.appendChild(modal);
+    if (!isPageMode) {
+      document.body.appendChild(modal);
+    }
   }
 
   /* ══════════════════════════════════════════════════════

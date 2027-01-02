@@ -223,15 +223,14 @@
 
   function selectItem(page) {
     closeSearch();
-    if (page === 'notifications') {
-      if (typeof showPage === 'function') showPage('notifications');
-      else if (typeof toggleNotifPanel === 'function') toggleNotifPanel();
-    } else if (page === 'budgets') {
-      if (typeof window.showBudgetsModal === 'function') window.showBudgetsModal();
-    } else if (page === 'notes') {
-      if (typeof window.showNotesModal === 'function') window.showNotesModal();
-    } else {
-      if (typeof showPage === 'function') showPage(page);
+    if (typeof showPage === 'function') {
+      showPage(page);
+    } else if (page === 'notifications' && typeof toggleNotifPanel === 'function') {
+      toggleNotifPanel();
+    } else if (page === 'budgets' && typeof window.showBudgetsModal === 'function') {
+      window.showBudgetsModal();
+    } else if (page === 'notes' && typeof window.showNotesModal === 'function') {
+      window.showNotesModal();
     }
   }
 

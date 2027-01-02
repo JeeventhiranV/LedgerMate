@@ -638,53 +638,62 @@
     var cg = generateCapitalGainsSchedule();
     var cf = generateCashFlowReport();
 
-    var modal = document.createElement('div');
-    modal.id = 'lm-reporting-modal';
-    modal.className = 'modal-backdrop';
-    modal.style.cssText = `
-      position: fixed; inset: 0; background: rgba(5,7,20,0.88);
-      backdrop-filter: blur(8px); z-index: 10000;
-      display: flex; align-items: center; justify-content: center; padding: 16px;
-    `;
+    var pageHost = document.getElementById('financialReportsPageContent');
+    var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
+    var modal = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      modal.id = 'lm-reporting-modal';
+      modal.className = 'modal-backdrop';
+      modal.style.cssText = `
+        position: fixed; inset: 0; background: rgba(5,7,20,0.88);
+        backdrop-filter: blur(8px); z-index: 10000;
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+      `;
+    }
 
-    modal.innerHTML = `
-      <div class="modal-box" style="
-        background: var(--bg2, #0d122b); border: 1px solid var(--border, rgba(255,255,255,0.08));
-        border-radius: var(--lm-radius-lg, 16px); width: 100%; max-width: 820px; max-height: 88vh;
-        display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.7);
-      ">
-        <div style="padding: 16px 22px; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)); display: flex; align-items: center; justify-content: space-between;">
+    var innerHtml = `
+      <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal-box'}" style="${isPageMode ? '' : 'background: var(--lm-m3-surface); border: 1px solid var(--lm-m3-divider); border-radius: 16px; width: 100%; max-width: 820px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden;'}">
+        <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'padding: 16px 22px; border-bottom: 1px solid var(--lm-m3-divider); display: flex; align-items: center; justify-content: space-between;'}">
           <div style="display:flex; align-items:center; gap:10px;">
-            <div style="width:36px; height:36px; border-radius:10px; background:rgba(0,240,255,0.12); display:flex; align-items:center; justify-content:center; font-size:18px;">📑</div>
+            <div style="width:36px; height:36px; border-radius:10px; background:var(--lm-cobalt-soft,rgba(15,92,232,0.12)); display:flex; align-items:center; justify-content:center; font-size:18px;">📑</div>
             <div>
-              <h2 style="font-size:17px; font-weight:700; color:#fff; margin:0;">Financial Statement Reports</h2>
-              <p style="font-size:12px; color:var(--text-3, #64748b); margin:2px 0 0;">Audit-Ready GAAP/IFRS &amp; ITR Filing Statements</p>
+              <h2 class="lm-tool-title" style="font-size:17px; margin:0;">Financial Statement Reports</h2>
+              <p class="lm-tool-sub" style="margin:2px 0 0;">Audit-Ready GAAP/IFRS &amp; ITR Filing Statements</p>
             </div>
           </div>
-          <button id="lm-rep-close" style="background:none; border:none; color:var(--text-2,#94a3b8); font-size:22px; cursor:pointer;">✕</button>
+          ${isPageMode ? '' : '<button id="lm-rep-close" style="background:none; border:none; color:var(--text-3); font-size:22px; cursor:pointer;">✕</button>'}
         </div>
 
-        <div style="padding: 10px 22px; display:flex; gap:8px; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08));">
-          <button class="lm-rep-tab active" data-tab="bs" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid rgba(0,240,255,0.3); background:rgba(0,240,255,0.15); color:var(--teal,#00f0ff); cursor:pointer;">Balance Sheet</button>
-          <button class="lm-rep-tab" data-tab="pnl" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">P&amp;L Statement</button>
-          <button class="lm-rep-tab" data-tab="cg" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">Capital Gains (ITR)</button>
-          <button class="lm-rep-tab" data-tab="cf" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">Cash Flows</button>
-          <button class="lm-rep-tab" data-tab="ca_pack" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">📋 CA Tax Pack</button>
+        <div class="lm-tool-tabs" style="${isPageMode ? '' : 'padding: 10px 22px; border-bottom: 1px solid var(--lm-m3-divider);'}">
+          <button class="lm-rep-tab lm-tool-tab active" data-tab="bs">Balance Sheet</button>
+          <button class="lm-rep-tab lm-tool-tab" data-tab="pnl">P&amp;L Statement</button>
+          <button class="lm-rep-tab lm-tool-tab" data-tab="cg">Capital Gains (ITR)</button>
+          <button class="lm-rep-tab lm-tool-tab" data-tab="cf">Cash Flows</button>
+          <button class="lm-rep-tab lm-tool-tab" data-tab="ca_pack">📋 CA Tax Pack</button>
         </div>
 
-        <div id="lm-rep-body" style="padding: 20px 22px; overflow-y: auto; flex: 1;"></div>
+        <div id="lm-rep-body" class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? '' : 'padding: 20px 22px; overflow-y: auto; flex: 1;'}"></div>
 
-        <div style="padding: 12px 22px; border-top: 1px solid var(--border, rgba(255,255,255,0.08)); display:flex; justify-content:space-between; align-items:center;">
-          <div style="display:flex; gap:8px;">
-            <button id="lm-rep-csv" style="padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; background: var(--bg3,#111736); border: 1px solid var(--border,rgba(255,255,255,0.15)); color: #fff; cursor: pointer;">📥 Export CSV</button>
-            <button id="lm-rep-print" style="padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; background: var(--bg3,#111736); border: 1px solid var(--border,rgba(255,255,255,0.15)); color: #fff; cursor: pointer;">🖨️ Print Statement</button>
+        <div class="${isPageMode ? 'lm-tool-card-muted' : ''}" style="${isPageMode ? 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;' : 'padding: 12px 22px; border-top: 1px solid var(--lm-m3-divider); display:flex; justify-content:space-between; align-items:center;'}">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="lm-rep-csv" class="lm-tool-btn-ghost">📥 Export CSV</button>
+            <button id="lm-rep-print" class="lm-tool-btn-primary">🖨️ Print Statement</button>
           </div>
-          <button id="lm-rep-done" style="padding: 7px 16px; border-radius: 8px; font-size: 12px; font-weight: 600; background: rgba(0,240,255,0.15); border: 1px solid rgba(0,240,255,0.3); color: var(--teal,#00f0ff); cursor: pointer;">Close</button>
+          ${isPageMode ? '' : '<button id="lm-rep-done" class="lm-tool-btn-ghost">Close</button>'}
         </div>
       </div>
     `;
 
-    document.body.appendChild(modal);
+    if (isPageMode) {
+      window.LM_mountToolPage('financial-reports', modal, innerHtml, {
+        title: 'CA Audit Pack',
+        sub: 'Balance Sheet, P&L & ITR statements',
+        subpage: true
+      });
+    } else {
+      modal.innerHTML = innerHtml;
+      document.body.appendChild(modal);
+    }
 
     var currentTab = 'bs';
 
@@ -695,72 +704,72 @@
 
       if (tab === 'bs') {
         body.innerHTML = `
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
-            <div style="background:var(--bg3,#111736); padding:16px; border-radius:10px; border:1px solid var(--border);">
-              <div style="font-size:14px; font-weight:700; color:var(--teal); margin-bottom:10px;">Assets</div>
-              ${bs.assets.current.map(i => `<div style="display:flex; justify-content:space-between; font-size:12px; padding:4px 0;"><span>${i.name}</span><b>${fmtMoney(i.amount)}</b></div>`).join('')}
-              ${bs.assets.nonCurrent.map(i => `<div style="display:flex; justify-content:space-between; font-size:12px; padding:4px 0;"><span>${i.name}</span><b>${fmtMoney(i.amount)}</b></div>`).join('')}
-              <div style="border-top:1px solid var(--border); margin-top:8px; padding-top:6px; display:flex; justify-content:space-between; font-weight:700;"><span>Total Assets</span><span style="color:var(--teal);">${fmtMoney(bs.assets.totalAssets)}</span></div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px;">
+            <div class="lm-tool-card-muted">
+              <div style="font-size:14px; font-weight:700; color:#0d9488; margin-bottom:10px;">Assets</div>
+              ${bs.assets.current.map(i => `<div style="display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0;color:var(--text);"><span>${i.name}</span><b>${fmtMoney(i.amount)}</b></div>`).join('')}
+              ${bs.assets.nonCurrent.map(i => `<div style="display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0;color:var(--text);"><span>${i.name}</span><b>${fmtMoney(i.amount)}</b></div>`).join('')}
+              <div style="border-top:1px solid var(--lm-m3-divider); margin-top:8px; padding-top:6px; display:flex; justify-content:space-between; font-weight:700;"><span>Total Assets</span><span style="color:#0d9488;">${fmtMoney(bs.assets.totalAssets)}</span></div>
             </div>
-            <div style="background:var(--bg3,#111736); padding:16px; border-radius:10px; border:1px solid var(--border);">
-              <div style="font-size:14px; font-weight:700; color:var(--rose); margin-bottom:10px;">Liabilities &amp; Equity</div>
-              ${bs.liabilities.current.map(i => `<div style="display:flex; justify-content:space-between; font-size:12px; padding:4px 0;"><span>${i.name}</span><b>${fmtMoney(i.amount)}</b></div>`).join('')}
-              ${bs.liabilities.nonCurrent.map(i => `<div style="display:flex; justify-content:space-between; font-size:12px; padding:4px 0;"><span>${i.name}</span><b>${fmtMoney(i.amount)}</b></div>`).join('')}
-              <div style="display:flex; justify-content:space-between; font-size:12px; padding:4px 0; color:var(--emerald);"><span>Total Equity (Net Worth)</span><b>${fmtMoney(bs.equity.totalEquity)}</b></div>
-              <div style="border-top:1px solid var(--border); margin-top:8px; padding-top:6px; display:flex; justify-content:space-between; font-weight:700;"><span>Total Liab + Equity</span><span style="color:var(--rose);">${fmtMoney(bs.liabilities.totalLiabilities + bs.equity.totalEquity)}</span></div>
+            <div class="lm-tool-card-muted">
+              <div style="font-size:14px; font-weight:700; color:#e11d48; margin-bottom:10px;">Liabilities &amp; Equity</div>
+              ${bs.liabilities.current.map(i => `<div style="display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0;color:var(--text);"><span>${i.name}</span><b>${fmtMoney(i.amount)}</b></div>`).join('')}
+              ${bs.liabilities.nonCurrent.map(i => `<div style="display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0;color:var(--text);"><span>${i.name}</span><b>${fmtMoney(i.amount)}</b></div>`).join('')}
+              <div style="display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0; color:#059669;"><span>Total Equity (Net Worth)</span><b>${fmtMoney(bs.equity.totalEquity)}</b></div>
+              <div style="border-top:1px solid var(--lm-m3-divider); margin-top:8px; padding-top:6px; display:flex; justify-content:space-between; font-weight:700;"><span>Total Liab + Equity</span><span style="color:#e11d48;">${fmtMoney(bs.liabilities.totalLiabilities + bs.equity.totalEquity)}</span></div>
             </div>
           </div>
         `;
       } else if (tab === 'pnl') {
         body.innerHTML = `
-          <div style="background:var(--bg3,#111736); padding:16px; border-radius:10px; border:1px solid var(--border);">
-            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:10px;">${pnl.reportTitle} (${pnl.fiscalYear})</div>
-            <div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border); font-size:13px;"><span>Total Inflows / Revenue</span><b style="color:var(--emerald);">${fmtMoney(pnl.totalRevenue)}</b></div>
-            <div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border); font-size:13px;"><span>Total Operating Expenses</span><b style="color:var(--rose);">${fmtMoney(pnl.totalExpenses)}</b></div>
-            <div style="display:flex; justify-content:space-between; padding:10px 0 4px; font-size:15px; font-weight:700;"><span>Net Profit (Savings)</span><b style="color:${pnl.netProfit >= 0 ? 'var(--emerald)' : 'var(--rose)'};">${pnl.netProfit >= 0 ? '+' : ''}${fmtMoney(pnl.netProfit)} (${pnl.savingsRate}%)</b></div>
+          <div class="lm-tool-card-muted">
+            <div style="font-size:14px; font-weight:700; color:var(--text); margin-bottom:10px;">${pnl.reportTitle} (${pnl.fiscalYear})</div>
+            <div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--lm-m3-divider); font-size:13px;"><span>Total Inflows / Revenue</span><b style="color:#059669;">${fmtMoney(pnl.totalRevenue)}</b></div>
+            <div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--lm-m3-divider); font-size:13px;"><span>Total Operating Expenses</span><b style="color:#e11d48;">${fmtMoney(pnl.totalExpenses)}</b></div>
+            <div style="display:flex; justify-content:space-between; padding:10px 0 4px; font-size:15px; font-weight:700;"><span>Net Profit (Savings)</span><b style="color:${pnl.netProfit >= 0 ? '#059669' : '#e11d48'};">${pnl.netProfit >= 0 ? '+' : ''}${fmtMoney(pnl.netProfit)} (${pnl.savingsRate}%)</b></div>
           </div>
         `;
       } else if (tab === 'cg') {
         body.innerHTML = `
-          <div style="background:var(--bg3,#111736); padding:16px; border-radius:10px; border:1px solid var(--border);">
-            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:10px;">${cg.reportTitle}</div>
+          <div class="lm-tool-card-muted">
+            <div style="font-size:14px; font-weight:700; color:var(--text); margin-bottom:10px;">${cg.reportTitle}</div>
             <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>Realized STCG (Sec 111A)</span><b>${fmtMoney(cg.realizedSTCG)}</b></div>
-            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>STCG Tax @ 20%</span><b style="color:var(--rose);">${fmtMoney(cg.taxOnSTCG)}</b></div>
+            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>STCG Tax @ 20%</span><b style="color:#e11d48;">${fmtMoney(cg.taxOnSTCG)}</b></div>
             <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>Realized LTCG (Sec 112A)</span><b>${fmtMoney(cg.realizedLTCG)}</b></div>
-            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>LTCG Exemption Limit</span><b style="color:var(--emerald);">${fmtMoney(cg.exemptionLimit)}</b></div>
+            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>LTCG Exemption Limit</span><b style="color:#059669;">${fmtMoney(cg.exemptionLimit)}</b></div>
             <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>Taxable LTCG</span><b>${fmtMoney(cg.taxableLTCG)}</b></div>
-            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>LTCG Tax @ 12.5%</span><b style="color:var(--rose);">${fmtMoney(cg.taxOnLTCG)}</b></div>
-            <div style="border-top:1px solid var(--border); margin-top:8px; padding-top:8px; display:flex; justify-content:space-between; font-weight:700; font-size:14px;"><span>Total Estimated CG Tax</span><span style="color:var(--rose);">${fmtMoney(cg.totalCapitalGainsTax)}</span></div>
+            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>LTCG Tax @ 12.5%</span><b style="color:#e11d48;">${fmtMoney(cg.taxOnLTCG)}</b></div>
+            <div style="border-top:1px solid var(--lm-m3-divider); margin-top:8px; padding-top:8px; display:flex; justify-content:space-between; font-weight:700; font-size:14px;"><span>Total Estimated CG Tax</span><span style="color:#e11d48;">${fmtMoney(cg.totalCapitalGainsTax)}</span></div>
           </div>
         `;
       } else if (tab === 'cf') {
         body.innerHTML = `
-          <div style="background:var(--bg3,#111736); padding:16px; border-radius:10px; border:1px solid var(--border);">
-            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:10px;">${cf.reportTitle} (${cf.fiscalPeriod})</div>
-            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>Cash from Operating Activities</span><b style="color:${cf.operatingActivities.netOperatingCashFlow >= 0 ? 'var(--emerald)' : 'var(--rose)'};">${fmtMoney(cf.operatingActivities.netOperatingCashFlow)}</b></div>
-            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>Cash from Investing Activities</span><b style="color:var(--rose);">${fmtMoney(cf.investingActivities.netInvestingCashFlow)}</b></div>
-            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>Cash from Financing Activities</span><b style="color:var(--rose);">${fmtMoney(cf.financingActivities.netFinancingCashFlow)}</b></div>
-            <div style="border-top:1px solid var(--border); margin-top:8px; padding-top:8px; display:flex; justify-content:space-between; font-weight:700; font-size:14px;"><span>Net Change in Cash</span><span style="color:${cf.netChangeInCash >= 0 ? 'var(--emerald)' : 'var(--rose)'};">${fmtMoney(cf.netChangeInCash)}</span></div>
+          <div class="lm-tool-card-muted">
+            <div style="font-size:14px; font-weight:700; color:var(--text); margin-bottom:10px;">${cf.reportTitle} (${cf.fiscalPeriod})</div>
+            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>Cash from Operating Activities</span><b style="color:${cf.operatingActivities.netOperatingCashFlow >= 0 ? '#059669' : '#e11d48'};">${fmtMoney(cf.operatingActivities.netOperatingCashFlow)}</b></div>
+            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>Cash from Investing Activities</span><b style="color:#e11d48;">${fmtMoney(cf.investingActivities.netInvestingCashFlow)}</b></div>
+            <div style="display:flex; justify-content:space-between; padding:6px 0; font-size:13px;"><span>Cash from Financing Activities</span><b style="color:#e11d48;">${fmtMoney(cf.financingActivities.netFinancingCashFlow)}</b></div>
+            <div style="border-top:1px solid var(--lm-m3-divider); margin-top:8px; padding-top:8px; display:flex; justify-content:space-between; font-weight:700; font-size:14px;"><span>Net Change in Cash</span><span style="color:${cf.netChangeInCash >= 0 ? '#059669' : '#e11d48'};">${fmtMoney(cf.netChangeInCash)}</span></div>
           </div>
         `;
       } else if (tab === 'ca_pack') {
         var ca = generateCAPackReport();
         body.innerHTML = `
-          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px;">
-            <div style="background:var(--bg3,#111736); padding:14px; border-radius:10px; border:1px solid var(--border);">
-              <div style="font-size:12px; font-weight:700; color:var(--teal); margin-bottom:8px;">Position &amp; P&amp;L (${ca.fiscalYear})</div>
+          <div class="lm-tool-kpi-grid">
+            <div class="lm-tool-card-muted">
+              <div style="font-size:12.5px; font-weight:700; color:#0d9488; margin-bottom:8px;">Position &amp; P&amp;L (${ca.fiscalYear})</div>
               <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Net Worth</span><b>${fmtMoney(ca.balanceSheet.equity.totalEquity)}</b></div>
-              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Total Inflows</span><b style="color:var(--emerald);">${fmtMoney(ca.profitAndLoss.totalRevenue)}</b></div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Total Inflows</span><b style="color:#059669;">${fmtMoney(ca.profitAndLoss.totalRevenue)}</b></div>
               <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Net Savings</span><b>${fmtMoney(ca.profitAndLoss.netProfit)}</b></div>
             </div>
-            <div style="background:var(--bg3,#111736); padding:14px; border-radius:10px; border:1px solid var(--border);">
-              <div style="font-size:12px; font-weight:700; color:#fbbf24; margin-bottom:8px;">ITR Capital Gains &amp; 26AS TDS</div>
-              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>STCG + LTCG Tax</span><b style="color:var(--rose);">${fmtMoney(ca.capitalGains.totalCapitalGainsTax)}</b></div>
-              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>26AS / TDS Credits (${ca.taxAndDebt.tdsEntries})</span><b style="color:var(--emerald);">${fmtMoney(ca.taxAndDebt.totalTdsRecorded)}</b></div>
+            <div class="lm-tool-card-muted">
+              <div style="font-size:12.5px; font-weight:700; color:#d97706; margin-bottom:8px;">ITR Capital Gains &amp; 26AS TDS</div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>STCG + LTCG Tax</span><b style="color:#e11d48;">${fmtMoney(ca.capitalGains.totalCapitalGainsTax)}</b></div>
+              <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>26AS / TDS Credits (${ca.taxAndDebt.tdsEntries})</span><b style="color:#059669;">${fmtMoney(ca.taxAndDebt.totalTdsRecorded)}</b></div>
               <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Active EMI / Loans</span><b>${ca.taxAndDebt.activeEmiLoans} / ${ca.taxAndDebt.personalLoansCount}</b></div>
             </div>
-            <div style="background:var(--bg3,#111736); padding:14px; border-radius:10px; border:1px solid var(--border);">
-              <div style="font-size:12px; font-weight:700; color:#60a5fa; margin-bottom:8px;">Business GST Summary</div>
+            <div class="lm-tool-card-muted">
+              <div style="font-size:12.5px; font-weight:700; color:var(--lm-cobalt,#0f5ce8); margin-bottom:8px;">Business GST Summary</div>
               <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Turnover</span><b>${fmtMoney(ca.businessGst.turnover)}</b></div>
               <div style="display:flex; justify-content:space-between; font-size:12px; padding:3px 0;"><span>Output − Input GST</span><b>${fmtMoney(ca.businessGst.netGstLiability)}</b></div>
             </div>
@@ -773,20 +782,16 @@
 
     modal.querySelectorAll('.lm-rep-tab').forEach(btn => {
       btn.onclick = function () {
-        modal.querySelectorAll('.lm-rep-tab').forEach(b => {
-          b.style.background = 'transparent';
-          b.style.color = 'var(--text-2,#94a3b8)';
-          b.style.borderColor = 'var(--border,rgba(255,255,255,0.08))';
-        });
-        this.style.background = 'rgba(0,240,255,0.15)';
-        this.style.color = 'var(--teal,#00f0ff)';
-        this.style.borderColor = 'rgba(0,240,255,0.3)';
+        modal.querySelectorAll('.lm-rep-tab').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
         renderTab(this.dataset.tab);
       };
     });
 
-    document.getElementById('lm-rep-close').onclick = () => modal.remove();
-    document.getElementById('lm-rep-done').onclick = () => modal.remove();
+    var repClose = document.getElementById('lm-rep-close');
+    var repDone = document.getElementById('lm-rep-done');
+    if (repClose) repClose.onclick = () => modal.remove();
+    if (repDone) repDone.onclick = () => modal.remove();
     document.getElementById('lm-rep-csv').onclick = () => exportReportToCSV(currentTab);
     document.getElementById('lm-rep-print').onclick = () => printFinancialStatement(currentTab);
   }

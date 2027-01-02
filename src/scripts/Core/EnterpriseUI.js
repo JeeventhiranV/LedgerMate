@@ -502,12 +502,24 @@
   if (typeof window !== 'undefined') {
     window.LM_EnterpriseUI = EnterpriseUI;
     window.LM_openWealthMoreSheet = function () {
-      openMoreActionsSheet('Wealth Portfolio Tools', 'NAV updates, exports & balance privacy', [
+      openMoreActionsSheet('Wealth Portfolio Tools', 'NAV updates, breakdowns & balance privacy', [
         {
           emoji: '⚡',
           label: 'Refresh AMFI Mutual Fund NAVs',
           desc: 'Fetch latest NAV updates for your mutual fund holdings',
           onClick: function () { window.LM_AMFINavService?.refreshAllMutualFunds?.(); }
+        },
+        {
+          emoji: '📊',
+          label: 'Profit & Loss Breakdown',
+          desc: 'Detailed realized & unrealized gains across assets',
+          onClick: function () { window.showPage?.('profit-loss'); }
+        },
+        {
+          emoji: '🏛️',
+          label: 'CA Audit Pack & Financial Statements',
+          desc: 'Balance Sheet, Income Statement & Schedules',
+          onClick: function () { window.showPage?.('financial-reports'); }
         },
         {
           emoji: '📤',
@@ -524,18 +536,86 @@
       ]);
     };
     window.LM_openCardsMoreSheet = function () {
-      openMoreActionsSheet('Credit Card Tools', 'Simulate spend or view payment reminders', [
+      openMoreActionsSheet('Credit Card Tools', 'Simulate spend, audit bills & manage reminders', [
         {
           emoji: '⚡',
           label: 'Spend Impact Simulator',
           desc: 'Simulate utilization & credit score impact before buying',
-          onClick: function () { window.LM_CreditCardsUI?.showSpendSimulator?.(); }
+          onClick: function () { window.showPage?.('card-simulator'); }
+        },
+        {
+          emoji: '🧾',
+          label: 'Card History & Audits',
+          desc: 'Review full card bill, utilization & payment timeline',
+          onClick: function () { window.showPage?.('card-history'); }
+        },
+        {
+          emoji: '🔔',
+          label: 'Due Date Reminders',
+          desc: 'Manage credit card bill & payment alerts',
+          onClick: function () { window.showPage?.('reminders'); }
         },
         {
           emoji: '👁',
           label: 'Toggle Balance Privacy',
           desc: 'Mask or reveal card dues & limits',
           onClick: function () { window.LM_togglePrivacyMode?.(); }
+        }
+      ]);
+    };
+    window.LM_openLoansMoreSheet = function () {
+      openMoreActionsSheet('Loan & Debt Tools', 'Calculators, payoff planner & balance optimization', [
+        {
+          emoji: '🧭',
+          label: 'Debt Optimizer Engine',
+          desc: 'Compare Snowball vs Avalanche payoff savings',
+          onClick: function () { window.showPage?.('debt-optimizer'); }
+        },
+        {
+          emoji: '⚡',
+          label: 'Debt Payoff Schedule',
+          desc: 'Full amortization timeline & extra-payment plan',
+          onClick: function () { window.showPage?.('debt-payoff'); }
+        },
+        {
+          emoji: '🧮',
+          label: 'EMI & Affordability Calculator',
+          desc: 'Compute monthly EMI, total interest & stress ratio',
+          onClick: function () { window.showPage?.('emi-calculator'); }
+        },
+        {
+          emoji: '👁',
+          label: 'Toggle Balance Privacy',
+          desc: 'Hide or reveal loan balances on screen',
+          onClick: function () { window.LM_togglePrivacyMode?.(); }
+        }
+      ]);
+    };
+    window.LM_openInvestmentsMoreSheet = function () {
+      openMoreActionsSheet('Investment Tools', 'Performance reports, simulations & privacy', [
+        {
+          emoji: '📊',
+          label: 'Profit & Loss Breakdown',
+          desc: 'Realized vs unrealized returns across portfolios',
+          onClick: function () { window.showPage?.('profit-loss'); }
+        },
+        {
+          emoji: '📅',
+          label: 'Monthly Performance Summary',
+          desc: 'Month-by-month savings, cashflow & growth',
+          onClick: function () { window.showPage?.('monthly-summary'); }
+        },
+        {
+          emoji: '🔥',
+          label: 'Monte Carlo FIRE Simulator',
+          desc: 'Stress-test retirement & financial independence odds',
+          onClick: function () { window.showPage?.('fire-simulator'); }
+        },
+        {
+          emoji: '📥',
+          label: 'Import Broker CAS / 26AS',
+          desc: 'Sync Zerodha, Groww, CDSL/CAMS statements',
+          onClick: function () { window.showPage?.('cas-import'); }
         }
       ]);
     };
@@ -580,12 +660,24 @@
       });
     };
     window.LM_openBusinessMoreSheet = function () {
-      openMoreActionsSheet('Business Hub Tools', 'Fees, charges & business profiles', [
+      openMoreActionsSheet('Business Hub Tools', 'Fees, ledgers, profiles & audit reports', [
         {
           emoji: '⚡',
           label: 'Log Charge / Fee / Tax',
           desc: 'Record payment gateway fees, GST or bank charges',
           onClick: function () { window.LM_BusinessUI?.openTxModal?.(null, 'charge'); }
+        },
+        {
+          emoji: '⚖️',
+          label: 'General Ledger & Trial Balance',
+          desc: 'Audit double-entry accounts, debits & credits',
+          onClick: function () { window.showPage?.('general-ledger'); }
+        },
+        {
+          emoji: '📑',
+          label: 'CA Audit Pack & P&L',
+          desc: 'Balance Sheet, Income Statement & GST summary',
+          onClick: function () { window.showPage?.('financial-reports'); }
         },
         {
           emoji: '🏢',
@@ -601,7 +693,13 @@
           emoji: '📥',
           label: 'Import Broker CAS / 26AS',
           desc: 'Zerodha/Groww Tradebook, CDSL/CAMS CAS or Form 26AS CSV',
-          onClick: function () { window.LM_BrokerCASImporter?.showImportModal?.(); }
+          onClick: function () { window.showPage?.('cas-import'); }
+        },
+        {
+          emoji: '📈',
+          label: 'P&L & Realized Gains Breakdown',
+          desc: 'Inspect portfolio profit, unrealized & realized returns',
+          onClick: function () { window.showPage?.('profit-loss'); }
         },
         {
           emoji: '📊',
@@ -618,24 +716,30 @@
       ]);
     };
     window.LM_openTxMoreSheet = function () {
-      openMoreActionsSheet('Ledger Tools', 'Import, reconcile, automate or export', [
+      openMoreActionsSheet('Ledger Tools', 'Import, reconcile, receipts & automation', [
         {
           emoji: '📄',
           label: 'Import Bank Statement',
           desc: 'Parse PDF, Word, Excel or CSV statements automatically',
-          onClick: function () { window.LM_StatementParser?.openFilePicker?.(); }
+          onClick: function () { window.showPage?.('statement-import'); }
         },
         {
           emoji: '⚖️',
           label: 'Reconcile Account Balance',
           desc: 'Compare Ledger balance against actual bank closing balance',
-          onClick: function () { window.openBalanceReconcileModal?.(); }
+          onClick: function () { window.showPage?.('reconcile'); }
+        },
+        {
+          emoji: '🧾',
+          label: 'Receipts & OCR Scanner',
+          desc: 'Scan bills with OCR or browse saved receipts',
+          onClick: function () { window.showPage?.('receipt-vault'); }
         },
         {
           emoji: '🏷️',
           label: 'Auto-Categorization Rules',
           desc: 'Manage merchant keywords & automated category matching',
-          onClick: function () { window.LM_CategoryRules?.showRulesModal?.(); }
+          onClick: function () { window.showPage?.('category-rules'); }
         },
         {
           emoji: '📥',
@@ -932,6 +1036,155 @@
       document.addEventListener('DOMContentLoaded', _ensureInitialSubpages);
     }
 
+    /* ── Shared Native Tool-Page Mounter & Page Router ──────────────── */
+    window.LM_mountToolPage = function (pageId, hostId, html, opts) {
+      var host = typeof hostId === 'string' ? document.getElementById(hostId) : hostId;
+      if (!host) return null;
+      if (html !== undefined && html !== null) {
+        host.innerHTML = html;
+      }
+      if (opts && opts.title && typeof window.LM_setMobileTopbarContext === 'function') {
+        window.LM_setMobileTopbarContext({
+          expectedPage: pageId,
+          title: opts.title,
+          sub: opts.sub || '',
+          subpage: opts.subpage !== false
+        });
+      }
+      if (window.LM_Icons && typeof window.LM_Icons.hydrate === 'function') {
+        try { window.LM_Icons.hydrate(host); } catch (_) {}
+      }
+      if (!(opts && opts.skipNav) && typeof window.showPage === 'function' && window._currentActivePage !== pageId && window._lmRenderingPage !== pageId) {
+        window._lmJustMountedPage = pageId;
+        window.showPage(pageId);
+      }
+      return host;
+    };
+
+    window.LM_renderToolPageById = function (page) {
+      if (!page) return;
+      if (window._lmJustMountedPage === page) {
+        window._lmJustMountedPage = null;
+        return;
+      }
+      if (window._lmRenderingPage === page) return;
+      window._lmRenderingPage = page;
+      try {
+        switch (page) {
+          case 'about': window.LM_renderAboutPage?.(); break;
+          case 'budgets': window.showBudgetsModal?.(); break;
+          case 'reminders': window.showRemindersModal?.(); break;
+          case 'protection-vault': window.LM_ProtectionVault?.openModal?.(window._lmProtTab || 'warranty'); break;
+          case 'life-simulator': window.LM_LifeSimulator?.openModal?.(window._lmLifeTab || 'runway'); break;
+          case 'fire-simulator': window.LM_MonteCarloFIRE?.open?.(); break;
+          case 'debt-optimizer': window.LM_DebtOptimizer?.showModal?.(); break;
+          case 'sankey': (window.LM_Sankey?.showModal ? window.LM_Sankey.showModal() : window.openSankeyModal?.()); break;
+          case 'financial-reports': window.LM_FinancialReporting?.showReportingModal?.(); break;
+          case 'general-ledger': window.LM_GeneralLedger?.showLedgerModal?.(); break;
+          case 'bill-splitter': (window.LM_BillSplitter?.openBillSplitterModal ? window.LM_BillSplitter.openBillSplitterModal() : window.LM_BillSplitter?.open?.()); break;
+          case 'receipt-vault': (window.LM_ReceiptVault?.openReceiptVaultModal ? window.LM_ReceiptVault.openReceiptVaultModal() : window.LM_ReceiptVault?.open?.()); break;
+          case 'receipt-ocr': window.LM_ReceiptOCR?.openReceiptScannerModal?.(); break;
+          case 'category-rules': window.LM_CategoryRules?.showRulesModal?.(); break;
+          case 'notes': window.showNotesModal?.(); break;
+          case 'credentials': (typeof window.showCredentialsVault === 'function' ? window.showCredentialsVault() : window.LM_ProfileModal?.openCredentials?.()); break;
+          case 'accounts': (typeof window.renderDropdownManagerPage === 'function' ? window.renderDropdownManagerPage() : document.getElementById('openDropdownManagerBtn')?.click()); break;
+          case 'emi-calculator': window.openEMIModal?.(); break;
+          case 'what-if': window.openWhatIfModal?.(); break;
+          case 'monthly-summary': (window.LM_MonthlySummary?.open ? window.LM_MonthlySummary.open() : window.openMonthlySummaryModal?.()); break;
+          case 'cas-import': window.LM_BrokerCASImporter?.showImportModal?.(); break;
+          case 'profit-loss': window.openProfitLossBreakdownModal?.(); break;
+          case 'sync-health': window.LM_SyncHealth?.open?.(); break;
+          case 'help-feedback': (window._lmHelpTab === 'feedback' ? window.LM_HelpModal?.openFeedback?.() : window.LM_HelpModal?.openFAQ?.()); window._lmHelpTab = null; break;
+          case 'customize-dashboard': window.openDashboardCustomizer?.(); break;
+          case 'app-lock': window.openAppLockSettingsModal?.(); break;
+          case 'admin': window.LM_Admin?.show?.(window._lmAdminTab || 'approvals'); break;
+          case 'reconcile': window.openBalanceReconcileModal?.(); break;
+          case 'statement-import': window.LM_StatementParser?.openFilePicker?.(); break;
+          case 'card-simulator': window.LM_CreditCardsUI?.showSpendSimulator?.(); break;
+          case 'card-history': window.LM_CreditCardsUI?.showHistoryModal?.(); break;
+        }
+      } finally {
+        window._lmRenderingPage = null;
+      }
+    };
+
+    window.LM_buildAboutMarkup = function (verLabel, backHeaderHtml) {
+      var curYear = new Date().getFullYear();
+      var copyrightYear = curYear > 2025 ? ('2025–' + curYear) : '2025';
+      var vLabel = verLabel || 'v2.64';
+      var icoArrow = '<span class="lm-settings-chevron" data-lm-icon="chevron-right" data-size="16" style="color:var(--text-3);"></span>';
+      return '<div class="lm-settings-wrap">' +
+        (backHeaderHtml || '') +
+        '<div class="lm-about-hero-card">' +
+          '<div class="lm-about-emblem" data-lm-icon="brand" data-size="40"></div>' +
+          '<div class="lm-about-title">LedgerMate</div>' +
+          '<div class="lm-about-tagline">Track · Plan · Grow</div>' +
+          '<div class="lm-about-badges">' +
+            '<span class="lm-about-pill">' + _esc(vLabel) + ' Enterprise</span>' +
+            '<span class="lm-about-pill">Android &amp; PWA</span>' +
+            '<span class="lm-about-pill">Zero-Knowledge AES-256</span>' +
+          '</div>' +
+          '<p class="lm-about-desc">Your private, offline-first Personal Finance, Wealth Management, Loans, Trips &amp; Business Operating System.</p>' +
+        '</div>' +
+
+        '<div class="lm-settings-section-label">Security &amp; Platform Architecture</div>' +
+        '<div class="lm-settings-group">' +
+          '<div class="lm-settings-row" style="cursor:default;">' +
+            '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="shield-check" data-size="18"></span>' +
+            '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">End-to-End Client Encryption</span><span class="lm-settings-row-sub">AES-256-GCM zero-knowledge vault keeps financial secrets on your device</span></span>' +
+          '</div>' +
+          '<div class="lm-settings-row" style="cursor:default;">' +
+            '<span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="cloud" data-size="18"></span>' +
+            '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Offline-First Storage &amp; Sync</span><span class="lm-settings-row-sub">IndexedDB local ledger with encrypted cloud backup &amp; tombstone sync</span></span>' +
+          '</div>' +
+          '<div class="lm-settings-row" style="cursor:default;">' +
+            '<span class="lm-settings-row-ico" style="background:#fef3c7;color:#b45309;" data-lm-icon="award" data-size="18"></span>' +
+            '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Enterprise Financial Suite</span><span class="lm-settings-row-sub">Cashflow, Credit Cards, Investments, EMIs, GST Business &amp; Trip Splits</span></span>' +
+          '</div>' +
+          '<button type="button" class="lm-settings-row" onclick="if(window.LM_AppUpdateService){window.LM_AppUpdateService.checkForUpdates(true);}else{window.LM_ProfileModal?.checkUpdates?.();}">' +
+            '<span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="refresh-cw" data-size="18"></span>' +
+            '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Software Updates &amp; Diagnostics</span><span class="lm-settings-row-sub">Check for latest build (' + _esc(vLabel) + ')</span></span>' +
+            '<span class="lm-settings-row-val">Check</span>' +
+            icoArrow +
+          '</button>' +
+        '</div>' +
+
+        '<div class="lm-settings-section-label">Support &amp; Learning</div>' +
+        '<div class="lm-settings-group">' +
+          '<button type="button" class="lm-settings-row" onclick="window._lmHelpTab=\'faq\';window.showPage?.(\'help-feedback\')">' +
+            '<span class="lm-settings-row-ico" style="background:#ccfbf1;color:#0f766e;" data-lm-icon="help-circle" data-size="18"></span>' +
+            '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Knowledge Base &amp; User Guides</span><span class="lm-settings-row-sub">Module walkthroughs &amp; shortcuts</span></span>' +
+            icoArrow +
+          '</button>' +
+          '<button type="button" class="lm-settings-row" onclick="window._lmHelpTab=\'feedback\';window.showPage?.(\'help-feedback\')">' +
+            '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="message-square" data-size="18"></span>' +
+            '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Feedback &amp; Feature Requests</span><span class="lm-settings-row-sub">Share suggestions or report an issue</span></span>' +
+            icoArrow +
+          '</button>' +
+          '<button type="button" class="lm-settings-row" onclick="window.open(\'./study/index.html\',\'_self\')">' +
+            '<span class="lm-settings-row-ico" style="background:#f3e8ff;color:#7e22ce;" data-lm-icon="book" data-size="18"></span>' +
+            '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">LedgerMate Study Hub</span><span class="lm-settings-row-sub">538+ engineering &amp; interview prep modules</span></span>' +
+            icoArrow +
+          '</button>' +
+        '</div>' +
+
+        '<div class="lm-about-legal-card">' +
+          '<div class="lm-about-copy">© ' + copyrightYear + ' LedgerMate. All Rights Reserved.</div>' +
+          '<div class="lm-about-author">Designed &amp; Engineered by <strong>Jeeventhiran V</strong></div>' +
+          '<div class="lm-about-legal-note">All ledger records, budgets, cards, investments, and encrypted notes remain under your sole ownership. Client-side encryption guarantees your secrets stay private.</div>' +
+        '</div>' +
+      '</div>';
+    };
+
+    window.LM_renderAboutPage = function () {
+      var ctx = _lmBuildCtx();
+      return window.LM_mountToolPage('about', 'aboutPageContent', window.LM_buildAboutMarkup(ctx.verLabel, ''), {
+        title: 'About LedgerMate',
+        sub: 'Enterprise Edition ' + ctx.verLabel,
+        subpage: true
+      });
+    };
+
     /* ── Categorized Native Android "More" Hub Page (#page-more) ───── */
     var _moreActiveCat = 'all';
     window.LM_renderMorePage = function (preserveFilter) {
@@ -947,13 +1200,15 @@
           chip: 'Banking & Debt',
           items: [
             { id: 'credit-cards', title: 'Credit Cards', sub: 'Bills, limits & rewards', icon: 'credit-card', bg: '#e0e7ff', fg: '#4338ca', page: 'credit-cards' },
-            { id: 'budgets', title: 'Budgets & Limits', sub: 'Monthly caps & alerts', icon: 'target', bg: '#fef3c7', fg: '#b45309', action: 'budgets' },
+            { id: 'budgets', title: 'Budgets & Limits', sub: 'Monthly caps & alerts', icon: 'target', bg: '#fef3c7', fg: '#b45309', page: 'budgets' },
+            { id: 'reminders', title: 'Bill Reminders', sub: 'Upcoming dues & alerts', icon: 'bell', bg: '#fee2e2', fg: '#e11d48', page: 'reminders' },
             { id: 'subscriptions', title: 'Subscriptions', sub: 'Recurring auto-debits', icon: 'repeat', bg: '#fce7f3', fg: '#be185d', page: 'subscriptions' },
             { id: 'templates', title: 'Tx Templates', sub: '1-tap preset stamps', icon: 'template', bg: '#ccfbf1', fg: '#0f766e', page: 'templates' },
+            { id: 'accounts', title: 'Accounts & Categories', sub: 'Manage ledgers & banks', icon: 'list', bg: '#e0f2fe', fg: '#0284c7', page: 'accounts' },
             { id: 'warranty-refunds', title: 'Warranties & Refunds', sub: 'Return windows & claims', icon: 'file-spreadsheet', bg: '#f3e8ff', fg: '#7e22ce', action: 'warranty' },
             { id: 'debt-payoff', title: 'Debt Payoff Engine', sub: 'Snowball vs Avalanche', icon: 'zap', bg: '#fef3c7', fg: '#d97706', page: 'debt-payoff' },
-            { id: 'debt-optimizer', title: 'Debt Optimizer', sub: 'Interest savings engine', icon: 'compass', bg: '#dcfce7', fg: '#15803d', action: 'debt-optimizer' },
-            { id: 'emi-calc', title: 'EMI Calculator', sub: 'Monthly EMI & prepay math', icon: 'calculator', bg: '#dbeafe', fg: '#0f5ce8', action: 'emi-calc' }
+            { id: 'debt-optimizer', title: 'Debt Optimizer', sub: 'Interest savings engine', icon: 'compass', bg: '#dcfce7', fg: '#15803d', page: 'debt-optimizer' },
+            { id: 'emi-calc', title: 'EMI Calculator', sub: 'Monthly EMI & prepay math', icon: 'calculator', bg: '#dbeafe', fg: '#0f5ce8', page: 'emi-calculator' }
           ]
         },
         {
@@ -962,6 +1217,8 @@
           chip: 'Wealth',
           items: [
             { id: 'stocks', title: 'Stock Portfolio', sub: 'Holdings, P&L & sectors', icon: 'trending-up', bg: '#dbeafe', fg: '#1d4ed8', page: 'stocks' },
+            { id: 'cas-import', title: 'Broker CAS / 26AS Import', sub: 'Zerodha, Groww, CDSL statements', icon: 'download', bg: '#e0f2fe', fg: '#0284c7', page: 'cas-import' },
+            { id: 'profit-loss', title: 'Portfolio P&L Breakdown', sub: 'Realized & unrealized returns', icon: 'bar-chart', bg: '#dcfce7', fg: '#15803d', page: 'profit-loss' },
             { id: 'wealth', title: 'Net Worth', sub: 'Assets vs liabilities', icon: 'gem', bg: '#f3e8ff', fg: '#7e22ce', page: 'wealth' },
             { id: 'gold', title: 'Gold & Silver Rates', sub: 'Bullion rates & holdings', icon: 'coins', bg: '#fef3c7', fg: '#b45309', page: 'gold' },
             { id: 'savings-goals', title: 'Savings Goals', sub: 'Track target milestones', icon: 'trophy', bg: '#ccfbf1', fg: '#0f766e', page: 'savings-goals' },
@@ -980,7 +1237,8 @@
             { id: 'business', title: 'Business Hub', sub: 'Revenue, P&L & ledger', icon: 'building', bg: '#fef3c7', fg: '#b45309', page: 'business' },
             { id: 'khata', title: 'Party Book (Khata)', sub: 'Customer dues & UPI alerts', icon: 'handshake', bg: '#dcfce7', fg: '#15803d', action: 'khata' },
             { id: 'invoicing', title: 'Invoices & Billing', sub: 'GST receipts & PDF bills', icon: 'receipt', bg: '#dbeafe', fg: '#0f5ce8', action: 'invoicing' },
-            { id: 'tax-planner', title: 'Tax Planner (FY)', sub: '80C, STCG & tax regimes', icon: 'percent', bg: '#f3e8ff', fg: '#7e22ce', page: 'tax-planner' }
+            { id: 'tax-planner', title: 'Tax Planner (FY)', sub: '80C, STCG & tax regimes', icon: 'percent', bg: '#f3e8ff', fg: '#7e22ce', page: 'tax-planner' },
+            { id: 'general-ledger', title: 'General Ledger & Trial', sub: 'Double-entry journals & TB', icon: 'book-open', bg: '#e0e7ff', fg: '#4338ca', page: 'general-ledger' }
           ]
         },
         {
@@ -989,14 +1247,15 @@
           chip: 'Reports',
           items: [
             { id: 'analytics', title: 'Reports & Charts', sub: 'Cashflow, trends & CSV', icon: 'analytics', bg: '#e0e7ff', fg: '#4338ca', page: 'analytics' },
-            { id: 'financial-reports', title: 'CA Audit Pack', sub: 'Balance Sheet & P&L PDF', icon: 'scale', bg: '#fef3c7', fg: '#b45309', action: 'financial-reports' },
-            { id: 'sankey', title: 'Cashflow Sankey', sub: 'Income-to-savings flow', icon: 'git-branch', bg: '#ccfbf1', fg: '#0f766e', action: 'sankey' },
+            { id: 'monthly-summary', title: 'Monthly Report Card', sub: 'Month income, burn & score', icon: 'calendar', bg: '#ccfbf1', fg: '#0f766e', page: 'monthly-summary' },
+            { id: 'financial-reports', title: 'CA Audit Pack', sub: 'Balance Sheet & P&L PDF', icon: 'scale', bg: '#fef3c7', fg: '#b45309', page: 'financial-reports' },
+            { id: 'sankey', title: 'Cashflow Sankey', sub: 'Income-to-savings flow', icon: 'git-branch', bg: '#ccfbf1', fg: '#0f766e', page: 'sankey' },
             { id: 'spending-heatmap', title: 'Daily Spend Heatmap', sub: 'Year calendar intensity', icon: 'flame', bg: '#fee2e2', fg: '#e11d48', page: 'spending-heatmap' },
             { id: 'cash-flow-calendar', title: 'Cash Flow Calendar', sub: 'Paydays, bills & forecast', icon: 'calendar-clock', bg: '#dbeafe', fg: '#0f5ce8', page: 'cash-flow-calendar' },
             { id: 'fy-summary', title: 'FY Annual Summary', sub: 'Fiscal Q1–Q4 performance', icon: 'file-spreadsheet', bg: '#dcfce7', fg: '#15803d', page: 'fy-summary' },
             { id: 'month-comparison', title: 'Month vs Month', sub: 'Variance & spend delta', icon: 'scale', bg: '#f3e8ff', fg: '#7e22ce', page: 'month-comparison' },
-            { id: 'what-if', title: 'What-If Simulator', sub: 'Income & purchase model', icon: 'sparkles', bg: '#e0e7ff', fg: '#4338ca', action: 'what-if' },
-            { id: 'fire-sim', title: 'FIRE Simulator', sub: 'Monte Carlo retirement', icon: 'flame', bg: '#fef3c7', fg: '#d97706', action: 'fire-sim' }
+            { id: 'what-if', title: 'What-If Simulator', sub: 'Income & purchase model', icon: 'sparkles', bg: '#e0e7ff', fg: '#4338ca', page: 'what-if' },
+            { id: 'fire-sim', title: 'FIRE Simulator', sub: 'Monte Carlo retirement', icon: 'flame', bg: '#fef3c7', fg: '#d97706', page: 'fire-simulator' }
           ]
         },
         {
@@ -1005,12 +1264,14 @@
           chip: 'Tools',
           items: [
             { id: 'trips', title: 'Trip Planner', sub: 'Group splits & settlement', icon: 'plane', bg: '#e0f2fe', fg: '#0284c7', page: 'trips' },
-            { id: 'bill-splitter', title: 'Bill Splitter', sub: 'Group splits & UPI share', icon: 'users', bg: '#dbeafe', fg: '#0f5ce8', action: 'bill-splitter' },
+            { id: 'bill-splitter', title: 'Bill Splitter', sub: 'Group splits & UPI share', icon: 'users', bg: '#dbeafe', fg: '#0f5ce8', page: 'bill-splitter' },
             { id: 'vehicles', title: 'Vehicle Garage', sub: 'Fuel logs, service & RC', icon: 'bike', bg: '#dcfce7', fg: '#15803d', page: 'vehicles' },
-            { id: 'notes', title: 'Quick Notes', sub: 'Encrypted scratchpad', icon: 'note', bg: '#fef3c7', fg: '#b45309', action: 'notes' },
+            { id: 'notes', title: 'Quick Notes', sub: 'Encrypted scratchpad', icon: 'note', bg: '#fef3c7', fg: '#b45309', page: 'notes' },
             { id: 'media-compressor', title: 'Media Compressor', sub: 'Compress bills & photos', icon: 'minimize', bg: '#f3e8ff', fg: '#7e22ce', page: 'media-compressor' },
-            { id: 'receipt-vault', title: 'Receipts & OCR Vault', sub: 'Scan bills & extract text', icon: 'scan', bg: '#ccfbf1', fg: '#0f766e', action: 'receipt-vault' },
-            { id: 'statement-parser', title: 'CSV Bank Import', sub: 'Normalize bank statements', icon: 'upload', bg: '#e0f2fe', fg: '#0284c7', action: 'statement-parser' },
+            { id: 'receipt-vault', title: 'Receipts Vault', sub: 'Browse stored bill photos', icon: 'scan', bg: '#ccfbf1', fg: '#0f766e', page: 'receipt-vault' },
+            { id: 'receipt-ocr', title: 'Receipt OCR Scanner', sub: 'Extract amounts from bills', icon: 'camera', bg: '#e0e7ff', fg: '#4338ca', page: 'receipt-ocr' },
+            { id: 'statement-parser', title: 'CSV / Bank Import', sub: 'Normalize bank statements', icon: 'upload', bg: '#e0f2fe', fg: '#0284c7', page: 'statement-import' },
+            { id: 'category-rules', title: 'Auto-Tag Rules', sub: 'Smart merchant tagging', icon: 'tag', bg: '#fef3c7', fg: '#d97706', page: 'category-rules' },
             { id: 'widget', title: 'PWA Home Widget', sub: 'Minimal balance widget', icon: 'smartphone', bg: '#e0e7ff', fg: '#4338ca', action: 'widget' }
           ]
         }
@@ -1130,31 +1391,31 @@
             var a = card.getAttribute('data-more-act');
             if (p && typeof window.showPage === 'function') window.showPage(p);
             else if (h) window.location.href = h;
-            else if (a === 'reminder') window.showRemindersModal?.();
-            else if (a === 'accounts') document.getElementById('openDropdownManagerBtn')?.click();
-            else if (a === 'budgets') (typeof window.showBudgetsModal === 'function' ? window.showBudgetsModal() : window.openModal?.('budgetModal'));
-            else if (a === 'vault') (typeof window.showCredentialsVault === 'function' ? window.showCredentialsVault() : window.LM_ProfileModal?.openCredentials?.());
-            else if (a === 'warranty') window.LM_ProtectionVault?.openModal?.('warranty');
-            else if (a === 'insurance') window.LM_ProtectionVault?.openModal?.('insurance');
-            else if (a === 'runway') window.LM_LifeSimulator?.openModal?.('runway');
-            else if (a === 'debt-optimizer') window.LM_DebtOptimizer?.showModal?.();
-            else if (a === 'emi-calc') window.openEMIModal?.();
+            else if (a === 'reminder') window.showPage?.('reminders');
+            else if (a === 'accounts') window.showPage?.('accounts');
+            else if (a === 'budgets') window.showPage?.('budgets');
+            else if (a === 'vault') window.showPage?.('credentials');
+            else if (a === 'warranty') { window._lmProtTab = 'warranty'; window.showPage ? window.showPage('protection-vault') : window.LM_ProtectionVault?.openModal?.('warranty'); }
+            else if (a === 'insurance') { window._lmProtTab = 'insurance'; window.showPage ? window.showPage('protection-vault') : window.LM_ProtectionVault?.openModal?.('insurance'); }
+            else if (a === 'runway') { window._lmLifeTab = 'runway'; window.showPage ? window.showPage('life-simulator') : window.LM_LifeSimulator?.openModal?.('runway'); }
+            else if (a === 'debt-optimizer') window.showPage?.('debt-optimizer');
+            else if (a === 'emi-calc') window.showPage?.('emi-calculator');
             else if (a === 'khata') { window.showPage?.('business'); setTimeout(function () { window.LM_BusinessUI?.setTab?.('ledger'); }, 80); }
             else if (a === 'invoicing') { window.showPage?.('business'); setTimeout(function () { window.LM_BusinessUI?.setTab?.('invoices'); }, 80); }
-            else if (a === 'category-rules') window.LM_CategoryRules?.showRulesModal?.();
-            else if (a === 'financial-reports') window.LM_FinancialReporting?.showReportingModal?.();
-            else if (a === 'sankey') (window.LM_Sankey?.showModal ? window.LM_Sankey.showModal() : window.openSankeyModal?.());
-            else if (a === 'what-if') window.openWhatIfModal?.();
-            else if (a === 'fire-sim') window.LM_MonteCarloFIRE?.open?.();
-            else if (a === 'bill-splitter') (window.LM_BillSplitter?.openBillSplitterModal ? window.LM_BillSplitter.openBillSplitterModal() : window.LM_BillSplitter?.open?.());
-            else if (a === 'notes') window.showNotesModal?.();
+            else if (a === 'category-rules') window.showPage?.('category-rules');
+            else if (a === 'financial-reports') window.showPage?.('financial-reports');
+            else if (a === 'sankey') window.showPage?.('sankey');
+            else if (a === 'what-if') window.showPage?.('what-if');
+            else if (a === 'fire-sim') window.showPage?.('fire-simulator');
+            else if (a === 'bill-splitter') window.showPage?.('bill-splitter');
+            else if (a === 'notes') window.showPage?.('notes');
             else if (a === 'widget') window.openWidgetPage?.();
-            else if (a === 'app-lock') window.openAppLockSettingsModal?.();
-            else if (a === 'receipt-vault') window.LM_ReceiptVault?.open?.();
-            else if (a === 'statement-parser') window.LM_StatementParser?.openFilePicker?.();
-            else if (a === 'dashboard-customizer') window.openDashboardCustomizer?.();
+            else if (a === 'app-lock') window.showPage?.('app-lock');
+            else if (a === 'receipt-vault') window.showPage?.('receipt-vault');
+            else if (a === 'statement-parser') window.showPage?.('statement-import');
+            else if (a === 'dashboard-customizer') window.showPage?.('customize-dashboard');
             else if (a === 'command-palette') window.LM_CommandPalette?.open?.();
-            else if (a === 'admin-center') window.LM_Admin?.show?.('approvals');
+            else if (a === 'admin-center') { window._lmAdminTab = 'approvals'; window.showPage ? window.showPage('admin') : window.LM_Admin?.show?.('approvals'); }
           };
           card.addEventListener('click', function (e) {
             if (e.target && e.target.closest && e.target.closest('.lm-more-pin-btn')) return;
@@ -1604,7 +1865,7 @@
                 '<span class="lm-settings-row-val">' + _esc(e2eeOn ? 'E2EE ' + e2eeBadgeTxt : lockBadgeTxt) + '</span>' +
                 icoArrow +
               '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="if(typeof window.showCredentialsVault===\'function\'){window.showCredentialsVault();}else{window.LM_ProfileModal?.openCredentials?.();}">' +
+              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'credentials\')">' +
                 '<span class="lm-settings-row-ico" style="background:#ccfbf1;color:#0f766e;" data-lm-icon="lock" data-size="18"></span>' +
                 '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Encrypted Credentials Vault</span><span class="lm-settings-row-sub">Manage saved bank, card &amp; login secrets</span></span>' +
                 icoArrow +
@@ -1620,12 +1881,17 @@
                 '<span class="lm-settings-row-val">' + (isOffline ? 'Local' : 'Cloud') + '</span>' +
                 icoArrow +
               '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'sync-health\')">' +
+                '<span class="lm-settings-row-ico" style="background:#e0f2fe;color:#0284c7;" data-lm-icon="activity" data-size="18"></span>' +
+                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Sync Health &amp; Queue Diagnostics</span><span class="lm-settings-row-sub">Inspect IndexedDB outbox, pending items &amp; conflict state</span></span>' +
+                icoArrow +
+              '</button>' +
             '</div>' +
 
             '<div class="lm-settings-section-label">System &amp; Support</div>' +
             '<div class="lm-settings-group">' +
               (isAdmin ? (
-              '<button type="button" class="lm-settings-row" onclick="window.LM_Admin?.show(\'approvals\')">' +
+              '<button type="button" class="lm-settings-row" onclick="window._lmAdminTab=\'approvals\';window.showPage?.(\'admin\')">' +
                 '<span class="lm-settings-row-ico" style="background:#fef3c7;color:#b45309;" data-lm-icon="award" data-size="18"></span>' +
                 '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Admin Command Center</span><span class="lm-settings-row-sub">User approvals, access control &amp; system overview</span></span>' +
                 icoArrow +
@@ -1636,17 +1902,17 @@
                 '<span class="lm-settings-row-val">Check</span>' +
                 icoArrow +
               '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="window.LM_renderSettingsPage(\'about\')">' +
+              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'about\')">' +
                 '<span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="info" data-size="18"></span>' +
                 '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">About LedgerMate</span><span class="lm-settings-row-sub">Release ' + _esc(verLabel) + ', architecture, security &amp; copyright</span></span>' +
                 icoArrow +
               '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="window.LM_HelpModal?.openFAQ ? window.LM_HelpModal.openFAQ() : window.LM_ProfileModal?.openFAQ?.()">' +
+              '<button type="button" class="lm-settings-row" onclick="window._lmHelpTab=\'faq\';window.showPage?.(\'help-feedback\')">' +
                 '<span class="lm-settings-row-ico" style="background:#ccfbf1;color:#0f766e;" data-lm-icon="help-circle" data-size="18"></span>' +
                 '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Knowledge Base &amp; FAQ</span><span class="lm-settings-row-sub">Module guides &amp; troubleshooting</span></span>' +
                 icoArrow +
               '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="window.LM_HelpModal?.openFeedback ? window.LM_HelpModal.openFeedback() : window.LM_ProfileModal?.openFeedback?.()">' +
+              '<button type="button" class="lm-settings-row" onclick="window._lmHelpTab=\'feedback\';window.showPage?.(\'help-feedback\')">' +
                 '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="message-square" data-size="18"></span>' +
                 '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Feedback &amp; Reviews</span><span class="lm-settings-row-sub">Share suggestions or report issues</span></span>' +
                 icoArrow +
@@ -1675,7 +1941,7 @@
             '<div class="lm-settings-form-card">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">' +
                 '<div><div style="font-size:15px;font-weight:800;">App Lock (PIN &amp; Biometrics)</div><div style="font-size:12px;color:var(--text-3);">Status: ' + (isLockOn ? 'Protected' : 'Disabled') + '</div></div>' +
-                '<button type="button" class="lm-settings-back-btn" onclick="if(typeof window.openAppLockSettingsModal===\'function\'){window.openAppLockSettingsModal();}else{window.LM_Auth?.openSecurityModal?.();}">Configure PIN</button>' +
+                '<button type="button" class="lm-settings-back-btn" onclick="window.showPage?.(\'app-lock\')">Configure PIN</button>' +
               '</div>' +
               '<div style="font-size:12px;color:var(--text-3);">Requires a local 4-6 digit PIN or fingerprint/biometric unlock when opening LedgerMate.</div>' +
             '</div>' +
@@ -1806,9 +2072,9 @@
             '</div>' +
             '<div class="lm-settings-section-label">Customization &amp; Automation Tools</div>' +
             '<div class="lm-settings-group">' +
-              '<button type="button" class="lm-settings-row" onclick="window.openDashboardCustomizer?.()"><span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="sliders" data-size="18"></span><span class="lm-settings-row-body"><span class="lm-settings-row-txt">Customize Dashboard Cards</span><span class="lm-settings-row-sub">Show, hide or reorder home summary sections</span></span>' + icoArrow + '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="window.LM_CategoryRules?.showRulesModal?.()"><span class="lm-settings-row-ico" style="background:#fef3c7;color:#d97706;" data-lm-icon="tag" data-size="18"></span><span class="lm-settings-row-body"><span class="lm-settings-row-txt">Auto-Categorization Rules</span><span class="lm-settings-row-sub">Manage merchant keywords &amp; category rules</span></span>' + icoArrow + '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="document.getElementById(\'openDropdownManagerBtn\')?.click()"><span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="list" data-size="18"></span><span class="lm-settings-row-body"><span class="lm-settings-row-txt">Accounts &amp; Categories Manager</span><span class="lm-settings-row-sub">Add or organize bank accounts &amp; spend categories</span></span>' + icoArrow + '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'customize-dashboard\')"><span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="sliders" data-size="18"></span><span class="lm-settings-row-body"><span class="lm-settings-row-txt">Customize Dashboard Cards</span><span class="lm-settings-row-sub">Show, hide or reorder home summary sections</span></span>' + icoArrow + '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'category-rules\')"><span class="lm-settings-row-ico" style="background:#fef3c7;color:#d97706;" data-lm-icon="tag" data-size="18"></span><span class="lm-settings-row-body"><span class="lm-settings-row-txt">Auto-Categorization Rules</span><span class="lm-settings-row-sub">Manage merchant keywords &amp; category rules</span></span>' + icoArrow + '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'accounts\')"><span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="list" data-size="18"></span><span class="lm-settings-row-body"><span class="lm-settings-row-txt">Accounts &amp; Categories Manager</span><span class="lm-settings-row-sub">Add or organize bank accounts &amp; spend categories</span></span>' + icoArrow + '</button>' +
             '</div>' +
           '</div>';
 
@@ -1895,70 +2161,7 @@
       }
 
       else if (view === 'about') {
-        var curYear = new Date().getFullYear();
-        var copyrightYear = curYear > 2025 ? ('2025–' + curYear) : '2025';
-        container.innerHTML =
-          '<div class="lm-settings-wrap">' +
-            subBar('About LedgerMate') +
-            '<div class="lm-about-hero-card">' +
-              '<div class="lm-about-emblem" data-lm-icon="brand" data-size="40"></div>' +
-              '<div class="lm-about-title">LedgerMate</div>' +
-              '<div class="lm-about-tagline">Track · Plan · Grow</div>' +
-              '<div class="lm-about-badges">' +
-                '<span class="lm-about-pill">' + _esc(verLabel) + ' Enterprise</span>' +
-                '<span class="lm-about-pill">Android &amp; PWA</span>' +
-                '<span class="lm-about-pill">Zero-Knowledge AES-256</span>' +
-              '</div>' +
-              '<p class="lm-about-desc">Your private, offline-first Personal Finance, Wealth Management, Loans, Trips &amp; Business Operating System.</p>' +
-            '</div>' +
-
-            '<div class="lm-settings-section-label">Security &amp; Platform Architecture</div>' +
-            '<div class="lm-settings-group">' +
-              '<div class="lm-settings-row" style="cursor:default;">' +
-                '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="shield-check" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">End-to-End Client Encryption</span><span class="lm-settings-row-sub">AES-256-GCM zero-knowledge vault keeps financial secrets on your device</span></span>' +
-              '</div>' +
-              '<div class="lm-settings-row" style="cursor:default;">' +
-                '<span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="cloud" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Offline-First Storage &amp; Sync</span><span class="lm-settings-row-sub">IndexedDB local ledger with encrypted cloud backup &amp; tombstone sync</span></span>' +
-              '</div>' +
-              '<div class="lm-settings-row" style="cursor:default;">' +
-                '<span class="lm-settings-row-ico" style="background:#fef3c7;color:#b45309;" data-lm-icon="award" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Enterprise Financial Suite</span><span class="lm-settings-row-sub">Cashflow, Credit Cards, Investments, EMIs, GST Business &amp; Trip Splits</span></span>' +
-              '</div>' +
-              '<button type="button" class="lm-settings-row" onclick="if(window.LM_AppUpdateService){window.LM_AppUpdateService.checkForUpdates(true);}else{window.LM_ProfileModal?.checkUpdates?.();}">' +
-                '<span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="refresh-cw" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Software Updates &amp; Diagnostics</span><span class="lm-settings-row-sub">Check for latest build (' + _esc(verLabel) + ')</span></span>' +
-                '<span class="lm-settings-row-val">Check</span>' +
-                icoArrow +
-              '</button>' +
-            '</div>' +
-
-            '<div class="lm-settings-section-label">Support &amp; Learning</div>' +
-            '<div class="lm-settings-group">' +
-              '<button type="button" class="lm-settings-row" onclick="window.LM_HelpModal?.openFAQ ? window.LM_HelpModal.openFAQ() : window.LM_ProfileModal?.openFAQ?.()">' +
-                '<span class="lm-settings-row-ico" style="background:#ccfbf1;color:#0f766e;" data-lm-icon="help-circle" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Knowledge Base &amp; User Guides</span><span class="lm-settings-row-sub">Module walkthroughs &amp; shortcuts</span></span>' +
-                icoArrow +
-              '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="window.LM_HelpModal?.openFeedback ? window.LM_HelpModal.openFeedback() : window.LM_ProfileModal?.openFeedback?.()">' +
-                '<span class="lm-settings-row-ico" style="background:#dcfce7;color:#15803d;" data-lm-icon="message-square" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">Feedback &amp; Feature Requests</span><span class="lm-settings-row-sub">Share suggestions or report an issue</span></span>' +
-                icoArrow +
-              '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="window.open(\'./study/index.html\',\'_self\')">' +
-                '<span class="lm-settings-row-ico" style="background:#f3e8ff;color:#7e22ce;" data-lm-icon="book" data-size="18"></span>' +
-                '<span class="lm-settings-row-body"><span class="lm-settings-row-txt">LedgerMate Study Hub</span><span class="lm-settings-row-sub">538+ engineering &amp; interview prep modules</span></span>' +
-                icoArrow +
-              '</button>' +
-            '</div>' +
-
-            '<div class="lm-about-legal-card">' +
-              '<div class="lm-about-copy">© ' + copyrightYear + ' LedgerMate. All Rights Reserved.</div>' +
-              '<div class="lm-about-author">Designed &amp; Engineered by <strong>Jeeventhiran V</strong></div>' +
-              '<div class="lm-about-legal-note">All ledger records, budgets, cards, investments, and encrypted notes remain under your sole ownership. Client-side encryption guarantees your secrets stay private.</div>' +
-            '</div>' +
-          '</div>';
+        container.innerHTML = window.LM_buildAboutMarkup(verLabel, subBar('About LedgerMate'));
       }
 
       else if (view === 'danger') {

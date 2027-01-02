@@ -741,12 +741,11 @@ async function showBudgetsModal() {
 
   // Refresh state
   state.budgets = await getAll('budgets');
-  state.transactions = await getAll('transactions'); // fetch all transactions
+  state.transactions = await getAll('transactions');
 
   const rows = (state.budgets || [])
     .filter(b => b.month === month)
     .map(b => {
-      // calculate spent for this category
       const spent = (state.transactions || [])
         .filter(t => t.category === b.category && t.date?.slice(0, 7) === month)
         .reduce((sum, t) => sum + (t.amount || 0), 0);
@@ -754,67 +753,91 @@ async function showBudgetsModal() {
       const percentSpent = Math.min((spent / b.limit) * 100, 100);
       const alertPercent = b.alertThreshold ? b.alertThreshold * 100 : 80;
       const overAlert = percentSpent >= alertPercent;
-      const progressColor = overAlert ? 'bg-rose-500' : 'bg-emerald-500';
+      const progressBg = overAlert ? '#ef4444' : '#10b981';
 
       const rolloverBadge = b.rollover
-        ? `<button type="button" class="toggleRollover px-2 py-0.5 text-[11px] rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 cursor-pointer font-medium hover:bg-emerald-500/30 transition-colors" data-id="${b.id}" title="Click to toggle rollover">🔄 Rollover ON</button>`
-        : `<button type="button" class="toggleRollover px-2 py-0.5 text-[11px] rounded bg-slate-700/50 text-slate-400 border border-slate-600/30 cursor-pointer font-medium hover:bg-slate-700 transition-colors" data-id="${b.id}" title="Click to toggle rollover">Rollover OFF</button>`;
+        ? `<button type="button" class="toggleRollover lm-tool-btn-ghost" style="padding:3px 9px;min-height:24px;font-size:11px;color:#059669;border-color:rgba(16,185,129,0.4);" data-id="${b.id}" title="Click to toggle rollover">🔄 Rollover ON</button>`
+        : `<button type="button" class="toggleRollover lm-tool-btn-ghost" style="padding:3px 9px;min-height:24px;font-size:11px;" data-id="${b.id}" title="Click to toggle rollover">Rollover OFF</button>`;
 
       const rolloverExtra = (b.rollover && b.rolledOverAmount > 0)
-        ? `<span class="text-[11px] text-emerald-400 font-medium"> (incl. ${fmtINR(b.rolledOverAmount)} rolled over)</span>`
+        ? ` <span style="font-size:11px;color:#059669;font-weight:600;">(incl. ${fmtINR(b.rolledOverAmount)} rolled over)</span>`
         : '';
 
       return `
-        <div class="p-3 rounded-lg border flex flex-col gap-2" style="background: var(--glass-bg); border-color: var(--glass-border);">
-          <div class="flex justify-between items-center">
-            <div>
-              <div class="font-semibold text-[var(--text)] flex items-center gap-2">
+        <div class="lm-tool-card-muted" style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div style="min-width:0;">
+              <div style="font-weight:700;color:var(--text);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <span>${b.category}</span>
                 ${rolloverBadge}
               </div>
-              <div class="text-xs text-[var(--text-muted)]">
+              <div style="font-size:12px;color:var(--text-3);margin-top:3px;">
                 Limit: ${fmtINR(b.limit)}${rolloverExtra} • Alert: ${alertPercent}%
               </div>
             </div>
-            <div class="flex gap-1">
-              <button class="editBudget px-2 py-1 rounded glass/60 text-[var(--text)]" data-id="${b.id}">✏️</button>
-              <button class="delBudget px-2 py-1 rounded bg-rose-500 text-[var(--text)]" data-id="${b.id}">🗑️</button>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <button type="button" class="editBudget lm-tool-btn-ghost" style="padding:6px 10px;min-height:32px;" data-id="${b.id}">✏️</button>
+              <button type="button" class="delBudget lm-tool-btn-ghost" style="padding:6px 10px;min-height:32px;color:#e11d48;border-color:rgba(244,63,94,0.35);" data-id="${b.id}">🗑️</button>
             </div>
           </div>
-          <div class="w-full h-2 rounded-full bg-slate-600">
-            <div class="h-2 rounded-full ${progressColor}" style="width: ${percentSpent}%; transition: width 0.3s;"></div>
+          <div style="width:100%;height:8px;border-radius:999px;background:var(--lm-m3-divider,rgba(148,163,184,0.28));overflow:hidden;">
+            <div style="height:100%;border-radius:999px;background:${progressBg};width:${percentSpent}%;transition:width 0.3s;"></div>
           </div>
-          <div class="text-xs text-[var(--text-muted)]">${fmtINR(spent)} spent • ${Math.round(percentSpent)}%</div>
+          <div style="font-size:12px;color:var(--text-2);font-weight:600;">${fmtINR(spent)} spent • ${Math.round(percentSpent)}%</div>
         </div>
       `;
-    }).join('') || `<div class="text-center text-[var(--text-muted)] text-sm">No budgets set</div>`;
+    }).join('') || `<div style="text-align:center;color:var(--text-3);font-size:13px;padding:18px 8px;">No budgets set for ${month}. Add one below!</div>`;
 
-  // Add form for unused categories
   const unusedCats = state.dropdowns.categories.filter(cat => !state.budgets.some(b => b.category === cat && b.month === month));
   let addForm = '';
   if (unusedCats.length) {
     addForm = `
-      <form id="addBudgetForm" class="mt-4 space-y-2">
-        <div class="grid grid-cols-3 gap-2">
-          <select id="budgetCat" class="p-2 rounded border" style="background: var(--input-bg); color: var(--input-text); border-color: var(--input-border)">
+      <form id="addBudgetForm" class="lm-tool-card" style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
+        <div style="font-size:13.5px;font-weight:800;color:var(--text);">Add Monthly Category Budget</div>
+        <div class="lm-tool-form-grid">
+          <select id="budgetCat" class="form-input" style="padding:9px 10px;">
             ${unusedCats.map(c => `<option>${c}</option>`).join('')}
           </select>
-          <input id="budgetLimit" type="number" min="1" placeholder="Limit ₹" class="p-2 rounded border" style="background: var(--input-bg); color: var(--input-text); border-color: var(--input-border)" required/>
-          <input id="budgetAlert" type="number" min="1" max="100" placeholder="Alert %" class="p-2 rounded border" style="background: var(--input-bg); color: var(--input-text); border-color: var(--input-border)" value="80" required/>
+          <input id="budgetLimit" type="number" min="1" placeholder="Limit ₹" class="form-input" style="padding:9px 10px;" required/>
+          <input id="budgetAlert" type="number" min="1" max="100" placeholder="Alert %" class="form-input" style="padding:9px 10px;" value="80" required/>
         </div>
-        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin-top:6px;">
-          <input type="checkbox" id="budgetRollover" style="width:15px;height:15px;">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;color:var(--text-2);">
+          <input type="checkbox" id="budgetRollover" style="width:16px;height:16px;accent-color:var(--lm-cobalt,#0f5ce8);">
           <span>Rollover unspent budget to next month</span>
         </label>
-        <button class="w-full py-2 rounded" style="background: var(--btn-green); color: var(--text);" type="submit">➕ Add Budget</button>
+        <button class="lm-tool-btn-primary" type="submit">➕ Add Budget</button>
       </form>
     `;
   }
 
-  showSimpleModal(
-    '📊 Budgets (This Month)',
-    `<div class="space-y-3">${rows}${addForm}</div>`
-  );
+  const pageHtml = `
+    <div class="lm-tool-page-wrap">
+      <div class="lm-tool-top-head">
+        <div>
+          <h2 class="lm-tool-title">📊 Budgets &amp; Spending Caps</h2>
+          <p class="lm-tool-sub">Track category limits, rollover buffers &amp; threshold alerts for ${month}</p>
+        </div>
+      </div>
+      <div class="lm-tool-card" style="display:flex;flex-direction:column;gap:10px;">
+        ${rows}
+      </div>
+      ${addForm}
+    </div>
+  `;
+
+  const host = document.getElementById('budgetsPageContent');
+  if (host && typeof window.LM_mountToolPage === 'function') {
+    window.LM_mountToolPage('budgets', host, pageHtml, {
+      title: 'Budgets & Limits',
+      sub: 'Month ' + month,
+      subpage: true
+    });
+  } else {
+    showSimpleModal(
+      '📊 Budgets (This Month)',
+      `<div class="space-y-3">${rows}${addForm}</div>`
+    );
+  }
 
   // Add new budget
   if (addForm) {
@@ -5473,7 +5496,7 @@ if (typeof window !== 'undefined' && window.LM_Bus && !window._lmE2eeBusWired) {
   });
 }
 
-/* ── #10 Account Opening Balance & Profile Modal ───────────────────── */
+/* ── #10 Account Opening Balance & Profile Page Section ────────────── */
 function openAccountOpeningBalanceModal(accountName) {
   const esc = typeof escapeHTML === 'function' ? escapeHTML : (s => String(s || ''));
   const acc = String(accountName || '').trim();
@@ -5481,91 +5504,122 @@ function openAccountOpeningBalanceModal(accountName) {
   const profiles = (state.settings && state.settings.accountProfiles) || {};
   const existing = profiles[acc] || { openingBalance: 0, asOfDate: '', type: '' };
 
-  if (typeof openModal === 'function') {
-    openModal(`💰 Account Profile: ${esc(acc)}`, `
-      <div class="col" style="gap:12px;">
-        <div class="muted" style="font-size:12px;line-height:1.45;">
-          Set an <strong>Opening Balance</strong> and optional <strong>As-Of Date</strong> so LedgerMate mirrors your real bank/wallet passbook balance without manual offset entries.
+  const formHtml = `
+    <div class="lm-tool-page-wrap">
+      <div class="lm-tool-top-head">
+        <div>
+          <h2 class="lm-tool-title">💰 Account Profile: ${esc(acc)}</h2>
+          <p class="lm-tool-sub">Set an Opening Balance and optional As-Of Date so LedgerMate mirrors your real passbook balance.</p>
+        </div>
+        <button type="button" id="accProfCancel" class="lm-tool-btn-ghost">‹ Back to Reconcile</button>
+      </div>
+      <div class="lm-tool-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label class="form-label">Opening Balance (₹)</label>
+          <input id="accProfOpeningBal" class="form-input" type="number" step="0.01" value="${Number(existing.openingBalance || 0)}" placeholder="0.00" />
         </div>
         <div>
-          <label class="label">Opening Balance (₹)</label>
-          <input id="accProfOpeningBal" class="input" type="number" step="0.01" value="${Number(existing.openingBalance || 0)}" placeholder="0.00" />
+          <label class="form-label">Opening Balance As-Of Date (optional)</label>
+          <input id="accProfAsOfDate" class="form-input" type="date" value="${esc(existing.asOfDate || '')}" />
+          <div style="font-size:11.5px;color:var(--text-3);margin-top:4px;">Transactions recorded strictly before this date are ignored in balance roll-ups to prevent double-counting.</div>
         </div>
         <div>
-          <label class="label">Opening Balance As-Of Date (optional)</label>
-          <input id="accProfAsOfDate" class="input" type="date" value="${esc(existing.asOfDate || '')}" />
-          <div class="muted" style="font-size:11px;margin-top:4px;">Transactions recorded strictly before this date are ignored in balance roll-ups to prevent double-counting.</div>
-        </div>
-        <div>
-          <label class="label">Account Type</label>
-          <select id="accProfType" class="select">
+          <label class="form-label">Account Type</label>
+          <select id="accProfType" class="form-input">
             <option value="">Auto-detect</option>
             ${['Bank', 'Savings', 'Cash', 'Credit Card', 'Wallet', 'Demat'].map(t => `<option value="${t}" ${existing.type === t ? 'selected' : ''}>${t}</option>`).join('')}
           </select>
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
-          <button type="button" id="accProfCancel" class="btn ghost">Cancel</button>
-          <button type="button" id="accProfSave" class="btn primary">💾 Save Profile</button>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:6px;">
+          <button type="button" id="accProfSave" class="lm-tool-btn-primary">💾 Save Profile</button>
         </div>
       </div>
-    `, () => {
-      document.getElementById('accProfCancel')?.addEventListener('click', () => typeof closeModal === 'function' && closeModal());
-      document.getElementById('accProfSave')?.addEventListener('click', async () => {
-        const openingBalance = parseFloat(document.getElementById('accProfOpeningBal')?.value || '0') || 0;
-        const asOfDate = (document.getElementById('accProfAsOfDate')?.value || '').trim();
-        const type = (document.getElementById('accProfType')?.value || '').trim();
-        state.settings = state.settings || {};
-        state.settings.accountProfiles = { ...(state.settings.accountProfiles || {}) };
-        state.settings.accountProfiles[acc] = { openingBalance, asOfDate, type, updatedAt: new Date().toISOString() };
-        settings.accountProfiles = state.settings.accountProfiles;
-        await saveSettings();
-        window.LM_CloudSync?.schedulePush?.('account-profile');
-        if (typeof closeModal === 'function') closeModal();
-        renderAll();
-        if (typeof renderDropdownManager === 'function') renderDropdownManager();
-        showToast(`✅ Updated opening balance for ${acc}`, 'success');
-      });
+    </div>
+  `;
+
+  const bindHandlers = () => {
+    document.getElementById('accProfCancel')?.addEventListener('click', () => {
+      openBalanceReconcileModal(acc);
     });
+    document.getElementById('accProfSave')?.addEventListener('click', async () => {
+      const openingBalance = parseFloat(document.getElementById('accProfOpeningBal')?.value || '0') || 0;
+      const asOfDate = (document.getElementById('accProfAsOfDate')?.value || '').trim();
+      const type = (document.getElementById('accProfType')?.value || '').trim();
+      state.settings = state.settings || {};
+      state.settings.accountProfiles = { ...(state.settings.accountProfiles || {}) };
+      state.settings.accountProfiles[acc] = { openingBalance, asOfDate, type, updatedAt: new Date().toISOString() };
+      settings.accountProfiles = state.settings.accountProfiles;
+      await saveSettings();
+      window.LM_CloudSync?.schedulePush?.('account-profile');
+      renderAll();
+      if (typeof renderDropdownManager === 'function') renderDropdownManager();
+      showToast(`✅ Updated opening balance for ${acc}`, 'success');
+      openBalanceReconcileModal(acc);
+    });
+  };
+
+  const host = document.getElementById('reconcilePageContent');
+  if (host && typeof window.LM_mountToolPage === 'function') {
+    window.LM_mountToolPage('reconcile', host, formHtml, {
+      title: 'Account Opening Balance',
+      sub: acc,
+      subpage: true
+    });
+    bindHandlers();
+  } else if (typeof openModal === 'function') {
+    openModal(`💰 Account Profile: ${esc(acc)}`, formHtml, bindHandlers);
   }
 }
 window.openAccountOpeningBalanceModal = openAccountOpeningBalanceModal;
 
-/* ── #13 Account Balance Reconciliation Modal ──────────────────────── */
+/* ── #13 Account Balance Reconciliation Page ───────────────────────── */
 function openBalanceReconcileModal(preselectAccount) {
   const esc = typeof escapeHTML === 'function' ? escapeHTML : (s => String(s || ''));
   const summaries = getAccountSummaries();
   const accounts = Object.keys(summaries);
   if (!accounts.length) {
-    showToast('No accounts found to reconcile.', 'warning');
+    const host = document.getElementById('reconcilePageContent');
+    if (host && typeof window.LM_mountToolPage === 'function') {
+      window.LM_mountToolPage('reconcile', host, '<div class="lm-tool-page-wrap"><div class="lm-tool-card" style="text-align:center;color:var(--text-3);">No accounts found yet. Add an account or transaction first.</div></div>', {
+        title: 'Reconcile Balance',
+        subpage: true
+      });
+    } else {
+      showToast('No accounts found to reconcile.', 'warning');
+    }
     return;
   }
   const initialAcc = (preselectAccount && summaries[preselectAccount]) ? preselectAccount : accounts[0];
 
-  openModal('⚖️ Account Balance Reconciliation', `
-    <div class="col" style="gap:12px;">
-      <div class="muted" style="font-size:12px;line-height:1.45;">
-        Compare LedgerMate's book balance against your actual bank/passbook statement closing balance and post a one-click reconciliation adjustment if needed.
+  const pageHtml = `
+    <div class="lm-tool-page-wrap">
+      <div class="lm-tool-top-head">
+        <div>
+          <h2 class="lm-tool-title">⚖️ Account Balance Reconciliation</h2>
+          <p class="lm-tool-sub">Compare LedgerMate's book balance against your actual bank/passbook statement closing balance and post a one-click reconciliation adjustment if needed.</p>
+        </div>
       </div>
-      <div>
-        <label class="label">Select Account</label>
-        <select id="recAccountSelect" class="select">
-          ${accounts.map(a => `<option value="${esc(a)}" ${a === initialAcc ? 'selected' : ''}>${esc(a)} (${fmtINR(summaries[a].balance || 0)})</option>`).join('')}
-        </select>
-      </div>
-      <div>
-        <label class="label">Actual Statement Closing Balance (₹)</label>
-        <input id="recStmtBalance" class="input" type="number" step="0.01" placeholder="Enter balance shown on bank statement…" />
-      </div>
-      <div id="recResultBox" style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--border);font-size:12.5px;"></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;">
-        <button type="button" id="recEditOpeningBtn" class="btn ghost" style="font-size:12px;">💰 Edit Opening Balance</button>
-        <div style="display:flex;gap:8px;">
-          <button type="button" id="recCancelBtn" class="btn ghost">Close</button>
-          <button type="button" id="recPostAdjBtn" class="btn primary" disabled>⚖️ Post Adjustment</button>
+      <div class="lm-tool-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label class="form-label">Select Account</label>
+          <select id="recAccountSelect" class="form-input">
+            ${accounts.map(a => `<option value="${esc(a)}" ${a === initialAcc ? 'selected' : ''}>${esc(a)} (${fmtINR(summaries[a].balance || 0)})</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="form-label">Actual Statement Closing Balance (₹)</label>
+          <input id="recStmtBalance" class="form-input" type="number" step="0.01" placeholder="Enter balance shown on bank statement…" />
+        </div>
+        <div id="recResultBox" class="lm-tool-card-muted" style="font-size:13px;"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;">
+          <button type="button" id="recEditOpeningBtn" class="lm-tool-btn-ghost">💰 Edit Opening Balance</button>
+          <button type="button" id="recPostAdjBtn" class="lm-tool-btn-primary" disabled>⚖️ Post Adjustment</button>
         </div>
       </div>
     </div>
-  `, () => {
+  `;
+
+  const bindRecHandlers = () => {
     const accEl = document.getElementById('recAccountSelect');
     const balEl = document.getElementById('recStmtBalance');
     const resEl = document.getElementById('recResultBox');
@@ -5577,7 +5631,7 @@ function openBalanceReconcileModal(preselectAccount) {
       const raw = balEl?.value;
       if (raw === '' || raw == null || isNaN(parseFloat(raw))) {
         const bookBal = Number(summaries[acc]?.balance || 0);
-        resEl.innerHTML = `<div>Book Balance: <strong>${esc(fmtINR(bookBal))}</strong></div><div class="muted" style="margin-top:4px;">Enter your bank statement balance above to compute variance.</div>`;
+        resEl.innerHTML = `<div>Book Balance: <strong>${esc(fmtINR(bookBal))}</strong></div><div style="color:var(--text-3);margin-top:4px;">Enter your bank statement balance above to compute variance.</div>`;
         postBtn.disabled = true;
         lastCalc = null;
         return;
@@ -5598,7 +5652,7 @@ function openBalanceReconcileModal(preselectAccount) {
       resEl.innerHTML = `
         <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>LedgerMate Book Balance:</span><strong>${esc(fmtINR(lastCalc.bookBalance))}</strong></div>
         <div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span>Statement Closing Balance:</span><strong>${esc(fmtINR(lastCalc.statementBalance))}</strong></div>
-        <div style="padding-top:6px;border-top:1px solid var(--border);font-weight:700;color:${color};">${esc(label)}</div>
+        <div style="padding-top:6px;border-top:1px solid var(--lm-m3-divider);font-weight:700;color:${color};">${esc(label)}</div>
       `;
       postBtn.disabled = lastCalc.status === 'matched';
     };
@@ -5607,10 +5661,8 @@ function openBalanceReconcileModal(preselectAccount) {
     balEl?.addEventListener('input', recalc);
     recalc();
 
-    document.getElementById('recCancelBtn')?.addEventListener('click', () => closeModal());
     document.getElementById('recEditOpeningBtn')?.addEventListener('click', () => {
       const targetAcc = accEl?.value || initialAcc;
-      closeModal();
       openAccountOpeningBalanceModal(targetAcc);
     });
     postBtn?.addEventListener('click', async () => {
@@ -5630,10 +5682,22 @@ function openBalanceReconcileModal(preselectAccount) {
       state.transactions.push(adjTx);
       renderAll();
       autoBackup();
-      closeModal();
+      openBalanceReconcileModal(lastCalc.account);
       showToast(`✅ Posted reconciliation ${lastCalc.adjustmentType === 'in' ? 'credit' : 'debit'} of ${fmtINR(lastCalc.adjustmentAmount)} for ${lastCalc.account}`, 'success');
     });
-  });
+  };
+
+  const host = document.getElementById('reconcilePageContent');
+  if (host && typeof window.LM_mountToolPage === 'function') {
+    window.LM_mountToolPage('reconcile', host, pageHtml, {
+      title: 'Reconcile Balance',
+      sub: 'Compare Ledger vs Bank',
+      subpage: true
+    });
+    bindRecHandlers();
+  } else {
+    openModal('⚖️ Account Balance Reconciliation', pageHtml, bindRecHandlers);
+  }
 }
 window.openBalanceReconcileModal = openBalanceReconcileModal;
 
@@ -7038,11 +7102,13 @@ document.addEventListener("DOMContentLoaded", () => {
   const closeHelpModal = document.getElementById("closeHelpModal");
   const closeHelpBtn = document.getElementById("closeHelpBtn");
 
-  // Open modal
+  // Open Help & Knowledge Base Page
   document.getElementById("openHelpBtn")?.addEventListener("click", () => {
-    if (helpModal) {
-      helpModal.classList.remove("hidden");
-      helpModal.classList.add("flex");
+    if (typeof window.showPage === "function") {
+      window._lmHelpTab = "faq";
+      window.showPage("help-feedback");
+    } else if (window.LM_HelpModal?.openFAQ) {
+      window.LM_HelpModal.openFAQ();
     }
   });
 
@@ -7834,6 +7900,85 @@ window.LM_filterTxByCategory = function (category) {
    ============================================================ */
 window.openProfitLossBreakdownModal = function () {
   const k = calculateKPIs();
+  const netColor = k.totalNetGain >= 0 ? 'var(--emerald)' : 'var(--rose)';
+  const netIcon = k.totalNetGain >= 0 ? '▲' : '▼';
+  const cashflowColor = k.profitLoss >= 0 ? 'var(--emerald)' : 'var(--rose)';
+  const stockColor = k.stockPL >= 0 ? 'var(--emerald)' : 'var(--rose)';
+  const investColor = k.investmentPL >= 0 ? 'var(--emerald)' : 'var(--rose)';
+
+  const bodyHtml = `
+    <div class="lm-tool-page-wrap">
+      <div class="lm-tool-top-head">
+        <div>
+          <h2 class="lm-tool-title">📊 Profit &amp; Loss Financial Analysis</h2>
+          <p class="lm-tool-sub">Comprehensive breakdown of Cashflow, Stocks, and Wealth Returns (${k.days} days window)</p>
+        </div>
+      </div>
+
+      <div class="lm-tool-card" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(59, 130, 246, 0.10)); border: 1px solid ${netColor}; text-align: center;">
+        <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3);">Total Financial Net Gain</div>
+        <div style="font-size: 2.1rem; font-weight: 800; color: ${netColor}; margin: 6px 0; font-family: var(--font-m, monospace);">
+          ${netIcon} ${fmtINR(Math.abs(k.totalNetGain))}
+        </div>
+        <div style="font-size: 12.5px; color: var(--text-2);">
+          Operating Cashflow (${fmtINR(k.profitLoss)}) + Stocks (${fmtINR(k.stockPL)}) + Assets (${fmtINR(k.investmentPL)})
+        </div>
+      </div>
+
+      <div class="lm-tool-card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <span style="font-weight: 700; font-size: 14.5px; color: var(--text);">💵 Operating Cashflow (Income &amp; Expenses)</span>
+          <span style="font-weight: 800; color: ${cashflowColor}; font-size: 15px;">${fmtINR(k.profitLoss)}</span>
+        </div>
+        <div class="lm-tool-kpi-grid" style="margin-bottom: 10px;">
+          <div class="lm-tool-kpi"><div class="lm-tool-kpi-lbl">Total Income</div><div class="lm-tool-kpi-val" style="color: var(--emerald);">${fmtINR(k.income)}</div></div>
+          <div class="lm-tool-kpi"><div class="lm-tool-kpi-lbl">Total Expense</div><div class="lm-tool-kpi-val" style="color: var(--rose);">${fmtINR(k.expense)}</div></div>
+          <div class="lm-tool-kpi"><div class="lm-tool-kpi-lbl">Savings Rate</div><div class="lm-tool-kpi-val" style="color: var(--lm-cobalt,#0f5ce8);">${k.savingsRate}%</div></div>
+        </div>
+        <button type="button" onclick="window.closeProfitLossModal(); showPage('transactions');" class="lm-tool-btn-ghost">View Cashflow Transactions →</button>
+      </div>
+
+      <div class="lm-tool-card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <span style="font-weight: 700; font-size: 14.5px; color: var(--text);">📈 Indian Stock Portfolio (${k.stockCount} holdings)</span>
+          <span style="font-weight: 800; color: ${stockColor}; font-size: 15px;">${fmtINR(k.stockPL)}</span>
+        </div>
+        <div class="lm-tool-kpi-grid" style="margin-bottom: 10px;">
+          <div class="lm-tool-kpi"><div class="lm-tool-kpi-lbl">Invested</div><div class="lm-tool-kpi-val">${fmtINR(k.stockInvested)}</div></div>
+          <div class="lm-tool-kpi"><div class="lm-tool-kpi-lbl">Current Value</div><div class="lm-tool-kpi-val">${fmtINR(k.stockCurrentVal)}</div></div>
+          <div class="lm-tool-kpi"><div class="lm-tool-kpi-lbl">Unrealized P&amp;L</div><div class="lm-tool-kpi-val" style="color: ${k.stockUnrealizedPL >= 0 ? 'var(--emerald)' : 'var(--rose)'};">${fmtINR(k.stockUnrealizedPL)}</div></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <span style="font-size: 12px; color: var(--text-3);">Realized Gains: <strong>${fmtINR(k.stockRealizedPL)}</strong></span>
+          <button type="button" onclick="window.closeProfitLossModal(); showPage('stocks');" class="lm-tool-btn-ghost">Open Stock Portfolio →</button>
+        </div>
+      </div>
+
+      <div class="lm-tool-card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <span style="font-weight: 700; font-size: 14.5px; color: var(--text);">💎 Wealth &amp; Other Investments (${(state.investments||[]).length} items)</span>
+          <span style="font-weight: 800; color: ${investColor}; font-size: 15px;">${fmtINR(k.investmentPL)}</span>
+        </div>
+        <div class="lm-tool-kpi-grid" style="margin-bottom: 10px;">
+          <div class="lm-tool-kpi"><div class="lm-tool-kpi-lbl">Invested Basis</div><div class="lm-tool-kpi-val">${fmtINR(k.investmentInvested)}</div></div>
+          <div class="lm-tool-kpi"><div class="lm-tool-kpi-lbl">Current Valuation</div><div class="lm-tool-kpi-val">${fmtINR(k.investmentCurrentVal)}</div></div>
+          <div class="lm-tool-kpi"><div class="lm-tool-kpi-lbl">Net Valuation Gain</div><div class="lm-tool-kpi-val" style="color: ${investColor};">${fmtINR(k.investmentPL)}</div></div>
+        </div>
+        <button type="button" onclick="window.closeProfitLossModal(); showPage('wealth');" class="lm-tool-btn-ghost">Open Wealth &amp; Net Worth →</button>
+      </div>
+    </div>
+  `;
+
+  const host = document.getElementById('profitLossPageContent');
+  if (host && typeof window.LM_mountToolPage === 'function') {
+    window.LM_mountToolPage('profit-loss', host, bodyHtml, {
+      title: 'Profit & Loss Analysis',
+      sub: k.days + ' days window',
+      subpage: true
+    });
+    return;
+  }
+
   let modalEl = document.getElementById('profitLossModal');
   if (!modalEl) {
     modalEl = document.createElement('div');
@@ -7844,145 +7989,7 @@ window.openProfitLossBreakdownModal = function () {
       if (e.target === modalEl) window.closeProfitLossModal();
     });
   }
-
-  const netColor = k.totalNetGain >= 0 ? 'var(--emerald)' : 'var(--rose)';
-  const netIcon = k.totalNetGain >= 0 ? '▲' : '▼';
-  const cashflowColor = k.profitLoss >= 0 ? 'var(--emerald)' : 'var(--rose)';
-  const stockColor = k.stockPL >= 0 ? 'var(--emerald)' : 'var(--rose)';
-  const investColor = k.investmentPL >= 0 ? 'var(--emerald)' : 'var(--rose)';
-
-  modalEl.innerHTML = `
-    <div class="modal-box glass" style="max-width: 640px; width: 95%; max-height: 90vh; overflow-y: auto; padding: 24px; border-radius: 18px; border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,0.5);">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--border);">
-        <div>
-          <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0; color: var(--text); display: flex; align-items: center; gap: 8px;">
-            📊 Profit &amp; Loss Financial Analysis
-          </h2>
-          <p style="font-size: 12px; color: var(--text-3); margin: 4px 0 0 0;">
-            Comprehensive breakdown of Cashflow, Stocks, and Wealth Returns (${k.days} days window)
-          </p>
-        </div>
-        <button onclick="window.closeProfitLossModal()" style="background: none; border: none; font-size: 24px; color: var(--text-3); cursor: pointer; line-height: 1; padding: 4px 8px;">&times;</button>
-      </div>
-
-      <!-- Combined Total Net Gain Hero Card -->
-      <div style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(59, 130, 246, 0.12)); border: 1px solid ${netColor}; border-radius: 14px; padding: 16px; margin-bottom: 18px; text-align: center;">
-        <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3);">Total Financial Net Gain</div>
-        <div style="font-size: 2.1rem; font-weight: 800; color: ${netColor}; margin: 6px 0; font-family: var(--font-m, monospace);">
-          ${netIcon} ${fmtINR(Math.abs(k.totalNetGain))}
-        </div>
-        <div style="font-size: 12px; color: var(--text-2);">
-          Operating Cashflow (${fmtINR(k.profitLoss)}) + Stocks (${fmtINR(k.stockPL)}) + Assets (${fmtINR(k.investmentPL)})
-        </div>
-      </div>
-
-      <!-- Itemized Sections -->
-      <div style="display: flex; flex-direction: column; gap: 14px;">
-
-        <!-- 1. Cashflow Surplus -->
-        <div style="background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <span style="font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; color: var(--text);">
-              💵 Operating Cashflow (Income &amp; Expenses)
-            </span>
-            <span style="font-weight: 700; color: ${cashflowColor}; font-size: 14px;">
-              ${fmtINR(k.profitLoss)}
-            </span>
-          </div>
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 12px; background: var(--bg); padding: 10px; border-radius: 8px; margin-bottom: 8px;">
-            <div>
-              <div style="color: var(--text-3);">Total Income</div>
-              <div style="font-weight: 600; color: var(--emerald);">${fmtINR(k.income)}</div>
-            </div>
-            <div>
-              <div style="color: var(--text-3);">Total Expense</div>
-              <div style="font-weight: 600; color: var(--rose);">${fmtINR(k.expense)}</div>
-            </div>
-            <div>
-              <div style="color: var(--text-3);">Savings Rate</div>
-              <div style="font-weight: 600; color: var(--teal);">${k.savingsRate}%</div>
-            </div>
-          </div>
-          <div style="display: flex; justify-content: flex-end;">
-            <button onclick="window.closeProfitLossModal(); showPage('transactions');" style="background: none; border: none; color: var(--teal); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">
-              View Cashflow Transactions →
-            </button>
-          </div>
-        </div>
-
-        <!-- 2. Indian Stock Portfolio -->
-        <div style="background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <span style="font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; color: var(--text);">
-              📈 Indian Stock Portfolio (${k.stockCount} holdings)
-            </span>
-            <span style="font-weight: 700; color: ${stockColor}; font-size: 14px;">
-              ${fmtINR(k.stockPL)}
-            </span>
-          </div>
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 12px; background: var(--bg); padding: 10px; border-radius: 8px; margin-bottom: 8px;">
-            <div>
-              <div style="color: var(--text-3);">Invested</div>
-              <div style="font-weight: 600; color: var(--text);">${fmtINR(k.stockInvested)}</div>
-            </div>
-            <div>
-              <div style="color: var(--text-3);">Current Value</div>
-              <div style="font-weight: 600; color: var(--text);">${fmtINR(k.stockCurrentVal)}</div>
-            </div>
-            <div>
-              <div style="color: var(--text-3);">Unrealized P&amp;L</div>
-              <div style="font-weight: 600; color: ${k.stockUnrealizedPL >= 0 ? 'var(--emerald)' : 'var(--rose)'};">${fmtINR(k.stockUnrealizedPL)}</div>
-            </div>
-          </div>
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 11px; color: var(--text-3);">Realized Gains: <strong>${fmtINR(k.stockRealizedPL)}</strong></span>
-            <button onclick="window.closeProfitLossModal(); showPage('stocks');" style="background: none; border: none; color: var(--teal); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">
-              Open Stock Portfolio →
-            </button>
-          </div>
-        </div>
-
-        <!-- 3. Wealth & Other Assets -->
-        <div style="background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <span style="font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; color: var(--text);">
-              💎 Wealth &amp; Other Investments (${(state.investments||[]).length} items)
-            </span>
-            <span style="font-weight: 700; color: ${investColor}; font-size: 14px;">
-              ${fmtINR(k.investmentPL)}
-            </span>
-          </div>
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 12px; background: var(--bg); padding: 10px; border-radius: 8px; margin-bottom: 8px;">
-            <div>
-              <div style="color: var(--text-3);">Invested Basis</div>
-              <div style="font-weight: 600; color: var(--text);">${fmtINR(k.investmentInvested)}</div>
-            </div>
-            <div>
-              <div style="color: var(--text-3);">Current Valuation</div>
-              <div style="font-weight: 600; color: var(--text);">${fmtINR(k.investmentCurrentVal)}</div>
-            </div>
-            <div>
-              <div style="color: var(--text-3);">Net Valuation Gain</div>
-              <div style="font-weight: 600; color: ${investColor};">${fmtINR(k.investmentPL)}</div>
-            </div>
-          </div>
-          <div style="display: flex; justify-content: flex-end;">
-            <button onclick="window.closeProfitLossModal(); showPage('wealth');" style="background: none; border: none; color: var(--teal); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">
-              Open Wealth &amp; Net Worth →
-            </button>
-          </div>
-        </div>
-
-      </div>
-
-      <div style="margin-top: 18px; text-align: center;">
-        <button onclick="window.closeProfitLossModal()" class="btn-primary" style="padding: 8px 24px; border-radius: 8px; cursor: pointer;">
-          Close Analysis
-        </button>
-      </div>
-    </div>
-  `;
-
+  modalEl.innerHTML = `<div class="modal-box glass" style="max-width:640px;width:95%;max-height:90vh;overflow-y:auto;padding:24px;border-radius:18px;">${bodyHtml}</div>`;
   modalEl.classList.add('show');
   modalEl.style.display = 'flex';
 };
@@ -8817,13 +8824,29 @@ function openCsvImportModal(csvText) {
 
   const preview = document.getElementById('csvPreview');
   if (preview) preview.textContent = `${_csvImportRows.length} rows found · first row: ${_csvImportRows[0]?.join(', ') || ''}`;
+  const confirmBtn = document.getElementById('csvConfirmImportBtn');
+  if (confirmBtn) confirmBtn.style.display = '';
 
-  document.getElementById('csvImportModal').style.display = 'flex';
+  const pageEl = document.getElementById('page-statement-import');
+  if (pageEl && typeof window.showPage === 'function' && window._currentActivePage !== 'statement-import' && window._lmRenderingPage !== 'statement-import') {
+    window._lmJustMountedPage = 'statement-import';
+    window.showPage('statement-import');
+  } else {
+    const legacy = document.getElementById('csvImportModal');
+    if (legacy) legacy.style.display = 'flex';
+  }
 }
 
 function closeCsvImportModal() {
+  const confirmBtn = document.getElementById('csvConfirmImportBtn');
+  if (confirmBtn) confirmBtn.style.display = 'none';
+  const mapper = document.getElementById('csvColumnMapper');
+  if (mapper) mapper.innerHTML = '';
   const modal = document.getElementById('csvImportModal');
   if (modal) modal.style.display = 'none';
+  if (window._currentActivePage === 'statement-import' && typeof window.showPage === 'function') {
+    window.showPage('transactions');
+  }
 }
 
 async function confirmCsvImport() {
@@ -8983,6 +9006,11 @@ function checkSpendingAnomalyAlerts() {
    PREFERENCES MODAL – sync mode, local backup, alert thresholds, session timeout
 ════════════════════════════════════════════════════════════ */
 async function openPreferencesModal() {
+  if (typeof window.showPage === 'function' && typeof window.LM_renderSettingsPage === 'function') {
+    window.showPage('settings');
+    window.LM_renderSettingsPage('preferences');
+    return;
+  }
   const s = state.settings || {};
   const el = document.getElementById('preferencesModal');
   if (!el) return;
@@ -9752,8 +9780,6 @@ function renderNWSparkline() {
    WHAT-IF SIMULATOR
 ══════════════════════════════════════════════════════════════ */
 function openWhatIfModal() {
-  const m = document.getElementById('whatIfModal');
-  if (!m) return;
   const now = new Date();
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const monthIncome  = state.transactions.filter(t => (t.type === 'income' || t.type === 'in') && (t.date||'').startsWith(thisMonth)).reduce((s,t) => s + parseFloat(t.amount||0), 0);
@@ -9761,16 +9787,18 @@ function openWhatIfModal() {
   const monthlySavings = Math.max(0, monthIncome - monthExpense);
 
   const el = document.getElementById('wiCurrentSavings');
-  if (el) el.value = Math.round(monthlySavings);
-  const el2 = document.getElementById('emiIncome');
-  if (el2) el2.value = Math.round(monthIncome);
-  m.style.display = 'flex';
+  if (el && !el.value) el.value = Math.round(monthlySavings);
+  if (document.getElementById('page-what-if') && typeof window.showPage === 'function' && window._currentActivePage !== 'what-if' && window._lmRenderingPage !== 'what-if') {
+    window._lmJustMountedPage = 'what-if';
+    window.showPage('what-if');
+  }
   calcWhatIf();
 }
 
 function closeWhatIfModal() {
-  const m = document.getElementById('whatIfModal');
-  if (m) m.style.display = 'none';
+  if (window._currentActivePage === 'what-if' && typeof window.showPage === 'function') {
+    window.showPage('more');
+  }
 }
 
 function calcWhatIf() {
@@ -9920,21 +9948,22 @@ function exportFYSummaryPDF() {
    EMI PRE-QUALIFIER
 ══════════════════════════════════════════════════════════════ */
 function openEMIModal() {
-  const m = document.getElementById('emiModal');
-  if (!m) return;
-  // Auto-fill monthly income from this month
   const now = new Date();
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const mInc = state.transactions.filter(t => (t.type==='income'||t.type==='in') && (t.date||'').startsWith(thisMonth))
                .reduce((s,t) => s + parseFloat(t.amount||0), 0);
   const el = document.getElementById('emiIncome');
   if (el && !el.value) el.value = Math.round(mInc) || '';
-  m.style.display = 'flex';
+  if (document.getElementById('page-emi-calculator') && typeof window.showPage === 'function' && window._currentActivePage !== 'emi-calculator' && window._lmRenderingPage !== 'emi-calculator') {
+    window._lmJustMountedPage = 'emi-calculator';
+    window.showPage('emi-calculator');
+  }
   calcEMIPreview();
 }
 function closeEMIModal() {
-  const m = document.getElementById('emiModal');
-  if (m) m.style.display = 'none';
+  if (window._currentActivePage === 'emi-calculator' && typeof window.showPage === 'function') {
+    window.showPage('more');
+  }
 }
 function calcEMIPreview() {
   const P = parseFloat(document.getElementById('emiAmount')?.value || 0);
@@ -9942,7 +9971,10 @@ function calcEMIPreview() {
   const n = parseInt(document.getElementById('emiTenure')?.value || 0);
   const income = parseFloat(document.getElementById('emiIncome')?.value || 0);
   const res = document.getElementById('emiResult');
-  if (!res || !P || !n) { if (res) res.innerHTML = ''; return; }
+  if (!res || !P || !n) {
+    if (res) res.innerHTML = '<div class="lm-tool-card-muted" style="font-size:13px;color:var(--text-3);text-align:center;">Enter Loan Amount, Interest Rate &amp; Tenure above to compute monthly EMI and affordability.</div>';
+    return;
+  }
 
   const emi = r === 0 ? P / n : P * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1);
   const totalPay = emi * n;
@@ -11713,18 +11745,40 @@ const DASHBOARD_WIDGETS = [
 
 function openDashboardCustomizer() {
   const cfg = state.dashboard_config?.widgets || {};
+  const listHtml = `
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      ${DASHBOARD_WIDGETS.map(w => {
+        const visible = cfg[w.id] !== false;
+        return `<label class="lm-tool-card-muted" style="display:flex;align-items:center;gap:12px;cursor:pointer;">
+          <span style="font-size:20px;">${w.icon}</span>
+          <span style="flex:1;font-size:13.5px;font-weight:700;color:var(--text);">${w.label}</span>
+          <input type="checkbox" id="dw_${w.id}" ${visible?'checked':''} onchange="toggleDashWidget('${w.id}',this.checked)"
+            style="width:18px;height:18px;accent-color:var(--lm-cobalt,#0f5ce8);cursor:pointer;">
+        </label>`;
+      }).join('')}
+    </div>`;
+
+  const host = document.getElementById('customizeDashboardPageContent');
+  if (host && typeof window.LM_mountToolPage === 'function') {
+    window.LM_mountToolPage('customize-dashboard', host, `
+      <div class="lm-tool-page-wrap">
+        <div class="lm-tool-top-head">
+          <div>
+            <h2 class="lm-tool-title">🎛️ Customize Dashboard</h2>
+            <p class="lm-tool-sub">Toggle dashboard widgets on or off. Changes apply immediately.</p>
+          </div>
+          <button type="button" class="lm-tool-btn-primary" onclick="showPage('dashboard')">View Home</button>
+        </div>
+        ${listHtml}
+      </div>
+    `, { title: 'Customize Dashboard', sub: 'Home layout', subpage: true });
+    return;
+  }
+
   showSimpleModal('🎛️ Customize Dashboard', `
     <div style="display:flex;flex-direction:column;gap:6px;padding:4px;">
       <div style="font-size:12px;color:var(--text-3);margin-bottom:6px;">Toggle widgets on or off. Changes take effect immediately.</div>
-      ${DASHBOARD_WIDGETS.map(w => {
-        const visible = cfg[w.id] !== false;
-        return `<label style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:10px;cursor:pointer;">
-          <span style="font-size:20px;">${w.icon}</span>
-          <span style="flex:1;font-size:13px;font-weight:600;color:var(--text);">${w.label}</span>
-          <input type="checkbox" id="dw_${w.id}" ${visible?'checked':''} onchange="toggleDashWidget('${w.id}',this.checked)"
-            style="width:18px;height:18px;accent-color:var(--teal);cursor:pointer;">
-        </label>`;
-      }).join('')}
+      ${listHtml}
     </div>`);
 }
 

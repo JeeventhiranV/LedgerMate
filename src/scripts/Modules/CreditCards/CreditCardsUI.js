@@ -185,8 +185,11 @@
               <p>Real-time billing cycles, 50-day interest-free grace periods, smart perks &amp; reminders</p>
             </div>
             <div class="cc-header-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button class="overview-tool-btn lm-desktop-only-action" onclick="window.LM_CreditCardsUI.showSpendSimulator()" title="Simulate spend impact on credit score and utilization">
+              <button class="overview-tool-btn lm-desktop-only-action" onclick="window.showPage ? window.showPage('card-simulator') : window.LM_CreditCardsUI.showSpendSimulator()" title="Simulate spend impact on credit score and utilization">
                 <span>⚡</span> Spend Simulator
+              </button>
+              <button class="overview-tool-btn lm-desktop-only-action" onclick="window.showPage ? window.showPage('card-history') : window.LM_CreditCardsUI.showHistoryModal()" title="View bill payment history">
+                <span>🧾</span> History
               </button>
 
               <button class="overview-tool-btn privacy-toggle-btn" title="Toggle Balance Privacy (Stealth Mode)" onclick="window.LM_togglePrivacyMode()" aria-label="Privacy Mode">
@@ -798,42 +801,48 @@
     /**
      * Show Spend Simulator Modal
      */
+    /**
+     * Spend Impact Simulator Page (#page-card-simulator)
+     */
     showSpendSimulator: function (preselectedCardId) {
       var service = window.LM_CreditCardsService;
-      var cards = service ? service.getAllCards() : [];
+      var cards = service ? (typeof service.getAllCards === 'function' ? service.getAllCards() : (service.getCards ? service.getCards() : [])) : [];
+      var pageHost = document.getElementById('cardSimulatorPageContent');
+      var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
+
       if (!cards.length) {
-        if (typeof showToast === 'function') showToast('Please add at least one credit card first', 'info');
+        if (isPageMode) {
+          window.LM_mountToolPage('card-simulator', pageHost, `
+            <div class="lm-tool-page-wrap">
+              <div class="lm-tool-top-head">
+                <div><h2 class="lm-tool-title">⚡ Credit Spend Simulator</h2><p class="lm-tool-sub">Add a credit card first to simulate spend utilization &amp; rewards.</p></div>
+                <button type="button" class="lm-tool-btn-primary" onclick="window.showPage?.('credit-cards')">Go to Credit Cards</button>
+              </div>
+            </div>
+          `, { title: 'Spend Simulator', subpage: true });
+        } else if (typeof showToast === 'function') {
+          showToast('Please add at least one credit card first', 'info');
+        }
         return;
       }
 
       var activeId = preselectedCardId || cards[0].id;
       var card = service.getCardById(activeId) || cards[0];
 
-      var modalContainer = document.getElementById('creditCardModals');
-      if (!modalContainer) {
-        modalContainer = document.createElement('div');
-        modalContainer.id = 'creditCardModals';
-        document.body.appendChild(modalContainer);
-      }
-
-      modalContainer.innerHTML = `
-        <div class="modal-overlay show" id="ccSimulatorModal" style="display:flex;">
-          <div class="modal-box glass" style="max-width: 500px; width: 95%; padding: 24px; border-radius: 18px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 12px;">
-              <div>
-                <h2 style="font-size: 1.25rem; font-weight:700; color:var(--text); margin:0;">
-                  ⚡ Credit Spend Simulator
-                </h2>
-                <div style="font-size: 12px; color:var(--text-3); margin-top:2px;">
-                  Test prospective purchase impacts on utilization, credit score &amp; reward yields
-                </div>
-              </div>
-              <button type="button" onclick="window.LM_CreditCardsUI.closeModal('ccSimulatorModal')" style="background:none; border:none; font-size:24px; color:var(--text-3); cursor:pointer;" aria-label="Close">&times;</button>
+      var simMarkup = `
+        <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal-box glass'}" style="${isPageMode ? '' : 'max-width: 500px; width: 95%; padding: 24px; border-radius: 18px;'}">
+          <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px; border-bottom: 1px solid var(--lm-m3-divider); padding-bottom: 12px;'}">
+            <div>
+              <h2 class="lm-tool-title" style="margin:0;">⚡ Credit Spend Simulator</h2>
+              <p class="lm-tool-sub" style="margin:2px 0 0;">Test prospective purchase impacts on utilization, credit score &amp; reward yields</p>
             </div>
+            ${isPageMode ? '' : '<button type="button" onclick="window.LM_CreditCardsUI.closeModal(\'ccSimulatorModal\')" style="background:none; border:none; font-size:24px; color:var(--text-3); cursor:pointer;" aria-label="Close">&times;</button>'}
+          </div>
 
-            <div style="margin-bottom: 14px;">
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; display:block;">Select Card to Test</label>
-              <select id="simCardSelect" class="cc-input" onchange="window.LM_CreditCardsUI.handleSpendSimulation()">
+          <div class="${isPageMode ? 'lm-tool-card' : ''}" style="display:flex;flex-direction:column;gap:14px;">
+            <div>
+              <label class="form-label" style="font-size: 12px; font-weight: 700;">Select Card to Test</label>
+              <select id="simCardSelect" class="form-input" onchange="window.LM_CreditCardsUI.handleSpendSimulation()">
                 ${cards.map(c => `
                   <option value="${c.id}" ${c.id === activeId ? 'selected' : ''}>
                     ${_escape(c.bank_name)} ${_escape(c.card_name)} (Avail: ${_fmtINR(c.available_limit || (c.credit_limit - c.current_due))})
@@ -842,15 +851,15 @@
               </select>
             </div>
 
-            <div style="margin-bottom: 14px;">
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; display:block;">Simulated Spend Amount (₹)</label>
-              <input type="number" id="simSpendAmount" class="cc-input" min="100" step="500" value="15000" oninput="window.LM_CreditCardsUI.handleSpendSimulation()">
-              <input type="range" id="simSpendSlider" min="500" max="100000" step="500" value="15000" style="width:100%; margin-top:8px; accent-color:var(--teal);" oninput="document.getElementById('simSpendAmount').value = this.value; window.LM_CreditCardsUI.handleSpendSimulation();">
+            <div>
+              <label class="form-label" style="font-size: 12px; font-weight: 700;">Simulated Spend Amount (₹)</label>
+              <input type="number" id="simSpendAmount" class="form-input" min="100" step="500" value="15000" oninput="window.LM_CreditCardsUI.handleSpendSimulation()">
+              <input type="range" id="simSpendSlider" min="500" max="100000" step="500" value="15000" style="width:100%; margin-top:8px; accent-color:var(--lm-cobalt,#0f5ce8);" oninput="document.getElementById('simSpendAmount').value = this.value; window.LM_CreditCardsUI.handleSpendSimulation();">
             </div>
 
-            <div style="margin-bottom: 16px;">
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; display:block;">Spend Category</label>
-              <select id="simCategorySelect" class="cc-input" onchange="window.LM_CreditCardsUI.handleSpendSimulation()">
+            <div>
+              <label class="form-label" style="font-size: 12px; font-weight: 700;">Spend Category</label>
+              <select id="simCategorySelect" class="form-input" onchange="window.LM_CreditCardsUI.handleSpendSimulation()">
                 <option value="Shopping">🛍️ Online Shopping</option>
                 <option value="Dining">🍔 Food &amp; Dining</option>
                 <option value="Fuel">⛽ Fuel &amp; Gas</option>
@@ -860,18 +869,33 @@
               </select>
             </div>
 
-            <!-- Dynamic Simulation Output Box -->
             <div id="simResultsBox"></div>
 
-            <div class="cc-modal-actions" style="display:flex; justify-content:flex-end; gap:10px; margin-top: 20px;">
-              <button type="button" class="cc-btn-edit" onclick="window.LM_CreditCardsUI.closeModal('ccSimulatorModal')">Close</button>
-              <button type="button" class="cc-add-btn" onclick="window.LM_CreditCardsUI.applySimulatedSpend()">
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top: 6px;">
+              ${isPageMode ? '' : '<button type="button" class="lm-tool-btn-ghost" onclick="window.LM_CreditCardsUI.closeModal(\'ccSimulatorModal\')">Close</button>'}
+              <button type="button" class="lm-tool-btn-primary" onclick="window.LM_CreditCardsUI.applySimulatedSpend()">
                 📝 Record as Transaction
               </button>
             </div>
           </div>
         </div>
       `;
+
+      if (isPageMode) {
+        window.LM_mountToolPage('card-simulator', pageHost, simMarkup, {
+          title: 'Spend Simulator',
+          sub: _escape(card.bank_name + ' ' + card.card_name),
+          subpage: true
+        });
+      } else {
+        var modalContainer = document.getElementById('creditCardModals');
+        if (!modalContainer) {
+          modalContainer = document.createElement('div');
+          modalContainer.id = 'creditCardModals';
+          document.body.appendChild(modalContainer);
+        }
+        modalContainer.innerHTML = `<div class="modal-overlay show" id="ccSimulatorModal" style="display:flex;">${simMarkup}</div>`;
+      }
 
       this.handleSpendSimulation();
     },
@@ -996,68 +1020,100 @@
       }
       this.closeModal('ccSimulatorModal');
       this.render();
+      if (window._currentActivePage === 'card-simulator' && typeof window.showPage === 'function') {
+        window.showPage('credit-cards');
+      }
       if (typeof showToast === 'function') {
         showToast('✅ Recorded ₹' + amt.toLocaleString('en-IN') + ' swipe on ' + card.card_name + ' (Unbilled Cycle)', 'success');
       }
     },
 
     /**
-     * Show Payment History Modal
+     * Show Payment History Page (#page-card-history)
      */
     showHistoryModal: function (cardId) {
-      var card = window.LM_CreditCardsService?.getCardById(cardId);
-      if (!card) return;
-      var history = window.LM_CreditCardsService?.getCardPaymentHistory(cardId) || [];
+      var svc = window.LM_CreditCardsService;
+      var cards = svc ? (typeof svc.getAllCards === 'function' ? svc.getAllCards() : (svc.getCards ? svc.getCards() : [])) : [];
+      var pageHost = document.getElementById('cardHistoryPageContent');
+      var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
+      var targetId = cardId || (cards[0] && cards[0].id);
+      var card = targetId ? svc?.getCardById(targetId) : null;
 
-      var modalContainer = document.getElementById('creditCardModals');
-      if (!modalContainer) {
-        modalContainer = document.createElement('div');
-        modalContainer.id = 'creditCardModals';
-        document.body.appendChild(modalContainer);
+      if (!card) {
+        if (isPageMode) {
+          window.LM_mountToolPage('card-history', pageHost, `
+            <div class="lm-tool-page-wrap">
+              <div class="lm-tool-top-head">
+                <div><h2 class="lm-tool-title">📜 Bill Payment History</h2><p class="lm-tool-sub">Add a credit card first to audit bill payment history.</p></div>
+                <button type="button" class="lm-tool-btn-primary" onclick="window.showPage?.('credit-cards')">Go to Credit Cards</button>
+              </div>
+            </div>
+          `, { title: 'Card History', subpage: true });
+        }
+        return;
       }
 
-      modalContainer.innerHTML = `
-        <div class="modal-overlay show" id="ccHistoryModal" style="display:flex;">
-          <div class="modal-box glass" style="max-width: 480px; width: 95%; max-height: 85vh; overflow-y:auto; padding: 24px; border-radius: 18px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 12px;">
-              <div>
-                <h2 style="font-size: 1.25rem; font-weight:700; color:var(--text); margin:0;">
-                  📜 Bill Payment History
-                </h2>
-                <div style="font-size: 12px; color:var(--text-3); margin-top:2px;">
-                  ${_escape(card.bank_name)} ${_escape(card.card_name)} (•••• ${_escape(card.last_4_digits || '0000')})
-                </div>
-              </div>
-              <button type="button" onclick="window.LM_CreditCardsUI.closeModal('ccHistoryModal')" style="background:none; border:none; font-size:24px; color:var(--text-3); cursor:pointer;" aria-label="Close">&times;</button>
-            </div>
+      var history = svc?.getCardPaymentHistory(card.id) || [];
 
+      var historyMarkup = `
+        <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal-box glass'}" style="${isPageMode ? '' : 'max-width: 480px; width: 95%; max-height: 85vh; overflow-y:auto; padding: 24px; border-radius: 18px;'}">
+          <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px; border-bottom: 1px solid var(--lm-m3-divider); padding-bottom: 12px;'}">
+            <div>
+              <h2 class="lm-tool-title" style="margin:0;">📜 Bill Payment History</h2>
+              <p class="lm-tool-sub" style="margin:2px 0 0;">${_escape(card.bank_name)} ${_escape(card.card_name)} (•••• ${_escape(card.last_4_digits || '0000')})</p>
+            </div>
+            ${isPageMode ? '' : '<button type="button" onclick="window.LM_CreditCardsUI.closeModal(\'ccHistoryModal\')" style="background:none; border:none; font-size:24px; color:var(--text-3); cursor:pointer;" aria-label="Close">&times;</button>'}
+          </div>
+
+          ${cards.length > 1 ? `
+            <div class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? 'padding:10px 14px;' : 'margin-bottom:12px;'}">
+              <select class="form-input" onchange="window.LM_CreditCardsUI.showHistoryModal(this.value)" style="width:100%;font-size:13px;">
+                ${cards.map(c => `<option value="${_escape(c.id)}" ${c.id === card.id ? 'selected' : ''}>${_escape(c.bank_name)} ${_escape(c.card_name)} (•••• ${_escape(c.last_4_digits || '0000')})</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+
+          <div class="${isPageMode ? 'lm-tool-card' : ''}">
             ${history.length === 0 ? `
-              <div style="text-align:center; padding:30px 10px; color:var(--text-3); font-size:12px;">
-                No payments logged yet on this card. When you pay bills using the Pay Bill modal, records will appear here.
+              <div style="text-align:center; padding:28px 10px; color:var(--text-3); font-size:13px;">
+                No payments logged yet on this card. When you pay bills using the Pay Bill button, records will appear here.
               </div>
             ` : `
-              <div style="display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex;flex-direction:column;gap:8px;">
                 ${history.map(item => `
-                  <div style="background:var(--bg2,#11151f); border:1px solid var(--border); border-radius:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center;">
+                  <div class="lm-tool-card-muted" style="display:flex; justify-content:space-between; align-items:center;">
                     <div>
-                      <div style="font-size:13px; font-weight:700; color:var(--emerald);">${_fmtINR(item.amount)}</div>
-                      <div style="font-size:11px; color:var(--text-3);">From: ${_escape(item.accountId || 'Bank')} · ${_escape(item.date)}</div>
+                      <div style="font-size:13.5px; font-weight:700; color:#059669;">${_fmtINR(item.amount)}</div>
+                      <div style="font-size:11.5px; color:var(--text-3);">From: ${_escape(item.accountId || 'Bank')} · ${_escape(item.date)}</div>
                     </div>
                     <div style="text-align:right;">
-                      <div style="font-size:10px; color:var(--text-3);">Remaining Due:</div>
-                      <div style="font-size:12px; font-weight:600; color:var(--text);">${_fmtINR(item.remainingDue)}</div>
+                      <div style="font-size:10.5px; color:var(--text-3);">Remaining Due:</div>
+                      <div style="font-size:12.5px; font-weight:700; color:var(--text);">${_fmtINR(item.remainingDue)}</div>
                     </div>
                   </div>
                 `).join('')}
               </div>
             `}
-
-            <div style="display:flex; justify-content:flex-end; margin-top:20px;">
-              <button type="button" class="cc-btn-edit" onclick="window.LM_CreditCardsUI.closeModal('ccHistoryModal')">Close</button>
-            </div>
           </div>
+          ${isPageMode ? '' : '<div style="display:flex; justify-content:flex-end; margin-top:20px;"><button type="button" class="lm-tool-btn-ghost" onclick="window.LM_CreditCardsUI.closeModal(\'ccHistoryModal\')">Close</button></div>'}
         </div>
       `;
+
+      if (isPageMode) {
+        window.LM_mountToolPage('card-history', pageHost, historyMarkup, {
+          title: 'Card History',
+          sub: _escape(card.bank_name + ' ' + card.card_name),
+          subpage: true
+        });
+      } else {
+        var modalContainer = document.getElementById('creditCardModals');
+        if (!modalContainer) {
+          modalContainer = document.createElement('div');
+          modalContainer.id = 'creditCardModals';
+          document.body.appendChild(modalContainer);
+        }
+        modalContainer.innerHTML = `<div class="modal-overlay show" id="ccHistoryModal" style="display:flex;">${historyMarkup}</div>`;
+      }
     },
 
     /**

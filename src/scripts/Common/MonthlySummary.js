@@ -131,15 +131,29 @@ async function showMonthlySummary(selectedMonth = null, selectedYear = null, com
     </div>
   ` : '';
 
-  showSimpleModal(
-    '📆 Monthly Summary',
-    `<div class="max-h-[80vh] overflow-y-auto space-y-3 p-3">
-      ${headerControls}
-      <div class="grid grid-cols-1 md:grid-cols-${compareMode ? '2' : '1'} gap-3">${summaryA}${summaryB}</div>
-      ${chartHTML}
-      ${compareText}
-    </div>`
-  );
+  const innerContent = `
+    <div class="lm-tool-page-wrap">
+      <div class="lm-tool-card" style="display:flex;flex-direction:column;gap:12px;">
+        ${headerControls}
+        <div class="grid grid-cols-1 md:grid-cols-${compareMode ? '2' : '1'} gap-3">${summaryA}${summaryB}</div>
+        ${chartHTML}
+        ${compareText}
+      </div>
+    </div>`;
+
+  const host = document.getElementById('monthlySummaryPageContent');
+  if (host && typeof window.LM_mountToolPage === 'function') {
+    window.LM_mountToolPage('monthly-summary', host, innerContent, {
+      title: 'Monthly Summary',
+      sub: `${monthNames[month]} ${year}`,
+      subpage: true
+    });
+  } else {
+    showSimpleModal(
+      '📆 Monthly Summary',
+      `<div class="max-h-[80vh] overflow-y-auto space-y-3 p-3">${innerContent}</div>`
+    );
+  }
 
   // --- Chart.js ---
   setTimeout(() => {
@@ -396,4 +410,7 @@ function openMonthlySummary() {
   const currentYear = now.getFullYear();
   showMonthlySummary(currentMonth, currentYear, false);
 }
-document.getElementById('openMonthlySummary').onclick = openMonthlySummary;
+const _msBtn = document.getElementById('openMonthlySummary');
+if (_msBtn) _msBtn.onclick = openMonthlySummary;
+window.openMonthlySummaryModal = openMonthlySummary;
+window.LM_MonthlySummary = { open: openMonthlySummary, show: showMonthlySummary };

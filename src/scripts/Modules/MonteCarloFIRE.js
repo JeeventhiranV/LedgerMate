@@ -117,76 +117,75 @@
       if (invTotal + savTotal + stockTotal > 0) autoNetWorth = Math.round(invTotal + savTotal + stockTotal);
     }
 
-    const modal = document.createElement('div');
-    modal.id = 'lm-fire-modal';
-    modal.className = 'modal-overlay show';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);';
+    const pageHost = document.getElementById('fireSimulatorPageContent');
+    const isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
+    const modal = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      modal.id = 'lm-fire-modal';
+      modal.className = 'modal-overlay show';
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);';
+    }
 
-    modal.innerHTML = `
-      <div class="modal-box" style="background:var(--card-bg, #111420);border:1px solid var(--border, #262f45);border-radius:20px;max-width:760px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.55);overflow:hidden;color:var(--text, #f1f4fd);font-family:var(--font-b,sans-serif);">
-        <!-- Header -->
-        <div class="modal-header" style="padding:16px 20px;border-bottom:1px solid var(--border, #262f45);display:flex;justify-content:space-between;align-items:center;background:var(--surface,rgba(255,255,255,0.02));">
+    const innerHtml = `
+      <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal-box'}" style="${isPageMode ? '' : 'background:var(--lm-m3-surface);border:1px solid var(--lm-m3-divider);border-radius:20px;max-width:760px;width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;color:var(--text);'}">
+        <div class="${isPageMode ? 'lm-tool-top-head' : 'modal-header'}" style="${isPageMode ? '' : 'padding:16px 20px;border-bottom:1px solid var(--lm-m3-divider);display:flex;justify-content:space-between;align-items:center;'}">
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="font-size:22px;">🎲</span>
             <div>
-              <div style="font-size:15px;font-weight:700;">Monte Carlo Net Worth & FIRE Simulator</div>
-              <div style="font-size:11px;color:var(--text-3, #7b88aa);">1,000 Statistical Economic Scenarios · Financial Independence Runway</div>
+              <h2 class="lm-tool-title" style="font-size:16px;margin:0;">Monte Carlo Net Worth &amp; FIRE Simulator</h2>
+              <p class="lm-tool-sub" style="margin:2px 0 0;">1,000 Statistical Economic Scenarios · Financial Independence Runway</p>
             </div>
           </div>
-          <button id="fireCloseBtn" style="background:none;border:none;color:var(--text-3,#8896b8);font-size:22px;cursor:pointer;">&times;</button>
+          ${isPageMode ? '' : '<button id="fireCloseBtn" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;">&times;</button>'}
         </div>
 
-        <!-- Body -->
-        <div style="padding:20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:16px;-webkit-overflow-scrolling:touch;">
-          <!-- Controls Grid -->
-          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:12px;background:var(--surface,rgba(255,255,255,0.01));padding:14px;border-radius:12px;border:1px solid var(--border,#262f45);">
+        <div class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? 'display:flex;flex-direction:column;gap:14px;' : 'padding:20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:16px;'}">
+          <div class="lm-tool-form-grid lm-tool-card-muted">
             <div>
-              <label style="font-size:10px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:3px;">Current Net Worth (₹)</label>
-              <input type="number" id="fireNetWorth" value="${autoNetWorth}" style="width:100%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px 8px;color:var(--emerald,#10b981);font-weight:700;font-size:12px;" />
+              <label class="form-label" style="font-size:11px;">Current Net Worth (₹)</label>
+              <input type="number" id="fireNetWorth" value="${autoNetWorth}" class="form-input" style="font-weight:700;color:#059669;" />
             </div>
             <div>
-              <label style="font-size:10px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:3px;">Monthly Savings (₹)</label>
-              <input type="number" id="fireMonthlySavings" value="35000" style="width:100%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px 8px;color:var(--blue,#4f8ef7);font-weight:700;font-size:12px;" />
+              <label class="form-label" style="font-size:11px;">Monthly Savings (₹)</label>
+              <input type="number" id="fireMonthlySavings" value="35000" class="form-input" style="font-weight:700;color:var(--lm-cobalt,#0f5ce8);" />
             </div>
             <div>
-              <label style="font-size:10px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:3px;">Annual Expenses (₹)</label>
-              <input type="number" id="fireAnnualExpenses" value="600000" style="width:100%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px 8px;color:var(--gold,#f59e0b);font-weight:700;font-size:12px;" />
+              <label class="form-label" style="font-size:11px;">Annual Expenses (₹)</label>
+              <input type="number" id="fireAnnualExpenses" value="600000" class="form-input" style="font-weight:700;color:#d97706;" />
             </div>
             <div>
-              <label style="font-size:10px;font-weight:600;color:var(--text-3,#8896b8);display:block;margin-bottom:3px;">Current Age / Target Age</label>
-              <div style="display:flex;gap:4px;">
-                <input type="number" id="fireAge" value="25" style="width:50%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px;color:var(--input-text,var(--text));font-size:12px;" />
-                <input type="number" id="fireTargetAge" value="48" style="width:50%;background:var(--input-bg,var(--bg));border:1px solid var(--input-border,var(--border));border-radius:6px;padding:6px;color:var(--input-text,var(--text));font-size:12px;" />
+              <label class="form-label" style="font-size:11px;">Current Age / Target Age</label>
+              <div style="display:flex;gap:6px;">
+                <input type="number" id="fireAge" value="25" class="form-input" style="width:50%;" />
+                <input type="number" id="fireTargetAge" value="48" class="form-input" style="width:50%;" />
               </div>
             </div>
           </div>
 
-          <!-- Probability Score Card -->
-          <div class="lm-grid-3" style="gap:10px;">
-            <div style="background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.3);border-radius:12px;padding:12px;text-align:center;">
-              <div style="font-size:10px;color:var(--text-3,#8896b8);">FIRE Probability</div>
-              <div id="fireProbValue" style="font-size:22px;font-weight:800;color:#10b981;margin-top:2px;">88%</div>
+          <div class="lm-tool-kpi-grid">
+            <div class="lm-tool-kpi" style="text-align:center;border-color:rgba(16,185,129,0.35);">
+              <div class="lm-tool-kpi-lbl">FIRE Probability</div>
+              <div id="fireProbValue" class="lm-tool-kpi-val" style="font-size:22px;color:#10b981;">88%</div>
             </div>
-            <div style="background:rgba(79,142,247,0.06);border:1px solid rgba(79,142,247,0.3);border-radius:12px;padding:12px;text-align:center;">
-              <div style="font-size:10px;color:var(--text-3,#8896b8);">Median Net Worth (Age Target)</div>
-              <div id="fireMedianValue" style="font-size:16px;font-weight:800;color:#4f8ef7;margin-top:4px;">₹2.4 Cr</div>
+            <div class="lm-tool-kpi" style="text-align:center;border-color:rgba(15,92,232,0.3);">
+              <div class="lm-tool-kpi-lbl">Median Net Worth (Age Target)</div>
+              <div id="fireMedianValue" class="lm-tool-kpi-val" style="color:var(--lm-cobalt,#0f5ce8);">₹2.4 Cr</div>
             </div>
-            <div style="background:rgba(245,158,11,0.06);border:1px solid rgba(245,158,11,0.3);border-radius:12px;padding:12px;text-align:center;">
-              <div style="font-size:10px;color:var(--text-3,#8896b8);">Required 25x Corpus</div>
-              <div id="fireCorpusValue" style="font-size:16px;font-weight:800;color:#f59e0b;margin-top:4px;">₹1.5 Cr</div>
+            <div class="lm-tool-kpi" style="text-align:center;border-color:rgba(245,158,11,0.35);">
+              <div class="lm-tool-kpi-lbl">Required 25x Corpus</div>
+              <div id="fireCorpusValue" class="lm-tool-kpi-val" style="color:#d97706;">₹1.5 Cr</div>
             </div>
           </div>
 
-          <!-- Canvas Simulation Plot -->
-          <div style="background:var(--bg3,rgba(0,0,0,0.3));border:1px solid var(--border,#262f45);border-radius:14px;padding:12px;position:relative;height:240px;">
+          <div class="lm-tool-card-muted" style="position:relative;height:240px;">
             <canvas id="fireChartCanvas" style="width:100%;height:100%;"></canvas>
           </div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <div style="font-size:10px;color:var(--text-3,#8896b8);">
+            <div style="font-size:11px;color:var(--text-3);">
               🟢 90th %ile (Optimistic) · 🔵 50th %ile (Median) · 🔴 10th %ile (Market Bear)
             </div>
-            <button id="fireRecalculateBtn" style="padding:8px 16px;background:linear-gradient(135deg,#4f8ef7,#8b5cf6);border:none;border-radius:8px;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">
+            <button id="fireRecalculateBtn" class="lm-tool-btn-primary">
               🔄 Re-run 1,000 Trials
             </button>
           </div>
@@ -194,11 +193,20 @@
       </div>
     `;
 
-    document.body.appendChild(modal);
+    if (isPageMode) {
+      window.LM_mountToolPage('fire-simulator', modal, innerHtml, {
+        title: 'FIRE Simulator',
+        sub: '1,000 Monte Carlo trials',
+        subpage: true
+      });
+    } else {
+      modal.innerHTML = innerHtml;
+      document.body.appendChild(modal);
+    }
 
     const closeBtn = document.getElementById('fireCloseBtn');
     const recalcBtn = document.getElementById('fireRecalculateBtn');
-    closeBtn.onclick = () => modal.remove();
+    if (closeBtn) closeBtn.onclick = () => modal.remove();
 
     function formatCrores(num) {
       if (num >= 10000000) return '₹' + (num / 10000000).toFixed(2) + ' Cr';

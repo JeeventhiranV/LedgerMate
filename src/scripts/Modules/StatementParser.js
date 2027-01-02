@@ -2796,48 +2796,68 @@
     };
   }
 
-  // #1 Enterprise Multi-File Drag-and-Drop Statement Upload & Queue Center
+  // #1 Enterprise Multi-File Statement Upload & Queue Center (Native Page / Overlay)
   function openStatementFilePicker(opts) {
     if (typeof document === 'undefined') return;
     opts = opts && typeof opts === 'object' ? opts : {};
     var existing = document.getElementById('lm-stmt-upload-modal');
     if (existing) existing.remove();
 
-    var modal = document.createElement('div');
-    modal.className = 'modal-overlay show';
-    modal.id = 'lm-stmt-upload-modal';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.78);backdrop-filter:blur(6px);z-index:9998;display:flex;align-items:center;justify-content:center;padding:14px;';
+    var pageHost = document.getElementById('statementImportPageContent');
+    var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
 
-    modal.innerHTML = `
-      <div style="background:var(--surface-card,#0c1026);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:18px;max-width:560px;width:100%;padding:24px;box-shadow:0 18px 48px rgba(0,0,0,0.65);">
+    var cardMarkup = `
+      <div class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? 'margin-bottom:14px;' : 'background:var(--lm-m3-surface);border:1px solid var(--lm-m3-divider);border-radius:18px;max-width:560px;width:100%;padding:24px;'}">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <div>
-            <h3 style="margin:0;font-size:17px;font-weight:700;color:#f1f5f9;">📥 ${opts.cardLabel ? _esc(opts.cardLabel) + ' Statement Importer' : 'Smart Bank &amp; Card Statement Importer'}</h3>
-            <div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">Upload one or multiple PDF, Word, Excel, or CSV statements at once</div>
+            <h3 class="lm-tool-title" style="margin:0;font-size:17px;">📥 ${opts.cardLabel ? _esc(opts.cardLabel) + ' Statement Importer' : 'Smart Bank &amp; Card Statement Importer'}</h3>
+            <div class="lm-tool-sub" style="margin-top:2px;">Upload one or multiple PDF, Word, Excel, or CSV statements at once</div>
           </div>
-          <button id="lm-up-close" style="background:none;border:none;color:#64748b;font-size:22px;cursor:pointer;">×</button>
+          ${isPageMode ? '' : '<button id="lm-up-close" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;">×</button>'}
         </div>
 
-        <div id="lm-up-dropzone" style="border:2px dashed rgba(0,240,255,0.35);background:rgba(0,240,255,0.04);border-radius:14px;padding:30px 18px;text-align:center;cursor:pointer;transition:all 0.2s ease;">
+        <div id="lm-up-dropzone" style="border:2px dashed rgba(15,92,232,0.35);background:var(--lm-cobalt-soft,rgba(15,92,232,0.05));border-radius:14px;padding:28px 18px;text-align:center;cursor:pointer;transition:all 0.2s ease;">
           <div style="font-size:32px;margin-bottom:8px;">📂</div>
-          <div style="font-size:14px;font-weight:700;color:#f1f5f9;">Drag &amp; drop statements here, or click to browse</div>
-          <div style="font-size:11.5px;color:#94a3b8;margin-top:6px;">
+          <div style="font-size:14px;font-weight:700;color:var(--text);">Drag &amp; drop statements here, or tap to browse</div>
+          <div style="font-size:12px;color:var(--text-3);margin-top:6px;">
             Supports multi-file queue: <strong>.pdf</strong> (password-protected OK), <strong>.xlsx, .xls, .csv, .docx, .tsv</strong>
           </div>
-          <button type="button" id="lm-up-browse-btn" style="margin-top:14px;padding:9px 20px;background:linear-gradient(135deg,#00f0ff,#3b82f6);border:none;border-radius:8px;color:#070914;font-weight:700;cursor:pointer;">Browse Files</button>
+          <button type="button" id="lm-up-browse-btn" class="lm-tool-btn-primary" style="margin-top:14px;">Browse Files</button>
           <input type="file" id="lm-up-file-input" multiple accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.tsv" style="display:none;" />
         </div>
 
-        <div id="lm-up-status" style="display:none;margin-top:14px;padding:10px 14px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.25);border-radius:10px;font-size:12px;color:#38bdf8;"></div>
+        <div id="lm-up-status" style="display:none;margin-top:14px;padding:10px 14px;background:rgba(15,92,232,0.08);border:1px solid rgba(15,92,232,0.25);border-radius:10px;font-size:12px;color:var(--lm-cobalt,#0f5ce8);"></div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;font-size:11.5px;color:#94a3b8;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;font-size:12px;color:var(--text-3);flex-wrap:wrap;gap:8px;">
           <span>🔒 5-tier duplicate guard · Transfers paired automatically</span>
-          <button type="button" id="lm-up-history-btn" style="padding:6px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:8px;color:#cbd5e1;font-size:11px;cursor:pointer;">📜 History / Undo Batch</button>
+          <button type="button" id="lm-up-history-btn" class="lm-tool-btn-ghost">📜 History / Undo Batch</button>
         </div>
       </div>
     `;
 
-    document.body.appendChild(modal);
+    var modal = null;
+    if (isPageMode) {
+      var upHost = document.getElementById('lmStmtUploadHost');
+      if (!upHost) {
+        upHost = document.createElement('div');
+        upHost.id = 'lmStmtUploadHost';
+        pageHost.insertBefore(upHost, pageHost.firstChild);
+      }
+      upHost.innerHTML = cardMarkup;
+      window.LM_mountToolPage('statement-import', pageHost, null, {
+        title: opts.cardLabel ? opts.cardLabel + ' Import' : 'Statement Importer',
+        sub: 'PDF, Word, Excel & CSV',
+        subpage: true
+      });
+      modal = upHost;
+    } else {
+      modal = document.createElement('div');
+      modal.className = 'modal-overlay show';
+      modal.id = 'lm-stmt-upload-modal';
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.78);backdrop-filter:blur(6px);z-index:9998;display:flex;align-items:center;justify-content:center;padding:14px;';
+      modal.innerHTML = cardMarkup;
+      document.body.appendChild(modal);
+    }
 
     var dropzone = document.getElementById('lm-up-dropzone');
     var fileInput = document.getElementById('lm-up-file-input');
@@ -2851,7 +2871,8 @@
         var combined = await processStatementFilesQueue(fileList, function (cur, total, name) {
           statusEl.textContent = `Parsing file ${cur} of ${total}: ${name}…`;
         });
-        modal.remove();
+        if (!isPageMode) modal.remove();
+        else statusEl.style.display = 'none';
         if (combined && combined.transactions && combined.transactions.length) {
           if (opts.targetAccount) combined._overrideTargetAccount = opts.targetAccount;
           if (opts.defaultMode) combined._overrideDefaultMode = opts.defaultMode;
@@ -2859,12 +2880,13 @@
           showImportModal(combined);
         }
       } catch (err) {
-        statusEl.style.color = '#f43f5e';
+        statusEl.style.color = '#e11d48';
         statusEl.textContent = 'Failed to parse statement: ' + err.message;
       }
     }
 
-    document.getElementById('lm-up-close').onclick = function () { modal.remove(); };
+    var upClose = document.getElementById('lm-up-close');
+    if (upClose) upClose.onclick = function () { modal.remove(); };
     document.getElementById('lm-up-history-btn').onclick = function () { showImportHistoryModal(); };
     document.getElementById('lm-up-browse-btn').onclick = function (e) { e.stopPropagation(); fileInput.click(); };
     dropzone.onclick = function () { fileInput.click(); };

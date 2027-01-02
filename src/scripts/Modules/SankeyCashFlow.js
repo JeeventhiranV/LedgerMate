@@ -338,36 +338,43 @@
   function showSankeyModal() {
     var existing = document.getElementById('lm-sankey-modal');
     if (existing) existing.remove();
+    var pageHost = document.getElementById('sankeyPageContent');
+    var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
 
-    var modal = document.createElement('div');
-    modal.id = 'lm-sankey-modal';
-    modal.className = 'modal-overlay show';
-    modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.82);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);';
-
-    modal.innerHTML = `
-      <div class="modal-box glass" style="background:var(--card,#151922);border:1px solid var(--border,#262f45);border-radius:18px;max-width:860px;width:96%;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.6);color:var(--text,#e8eaf6);font-family:Inter,sans-serif;margin-bottom:env(safe-area-inset-bottom, 12px);">
-        <div style="padding:14px 20px;border-bottom:1px solid var(--border,#262f45);display:flex;justify-content:space-between;align-items:center;">
-          <h3 style="font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px;margin:0;">🌊 Cash Flow Sankey Visualizer</h3>
-          <button id="lm-sankey-close" style="background:none;border:none;color:var(--text2,#8896b8);font-size:24px;cursor:pointer;line-height:1;" title="Close">&times;</button>
+    var inner = `
+      <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal-box glass'}" style="${isPageMode ? '' : 'background:var(--lm-m3-surface);border:1px solid var(--lm-m3-divider);border-radius:18px;max-width:860px;width:96%;max-height:90vh;display:flex;flex-direction:column;color:var(--text);'}">
+        <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'padding:14px 20px;border-bottom:1px solid var(--lm-m3-divider);display:flex;justify-content:space-between;align-items:center;'}">
+          <div>
+            <h3 class="lm-tool-title">🌊 Cash Flow Sankey Visualizer</h3>
+            <p class="lm-tool-sub">Trace how monthly income distributes across categories, bills &amp; savings</p>
+          </div>
+          ${isPageMode ? '' : '<button id="lm-sankey-close" style="background:none;border:none;color:var(--text-3);font-size:24px;cursor:pointer;line-height:1;" title="Close">&times;</button>'}
         </div>
-        <div id="lm-sankey-body" style="padding:16px 20px;overflow-y:auto;overflow-x:auto;-webkit-overflow-scrolling:touch;">
-          <!-- SVG rendered here -->
-        </div>
+        <div id="lm-sankey-body" class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? 'overflow-x:auto;' : 'padding:16px 20px;overflow-y:auto;overflow-x:auto;-webkit-overflow-scrolling:touch;'}"></div>
       </div>
     `;
 
-    document.body.appendChild(modal);
-    if (window.LM_hideBottomNav) window.LM_hideBottomNav();
-
-    function closeModal() {
-      modal.remove();
-      if (window.LM_syncModalState) window.LM_syncModalState();
+    if (isPageMode) {
+      window.LM_mountToolPage('sankey', pageHost, inner, {
+        title: 'Cashflow Sankey',
+        sub: 'Income-to-expense flow map',
+        subpage: true
+      });
+    } else {
+      var modal = document.createElement('div');
+      modal.id = 'lm-sankey-modal';
+      modal.className = 'modal-overlay show';
+      modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.82);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(6px);';
+      modal.innerHTML = inner;
+      document.body.appendChild(modal);
+      if (window.LM_hideBottomNav) window.LM_hideBottomNav();
+      function closeModal() {
+        modal.remove();
+        if (window.LM_syncModalState) window.LM_syncModalState();
+      }
+      document.getElementById('lm-sankey-close').onclick = closeModal;
+      modal.onclick = function (e) { if (e.target === modal) closeModal(); };
     }
-
-    document.getElementById('lm-sankey-close').onclick = closeModal;
-    modal.onclick = function (e) {
-      if (e.target === modal) closeModal();
-    };
 
     renderSankeySVG('lm-sankey-body', activePeriod || 'current_month');
   }

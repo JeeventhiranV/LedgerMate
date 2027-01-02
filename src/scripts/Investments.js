@@ -396,9 +396,13 @@
               <button class="inv-calc-toggle-btn lm-pressable" onclick="window.LM_InvestmentsUI.toggleSimulator()">
                 <span>🧮</span> ${_showSimulator ? 'Hide SIP Simulator' : 'SIP Simulator'}
               </button>
+              <button class="inv-calc-toggle-btn lm-desktop-only-action lm-pressable" onclick="window.showPage ? window.showPage('profit-loss') : window.openProfitLossBreakdownModal?.()" title="Investment Profit & Loss Breakdown">
+                <span>📈</span> P&amp;L Report
+              </button>
               <button class="inv-add-btn lm-pressable" onclick="window.LM_InvestmentsUI.showAddEditModal()">
                 <span>＋</span> Add Asset
               </button>
+              <button type="button" class="inv-calc-toggle-btn lm-mobile-only-more lm-pressable" onclick="window.LM_openInvestmentsMoreSheet && window.LM_openInvestmentsMoreSheet()" aria-label="More Investment Tools">⋮</button>
             </div>
           </div>
 

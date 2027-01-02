@@ -560,6 +560,16 @@
       [data-theme="light"] .lm-help-overlay {
         background: rgba(15, 23, 42, 0.65) !important;
       }
+      .lm-help-card.lm-help-page-mode {
+        max-width: 100% !important;
+        max-height: none !important;
+        border-radius: 18px !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+        animation: none !important;
+      }
+      .lm-help-card.lm-help-page-mode .lm-help-content {
+        overflow-y: visible !important;
+      }
       .lm-help-card {
         position: relative !important;
         width: 100% !important;
@@ -1097,23 +1107,23 @@
     document.head.appendChild(style);
   }
 
-  // ── Render Modal UI ──────────────────────────────────────────────────────────
+  // ── Render Modal UI / Native Page ──────────────────────────────────────────
   function renderModalUI() {
     if (_activeModal) {
-      try { _activeModal.remove(); } catch (e) {}
+      try {
+        if (_activeModal.id === 'lmHelpFeedbackModal') _activeModal.remove();
+        else _activeModal.innerHTML = '';
+      } catch (e) {}
       _activeModal = null;
     }
 
     injectStyles();
 
-    const overlay = document.createElement('div');
-    overlay.className = 'lm-help-overlay';
-    overlay.id = 'lmHelpFeedbackModal';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
+    const pageHost = document.getElementById('helpFeedbackPageContent');
+    const isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
 
-    overlay.innerHTML = `
-      <div class="lm-help-card" id="lmHelpCard">
+    const cardMarkup = `
+      <div class="lm-help-card${isPageMode ? ' lm-help-page-mode' : ''}" id="lmHelpCard">
         <div class="lm-help-topbar">
           <div class="lm-help-brand">
             <div class="lm-help-brand-icon">💎</div>
@@ -1122,7 +1132,7 @@
               <p class="lm-help-subtitle">LedgerMate Finance OS · Knowledge Base &amp; Discussions</p>
             </div>
           </div>
-          <button class="lm-help-close" id="lmHelpCloseBtn" title="Close">✕</button>
+          ${isPageMode ? '' : '<button class="lm-help-close" id="lmHelpCloseBtn" title="Close">✕</button>'}
         </div>
 
         <div class="lm-help-tabs">
@@ -1140,19 +1150,35 @@
       </div>
     `;
 
-    document.body.appendChild(overlay);
-    _activeModal = overlay;
+    let rootEl;
+    if (isPageMode) {
+      window.LM_mountToolPage('help-feedback', pageHost, `<div class="lm-tool-page-wrap">${cardMarkup}</div>`, {
+        title: _activeTab === 'feedback' ? 'Feedback & Reviews' : 'Help & FAQ',
+        sub: 'Knowledge base & discussions',
+        subpage: true
+      });
+      rootEl = pageHost;
+      _activeModal = pageHost;
+    } else {
+      const overlay = document.createElement('div');
+      overlay.className = 'lm-help-overlay';
+      overlay.id = 'lmHelpFeedbackModal';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.innerHTML = cardMarkup;
+      document.body.appendChild(overlay);
+      rootEl = overlay;
+      _activeModal = overlay;
+      overlay.querySelector('#lmHelpCard').addEventListener('click', e => e.stopPropagation());
+      overlay.querySelector('#lmHelpCloseBtn')?.addEventListener('click', closeModal);
+      overlay.addEventListener('click', closeModal);
+    }
 
-    // Prevent modal card clicks from closing overlay
-    overlay.querySelector('#lmHelpCard').addEventListener('click', e => e.stopPropagation());
-    overlay.querySelector('#lmHelpCloseBtn').addEventListener('click', closeModal);
-    overlay.addEventListener('click', closeModal);
-
-    overlay.querySelector('#lmTabFaqBtn').addEventListener('click', () => {
+    rootEl.querySelector('#lmTabFaqBtn').addEventListener('click', () => {
       _activeTab = 'faq';
       renderModalUI();
     });
-    overlay.querySelector('#lmTabFeedbackBtn').addEventListener('click', () => {
+    rootEl.querySelector('#lmTabFeedbackBtn').addEventListener('click', () => {
       _activeTab = 'feedback';
       renderModalUI();
     });
@@ -1166,7 +1192,10 @@
 
   function closeModal() {
     if (_activeModal) {
-      try { _activeModal.remove(); } catch (e) {}
+      try {
+        if (_activeModal.id === 'lmHelpFeedbackModal') _activeModal.remove();
+        else if (window._currentActivePage === 'help-feedback' && typeof window.showPage === 'function') window.showPage('settings');
+      } catch (e) {}
       _activeModal = null;
     }
   }

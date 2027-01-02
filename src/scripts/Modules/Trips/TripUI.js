@@ -182,6 +182,9 @@
                 </div>
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="tp-btn-secondary" onclick="window.showPage?.('bill-splitter')" title="Quick group bill split &amp; UPI settle">
+                  <span>👥</span> Bill Splitter
+                </button>
                 <button class="tp-btn-secondary" onclick="window.LM_TripUI.openImportTripModal()" title="Import portable .lm_trip package">
                   <span>📥</span> Import Trip
                 </button>

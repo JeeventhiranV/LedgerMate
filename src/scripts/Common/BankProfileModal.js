@@ -1395,6 +1395,10 @@
 
     openSecurity: function () {
       BankProfileModal.close();
+      if (!isStudyContext() && typeof window.showPage === 'function' && document.getElementById('page-app-lock')) {
+        window.showPage('app-lock');
+        return;
+      }
       if (typeof window.openAppLockSettingsModal === 'function') {
         window.openAppLockSettingsModal();
       } else if (window.LM_Auth && typeof window.LM_Auth.openSecurityModal === 'function') {
@@ -1410,6 +1414,10 @@
 
     openCredentials: function () {
       BankProfileModal.close();
+      if (!isStudyContext() && typeof window.showPage === 'function' && document.getElementById('page-credentials')) {
+        window.showPage('credentials');
+        return;
+      }
       if (typeof window.showCredentialsVault === 'function') {
         window.showCredentialsVault();
       } else {
@@ -1446,6 +1454,11 @@
 
     openPreferences: function () {
       BankProfileModal.close();
+      if (!isStudyContext() && typeof window.showPage === 'function' && typeof window.LM_renderSettingsPage === 'function') {
+        window.showPage('settings');
+        window.LM_renderSettingsPage('preferences');
+        return;
+      }
       if (typeof window.openPreferencesModal === 'function') {
         window.openPreferencesModal();
       }
@@ -1453,6 +1466,11 @@
 
     openAdmin: function () {
       BankProfileModal.close();
+      if (!isStudyContext() && typeof window.showPage === 'function' && document.getElementById('page-admin')) {
+        window._lmAdminTab = 'approvals';
+        window.showPage('admin');
+        return;
+      }
       if (window.LM_Admin && typeof window.LM_Admin.show === 'function') {
         window.LM_Admin.show('approvals');
       } else {
@@ -1512,6 +1530,11 @@
 
     openFAQ: function () {
       BankProfileModal.close();
+      if (!isStudyContext() && typeof window.showPage === 'function' && document.getElementById('page-help-feedback')) {
+        window._lmHelpTab = 'faq';
+        window.showPage('help-feedback');
+        return;
+      }
       _ensureHelpModal(function () {
         if (window.LM_HelpModal && typeof window.LM_HelpModal.openFAQ === 'function') {
           window.LM_HelpModal.openFAQ();
@@ -1521,6 +1544,11 @@
 
     openFeedback: function () {
       BankProfileModal.close();
+      if (!isStudyContext() && typeof window.showPage === 'function' && document.getElementById('page-help-feedback')) {
+        window._lmHelpTab = 'feedback';
+        window.showPage('help-feedback');
+        return;
+      }
       _ensureHelpModal(function () {
         if (window.LM_HelpModal && typeof window.LM_HelpModal.openFeedback === 'function') {
           window.LM_HelpModal.openFeedback();
@@ -1561,6 +1589,11 @@
 
     openEditProfileModal: async function () {
       BankProfileModal.close();
+      if (!isStudyContext() && typeof window.showPage === 'function' && typeof window.LM_renderProfilePage === 'function') {
+        window.showPage('profile');
+        window.LM_renderProfilePage('edit');
+        return;
+      }
       try { window.LM_Haptic?.impactLight?.(); } catch (e) {}
       var details = (window.LM_Auth && typeof window.LM_Auth.getProfileDetails === 'function')
         ? await window.LM_Auth.getProfileDetails()
@@ -1748,6 +1781,11 @@
 
     openAccountSecurityModal: async function () {
       BankProfileModal.close();
+      if (!isStudyContext() && typeof window.showPage === 'function' && typeof window.LM_renderProfilePage === 'function') {
+        window.showPage('profile');
+        window.LM_renderProfilePage('security');
+        return;
+      }
       try { window.LM_Haptic?.impactLight?.(); } catch (e) {}
       var details = (window.LM_Auth && typeof window.LM_Auth.getProfileDetails === 'function')
         ? await window.LM_Auth.getProfileDetails()

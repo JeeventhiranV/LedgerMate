@@ -8,7 +8,7 @@
  *  • Unmatched offline fallback       → cached index.html
  * ─────────────────────────────────────────────────────────────
  */
-const CACHE_VERSION = 'lm-v2.67.1';
+const CACHE_VERSION = 'lm-v2.68.0';
 const CACHE_STATIC  = `${CACHE_VERSION}-static`;
 const CACHE_STUDY_PDFS = 'lm-study-pdfs-v1';
 
@@ -91,6 +91,7 @@ const STATIC_ASSETS = [
   './src/scripts/Core/GeneralLedger.js',
   './src/scripts/Core/FinancialReportingEngine.js',
   './src/scripts/Core/InterlinkEngine.js',
+  './src/scripts/Core/FinancialQuotes.js',
   './src/scripts/Core/DashboardUpgrade.js',
   './src/scripts/Core/LedgerDB.js',
   './src/scripts/Core/EnterpriseUI.js',

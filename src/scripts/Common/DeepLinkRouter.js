@@ -16,7 +16,13 @@
   var _appReady = false;
 
   var VALID_PAGES = new Set([
-    'dashboard', 'transactions', 'analytics', 'modules',
+    'dashboard', 'transactions', 'analytics', 'modules', 'more', 'profile', 'settings', 'notifications',
+    'about', 'budgets', 'reminders', 'protection-vault', 'life-simulator', 'fire-simulator',
+    'debt-optimizer', 'sankey', 'financial-reports', 'general-ledger', 'bill-splitter',
+    'receipt-vault', 'receipt-ocr', 'category-rules', 'notes', 'credentials', 'accounts',
+    'emi-calculator', 'what-if', 'monthly-summary', 'cas-import', 'profit-loss', 'sync-health',
+    'help-feedback', 'customize-dashboard', 'app-lock', 'admin', 'reconcile', 'statement-import',
+    'card-simulator', 'card-history',
     'credit-cards', 'loans', 'wealth', 'wealth-goals', 'savings-goals',
     'emergency-fund', 'essentials', 'gold', 'stocks', 'investments',
     'vehicles', 'business', 'tax-planner', 'subscriptions', 'templates',
@@ -126,23 +132,28 @@
 
     // Special modal/screen routes
     if (page === 'budgets' || page === 'budget') {
-      if (typeof window.showPage === 'function') window.showPage('dashboard');
-      setTimeout(function () {
-        if (typeof window.showBudgetsModal === 'function') {
-          window.showBudgetsModal();
-        } else {
-          document.getElementById('openBudgets')?.click();
-        }
-      }, 150);
+      if (typeof document !== 'undefined' && document.getElementById('page-budgets') && typeof window.showPage === 'function') {
+        window.showPage('budgets');
+      } else if (typeof window.showBudgetsModal === 'function') {
+        if (typeof window.showPage === 'function') window.showPage('budgets');
+        window.showBudgetsModal();
+      } else {
+        document.getElementById('openBudgets')?.click();
+      }
       return true;
     }
 
-    if (page === 'notifications' || page === 'reminders') {
-      if (act === 'manage' && typeof window.showRemindersModal === 'function') {
-        if (typeof window.showPage === 'function') window.showPage('notifications');
-        setTimeout(function () { window.showRemindersModal(); }, 150);
-        return true;
+    if (page === 'reminders' || (page === 'notifications' && act === 'manage')) {
+      if (typeof document !== 'undefined' && document.getElementById('page-reminders') && typeof window.showPage === 'function') {
+        window.showPage('reminders');
+      } else if (typeof window.showRemindersModal === 'function') {
+        if (typeof window.showPage === 'function') window.showPage('reminders');
+        window.showRemindersModal();
       }
+      return true;
+    }
+
+    if (page === 'notifications') {
       if (typeof window.showPage === 'function') {
         window.showPage('notifications');
       } else if (typeof window.toggleNotifPanel === 'function') {
@@ -195,10 +206,12 @@
           window.LM_BusinessUI.switchTab(tab);
         } else if (act === 'quick-add' && typeof window.openAddTransactionModal === 'function') {
           window.openAddTransactionModal({ type: 'out' });
-        } else if (act === 'scan-receipt' && window.LM_ReceiptOCR && typeof window.LM_ReceiptOCR.openReceiptScannerModal === 'function') {
-          window.LM_ReceiptOCR.openReceiptScannerModal();
-        } else if (act === 'bill-split' && window.LM_BillSplitter && typeof window.LM_BillSplitter.openBillSplitterModal === 'function') {
-          window.LM_BillSplitter.openBillSplitterModal();
+        } else if (act === 'scan-receipt') {
+          if (typeof window.showPage === 'function' && document.getElementById('page-receipt-ocr')) window.showPage('receipt-ocr');
+          else window.LM_ReceiptOCR?.openReceiptScannerModal?.();
+        } else if (act === 'bill-split') {
+          if (typeof window.showPage === 'function' && document.getElementById('page-bill-splitter')) window.showPage('bill-splitter');
+          else window.LM_BillSplitter?.openBillSplitterModal?.();
         }
       } catch (e) {
         console.warn('[DeepLinkRouter] Sub-route execution warning:', e);

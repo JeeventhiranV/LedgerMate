@@ -258,13 +258,17 @@
     var existing = document.getElementById('lm-protection-modal');
     if (existing) existing.remove();
     var activeTab = initialTab === 'warranty' ? 'warranty' : 'insurance';
+    var pageHost = document.getElementById('protectionVaultPageContent');
+    var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
 
-    var overlay = document.createElement('div');
-    overlay.id = 'lm-protection-modal';
-    overlay.className = 'modal-overlay show';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.82);backdrop-filter:blur(8px);z-index:10040;display:flex;align-items:center;justify-content:center;padding:14px;';
+    var overlay = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      overlay.id = 'lm-protection-modal';
+      overlay.className = 'modal-overlay show';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.82);backdrop-filter:blur(8px);z-index:10040;display:flex;align-items:center;justify-content:center;padding:14px;';
+    }
 
     function render() {
       var data = _readVaultData();
@@ -272,97 +276,108 @@
       var pendingRefunds = data.warranties.filter(function (w) { return w.kind === 'refund' && w.status !== 'Received'; });
       var pendingRefundSum = pendingRefunds.reduce(function (s, w) { return s + Number(w.amount || 0); }, 0);
 
-      overlay.innerHTML = `
-        <div class="modal" style="max-width:820px;width:100%;max-height:90vh;display:flex;flex-direction:column;background:var(--bg2,#0f172a);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:18px;overflow:hidden;">
-          <div style="padding:16px 20px;border-bottom:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      var innerHtml = `
+        <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal'}" style="${isPageMode ? '' : 'max-width:820px;width:100%;max-height:90vh;display:flex;flex-direction:column;background:var(--lm-m3-surface);border:1px solid var(--lm-m3-divider);border-radius:18px;overflow:hidden;'}">
+          <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'padding:16px 20px;border-bottom:1px solid var(--lm-m3-divider);display:flex;justify-content:space-between;align-items:center;gap:10px;'}">
             <div>
-              <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--text,#f8fafc);">🛡️ Protection, ICE Nominee &amp; Warranty Vault</h3>
-              <div style="font-size:11.5px;color:var(--text-3,#94a3b8);margin-top:2px;">Term/Health adequacy check, nominee registry, return deadlines &amp; pending refunds</div>
+              <h3 class="lm-tool-title">🛡️ Protection, ICE Nominee &amp; Warranty Vault</h3>
+              <div class="lm-tool-sub">Term/Health adequacy check, nominee registry, return deadlines &amp; pending refunds</div>
             </div>
-            <button type="button" id="lmPvClose" style="background:none;border:none;color:var(--text-3,#94a3b8);font-size:22px;cursor:pointer;">&times;</button>
+            ${isPageMode ? '' : '<button type="button" id="lmPvClose" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;">&times;</button>'}
           </div>
-          <div style="display:flex;gap:8px;padding:10px 20px;border-bottom:1px solid var(--border,rgba(255,255,255,0.08));">
-            <button type="button" data-pv-tab="insurance" style="padding:6px 14px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid ${activeTab === 'insurance' ? 'rgba(20,184,166,0.45)' : 'var(--border)'};background:${activeTab === 'insurance' ? 'rgba(20,184,166,0.16)' : 'transparent'};color:${activeTab === 'insurance' ? '#14b8a6' : 'var(--text-2)'};">🛡️ Insurance &amp; ICE (${data.policies.length})</button>
-            <button type="button" data-pv-tab="warranty" style="padding:6px 14px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid ${activeTab === 'warranty' ? 'rgba(20,184,166,0.45)' : 'var(--border)'};background:${activeTab === 'warranty' ? 'rgba(20,184,166,0.16)' : 'transparent'};color:${activeTab === 'warranty' ? '#14b8a6' : 'var(--text-2)'};">🧾 Warranties &amp; Refunds (${data.warranties.length})</button>
+          <div class="lm-tool-tabs" style="${isPageMode ? '' : 'padding:10px 20px;border-bottom:1px solid var(--lm-m3-divider);'}">
+            <button type="button" data-pv-tab="insurance" class="lm-tool-tab ${activeTab === 'insurance' ? 'active' : ''}">🛡️ Insurance &amp; ICE (${data.policies.length})</button>
+            <button type="button" data-pv-tab="warranty" class="lm-tool-tab ${activeTab === 'warranty' ? 'active' : ''}">🧾 Warranties &amp; Refunds (${data.warranties.length})</button>
           </div>
-          <div id="lmPvBody" style="padding:16px 20px;overflow-y:auto;flex:1;">
+          <div id="lmPvBody" class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? '' : 'padding:16px 20px;overflow-y:auto;flex:1;'}">
             ${activeTab === 'insurance' ? `
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px;">
-                <div style="padding:12px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-                  <div style="font-size:11px;color:var(--text-3);">Term Life Cover (${adeq.termCoveragePct}% of 12× goal)</div>
-                  <div style="font-size:17px;font-weight:800;color:#14b8a6;">${_fmtINR(adeq.termCover)}</div>
+              <div class="lm-tool-kpi-grid" style="margin-bottom:14px;">
+                <div class="lm-tool-kpi">
+                  <div class="lm-tool-kpi-lbl">Term Life Cover (${adeq.termCoveragePct}% of 12× goal)</div>
+                  <div class="lm-tool-kpi-val" style="color:#0d9488;">${_fmtINR(adeq.termCover)}</div>
                   <div style="font-size:11px;color:var(--text-3);">Gap: ${_fmtINR(adeq.termGap)}</div>
                 </div>
-                <div style="padding:12px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-                  <div style="font-size:11px;color:var(--text-3);">Health Cover (${adeq.healthCoveragePct}% of ₹10L baseline)</div>
-                  <div style="font-size:17px;font-weight:800;color:#38bdf8;">${_fmtINR(adeq.healthCover)}</div>
+                <div class="lm-tool-kpi">
+                  <div class="lm-tool-kpi-lbl">Health Cover (${adeq.healthCoveragePct}% of ₹10L baseline)</div>
+                  <div class="lm-tool-kpi-val" style="color:var(--lm-cobalt,#0f5ce8);">${_fmtINR(adeq.healthCover)}</div>
                   <div style="font-size:11px;color:var(--text-3);">Annual Premiums: ${_fmtINR(adeq.totalAnnualPremium)}</div>
                 </div>
-                <div style="padding:12px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;">
-                  <div><div style="font-size:11px;color:var(--text-3);">Nominees Listed</div><div style="font-size:17px;font-weight:800;">${data.nominees.length}</div></div>
-                  <button type="button" id="lmPvPrintIce" style="padding:7px 11px;border-radius:8px;border:1px solid rgba(20,184,166,0.4);background:rgba(20,184,166,0.14);color:#14b8a6;font-size:11.5px;font-weight:700;cursor:pointer;">🖨️ ICE Dossier</button>
+                <div class="lm-tool-kpi" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <div><div class="lm-tool-kpi-lbl">Nominees Listed</div><div class="lm-tool-kpi-val">${data.nominees.length}</div></div>
+                  <button type="button" id="lmPvPrintIce" class="lm-tool-btn-ghost" style="font-size:11.5px;">🖨️ ICE Dossier</button>
                 </div>
               </div>
-              <form id="lmPvPolForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:14px;padding:12px;border-radius:12px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);">
+              <form id="lmPvPolForm" class="lm-tool-form-grid lm-tool-card-muted" style="margin-bottom:14px;">
                 <select id="pvPolType" class="form-input"><option>Term Life</option><option>Health / Floater</option><option>Critical Illness</option><option>Accident</option><option>Home / Gadget</option></select>
                 <input id="pvPolInsurer" class="form-input" placeholder="Insurer (HDFC Ergo…)" required />
                 <input id="pvPolCover" type="number" class="form-input" placeholder="Cover (₹)" required min="1" />
                 <input id="pvPolPrem" type="number" class="form-input" placeholder="Annual Prem (₹)" min="0" />
                 <input id="pvPolDate" type="date" class="form-input" title="Renewal Date" />
                 <input id="pvPolNom" class="form-input" placeholder="Nominee" />
-                <button type="submit" class="btn-submit" style="padding:8px 12px;">+ Add Policy</button>
+                <button type="submit" class="lm-tool-btn-primary">+ Add Policy</button>
               </form>
               <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
                 ${data.policies.map(function (p) {
-                  return '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);">' +
-                    '<div><div style="font-weight:700;font-size:13px;">' + _esc(p.type) + ' · ' + _esc(p.insurer) + '</div>' +
-                    '<div style="font-size:11px;color:var(--text-3);">Cover: ' + _fmtINR(p.sumAssured) + ' · Prem: ' + _fmtINR(p.premium) + '/yr' + (p.renewalDate ? ' · Renews ' + _esc(p.renewalDate) : '') + (p.nominee ? ' · Nominee: ' + _esc(p.nominee) : '') + '</div></div>' +
-                    '<button type="button" data-del-pol="' + _esc(p.id) + '" style="background:none;border:none;color:#fb7185;cursor:pointer;font-size:14px;">🗑️</button></div>';
-                }).join('') || '<div style="text-align:center;color:var(--text-3);font-size:12px;padding:12px;">No insurance policies recorded yet.</div>'}
+                  return '<div class="lm-tool-card-muted" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+                    '<div><div style="font-weight:700;font-size:13px;color:var(--text);">' + _esc(p.type) + ' · ' + _esc(p.insurer) + '</div>' +
+                    '<div style="font-size:11.5px;color:var(--text-3);">Cover: ' + _fmtINR(p.sumAssured) + ' · Prem: ' + _fmtINR(p.premium) + '/yr' + (p.renewalDate ? ' · Renews ' + _esc(p.renewalDate) : '') + (p.nominee ? ' · Nominee: ' + _esc(p.nominee) : '') + '</div></div>' +
+                    '<button type="button" data-del-pol="' + _esc(p.id) + '" style="background:none;border:none;color:#e11d48;cursor:pointer;font-size:14px;">🗑️</button></div>';
+                }).join('') || '<div style="text-align:center;color:var(--text-3);font-size:12.5px;padding:12px;">No insurance policies recorded yet.</div>'}
               </div>
-              <form id="lmPvNomForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px;">
+              <form id="lmPvNomForm" class="lm-tool-form-grid" style="margin-bottom:10px;">
                 <input id="pvNomName" class="form-input" placeholder="Nominee Name*" required />
                 <input id="pvNomRel" class="form-input" placeholder="Relation (Spouse…)" />
                 <input id="pvNomShare" type="number" class="form-input" value="100" min="1" max="100" placeholder="Share %" />
                 <input id="pvNomScope" class="form-input" placeholder="Scope (All Banks/Demat)" />
-                <button type="submit" class="btn-secondary" style="padding:8px 10px;">+ Add Nominee</button>
+                <button type="submit" class="lm-tool-btn-ghost">+ Add Nominee</button>
               </form>
               <div style="display:flex;flex-wrap:wrap;gap:6px;">
                 ${data.nominees.map(function (n) {
-                  return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);font-size:11.5px;">' +
+                  return '<span style="display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:99px;background:var(--lm-cobalt-soft,rgba(15,92,232,0.12));border:1px solid rgba(15,92,232,0.28);font-size:12px;color:var(--text);">' +
                     '👤 ' + _esc(n.name) + ' (' + _esc(n.relation) + ' · ' + _esc(n.sharePct) + '%)' +
-                    '<button type="button" data-del-nom="' + _esc(n.id) + '" style="background:none;border:none;color:#fb7185;cursor:pointer;">×</button></span>';
+                    '<button type="button" data-del-nom="' + _esc(n.id) + '" style="background:none;border:none;color:#e11d48;cursor:pointer;">×</button></span>';
                 }).join('')}
               </div>
             ` : `
-              <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:10px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);margin-bottom:12px;">
-                <span style="font-size:12px;font-weight:700;color:#fbbf24;">⏳ Pending Refunds Awaiting Credit: ${pendingRefunds.length} (${_fmtINR(pendingRefundSum)})</span>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.32);margin-bottom:12px;">
+                <span style="font-size:12.5px;font-weight:700;color:#d97706;">⏳ Pending Refunds Awaiting Credit: ${pendingRefunds.length} (${_fmtINR(pendingRefundSum)})</span>
               </div>
-              <form id="lmPvWrForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:14px;padding:12px;border-radius:12px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);">
+              <form id="lmPvWrForm" class="lm-tool-form-grid lm-tool-card-muted" style="margin-bottom:14px;">
                 <select id="pvWrKind" class="form-input"><option value="warranty">Product Warranty</option><option value="return">Return Window</option><option value="refund">Pending Refund</option></select>
                 <input id="pvWrTitle" class="form-input" placeholder="Item / Order*" required />
                 <input id="pvWrMerch" class="form-input" placeholder="Merchant (Amazon…)" />
                 <input id="pvWrAmt" type="number" class="form-input" placeholder="Amount (₹)" min="0" />
                 <input id="pvWrDate" type="date" class="form-input" title="Expiry / Expected Date" />
-                <button type="submit" class="btn-submit" style="padding:8px 12px;">+ Save Tracker</button>
+                <button type="submit" class="lm-tool-btn-primary">+ Save Tracker</button>
               </form>
               <div style="display:flex;flex-direction:column;gap:8px;">
                 ${data.warranties.map(function (w) {
                   var isPendRef = w.kind === 'refund' && w.status !== 'Received';
-                  return '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);gap:10px;">' +
-                    '<div><div style="font-weight:700;font-size:13px;">' + (w.kind === 'refund' ? '💸' : w.kind === 'return' ? '📦' : '🛡️') + ' ' + _esc(w.title) + ' <span style="font-size:11px;color:#14b8a6;">[' + _esc(w.status) + ']</span></div>' +
-                    '<div style="font-size:11px;color:var(--text-3);">' + _esc(w.merchant || 'Merchant') + ' · ' + _fmtINR(w.amount) + (w.expiryDate ? ' · Due/Exp ' + _esc(w.expiryDate) : '') + '</div></div>' +
+                  return '<div class="lm-tool-card-muted" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+                    '<div><div style="font-weight:700;font-size:13px;color:var(--text);">' + (w.kind === 'refund' ? '💸' : w.kind === 'return' ? '📦' : '🛡️') + ' ' + _esc(w.title) + ' <span style="font-size:11px;color:#0d9488;">[' + _esc(w.status) + ']</span></div>' +
+                    '<div style="font-size:11.5px;color:var(--text-3);">' + _esc(w.merchant || 'Merchant') + ' · ' + _fmtINR(w.amount) + (w.expiryDate ? ' · Due/Exp ' + _esc(w.expiryDate) : '') + '</div></div>' +
                     '<div style="display:flex;gap:6px;align-items:center;">' +
-                    (isPendRef ? '<button type="button" data-recv-wr="' + _esc(w.id) + '" style="padding:4px 8px;border-radius:6px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.16);color:#34d399;font-size:11px;font-weight:700;cursor:pointer;">✓ Received</button>' : '') +
-                    '<button type="button" data-del-wr="' + _esc(w.id) + '" style="background:none;border:none;color:#fb7185;cursor:pointer;">🗑️</button></div></div>';
-                }).join('') || '<div style="text-align:center;color:var(--text-3);font-size:12px;padding:12px;">No warranties, return windows, or pending refunds tracked yet.</div>'}
+                    (isPendRef ? '<button type="button" data-recv-wr="' + _esc(w.id) + '" style="padding:4px 8px;border-radius:6px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.16);color:#059669;font-size:11px;font-weight:700;cursor:pointer;">✓ Received</button>' : '') +
+                    '<button type="button" data-del-wr="' + _esc(w.id) + '" style="background:none;border:none;color:#e11d48;cursor:pointer;">🗑️</button></div></div>';
+                }).join('') || '<div style="text-align:center;color:var(--text-3);font-size:12.5px;padding:12px;">No warranties, return windows, or pending refunds tracked yet.</div>'}
               </div>
             `}
           </div>
         </div>
       `;
 
-      document.getElementById('lmPvClose').onclick = function () { overlay.remove(); };
+      if (isPageMode) {
+        window.LM_mountToolPage('protection-vault', overlay, innerHtml, {
+          title: activeTab === 'warranty' ? 'Warranties & Refunds' : 'Insurance & ICE Vault',
+          sub: 'Protection & emergency dossier',
+          subpage: true
+        });
+      } else {
+        overlay.innerHTML = innerHtml;
+      }
+
+      var pvCloseBtn = document.getElementById('lmPvClose');
+      if (pvCloseBtn) pvCloseBtn.onclick = function () { overlay.remove(); };
       overlay.querySelectorAll('[data-pv-tab]').forEach(function (b) {
         b.onclick = function () { activeTab = b.dataset.pvTab; render(); };
       });
@@ -425,8 +440,10 @@
       });
     }
 
-    overlay.onclick = function (e) { if (e.target === overlay) overlay.remove(); };
-    document.body.appendChild(overlay);
+    if (!isPageMode) {
+      overlay.onclick = function (e) { if (e.target === overlay) overlay.remove(); };
+      document.body.appendChild(overlay);
+    }
     render();
   }
 

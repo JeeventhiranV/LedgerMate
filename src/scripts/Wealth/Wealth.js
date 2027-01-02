@@ -1651,7 +1651,7 @@ function _buildLoanCalculatorsHtml() {
             <h3 style="margin:0;font-size:15px;font-weight:700;color:var(--text);">🧮 Interactive Bank EMI Calculator</h3>
             <p style="margin:2px 0 0;font-size:11.5px;color:var(--text-3);">Test monthly EMI &amp; interest burden before taking a loan</p>
           </div>
-          ${window.LM_DebtOptimizer ? `<button type="button" class="section-action" onclick="window.LM_DebtOptimizer.showModal()" style="padding:6px 12px;color:#00f0ff;border-color:rgba(0,240,255,0.35);">🎯 Launch Debt Optimizer</button>` : ''}
+          ${window.LM_DebtOptimizer ? `<button type="button" class="section-action" onclick="window.showPage ? window.showPage('debt-optimizer') : window.LM_DebtOptimizer.showModal()" style="padding:6px 12px;color:var(--lm-cobalt,#0f5ce8);border-color:rgba(15,92,232,0.35);">🎯 Launch Debt Optimizer</button>` : ''}
         </div>
         <div class="lm-grid-3" style="gap:10px;margin-bottom:14px;">
           <div>
@@ -1740,8 +1740,9 @@ function renderWealthLoans(container) {
       <div class="loan-command-actions">
         <button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 12px;font-size:12px;" onclick="openAddLiabilityModal()">${_wIco('landmark', '🏦')}<span>+ Bank EMI</span></button>
         <button type="button" class="lm-btn lm-btn-primary" style="padding:7px 12px;font-size:12px;" onclick="openAddLoanModal()">${_wIco('loans', '🤝')}<span>+ Friend Loan</span></button>
-        ${window.LM_DebtOptimizer ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;color:#00f0ff;border-color:rgba(0,240,255,0.35);" onclick="window.LM_DebtOptimizer.showModal()">${_wIco('compass', '🎯')}<span>Payoff Plan</span></button>` : ''}
-        ${(loans.length + emiLoans.length) > 0 ? `<button type="button" class="lm-btn lm-btn-secondary" style="padding:7px 11px;font-size:12px;" onclick="exportLoansCSV()" title="Download loans summary as CSV">${_wIco('download', '📥')}<span>Export CSV</span></button>` : ''}
+        ${window.LM_DebtOptimizer ? `<button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" style="padding:7px 11px;font-size:12px;color:var(--lm-cobalt,#0f5ce8);border-color:rgba(15,92,232,0.35);" onclick="window.showPage ? window.showPage('debt-optimizer') : window.LM_DebtOptimizer.showModal()">${_wIco('compass', '🎯')}<span>Payoff Plan</span></button>` : ''}
+        ${(loans.length + emiLoans.length) > 0 ? `<button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" style="padding:7px 11px;font-size:12px;" onclick="exportLoansCSV()" title="Download loans summary as CSV">${_wIco('download', '📥')}<span>Export CSV</span></button>` : ''}
+        <button type="button" class="lm-btn lm-btn-secondary lm-mobile-only-more lm-pressable" onclick="window.LM_openLoansMoreSheet && window.LM_openLoansMoreSheet()" aria-label="More Loan Tools" style="padding:7px 11px;font-size:14px;">⋮</button>
       </div>
     </div>`;
 

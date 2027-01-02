@@ -326,61 +326,78 @@
     var old = document.getElementById('lm-cas-importer-modal');
     if (old) old.remove();
 
-    var overlay = document.createElement('div');
-    overlay.id = 'lm-cas-importer-modal';
-    overlay.className = 'modal-overlay show';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.82);backdrop-filter:blur(8px);z-index:10050;display:flex;align-items:center;justify-content:center;padding:14px;';
+    var pageHost = document.getElementById('casImportPageContent');
+    var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
+    var overlay = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      overlay.id = 'lm-cas-importer-modal';
+      overlay.className = 'modal-overlay show';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,18,0.82);backdrop-filter:blur(8px);z-index:10050;display:flex;align-items:center;justify-content:center;padding:14px;';
+    }
 
     var parsedState = null;
 
-    overlay.innerHTML = `
-      <div class="modal" style="max-width:780px;width:100%;max-height:90vh;display:flex;flex-direction:column;background:var(--bg2,#0f172a);border:1px solid var(--border,rgba(255,255,255,0.12));border-radius:18px;overflow:hidden;">
-        <div style="padding:16px 20px;border-bottom:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:space-between;align-items:center;gap:12px;">
+    var innerHtml = `
+      <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal'}" style="${isPageMode ? '' : 'max-width:780px;width:100%;max-height:90vh;display:flex;flex-direction:column;background:var(--lm-m3-surface);border:1px solid var(--lm-m3-divider);border-radius:18px;overflow:hidden;'}">
+        <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'padding:16px 20px;border-bottom:1px solid var(--lm-m3-divider);display:flex;justify-content:space-between;align-items:center;gap:12px;'}">
           <div>
-            <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--text,#f8fafc);">📥 Import Broker Tradebook, CAS &amp; Form 26AS</h3>
-            <div style="font-size:11.5px;color:var(--text-3,#94a3b8);margin-top:2px;">100% client-side CSV/TSV/CAS parser · Zerodha, Groww, CDSL/CAMS &amp; Form 26AS TDS · Automatic deduplication</div>
+            <h3 class="lm-tool-title">📥 Import Broker Tradebook, CAS &amp; Form 26AS</h3>
+            <div class="lm-tool-sub">100% client-side CSV/TSV/CAS parser · Zerodha, Groww, CDSL/CAMS &amp; Form 26AS TDS · Automatic deduplication</div>
           </div>
-          <button type="button" id="lmCasCloseBtn" style="background:none;border:none;color:var(--text-3,#94a3b8);font-size:22px;cursor:pointer;" aria-label="Close">&times;</button>
+          ${isPageMode ? '' : '<button type="button" id="lmCasCloseBtn" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;" aria-label="Close">&times;</button>'}
         </div>
 
-        <div style="padding:16px 20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:12px;">
+        <div class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? 'display:flex;flex-direction:column;gap:12px;' : 'padding:16px 20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:12px;'}">
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-            <label style="display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:10px;background:rgba(20,184,166,0.15);border:1px solid rgba(20,184,166,0.38);color:#14b8a6;font-size:12.5px;font-weight:700;cursor:pointer;">
+            <label class="lm-tool-btn-ghost" style="cursor:pointer;color:#0d9488;border-color:rgba(20,184,166,0.4);">
               <span>📂 Choose CSV / TSV File</span>
               <input type="file" id="lmCasFileInput" accept=".csv,.tsv,.txt" style="display:none;" />
             </label>
-            <button type="button" id="lmCasParseBtn" style="padding:9px 14px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.16));background:var(--bg3,#1e293b);color:var(--text,#f8fafc);font-size:12.5px;font-weight:600;cursor:pointer;">🔍 Parse Text Below</button>
-            <span id="lmCasFormatBadge" style="font-size:11px;color:var(--text-3,#94a3b8);"></span>
+            <button type="button" id="lmCasParseBtn" class="lm-tool-btn-ghost">🔍 Parse Text Below</button>
+            <span id="lmCasFormatBadge" style="font-size:11.5px;color:var(--text-3);"></span>
           </div>
 
           <textarea id="lmCasPasteInput" rows="4" placeholder="Or paste Zerodha/Groww tradebook CSV or Form 26AS/AIS CSV lines here (headers like symbol,trade_date,trade_type,quantity,price)…"
-            style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.14));background:var(--bg1,#090d16);color:var(--text,#f8fafc);font-family:var(--font-mono,monospace);font-size:11.5px;resize:vertical;box-sizing:border-box;"></textarea>
+            class="form-input" style="width:100%;padding:10px 12px;font-family:var(--font-mono,monospace);font-size:12px;resize:vertical;box-sizing:border-box;"></textarea>
 
           <div id="lmCasPreviewWrap" style="display:none;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
-              <div id="lmCasSummaryText" style="font-size:12px;font-weight:700;color:var(--teal,#14b8a6);"></div>
-              <label style="font-size:11.5px;color:var(--text-2,#cbd5e1);display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+              <div id="lmCasSummaryText" style="font-size:12.5px;font-weight:700;color:#0d9488;"></div>
+              <label style="font-size:12px;color:var(--text-2);display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
                 <input type="checkbox" id="lmCasSelectAll" checked /> Select All
               </label>
             </div>
-            <div id="lmCasTableHost" style="max-height:260px;overflow-y:auto;border:1px solid var(--border,rgba(255,255,255,0.1));border-radius:10px;"></div>
+            <div id="lmCasTableHost" style="max-height:280px;overflow-y:auto;border:1px solid var(--lm-m3-divider);border-radius:12px;"></div>
           </div>
-        </div>
 
-        <div style="padding:12px 20px;border-top:1px solid var(--border,rgba(255,255,255,0.1));display:flex;justify-content:flex-end;gap:10px;">
-          <button type="button" id="lmCasCancelBtn" style="padding:8px 14px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.14));background:transparent;color:var(--text-2,#cbd5e1);font-size:12.5px;font-weight:600;cursor:pointer;">Cancel</button>
-          <button type="button" id="lmCasCommitBtn" disabled style="padding:8px 16px;border-radius:10px;border:none;background:var(--teal,#14b8a6);color:#04120e;font-size:12.5px;font-weight:800;cursor:pointer;opacity:0.5;">✅ Import Selected</button>
+          <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:4px;">
+            ${isPageMode ? '' : '<button type="button" id="lmCasCancelBtn" class="lm-tool-btn-ghost">Cancel</button>'}
+            <button type="button" id="lmCasCommitBtn" disabled class="lm-tool-btn-primary" style="opacity:0.5;">✅ Import Selected</button>
+          </div>
         </div>
       </div>
     `;
 
-    document.body.appendChild(overlay);
-    var close = function () { overlay.remove(); };
-    document.getElementById('lmCasCloseBtn').onclick = close;
-    document.getElementById('lmCasCancelBtn').onclick = close;
-    overlay.onclick = function (e) { if (e.target === overlay) close(); };
+    var close;
+    if (isPageMode) {
+      window.LM_mountToolPage('cas-import', overlay, innerHtml, {
+        title: 'Broker CAS Import',
+        sub: 'Zerodha, Groww, CDSL & Form 26AS',
+        subpage: true
+      });
+      close = function () { window.showPage?.('stocks'); };
+    } else {
+      overlay.innerHTML = innerHtml;
+      document.body.appendChild(overlay);
+      close = function () { overlay.remove(); };
+      overlay.onclick = function (e) { if (e.target === overlay) close(); };
+    }
+    var cbBtn = document.getElementById('lmCasCloseBtn');
+    var cnBtn = document.getElementById('lmCasCancelBtn');
+    if (cbBtn) cbBtn.onclick = close;
+    if (cnBtn) cnBtn.onclick = close;
 
     function renderPreview(parsed) {
       parsedState = parsed;

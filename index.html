@@ -274,8 +274,11 @@
       <button class="sidebar-nav-item" onclick="window.location.href='./study/index.html'">
         <span class="nav-icon" data-lm-icon="book" data-size="16"></span> <span class="nav-label">Study Hub</span>
       </button>
-      <button class="sidebar-nav-item" onclick="if(typeof window.closeSidebar==='function')window.closeSidebar(); window.LM_HelpModal?.openFAQ?.()">
+      <button class="sidebar-nav-item" onclick="showPage('help-feedback')" data-module="help-feedback">
         <span class="nav-icon" data-lm-icon="help-circle" data-size="16"></span> <span class="nav-label">Help &amp; FAQ</span>
+      </button>
+      <button class="sidebar-nav-item" onclick="showPage('about')" data-module="about">
+        <span class="nav-icon" data-lm-icon="info" data-size="16"></span> <span class="nav-label">About LedgerMate</span>
       </button>
       <button class="sidebar-nav-item pwa-install-trigger" id="pwaInstallBtn" style="display:none;color:var(--teal,#00d4b4);" onclick="window.LM_PWA?.install()">
         <span class="nav-icon" data-lm-icon="download" data-size="16"></span> <span class="nav-label">Install App</span>
@@ -460,7 +463,7 @@
                   <span class="lm-qa-circle" data-lm-icon="repeat" data-size="18"></span>
                   <span class="lm-qa-lbl">Transfer</span>
                 </button>
-                <button type="button" class="lm-qa-item is-scan" onclick="window.LM_ReceiptOCR?.openReceiptScannerModal()" title="Scan bill or receipt">
+                <button type="button" class="lm-qa-item is-scan" onclick="window.showPage('receipt-ocr')" title="Scan bill or receipt">
                   <span class="lm-qa-circle" data-lm-icon="scan" data-size="18"></span>
                   <span class="lm-qa-lbl">Scan Bill</span>
                 </button>
@@ -498,7 +501,7 @@
                 <span class="lm-pulse-lbl">Expense</span>
                 <span class="lm-pulse-val tabular-nums" id="lmPulseOutVal">₹0</span>
               </div>
-              <div class="lm-pulse-tile is-sav" onclick="window.openProfitLossBreakdownModal?.()" role="button" tabindex="0">
+              <div class="lm-pulse-tile is-sav" onclick="window.showPage('profit-loss')" role="button" tabindex="0">
                 <span class="lm-pulse-ico" data-lm-icon="wallet" data-size="16"></span>
                 <span class="lm-pulse-lbl">Savings</span>
                 <span class="lm-pulse-val tabular-nums" id="lmPulseSavVal">₹0</span>
@@ -542,6 +545,9 @@
                 <span data-lm-icon="mic" data-size="16"></span>
               </button>
             </div>
+
+            <!-- DAILY FINANCIAL WISDOM QUOTE (100-QUOTE ROTATING DECK) -->
+            <div id="dashDailyQuoteWrap" class="lm-area-quote fade-up fade-up-1"></div>
 
             <!-- CARD 2: NEEDS ATTENTION CAROUSEL + CREDIT CARD UTILIZATION PULSE -->
             <section class="lm-home-attention lm-area-attention fade-up fade-up-1" id="dashAttentionSection" aria-label="Needs Attention and Card Pulse">
@@ -807,10 +813,11 @@
             </div>
             <div class="lm-tx-page-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button type="button" class="lm-btn lm-btn-primary lm-pressable" onclick="openAddTransactionModal()">+ Add Transaction</button>
-              <button type="button" class="lm-btn lm-btn-secondary lm-pressable" onclick="window.LM_StatementParser && window.LM_StatementParser.openFilePicker()" title="Upload monthly PDF, Word (.docx), Excel (.xlsx), or CSV statement">📄 Import Statement</button>
+              <button type="button" class="lm-btn lm-btn-secondary lm-pressable" onclick="window.LM_StatementParser ? window.LM_StatementParser.openFilePicker() : showPage('statement-import')" title="Upload monthly PDF, Word (.docx), Excel (.xlsx), or CSV statement">📄 Import</button>
               <button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" onclick="window.exportTransactionsCSV && window.exportTransactionsCSV()" title="Export filtered or full transactions to CSV">📥 Export CSV</button>
-              <button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" onclick="window.openBalanceReconcileModal && window.openBalanceReconcileModal()" title="Compare Ledger Account Balance vs Bank Closing Balance">⚖️ Reconcile Balance</button>
-              <button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" onclick="window.LM_CategoryRules && window.LM_CategoryRules.showRulesModal()" title="Automate category assignment">🏷️ Category Rules</button>
+              <button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" onclick="showPage('reconcile')" title="Compare Ledger Account Balance vs Bank Closing Balance">⚖️ Reconcile Balance</button>
+              <button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" onclick="showPage('category-rules')" title="Automate category assignment">🏷️ Category Rules</button>
+              <button type="button" class="lm-btn lm-btn-secondary lm-desktop-only-action" onclick="showPage('receipt-vault')" title="Receipts & Bill OCR Vault">🧾 Receipts</button>
               <button type="button" class="lm-btn lm-btn-secondary lm-mobile-only-more lm-pressable" onclick="window.LM_openTxMoreSheet && window.LM_openTxMoreSheet()" aria-label="More Transaction Tools">⋮ More</button>
             </div>
           </div>
@@ -960,6 +967,17 @@
           <button type="button" class="lm-reports-seg-btn" data-rep-tab="expenses" role="tab" aria-selected="false" onclick="window.LM_setReportsTab('expenses')">Expenses</button>
           <button type="button" class="lm-reports-seg-btn" data-rep-tab="income" role="tab" aria-selected="false" onclick="window.LM_setReportsTab('income')">Income</button>
         </div>
+
+        <nav class="lm-reports-subnav fade-up fade-up-1" id="lmReportsSubNav" aria-label="All Financial Report Screens">
+          <button type="button" class="lm-rep-pill-link lm-pressable" onclick="showPage('monthly-summary')">📆 Monthly Summary</button>
+          <button type="button" class="lm-rep-pill-link lm-pressable" onclick="showPage('fy-summary')">📊 FY Summary</button>
+          <button type="button" class="lm-rep-pill-link lm-pressable" onclick="showPage('profit-loss')">💹 Profit &amp; Loss</button>
+          <button type="button" class="lm-rep-pill-link lm-pressable" onclick="showPage('financial-reports')">📑 CA Audit Pack</button>
+          <button type="button" class="lm-rep-pill-link lm-pressable" onclick="showPage('general-ledger')">⚖️ General Ledger</button>
+          <button type="button" class="lm-rep-pill-link lm-pressable" onclick="showPage('sankey')">🌊 Sankey Flow</button>
+          <button type="button" class="lm-rep-pill-link lm-pressable" onclick="showPage('spending-heatmap')">🗓️ Heatmap</button>
+          <button type="button" class="lm-rep-pill-link lm-pressable" onclick="showPage('month-comparison')">⚖️ Compare Months</button>
+        </nav>
 
         <div id="repSectionExpenses" class="charts-grid fade-up fade-up-2" style="grid-template-columns:1fr;">
           <div class="chart-card">
@@ -1113,6 +1131,91 @@
         </div>
       </div>
 
+      <!-- ─── DEDICATED NATIVE MODULE & TOOL PAGES (REPLACING POPUPS) ─ -->
+      <div id="page-about" style="display:none;"><div id="aboutPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-budgets" style="display:none;"><div id="budgetsPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-reminders" style="display:none;"><div id="remindersPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-protection-vault" style="display:none;"><div id="protectionVaultPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-life-simulator" style="display:none;"><div id="lifeSimulatorPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-fire-simulator" style="display:none;"><div id="fireSimulatorPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-debt-optimizer" style="display:none;"><div id="debtOptimizerPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-sankey" style="display:none;"><div id="sankeyPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-financial-reports" style="display:none;"><div id="financialReportsPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-general-ledger" style="display:none;"><div id="generalLedgerPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-bill-splitter" style="display:none;"><div id="billSplitterPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-receipt-vault" style="display:none;"><div id="receiptVaultPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-receipt-ocr" style="display:none;"><div id="receiptOcrPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-category-rules" style="display:none;"><div id="categoryRulesPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-notes" style="display:none;"><div id="notesPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-credentials" style="display:none;"><div id="credentialsPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-accounts" style="display:none;"><div id="accountsPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-emi-calculator" style="display:none;">
+        <div class="lm-tool-page-wrap">
+          <div class="lm-tool-card">
+            <div class="lm-tool-card-head">
+              <div>
+                <h2 class="lm-tool-title">EMI Pre-Qualifier</h2>
+                <p class="lm-tool-sub">Check monthly EMI obligation, total interest &amp; debt-to-income affordability</p>
+              </div>
+            </div>
+            <div class="lm-tool-form-grid">
+              <div><label class="form-label">Loan Amount (₹)</label><input type="number" id="emiAmount" class="form-input" placeholder="e.g. 500000" oninput="calcEMIPreview()"></div>
+              <div><label class="form-label">Annual Interest Rate (%)</label><input type="number" id="emiRate" class="form-input" placeholder="e.g. 8.5" step="0.1" oninput="calcEMIPreview()"></div>
+              <div><label class="form-label">Tenure (months)</label><input type="number" id="emiTenure" class="form-input" placeholder="e.g. 60" oninput="calcEMIPreview()"></div>
+              <div><label class="form-label">Monthly Income (₹)</label><input type="number" id="emiIncome" class="form-input" placeholder="Auto-filled" oninput="calcEMIPreview()"></div>
+            </div>
+            <div id="emiResult" style="margin-top:14px;"></div>
+          </div>
+        </div>
+      </div>
+      <div id="page-what-if" style="display:none;">
+        <div class="lm-tool-page-wrap">
+          <div class="lm-tool-card">
+            <div class="lm-tool-card-head">
+              <div>
+                <h2 class="lm-tool-title">What-If Compounding Simulator</h2>
+                <p class="lm-tool-sub">See how incremental monthly savings reshape your future wealth corpus</p>
+              </div>
+            </div>
+            <div class="lm-tool-form-grid">
+              <div><label class="form-label">Current Monthly Savings (₹)</label><input type="number" id="wiCurrentSavings" class="form-input" oninput="calcWhatIf()"></div>
+              <div><label class="form-label">Additional Monthly Savings (₹)</label><input type="number" id="wiExtra" class="form-input" placeholder="e.g. 5000" oninput="calcWhatIf()"></div>
+              <div><label class="form-label">Years to Invest</label><input type="number" id="wiYears" class="form-input" value="20" oninput="calcWhatIf()"></div>
+              <div><label class="form-label">Expected Annual Return (%)</label><input type="number" id="wiReturn" class="form-input" value="12" step="0.5" oninput="calcWhatIf()"></div>
+            </div>
+            <div id="whatIfResult" style="margin-top:14px;"></div>
+          </div>
+        </div>
+      </div>
+      <div id="page-monthly-summary" style="display:none;"><div id="monthlySummaryPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-cas-import" style="display:none;"><div id="casImportPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-profit-loss" style="display:none;"><div id="profitLossPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-sync-health" style="display:none;"><div id="syncHealthPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-help-feedback" style="display:none;"><div id="helpFeedbackPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-customize-dashboard" style="display:none;"><div id="customizeDashboardPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-app-lock" style="display:none;"><div id="appLockPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-admin" style="display:none;"><div id="adminPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-reconcile" style="display:none;"><div id="reconcilePageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-statement-import" style="display:none;">
+        <div id="statementImportPageContent" class="lm-tool-page-host">
+          <div class="lm-tool-page-wrap">
+            <div id="csvImportSectionBody" class="lm-tool-card">
+              <div class="lm-tool-card-head">
+                <div>
+                  <h2 class="lm-tool-title">Smart CSV Column Mapper</h2>
+                  <p class="lm-tool-sub">Map custom CSV columns to LedgerMate fields when importing raw spreadsheets</p>
+                </div>
+              </div>
+              <div id="csvColumnMapper"></div>
+              <div id="csvPreview" style="margin-top:10px;font-size:12px;color:var(--text-3);"></div>
+              <button type="button" id="csvConfirmImportBtn" class="lm-tool-btn-primary" onclick="confirmCsvImport()" style="margin-top:12px;display:none;">Import Mapped CSV Rows</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="page-card-simulator" style="display:none;"><div id="cardSimulatorPageContent" class="lm-tool-page-host"></div></div>
+      <div id="page-card-history" style="display:none;"><div id="cardHistoryPageContent" class="lm-tool-page-host"></div></div>
+
     </div><!-- /pageContent -->
   </main>
 </div>
@@ -1190,166 +1293,9 @@
 </div>
 
 <!-- ══════════════════════════════════════════════════════
-     MODALS
+     MODALS (Help renders natively via #page-help-feedback)
 ══════════════════════════════════════════════════════ -->
-
-<div id="helpModal" class="modal-overlay">
-
-  <div class="modal">
-
-    <!-- HEADER -->
-    <div class="modal-header">
-      <div class="modal-title">📘 LedgerMate Guide</div>
-      <button id="closeHelpModal" class="modal-close">&times;</button>
-    </div>
-
-    <!-- BODY -->
-    <div class="modal-body space-y-5">
-
-      <!-- INTRO -->
-      <div class="text-sm text-muted">
-        Welcome to <strong>LedgerMate</strong> — your personal finance control center.
-      </div>
-
-      <!-- OVERVIEW SECTION -->
-      <div>
-        <div class="section-heading">
-          <div class="section-title">
-            <span class="dot"></span> Overview
-          </div>
-        </div>
-
-        <div class="space-y-2">
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">📊 Dashboard</div>
-              <div class="list-item-sub">View KPIs, balance, and quick financial summary</div>
-            </div>
-          </div>
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">↕️ Transactions</div>
-              <div class="list-item-sub">Track income and expenses with filters & search</div>
-            </div>
-          </div>
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">📈 Analytics</div>
-              <div class="list-item-sub">Visualize trends, charts, and spending insights</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <hr class="divider">
-
-      <!-- MANAGE SECTION -->
-      <div>
-        <div class="section-heading">
-          <div class="section-title">
-            <span class="dot"></span> Manage
-          </div>
-        </div>
-
-        <div class="space-y-2">
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">💸 Loans</div>
-              <div class="list-item-sub">Track borrowed and lent money</div>
-            </div>
-          </div>
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">📈 Investments</div>
-              <div class="list-item-sub">Monitor your portfolio and returns</div>
-            </div>
-          </div>
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">🎯 Budgets</div>
-              <div class="list-item-sub">Set limits and track spending</div>
-            </div>
-          </div>
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">🏆 Savings Goals</div>
-              <div class="list-item-sub">Plan and achieve financial targets</div>
-            </div>
-          </div>
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">✈️ Trips</div>
-              <div class="list-item-sub">Manage travel expenses and plans</div>
-            </div>
-          </div>
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">📅 Monthly Summary</div>
-              <div class="list-item-sub">Get monthly insights and reports</div>
-            </div>
-          </div>
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">🔐 Credentials Vault</div>
-              <div class="list-item-sub">Securely store important credentials</div>
-            </div>
-          </div>
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">📝 Notes</div>
-              <div class="list-item-sub">Save quick notes and reminders</div>
-            </div>
-          </div>
-
-          <div class="list-item">
-            <div class="list-item-info">
-              <div class="list-item-name">🔽 Dropdown Manager</div>
-              <div class="list-item-sub">Customize categories, accounts, and lists</div>
-            </div>
-          </div>
-
-        </div>
-      </div>
-
-      <hr class="divider">
-
-      <!-- EXTRA TIPS -->
-      <div>
-        <div class="section-heading">
-          <div class="section-title">
-            <span class="dot"></span> Tips
-          </div>
-        </div>
-
-        <div class="text-sm text-muted space-y-1">
-          <p>• Use 🔍 search to quickly find transactions</p>
-          <p>• Export data anytime for backup</p>
-          <p>• Toggle theme (dark/light) from top-right</p>
-          <p>• Real-time cloud sync with Supabase</p>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- FOOTER -->
-    <div class="modal-header">
-      <button id="closeHelpBtn" class="btn-submit">
-        Got it 👍
-      </button>
-    </div>
-
-  </div>
-</div>
+<div id="helpModal" style="display:none;" aria-hidden="true"></div>
 
  
 <!-- ══════════════════════════════════════════════════════
@@ -1370,7 +1316,12 @@ function updateFabVisibility(page) {
 
   try { window.LM_FabSpeedDial?.close?.(); } catch (_) {}
 
-  const hiddenFabPages = { settings: 1, profile: 1, notifications: 1, 'media-compressor': 1, 'views-browser': 1 };
+  const hiddenFabPages = {
+    settings: 1, profile: 1, notifications: 1, about: 1, 'media-compressor': 1, 'views-browser': 1,
+    'app-lock': 1, 'customize-dashboard': 1, credentials: 1, 'emi-calculator': 1, 'what-if': 1,
+    'cas-import': 1, reconcile: 1, 'statement-import': 1, 'receipt-ocr': 1, admin: 1,
+    'help-feedback': 1, 'sync-health': 1, 'card-simulator': 1
+  };
   const showMainFab = !hiddenFabPages[page];
 
   if (fabAddTx) {
@@ -1447,15 +1398,6 @@ function showPage(page, skipHistory) {
   });
   let pageEl = document.getElementById('page-' + page);
   if (!pageEl) {
-    if (page === 'budgets') {
-      if (typeof window.showBudgetsModal === 'function') window.showBudgetsModal();
-      else if (typeof window.openModal === 'function') window.openModal('budgetModal');
-      return;
-    }
-    if (page === 'accounts') {
-      document.getElementById('openDropdownManagerBtn')?.click();
-      return;
-    }
     page = 'more';
     pageEl = document.getElementById('page-more') || document.getElementById('page-dashboard');
     window._currentActivePage = pageEl ? pageEl.id.replace('page-', '') : 'dashboard';
@@ -1508,8 +1450,36 @@ function showPage(page, skipHistory) {
     alerts: 'Alerts',
     accounts: 'Accounts',
     settings: 'Settings',
+    about: 'About LedgerMate',
     notifications: 'Notifications',
-    reminders: 'Notifications'
+    reminders: 'Reminders',
+    'protection-vault': 'Insurance & Warranty Vault',
+    'life-simulator': 'Runway & Career ROI',
+    'fire-simulator': 'FIRE Simulator',
+    'debt-optimizer': 'Debt Optimizer',
+    sankey: 'Cash Flow Sankey',
+    'financial-reports': 'CA Financial Statements',
+    'general-ledger': 'General Ledger',
+    'bill-splitter': 'Bill Splitter',
+    'receipt-vault': 'Receipt Vault',
+    'receipt-ocr': 'Scan Receipt / Bill',
+    'category-rules': 'Category Rules',
+    notes: 'Notes & Scratchpad',
+    credentials: 'Credentials Vault',
+    'emi-calculator': 'EMI Calculator',
+    'what-if': 'What-If Simulator',
+    'monthly-summary': 'Monthly Summary',
+    'cas-import': 'Import CAS / 26AS',
+    'profit-loss': 'Profit & Loss Breakdown',
+    'sync-health': 'Cloud Sync Health',
+    'help-feedback': 'Help, FAQ & Feedback',
+    'customize-dashboard': 'Customize Dashboard',
+    'app-lock': 'App Security & Lock',
+    admin: 'Admin Command Center',
+    reconcile: 'Balance Reconciliation',
+    'statement-import': 'Import Bank Statement',
+    'card-simulator': 'Card Spend Simulator',
+    'card-history': 'Card Payment History'
   };
   const _topLevelTabs = { dashboard: true, transactions: true, investments: true, loans: true, more: true };
   let _defaultSub = '';
@@ -1711,6 +1681,9 @@ if (page === 'templates') {
         if (np && window.LM_Icons?.hydrate) window.LM_Icons.hydrate(np);
       } catch (e) { console.warn('[LM] Notifications error:', e); }
     }
+    if (window._lmRenderingToolPage !== page && typeof window.LM_renderToolPageById === 'function') {
+      try { window.LM_renderToolPageById(page); } catch (e) { console.warn('[LM] Tool page render error:', e); }
+    }
   } catch (e) {
     // ignore – main navigation must always complete
   }
@@ -1860,7 +1833,8 @@ function setGreeting() {
 </script>
   <!-- Core Interlinking Engine (all deferred in strict dependency order) -->
   <script defer src="./src/scripts/Core/InterlinkEngine.js"></script>
-  <!-- Executive Dashboard 2.0 Engine -->
+  <!-- Executive Dashboard 2.0 & Daily Financial Quotes Engine -->
+  <script defer src="./src/scripts/Core/FinancialQuotes.js"></script>
   <script defer src="./src/scripts/Core/DashboardUpgrade.js"></script>
   <!-- De-monolithized Core & Common Services -->
   <script defer src="./src/scripts/Core/LedgerDB.js"></script>
@@ -2751,205 +2725,7 @@ function setGreeting() {
   </div>
 </div>
 
-<!-- ─── PREFERENCES MODAL ─────────────────────────────── -->
-<div id="preferencesModal" class="modal-overlay" style="display:none;">
-  <div class="modal" style="max-width:460px;">
-    <div class="modal-header">
-      <div class="modal-title">⚙️ Preferences &amp; Sync Settings</div>
-      <button class="modal-close" onclick="closePreferencesModal()">&times;</button>
-    </div>
-    <div class="modal-body" style="display:flex;flex-direction:column;gap:16px;max-height:75vh;overflow-y:auto;padding-right:4px;">
-
-      <!-- Unified Settings Quick Shortcuts -->
-      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
-        <button type="button" class="lm-pressable" onclick="closePreferencesModal(); openAppLockSettingsModal?.();" style="border:1px solid var(--border);background:var(--surface-2,rgba(255,255,255,0.03));color:var(--text);border-radius:12px;padding:10px 6px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;">
-          <span>🔐</span><span>App Lock</span>
-        </button>
-        <button type="button" class="lm-pressable" onclick="closePreferencesModal(); window.LM_SyncHealthModal?.open?.();" style="border:1px solid var(--border);background:var(--surface-2,rgba(255,255,255,0.03));color:var(--text);border-radius:12px;padding:10px 6px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;">
-          <span>☁️</span><span>Sync Health</span>
-        </button>
-        <button type="button" class="lm-pressable" onclick="closePreferencesModal(); showPage('profile');" style="border:1px solid var(--border);background:var(--surface-2,rgba(255,255,255,0.03));color:var(--text);border-radius:12px;padding:10px 6px;font-size:11.5px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;">
-          <span>👤</span><span>Profile</span>
-        </button>
-      </div>
-      
-      <!-- Sync Mode & Network Strategy -->
-      <div style="background:var(--surface-2, rgba(255,255,255,0.03));border:1px solid var(--border);border-radius:12px;padding:12px 14px;">
-        <label class="form-label" style="font-weight:700;display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-          <span>🔄</span> Data Synchronization Mode
-        </label>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
-          <label id="lblSyncModeCloud" style="display:flex;flex-direction:column;gap:3px;border:1px solid var(--border);border-radius:10px;padding:10px;cursor:pointer;background:var(--surface);">
-            <div style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;">
-              <input type="radio" name="prefSyncMode" id="prefSyncModeCloud" value="cloud" checked style="accent-color:var(--teal,#00d4b4);">
-              <span>☁️ Cloud Sync</span>
-            </div>
-            <span style="font-size:11px;color:var(--text-3);padding-left:22px;">Supabase Realtime + Cloud backup</span>
-          </label>
-          <label id="lblSyncModeOffline" style="display:flex;flex-direction:column;gap:3px;border:1px solid var(--border);border-radius:10px;padding:10px;cursor:pointer;background:var(--surface);">
-            <div style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;">
-              <input type="radio" name="prefSyncMode" id="prefSyncModeOffline" value="offline" style="accent-color:var(--teal,#00d4b4);">
-              <span>💾 Offline Mode</span>
-            </div>
-            <span style="font-size:11px;color:var(--text-3);padding-left:22px;">Local device storage only (zero cloud)</span>
-          </label>
-        </div>
-      </div>
-
-      <!-- Automated Local Device Backup & Folder Permission -->
-      <div style="background:var(--surface-2, rgba(255,255,255,0.03));border:1px solid var(--border);border-radius:12px;padding:12px 14px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <label class="form-label" style="font-weight:700;display:flex;align-items:center;gap:6px;margin:0;">
-            <span>📁</span> Automated Local Device Backup
-          </label>
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
-            <input type="checkbox" id="prefAutoLocalBackup" style="width:16px;height:16px;accent-color:var(--teal,#00d4b4);">
-            <span style="font-size:12px;font-weight:600;">Enable</span>
-          </label>
-        </div>
-        <div style="font-size:12px;color:var(--text-3);margin-bottom:10px;line-height:1.4;">
-          Automatically saves full JSON snapshots to your device. Older backups are compressed with GZIP and archived into a dedicated <strong>Backups</strong> folder without deletion.
-        </div>
-        
-        <div id="prefLocalBackupFolderSection" style="display:flex;flex-direction:column;gap:8px;">
-          <div style="display:flex;gap:8px;align-items:center;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="window.LM_LocalBackup?.selectFolder()" style="flex:1;font-size:12px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">
-              <span>📁</span> <span id="prefLocalFolderBtnText">Choose Backup Folder</span>
-            </button>
-            <button type="button" class="btn btn-sm" onclick="window.LM_LocalBackup?.performBackup({force:true, silent:false})" style="font-size:12px;padding:8px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface-3, rgba(255,255,255,0.06));color:var(--text);cursor:pointer;white-space:nowrap;" title="Create snapshot now">
-              ⚡ Backup Now
-            </button>
-          </div>
-          <div id="prefLocalFolderStatus" style="font-size:11px;color:var(--teal,#00d4b4);word-break:break-all;"></div>
-        </div>
-      </div>
-
-      <!-- Alert Thresholds -->
-      <div>
-        <label class="form-label">Low Balance Alert Threshold (₹)</label>
-        <input type="number" id="prefLowBalanceThreshold" class="form-input" min="0" step="100"
-               placeholder="e.g. 5000 — leave 0 to disable" style="width:100%;">
-        <div style="font-size:12px;color:var(--text-3);margin-top:4px;">
-          You'll be notified when any account balance drops below this amount.
-        </div>
-      </div>
-
-      <div>
-        <label class="form-label">Spending Anomaly Alerts</label>
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-          <input type="checkbox" id="prefAnomalyAlerts" style="width:16px;height:16px;accent-color:var(--teal,#00d4b4);">
-          <span style="font-size:13px;">Warn when a category spends 80%+ above average</span>
-        </label>
-      </div>
-
-      <div>
-        <label class="form-label">Session Timeout</label>
-        <select id="prefSessionTimeout" class="form-input" style="width:100%;">
-          <option value="30">30 minutes (default)</option>
-          <option value="60">1 hour</option>
-          <option value="120">2 hours</option>
-          <option value="0">Never (not recommended)</option>
-        </select>
-      </div>
-
-      <div>
-        <label class="form-label">App Security & Lock</label>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="closePreferencesModal(); openAppLockSettingsModal();" style="width:100%;font-size:12px;padding:9px 12px;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer;">
-          <span>🛡️</span> Configure Optional App Lock (PIN & Biometrics)
-        </button>
-      </div>
-
-    </div>
-    <div class="modal-footer" style="display:flex;gap:10px;justify-content:flex-end;padding:16px;">
-      <button class="btn-cancel" onclick="closePreferencesModal()">Cancel</button>
-      <button class="btn-submit" style="width:auto;padding:9px 20px;" onclick="savePreferences()">Save Preferences</button>
-    </div>
-  </div>
-</div>
-
-<!-- ─── CSV SMART IMPORT MODAL ───────────────────────── -->
-<div id="csvImportModal" class="modal-overlay" style="display:none;">
-  <div class="modal" style="max-width:500px;">
-    <div class="modal-header">
-      <div class="modal-title">📂 Smart CSV Import</div>
-      <button class="modal-close" onclick="closeCsvImportModal()">&times;</button>
-    </div>
-    <div class="modal-body">
-      <p style="font-size:13px;color:var(--text-3);margin-bottom:12px;">Map your CSV columns to LedgerMate fields.</p>
-      <div id="csvColumnMapper"></div>
-      <div id="csvPreview" style="margin-top:12px;font-size:12px;color:var(--text-3);"></div>
-      <button class="btn-submit" onclick="confirmCsvImport()" style="margin-top:12px;">Import Transactions</button>
-    </div>
-  </div>
-</div>
-
-<!-- ─── EMI PRE-QUALIFIER MODAL ──────────────────────── -->
-<div id="emiModal" class="modal-overlay" style="display:none;">
-  <div class="modal" style="max-width:440px;">
-    <div class="modal-header">
-      <div class="modal-title">🧮 EMI Pre-Qualifier</div>
-      <button class="modal-close" onclick="closeEMIModal()">&times;</button>
-    </div>
-    <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        <div>
-          <label class="form-label">Loan Amount (₹)</label>
-          <input type="number" id="emiAmount" class="form-input" placeholder="e.g. 500000" oninput="calcEMIPreview()">
-        </div>
-        <div>
-          <label class="form-label">Annual Interest Rate (%)</label>
-          <input type="number" id="emiRate" class="form-input" placeholder="e.g. 8.5" step="0.1" oninput="calcEMIPreview()">
-        </div>
-        <div>
-          <label class="form-label">Tenure (months)</label>
-          <input type="number" id="emiTenure" class="form-input" placeholder="e.g. 60" oninput="calcEMIPreview()">
-        </div>
-        <div>
-          <label class="form-label">Monthly Income (₹)</label>
-          <input type="number" id="emiIncome" class="form-input" placeholder="Auto-filled" oninput="calcEMIPreview()">
-        </div>
-      </div>
-      <div id="emiResult"></div>
-    </div>
-    <div class="modal-footer" style="padding:16px;text-align:right;">
-      <button class="btn-cancel" onclick="closeEMIModal()">Close</button>
-    </div>
-  </div>
-</div>
-
-<!-- ─── WHAT-IF SIMULATOR MODAL ───────────────────────── -->
-<div id="whatIfModal" class="modal-overlay" style="display:none;">
-  <div class="modal" style="max-width:480px;">
-    <div class="modal-header">
-      <div class="modal-title">🔮 What-If Simulator</div>
-      <button class="modal-close" onclick="closeWhatIfModal()">&times;</button>
-    </div>
-    <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        <div>
-          <label class="form-label">Current Monthly Savings (₹)</label>
-          <input type="number" id="wiCurrentSavings" class="form-input" oninput="calcWhatIf()">
-        </div>
-        <div>
-          <label class="form-label">Additional Monthly Savings (₹)</label>
-          <input type="number" id="wiExtra" class="form-input" placeholder="e.g. 5000" oninput="calcWhatIf()">
-        </div>
-        <div>
-          <label class="form-label">Years to Invest</label>
-          <input type="number" id="wiYears" class="form-input" value="20" oninput="calcWhatIf()">
-        </div>
-        <div>
-          <label class="form-label">Expected Annual Return (%)</label>
-          <input type="number" id="wiReturn" class="form-input" value="12" step="0.5" oninput="calcWhatIf()">
-        </div>
-      </div>
-      <div id="whatIfResult"></div>
-    </div>
-    <div class="modal-footer" style="padding:16px;text-align:right;">
-      <button class="btn-cancel" onclick="closeWhatIfModal()">Close</button>
-    </div>
-  </div>
-</div>
+<!-- Legacy modal placeholders removed: Preferences, CSV Import, EMI, What-If & Help render natively as dedicated pages -->
 
 <!-- ─── ADD SUBSCRIPTION MODAL ────────────────────────── -->
 <div id="addSubscriptionModal" class="modal-overlay" style="display:none;">

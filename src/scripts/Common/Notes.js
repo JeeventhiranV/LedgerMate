@@ -81,71 +81,49 @@ async  function showNotesModal() {
 }
 
 function renderNotesModal() {
-  const modalHTML = `
-    <div id="notesBackdrop" class="modal-overlay">
-      <div class="modal" style="max-width: 95vw; width: 95vw; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;">
-        
-        <!-- Header -->
-        <div class="modal-header" style="flex-shrink: 0;">
-          <div class="flex items-center gap-3">
-            <h2 class="modal-title text-xl font-bold text-indigo-600 dark:text-indigo-400">📝 Notes</h2>
-            <button id="notesRefreshBtn" class="p-2 rounded-lg glass hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors" title="Refresh">
-              🔄
-            </button>
+  const host = document.getElementById('notesPageContent');
+  const innerHTML = `
+      <div class="lm-tool-page-wrap">
+        <div class="lm-tool-top-head">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <h2 class="lm-tool-title">📝 Encrypted Notes</h2>
+            <button id="notesRefreshBtn" class="lm-tool-btn-ghost" title="Refresh">🔄 Refresh</button>
           </div>
-          <div class="flex items-center gap-2">
-            <button id="notesExportBtn" class="px-3 py-2 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors">
-              📤 Export JSON
-            </button>
-            <button id="notesCloseBtn" class="modal-close text-2xl leading-none">×</button>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button id="notesExportBtn" class="lm-tool-btn-primary">📤 Export JSON</button>
+            ${host ? '' : '<button id="notesCloseBtn" class="modal-close text-2xl leading-none">×</button>'}
           </div>
         </div>
 
-        <!-- Main Content -->
-        <div class="modal-body" style="flex: 1; min-height: 0; display: flex; padding: 0;">
-          
-          <!-- Left Sidebar -->
-          <div class="notes-sidebar w-80 border-r border-gray-200 dark:border-gray-700 flex flex-col bg-gray-50/50 dark:bg-gray-900/50" style="overflow-y: auto; flex-shrink: 0;">
-            
-            <!-- Search & Actions -->
-            <div class="p-3 space-y-2 border-b border-gray-200 dark:border-gray-700">
-              <input 
-                id="notesSearchInput" 
-                type="text" 
-                placeholder="🔍 Search notes..." 
-                class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
-              />
-              <div class="flex gap-2">
-                <button id="newNoteBtn" class="flex-1 px-3 py-2 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors font-medium">
-                  ➕ New Note
-                </button>
-                <button id="newFolderBtn" class="px-3 py-2 text-sm rounded-lg glass hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors">
-                  📁
-                </button>
+        <div class="lm-tool-card" style="padding:0;overflow:hidden;">
+          <div style="display:flex;flex-wrap:wrap;min-height:68vh;">
+            <!-- Left Sidebar -->
+            <div class="notes-sidebar" style="flex:1 1 260px;max-width:340px;border-right:1px solid var(--lm-m3-divider);display:flex;flex-direction:column;background:var(--lm-m3-surface-high);">
+              <div style="padding:12px;border-bottom:1px solid var(--lm-m3-divider);display:flex;flex-direction:column;gap:8px;">
+                <input
+                  id="notesSearchInput"
+                  type="text"
+                  placeholder="🔍 Search notes..."
+                  class="form-input"
+                  style="padding:8px 10px;font-size:13px;"
+                />
+                <div style="display:flex;gap:8px;">
+                  <button id="newNoteBtn" class="lm-tool-btn-primary" style="flex:1;">➕ New Note</button>
+                  <button id="newFolderBtn" class="lm-tool-btn-ghost" title="New Folder">📁</button>
+                </div>
+              </div>
+              <div style="padding:10px 12px;border-bottom:1px solid var(--lm-m3-divider);">
+                <div style="font-size:11px;font-weight:700;color:var(--text-3);margin-bottom:6px;text-transform:uppercase;">Filter by Tag</div>
+                <div id="notesTagFilter" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
+              </div>
+              <div class="notes-scroll" style="flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
+                <div id="notesFolderList"></div>
+                <div id="notesNotesList"></div>
               </div>
             </div>
 
-            <!-- Tags Filter -->
-            <div class="p-3 border-b border-gray-200 dark:border-gray-700">
-              <div class="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">FILTER BY TAG</div>
-              <div id="notesTagFilter" class="flex flex-wrap gap-1">
-                <!-- Tags will be rendered here -->
-              </div>
-            </div>
-
-            <!-- Folders & Notes List -->
-            <div class="flex-1 overflow-y-auto notes-scroll p-3 space-y-2">
-              <div id="notesFolderList">
-                <!-- Folders will be rendered here -->
-              </div>
-              <div id="notesNotesList">
-                <!-- Notes will be rendered here -->
-              </div>
-            </div>
-          </div>
-
-          <!-- Right Editor -->
-          <div class="flex-1 flex flex-col bg-white dark:bg-gray-800" style="min-width: 0;">
+            <!-- Right Editor -->
+            <div style="flex:2 1 320px;min-width:0;display:flex;flex-direction:column;background:var(--lm-m3-surface);">
             
             <div id="notesEmptyState" class="flex-1 flex items-center justify-center text-center p-8">
               <div>
@@ -315,14 +293,20 @@ function renderNotesModal() {
   const existingBackdrop = document.getElementById('notesBackdrop');
   if (existingBackdrop) existingBackdrop.remove();
 
-  // Insert into DOM
-  document.body.insertAdjacentHTML('beforeend', modalHTML);
-
-  // Trigger the fade‑in animation
-  setTimeout(() => {
-    const backdrop = document.getElementById('notesBackdrop');
-    if (backdrop) backdrop.classList.add('show');
-  }, 10);
+  if (host && typeof window.LM_mountToolPage === 'function') {
+    window.LM_mountToolPage('notes', host, innerHTML, {
+      title: 'Quick Notes',
+      sub: 'Encrypted markdown & rich scratchpad',
+      subpage: true
+    });
+  } else {
+    const modalHTML = `<div id="notesBackdrop" class="modal-overlay"><div class="modal" style="max-width:95vw;width:95vw;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;"><div class="modal-body" style="flex:1;min-height:0;overflow:auto;">${innerHTML}</div></div></div>`;
+    document.body.insertAdjacentHTML('beforeend', modalHTML);
+    setTimeout(() => {
+      const backdrop = document.getElementById('notesBackdrop');
+      if (backdrop) backdrop.classList.add('show');
+    }, 10);
+  }
 
   // Bind all event listeners
   bindNotesEvents();
@@ -337,11 +321,14 @@ function renderNotesModal() {
 // Event Bindings
 // ===================================
 function bindNotesEvents() {
-  // Close modal
-  document.getElementById('notesCloseBtn').onclick = closeNotesModal;
-  document.getElementById('notesBackdrop').onclick = (e) => {
-    if (e.target.id === 'notesBackdrop') closeNotesModal();
-  };
+  const closeBtn = document.getElementById('notesCloseBtn');
+  if (closeBtn) closeBtn.onclick = closeNotesModal;
+  const backdropEl = document.getElementById('notesBackdrop');
+  if (backdropEl) {
+    backdropEl.onclick = (e) => {
+      if (e.target.id === 'notesBackdrop') closeNotesModal();
+    };
+  }
 
   // Actions
   document.getElementById('newNoteBtn').onclick = createNewNote;
@@ -595,6 +582,8 @@ function closeNotesModal() {
   if (backdrop) {
     backdrop.classList.remove('show');
     setTimeout(() => backdrop.remove(), 300);
+  } else if (window._currentActivePage === 'notes' && typeof window.showPage === 'function') {
+    window.showPage('more');
   }
   
   currentNote = null;

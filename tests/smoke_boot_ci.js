@@ -550,13 +550,11 @@ function connectWs(wsUrl) {
         document.querySelector('#page-dashboard .lm-home-quick-box .lm-home-text-btn')?.click();
         await new Promise(function(res){ setTimeout(res, 60); });
         r.qaMoreCards = document.querySelectorAll('#moreHubContent .lm-more-card-item').length;
-        // Verify More Hub's Accounts & Budgets cards open real overlays rather than blank screens
-        document.querySelector('#moreHubContent .lm-more-card-item[data-more-act="budgets"]')?.click();
-        await new Promise(function(res){ setTimeout(res, 100); });
-        var bMod = document.querySelector('#modals .lm-subsheet-overlay') || document.getElementById('budgetModal');
-        r.moreBudgetOpen = !!bMod;
-        var modalsHost = document.getElementById('modals');
-        if (modalsHost) modalsHost.innerHTML = '';
+        // Verify More Hub's Budgets card opens dedicated #page-budgets rather than a popup overlay
+        document.querySelector('#moreHubContent .lm-more-card-item[data-more-id="budgets"]')?.click();
+        await new Promise(function(res){ setTimeout(res, 150); });
+        var bPage = document.getElementById('page-budgets');
+        r.moreBudgetOpen = !!(bPage && getComputedStyle(bPage).display !== 'none' && document.getElementById('budgetsPageContent')?.children.length);
         if (window.showPage) window.showPage('dashboard');
         await new Promise(function(res){ setTimeout(res, 80); });
 
@@ -608,12 +606,14 @@ function connectWs(wsUrl) {
         if (window.LM_InvestmentsUI?.closeModal) window.LM_InvestmentsUI.closeModal();
         else if (invOv) invOv.remove();
 
-        // 5) Reminder FAB action (async IndexedDB read)
+        // 5) Reminder FAB action (mounts #page-reminders cleanly)
         window.LM_FabSpeedDial.execute('reminder');
         await new Promise(function(res){ setTimeout(res, 160); });
         var remForm = document.getElementById('addReminderForm');
-        r.actRem = !!remForm;
+        r.actRem = !!(remForm && document.getElementById('page-reminders')?.classList.contains('active-page'));
         document.querySelectorAll('.modal-overlay.show').forEach(function(m){ m.remove(); });
+        if (window.showPage) window.showPage('dashboard');
+        await new Promise(function(res){ setTimeout(res, 60); });
         return r;
       })()`
     }, 8000);
@@ -756,10 +756,9 @@ function connectWs(wsUrl) {
         var out = {};
         if (window.LM_FinancialReporting && typeof window.LM_FinancialReporting.showReportingModal === 'function') {
           window.LM_FinancialReporting.showReportingModal();
-          var caTab = document.querySelector('#lm-reporting-modal .lm-rep-tab[data-tab="ca_pack"]');
+          var caTab = document.querySelector('#financialReportsPageContent .lm-rep-tab[data-tab="ca_pack"]') || document.querySelector('#lm-reporting-modal .lm-rep-tab[data-tab="ca_pack"]');
           if (caTab) caTab.click();
-          out.caText = (document.getElementById('lm-rep-body')?.textContent || '').includes('Business GST Summary');
-          document.getElementById('lm-rep-close')?.click();
+          out.caText = (document.getElementById('lm-rep-body')?.textContent || '').includes('Business GST Summary') && document.body.dataset.page === 'financial-reports';
         }
         if (window.LM_BrokerCASImporter && typeof window.LM_BrokerCASImporter.showImportModal === 'function') {
           window.LM_BrokerCASImporter.showImportModal();
@@ -767,7 +766,7 @@ function connectWs(wsUrl) {
           if (ta) ta.value = 'symbol,isin,trade_date,exchange,trade_type,quantity,price\\nINFY,INE009A01021,2026-04-10,NSE,buy,2,1500';
           document.getElementById('lmCasParseBtn')?.click();
           out.casRows = document.querySelectorAll('#lmCasTableHost .lm-cas-row-cb').length;
-          document.getElementById('lmCasCloseBtn')?.click();
+          out.casPageOk = document.body.dataset.page === 'cas-import';
         }
         if (window.LM_Dialog && typeof window.LM_Dialog.promptPassword === 'function') {
           var pPromise = window.LM_Dialog.promptPassword('Test Vault', { confirmMatch: true });
@@ -781,12 +780,22 @@ function connectWs(wsUrl) {
           var aiAns = window.LM_FinanceAskAI.answer('What bills are due?');
           out.askAI = !!(aiAns && aiAns.intent === 'dues_summary');
           window.LM_ProtectionVault.openModal('insurance');
-          out.pvModal = !!document.getElementById('lm-protection-modal');
-          document.getElementById('lmPvClose')?.click();
+          out.pvModal = !!(document.getElementById('page-protection-vault')?.classList.contains('active-page') && document.getElementById('protectionVaultPageContent')?.children.length);
           window.LM_LifeSimulator.openModal('runway');
-          out.simModal = !!document.getElementById('lm-life-sim-modal');
-          document.getElementById('lmSimClose')?.click();
+          out.simModal = !!(document.getElementById('page-life-simulator')?.classList.contains('active-page') && document.getElementById('lifeSimulatorPageContent')?.children.length);
         }
+        // Verify Daily Quote on Dashboard & About page from Sidebar
+        window.showPage('dashboard');
+        await new Promise(r => setTimeout(r, 80));
+        var q1 = document.querySelector('#dashDailyQuoteWrap .lm-quote-text')?.textContent || '';
+        document.getElementById('lmDashQuoteNextBtn')?.click();
+        var q2 = document.querySelector('#dashDailyQuoteWrap .lm-quote-text')?.textContent || '';
+        out.dailyQuoteOk = !!(q1 && q2 && q1 !== q2);
+        var sideAbout = Array.from(document.querySelectorAll('#sidebar .sidebar-nav-item')).find(b => b.textContent.includes('About LedgerMate'));
+        sideAbout?.click();
+        await new Promise(r => setTimeout(r, 60));
+        out.sideAboutOk = !!(document.body.dataset.page === 'about' && document.getElementById('aboutPageContent')?.textContent?.includes('All Rights Reserved'));
+        window.showPage('dashboard');
         if (window.LM_PrintReport && typeof window.LM_PrintReport.open === 'function') {
           window.LM_PrintReport.open({ title: 'CI Print Check', bodyHtml: '<p>Verified</p>' });
           out.printModal = !!document.getElementById('lmPrintPreviewOverlay');
@@ -796,7 +805,7 @@ function connectWs(wsUrl) {
       })()`
     }, 5000);
     const fVal = e2eFinance?.result?.result?.value;
-    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal || !fVal.printModal) {
+    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.casPageOk || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal || !fVal.dailyQuoteOk || !fVal.sideAboutOk || !fVal.printModal) {
       throw new Error('Interactive Finance E2E flow check failed: ' + JSON.stringify(fVal));
     }
 

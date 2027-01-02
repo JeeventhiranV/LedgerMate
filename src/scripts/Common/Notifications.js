@@ -1283,33 +1283,47 @@
       </form>`;
 
     const modalContent = `
-      <div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;">
-          <div style="background:rgba(251,113,133,0.1);border:1px solid rgba(251,113,133,0.2);border-radius:12px;padding:10px;text-align:center;">
+      <div class="lm-tool-page-wrap">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          <div style="background:rgba(251,113,133,0.1);border:1px solid rgba(251,113,133,0.22);border-radius:14px;padding:10px;text-align:center;">
             <div style="font-size:22px;font-weight:800;color:var(--rose);font-family:var(--font-m);">${overdueCount}</div>
             <div style="font-size:10px;color:var(--text-3);font-weight:700;text-transform:uppercase;">Overdue</div>
           </div>
-          <div style="background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.2);border-radius:12px;padding:10px;text-align:center;">
+          <div style="background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.22);border-radius:14px;padding:10px;text-align:center;">
             <div style="font-size:22px;font-weight:800;color:var(--gold);font-family:var(--font-m);">${upcomingCount}</div>
             <div style="font-size:10px;color:var(--text-3);font-weight:700;text-transform:uppercase;">Upcoming</div>
           </div>
-          <div style="background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.2);border-radius:12px;padding:10px;text-align:center;">
+          <div style="background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.22);border-radius:14px;padding:10px;text-align:center;">
             <div style="font-size:22px;font-weight:800;color:var(--emerald);font-family:var(--font-m);">${completedCount}</div>
             <div style="font-size:10px;color:var(--text-3);font-weight:700;text-transform:uppercase;">Completed</div>
           </div>
         </div>
-        <div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">${listHtml}</div>
-        <div style="border-top:1px solid var(--border);padding-top:14px;">${addForm}</div>
+        <div class="lm-tool-card" style="display:flex;flex-direction:column;gap:8px;">${listHtml}</div>
+        <div class="lm-tool-card">${addForm}</div>
       </div>`;
 
-    showSimpleModal('⏰ Reminder Command Center', modalContent);
+    const host = document.getElementById('remindersPageContent');
+    if (host && typeof window.LM_mountToolPage === 'function') {
+      window.LM_mountToolPage('reminders', host, modalContent, {
+        title: 'Reminder Command Center',
+        sub: `${overdueCount} overdue · ${upcomingCount} upcoming`,
+        subpage: true
+      });
+    } else {
+      showSimpleModal('⏰ Reminder Command Center', modalContent);
+    }
 
     document.getElementById('cancelRemBtn')?.addEventListener('click', () => {
-      document.getElementById('modals').innerHTML = '';
-      renderNotifications();
+      if (host && typeof window.LM_mountToolPage === 'function') {
+        if (pre && pre.id) showRemindersModal(null);
+        else window.showPage?.('notifications');
+      } else {
+        document.getElementById('modals').innerHTML = '';
+        renderNotifications();
+      }
     });
 
-    const modalBody = document.querySelector('.modal-body') || document.body;
+    const modalBody = host || document.querySelector('.modal-body') || document.body;
     modalBody.querySelectorAll('.rem-tpl-chip').forEach(chip => {
       chip.onclick = () => {
         if (document.getElementById('remTitle')) document.getElementById('remTitle').value = chip.dataset.title || '';
@@ -1353,11 +1367,15 @@
       syncRemindersToNative();
       showToast('Reminder saved', 'success');
       renderNotifications();
-      document.getElementById('modalCloseBtn')?.click?.();
+      if (host && typeof window.LM_mountToolPage === 'function') {
+        showRemindersModal(null);
+      } else {
+        document.getElementById('modalCloseBtn')?.click?.();
+      }
     });
 
     modalBody.querySelectorAll('.payCcBillBtn').forEach(b => b.onclick = () => {
-      document.getElementById('modalCloseBtn')?.click?.();
+      if (!host) document.getElementById('modalCloseBtn')?.click?.();
       window.LM_CreditCardsUI?.showPayBillModal?.(b.dataset.cardId);
     });
     modalBody.querySelectorAll('.payAndDoneBtn').forEach(b => b.onclick = async () => {

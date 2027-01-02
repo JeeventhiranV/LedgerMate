@@ -398,72 +398,79 @@
     var tb = generateTrialBalance(txs);
     var pnl = generateProfitAndLoss(txs);
     var bs = generateBalanceSheet(txs);
+    var pageHost = document.getElementById('generalLedgerPageContent');
+    var isPageMode = !!(pageHost && typeof window.LM_mountToolPage === 'function');
 
-    var modal = document.createElement('div');
-    modal.id = 'lm-general-ledger-modal';
-    modal.className = 'modal-backdrop';
-    modal.style.cssText = `
-      position: fixed; inset: 0; background: rgba(5,7,20,0.88);
-      backdrop-filter: blur(8px); z-index: 10000;
-      display: flex; align-items: center; justify-content: center; padding: 16px;
-    `;
+    var modal = isPageMode ? pageHost : document.createElement('div');
+    if (!isPageMode) {
+      modal.id = 'lm-general-ledger-modal';
+      modal.className = 'modal-backdrop';
+      modal.style.cssText = `
+        position: fixed; inset: 0; background: rgba(5,7,20,0.88);
+        backdrop-filter: blur(8px); z-index: 10000;
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+      `;
+    }
 
-    modal.innerHTML = `
-      <div class="modal-box" style="
-        background: var(--bg2, #0d122b); border: 1px solid var(--border, rgba(255,255,255,0.08));
-        border-radius: var(--lm-radius-lg, 16px); width: 100%; max-width: 860px; max-height: 90vh;
-        display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.7);
-      ">
-        <div style="padding: 18px 24px; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)); display: flex; align-items: center; justify-content: space-between;">
+    var innerHtml = `
+      <div class="${isPageMode ? 'lm-tool-page-wrap' : 'modal-box'}" style="${isPageMode ? '' : 'background: var(--lm-m3-surface); border: 1px solid var(--lm-m3-divider); border-radius: 16px; width: 100%; max-width: 860px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;'}">
+        <div class="${isPageMode ? 'lm-tool-top-head' : ''}" style="${isPageMode ? '' : 'padding: 18px 24px; border-bottom: 1px solid var(--lm-m3-divider); display: flex; align-items: center; justify-content: space-between;'}">
           <div style="display:flex; align-items:center; gap:10px;">
-            <div style="width:36px; height:36px; border-radius:10px; background:rgba(0,240,255,0.12); display:flex; align-items:center; justify-content:center; font-size:18px;">⚖️</div>
+            <div style="width:36px; height:36px; border-radius:10px; background:var(--lm-cobalt-soft,rgba(15,92,232,0.12)); display:flex; align-items:center; justify-content:center; font-size:18px;">⚖️</div>
             <div>
-              <h2 style="font-size:17px; font-weight:700; color:#fff; margin:0;">Double-Entry General Ledger</h2>
-              <p style="font-size:12px; color:var(--text-3, #64748b); margin:2px 0 0;">GAAP/IFRS Double-Entry Integrity &amp; Trial Balance Proof</p>
+              <h2 class="lm-tool-title" style="font-size:17px; margin:0;">Double-Entry General Ledger</h2>
+              <p class="lm-tool-sub" style="margin:2px 0 0;">GAAP/IFRS Double-Entry Integrity &amp; Trial Balance Proof</p>
             </div>
           </div>
-          <button id="lm-gl-close" style="background:none; border:none; color:var(--text-2,#94a3b8); font-size:22px; cursor:pointer; line-height:1;">✕</button>
+          ${isPageMode ? '' : '<button id="lm-gl-close" style="background:none; border:none; color:var(--text-3); font-size:22px; cursor:pointer; line-height:1;">✕</button>'}
         </div>
 
-        <div style="padding: 16px 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; background: var(--bg3, #111736); border-bottom: 1px solid var(--border, rgba(255,255,255,0.08));">
-          <div style="padding:10px 14px; background:rgba(255,255,255,0.03); border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.06));">
-            <div style="font-size:11px; color:var(--text-3,#64748b);">Total Debits</div>
-            <div style="font-size:17px; font-weight:700; font-family:var(--font-m,monospace); color:var(--teal,#00f0ff);">${fmtMoney(tb.totalDebits)}</div>
+        <div class="lm-tool-kpi-grid" style="${isPageMode ? '' : 'padding: 16px 24px; border-bottom: 1px solid var(--lm-m3-divider);'}">
+          <div class="lm-tool-kpi">
+            <div class="lm-tool-kpi-lbl">Total Debits</div>
+            <div class="lm-tool-kpi-val" style="font-family:var(--font-m,monospace); color:#0d9488;">${fmtMoney(tb.totalDebits)}</div>
           </div>
-          <div style="padding:10px 14px; background:rgba(255,255,255,0.03); border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.06));">
-            <div style="font-size:11px; color:var(--text-3,#64748b);">Total Credits</div>
-            <div style="font-size:17px; font-weight:700; font-family:var(--font-m,monospace); color:var(--teal,#00f0ff);">${fmtMoney(tb.totalCredits)}</div>
+          <div class="lm-tool-kpi">
+            <div class="lm-tool-kpi-lbl">Total Credits</div>
+            <div class="lm-tool-kpi-val" style="font-family:var(--font-m,monospace); color:#0d9488;">${fmtMoney(tb.totalCredits)}</div>
           </div>
-          <div style="padding:10px 14px; background:rgba(255,255,255,0.03); border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.06));">
-            <div style="font-size:11px; color:var(--text-3,#64748b);">Trial Balance Status</div>
-            <div style="font-size:14px; font-weight:700; margin-top:2px; color:${tb.isBalanced ? 'var(--emerald,#10b981)' : 'var(--rose,#f43f5e)'};">
+          <div class="lm-tool-kpi">
+            <div class="lm-tool-kpi-lbl">Trial Balance Status</div>
+            <div class="lm-tool-kpi-val" style="font-size:14px; color:${tb.isBalanced ? '#059669' : '#e11d48'};">
               ${tb.isBalanced ? '✓ 100% In Balance' : `⚠ Variance: ${fmtMoney(tb.variance)}`}
             </div>
           </div>
-          <div style="padding:10px 14px; background:rgba(255,255,255,0.03); border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.06));">
-            <div style="font-size:11px; color:var(--text-3,#64748b);">Accounting Equation</div>
-            <div style="font-size:13px; font-weight:600; margin-top:2px; color:var(--text-1,#e2e8f0);">
+          <div class="lm-tool-kpi">
+            <div class="lm-tool-kpi-lbl">Accounting Equation</div>
+            <div class="lm-tool-kpi-val" style="font-size:13.5px; color:var(--text);">
               Assets = Liab + Equity
             </div>
           </div>
         </div>
 
-        <div style="padding: 12px 24px; display:flex; gap:8px; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08));">
-          <button class="lm-gl-tab active" data-tab="tb" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid rgba(0,240,255,0.3); background:rgba(0,240,255,0.15); color:var(--teal,#00f0ff); cursor:pointer;">Trial Balance</button>
-          <button class="lm-gl-tab" data-tab="bs" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">Balance Sheet</button>
-          <button class="lm-gl-tab" data-tab="pnl" style="padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; border:1px solid var(--border,rgba(255,255,255,0.08)); background:transparent; color:var(--text-2,#94a3b8); cursor:pointer;">P&amp;L Statement</button>
+        <div class="lm-tool-tabs" style="${isPageMode ? '' : 'padding: 12px 24px; border-bottom: 1px solid var(--lm-m3-divider);'}">
+          <button class="lm-gl-tab lm-tool-tab active" data-tab="tb">Trial Balance</button>
+          <button class="lm-gl-tab lm-tool-tab" data-tab="bs">Balance Sheet</button>
+          <button class="lm-gl-tab lm-tool-tab" data-tab="pnl">P&amp;L Statement</button>
         </div>
 
-        <div id="lm-gl-content" style="padding: 20px 24px; overflow-y: auto; flex: 1;">
+        <div id="lm-gl-content" class="${isPageMode ? 'lm-tool-card' : ''}" style="${isPageMode ? 'overflow-x:auto;' : 'padding: 20px 24px; overflow-y: auto; flex: 1;'}">
         </div>
 
-        <div style="padding: 14px 24px; border-top: 1px solid var(--border, rgba(255,255,255,0.08)); display: flex; justify-content: flex-end;">
-          <button id="lm-gl-done" style="padding: 8px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; background: var(--bg3,#111736); border: 1px solid var(--border,rgba(255,255,255,0.15)); color: #fff; cursor: pointer;">Done</button>
-        </div>
+        ${isPageMode ? '' : '<div style="padding: 14px 24px; border-top: 1px solid var(--lm-m3-divider); display: flex; justify-content: flex-end;"><button id="lm-gl-done" class="lm-tool-btn-ghost">Done</button></div>'}
       </div>
     `;
 
-    document.body.appendChild(modal);
+    if (isPageMode) {
+      window.LM_mountToolPage('general-ledger', modal, innerHtml, {
+        title: 'General Ledger',
+        sub: 'Double-entry trial balance',
+        subpage: true
+      });
+    } else {
+      modal.innerHTML = innerHtml;
+      document.body.appendChild(modal);
+    }
 
     function renderTab(tab) {
       var container = document.getElementById('lm-gl-content');
@@ -472,13 +479,13 @@
       if (tab === 'tb') {
         var rowsHtml = tb.accounts.map(function (a) {
           return `
-            <tr style="border-bottom: 1px solid var(--border, rgba(255,255,255,0.04));">
-              <td style="padding: 8px 10px; font-weight: 600; color: #fff;">${a.account}</td>
-              <td style="padding: 8px 10px; font-size: 11px;"><span style="padding:2px 6px; border-radius:4px; background:rgba(255,255,255,0.05); color:var(--text-2,#94a3b8);">${a.type}</span></td>
-              <td style="padding: 8px 10px; text-align: right; font-family: var(--font-m, monospace); font-weight: 600; color: ${a.debit > 0 ? 'var(--teal,#00f0ff)' : 'var(--text-3,#64748b)'};">
+            <tr>
+              <td style="font-weight: 700; color: var(--text);">${a.account}</td>
+              <td><span style="padding:2px 7px; border-radius:6px; background:var(--lm-m3-surface-high); font-size:11px; color:var(--text-2);">${a.type}</span></td>
+              <td style="text-align: right; font-family: var(--font-m, monospace); font-weight: 700; color: ${a.debit > 0 ? '#0d9488' : 'var(--text-3)'};">
                 ${a.debit > 0 ? fmtMoney(a.debit) : '—'}
               </td>
-              <td style="padding: 8px 10px; text-align: right; font-family: var(--font-m, monospace); font-weight: 600; color: ${a.credit > 0 ? 'var(--emerald,#10b981)' : 'var(--text-3,#64748b)'};">
+              <td style="text-align: right; font-family: var(--font-m, monospace); font-weight: 700; color: ${a.credit > 0 ? '#059669' : 'var(--text-3)'};">
                 ${a.credit > 0 ? fmtMoney(a.credit) : '—'}
               </td>
             </tr>
@@ -488,60 +495,60 @@
         container.innerHTML = `
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
             <thead>
-              <tr style="border-bottom: 1px solid var(--border, rgba(255,255,255,0.1)); color: var(--text-3, #64748b); font-size: 11px; text-transform: uppercase;">
-                <th style="padding: 8px 10px; text-align: left;">Account Name</th>
-                <th style="padding: 8px 10px; text-align: left;">Category</th>
-                <th style="padding: 8px 10px; text-align: right;">Debit (₹)</th>
-                <th style="padding: 8px 10px; text-align: right;">Credit (₹)</th>
+              <tr>
+                <th>Account Name</th>
+                <th>Category</th>
+                <th style="text-align: right;">Debit (₹)</th>
+                <th style="text-align: right;">Credit (₹)</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
             <tfoot>
-              <tr style="border-top: 2px solid var(--border, rgba(255,255,255,0.15)); font-weight: 700;">
-                <td style="padding: 10px; color: #fff;" colspan="2">Trial Balance Totals</td>
-                <td style="padding: 10px; text-align: right; font-family: var(--font-m, monospace); color: var(--teal, #00f0ff);">${fmtMoney(tb.totalDebits)}</td>
-                <td style="padding: 10px; text-align: right; font-family: var(--font-m, monospace); color: var(--emerald, #10b981);">${fmtMoney(tb.totalCredits)}</td>
+              <tr style="border-top: 2px solid var(--lm-m3-divider); font-weight: 800;">
+                <td colspan="2" style="color: var(--text);">Trial Balance Totals</td>
+                <td style="text-align: right; font-family: var(--font-m, monospace); color: #0d9488;">${fmtMoney(tb.totalDebits)}</td>
+                <td style="text-align: right; font-family: var(--font-m, monospace); color: #059669;">${fmtMoney(tb.totalCredits)}</td>
               </tr>
             </tfoot>
           </table>
         `;
       } else if (tab === 'bs') {
         container.innerHTML = `
-          <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px;">
-            <div style="background:var(--bg3,#111736); padding:16px; border-radius:12px; border:1px solid var(--border,rgba(255,255,255,0.06));">
-              <div style="font-size:14px; font-weight:700; color:var(--teal,#00f0ff); margin-bottom:12px;">Assets</div>
-              ${bs.assets.map(a => `<div style="display:flex; justify-content:space-between; font-size:12px; padding:4px 0;"><span>${a.account}</span><b style="font-family:var(--font-m,monospace);">${fmtMoney(a.debit)}</b></div>`).join('')}
-              <div style="border-top:1px solid var(--border); margin-top:10px; padding-top:8px; display:flex; justify-content:space-between; font-weight:700;"><span>Total Assets</span><span style="color:var(--teal);">${fmtMoney(bs.totalAssets)}</span></div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap: 14px;">
+            <div class="lm-tool-card-muted">
+              <div style="font-size:14px; font-weight:700; color:#0d9488; margin-bottom:10px;">Assets</div>
+              ${bs.assets.map(a => `<div style="display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0;"><span>${a.account}</span><b style="font-family:var(--font-m,monospace);">${fmtMoney(a.debit)}</b></div>`).join('')}
+              <div style="border-top:1px solid var(--lm-m3-divider); margin-top:10px; padding-top:8px; display:flex; justify-content:space-between; font-weight:700;"><span>Total Assets</span><span style="color:#0d9488;">${fmtMoney(bs.totalAssets)}</span></div>
             </div>
-            <div style="background:var(--bg3,#111736); padding:16px; border-radius:12px; border:1px solid var(--border,rgba(255,255,255,0.06));">
-              <div style="font-size:14px; font-weight:700; color:var(--rose,#f43f5e); margin-bottom:12px;">Liabilities &amp; Equity</div>
-              ${bs.liabilities.map(l => `<div style="display:flex; justify-content:space-between; font-size:12px; padding:4px 0;"><span>${l.account}</span><b style="font-family:var(--font-m,monospace);">${fmtMoney(l.credit)}</b></div>`).join('')}
-              <div style="margin:8px 0; border-top:1px dashed var(--border); padding-top:6px; font-size:12px; display:flex; justify-content:space-between; color:var(--emerald);">
+            <div class="lm-tool-card-muted">
+              <div style="font-size:14px; font-weight:700; color:#e11d48; margin-bottom:10px;">Liabilities &amp; Equity</div>
+              ${bs.liabilities.map(l => `<div style="display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0;"><span>${l.account}</span><b style="font-family:var(--font-m,monospace);">${fmtMoney(l.credit)}</b></div>`).join('')}
+              <div style="margin:8px 0; border-top:1px dashed var(--lm-m3-divider); padding-top:6px; font-size:12.5px; display:flex; justify-content:space-between; color:#059669;">
                 <span>Net Surplus (Retained Earnings)</span>
                 <b style="font-family:var(--font-m,monospace);">${fmtMoney(bs.retainedEarningsFromPnL)}</b>
               </div>
-              <div style="border-top:1px solid var(--border); margin-top:10px; padding-top:8px; display:flex; justify-content:space-between; font-weight:700;">
+              <div style="border-top:1px solid var(--lm-m3-divider); margin-top:10px; padding-top:8px; display:flex; justify-content:space-between; font-weight:700;">
                 <span>Total Liab + Equity</span>
-                <span style="color:var(--rose);">${fmtMoney(bs.totalLiabilities + bs.totalEquity)}</span>
+                <span style="color:#e11d48;">${fmtMoney(bs.totalLiabilities + bs.totalEquity)}</span>
               </div>
             </div>
           </div>
         `;
       } else if (tab === 'pnl') {
         container.innerHTML = `
-          <div style="background:var(--bg3,#111736); padding:16px; border-radius:12px; border:1px solid var(--border,rgba(255,255,255,0.06));">
-            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:12px;">Profit &amp; Loss Statement</div>
-            <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border); font-size:13px;">
+          <div class="lm-tool-card-muted">
+            <div style="font-size:14px; font-weight:700; color:var(--text); margin-bottom:10px;">Profit &amp; Loss Statement</div>
+            <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--lm-m3-divider); font-size:13px;">
               <span>Total Revenue / Inflows</span>
-              <b style="color:var(--emerald); font-family:var(--font-m,monospace);">${fmtMoney(pnl.totalRevenue)}</b>
+              <b style="color:#059669; font-family:var(--font-m,monospace);">${fmtMoney(pnl.totalRevenue)}</b>
             </div>
-            <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border); font-size:13px;">
+            <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--lm-m3-divider); font-size:13px;">
               <span>Total Operating Expenses</span>
-              <b style="color:var(--rose); font-family:var(--font-m,monospace);">${fmtMoney(pnl.totalExpenses)}</b>
+              <b style="color:#e11d48; font-family:var(--font-m,monospace);">${fmtMoney(pnl.totalExpenses)}</b>
             </div>
             <div style="display:flex; justify-content:space-between; padding:12px 0 4px; font-size:15px; font-weight:700;">
               <span>Net Income</span>
-              <b style="color:${pnl.isProfitable ? 'var(--emerald)' : 'var(--rose)'}; font-family:var(--font-m,monospace);">${pnl.isProfitable ? '+' : ''}${fmtMoney(pnl.netIncome)}</b>
+              <b style="color:${pnl.isProfitable ? '#059669' : '#e11d48'}; font-family:var(--font-m,monospace);">${pnl.isProfitable ? '+' : ''}${fmtMoney(pnl.netIncome)}</b>
             </div>
           </div>
         `;
@@ -552,20 +559,16 @@
 
     modal.querySelectorAll('.lm-gl-tab').forEach(btn => {
       btn.onclick = function () {
-        modal.querySelectorAll('.lm-gl-tab').forEach(b => {
-          b.style.background = 'transparent';
-          b.style.color = 'var(--text-2,#94a3b8)';
-          b.style.borderColor = 'var(--border,rgba(255,255,255,0.08))';
-        });
-        this.style.background = 'rgba(0,240,255,0.15)';
-        this.style.color = 'var(--teal,#00f0ff)';
-        this.style.borderColor = 'rgba(0,240,255,0.3)';
+        modal.querySelectorAll('.lm-gl-tab').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
         renderTab(this.dataset.tab);
       };
     });
 
-    document.getElementById('lm-gl-close').onclick = () => modal.remove();
-    document.getElementById('lm-gl-done').onclick = () => modal.remove();
+    var glClose = document.getElementById('lm-gl-close');
+    var glDone = document.getElementById('lm-gl-done');
+    if (glClose) glClose.onclick = () => modal.remove();
+    if (glDone) glDone.onclick = () => modal.remove();
   }
 
   var GeneralLedgerModule = {
@@ -576,7 +579,8 @@
     generateTrialBalance: generateTrialBalance,
     generateProfitAndLoss: generateProfitAndLoss,
     generateBalanceSheet: generateBalanceSheet,
-    showGeneralLedgerModal: showGeneralLedgerModal
+    showGeneralLedgerModal: showGeneralLedgerModal,
+    showLedgerModal: showGeneralLedgerModal
   };
 
   if (typeof window !== 'undefined') {
