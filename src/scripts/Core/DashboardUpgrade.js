@@ -305,7 +305,7 @@
 
       pillEl.style.display = '';
       pillEl.innerHTML =
-        '<span>Safe spend: <strong>' + _esc(safeDailyStr) + '</strong></span>' +
+        '<span>Safe spend: <strong data-amount="1">' + _esc(safeDailyStr) + '</strong></span>' +
         '<span class="lm-safe-dot">·</span>' +
         '<span style="color:' + dueColor + ';">' + _esc(dueText) + '</span>';
     },
@@ -560,7 +560,7 @@
               '<div class="lm-act-title">' + _esc(title) + '</div>' +
               '<div class="lm-act-meta">' + _esc(cat) + ' · ' + _esc(t.account || 'Account') + ' · ' + _esc(t.date || '') + '</div>' +
             '</div>' +
-            '<div class="lm-act-amt tx-amount ' + cls + ' tabular-nums">' + sign + _fmtINR(t.amount) + '</div>' +
+            '<div class="lm-act-amt tx-amount ' + cls + ' tabular-nums" data-amount="' + _esc(Number(t.amount) || 0) + '">' + sign + _fmtINR(t.amount) + '</div>' +
           '</div>'
         );
       }).join('');
@@ -569,6 +569,10 @@
     renderWealthLoanSnapshot: function () {
       var el = document.getElementById('dashWealthLoanSnapshot');
       if (!el) return;
+
+      var bd = (typeof window.LM_computeWealthBreakdown === 'function')
+        ? window.LM_computeWealthBreakdown()
+        : null;
 
       var liquidTotal = 0;
       try {
@@ -580,25 +584,37 @@
         }
       } catch (_) {}
 
-      var stocksTotal = 0;
-      try {
-        if (window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getPortfolioSummary === 'function') {
-          stocksTotal = Number(window.LM_StockPortfolioService.getPortfolioSummary()?.totalCurrentValue) || 0;
-        }
-      } catch (_) {}
+      var stocksTotal = bd ? (Number(bd.stockAssets) || 0) : 0;
+      if (!bd) {
+        try {
+          if (window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getPortfolioSummary === 'function') {
+            stocksTotal = Number(window.LM_StockPortfolioService.getPortfolioSummary()?.totalCurrentValue) || 0;
+          }
+        } catch (_) {}
+      }
 
-      var fdMfTotal = 0, goldOtherTotal = 0;
-      ((typeof state === 'object' && Array.isArray(state.investments)) ? state.investments : []).forEach(function (a) {
-        if (typeof window.LM_isClosedOrMatured === 'function' && window.LM_isClosedOrMatured(a)) return;
-        var qty = parseFloat(a.qty || a.stockQty || 0) || 0;
-        var curP = parseFloat(a.currentPrice || a.ltp || a.buyPrice || a.avgCost || 0) || 0;
-        var t = (a.type || '').toUpperCase();
-        var val = (['GOLD', 'SILVER', 'PHYSICAL', 'COMMODITY', 'STOCK'].indexOf(t) !== -1 && qty > 0)
-          ? (qty * curP)
-          : (parseFloat(a.principal || a.currentValue || a.amount || 0) || 0);
-        if (t === 'GOLD' || t === 'SILVER' || t === 'PHYSICAL') goldOtherTotal += val;
-        else fdMfTotal += val;
-      });
+      var fdMfTotal = bd ? (Number(bd.fdMfTotal) || 0) : 0;
+      var goldOtherTotal = bd ? (Number(bd.goldOtherTotal) || 0) : 0;
+      if (!bd) {
+        ((typeof state === 'object' && Array.isArray(state.investments)) ? state.investments : []).forEach(function (a) {
+          if (typeof window.LM_isClosedOrMatured === 'function' && window.LM_isClosedOrMatured(a)) return;
+          var t = (a.type || '').toUpperCase();
+          if (t === 'STOCK' && stocksTotal > 0) return;
+          var val = 0;
+          if (typeof window.getAssetCurrentValue === 'function') {
+            val = Number(window.getAssetCurrentValue(a)) || 0;
+          } else {
+            var qty = parseFloat(a.qty || a.stockQty || a.goldGrams || 0) || 0;
+            var curP = parseFloat(a.currentPrice || a.ltp || a.stockCurrentPrice || a.nav || a.buyPrice || a.avgCost || 0) || 0;
+            val = (qty > 0 && curP > 0) ? (qty * curP) : (parseFloat(a.currentValue || a.principal || a.amount || 0) || 0);
+          }
+          if (t === 'GOLD' || t === 'SILVER' || t === 'PHYSICAL' || t === 'SGB') goldOtherTotal += val;
+          else fdMfTotal += val;
+        });
+        ((typeof state === 'object' && Array.isArray(state.fd_rd)) ? state.fd_rd : []).forEach(function (item) {
+          if (item) fdMfTotal += (parseFloat(item.currentValue || item.amount || item.principal || 0) || 0);
+        });
+      }
 
       var totalAssets = liquidTotal + stocksTotal + fdMfTotal + goldOtherTotal;
       var cashPct = totalAssets > 0 ? Math.round((liquidTotal / totalAssets) * 100) : 25;
@@ -607,11 +623,24 @@
       var gldPct = Math.max(0, 100 - cashPct - stkPct - invPct);
 
       var emiLoans = (typeof state === 'object' && Array.isArray(state.emi_loans)) ? state.emi_loans : [];
-      var totalDebt = emiLoans.reduce(function (s, l) { return s + (parseFloat(l.outstanding) || 0); }, 0);
+      var emiDebt = emiLoans.reduce(function (s, l) { return s + (parseFloat(l.outstanding ?? l.remainingAmount) || 0); }, 0);
+      var personalTakenDebt = 0;
+      var personalLoanItems = 0;
+      ((typeof state === 'object' && Array.isArray(state.loans)) ? state.loans : []).forEach(function (l) {
+        if (!l || l.collected || l.status === 'settled') return;
+        personalLoanItems++;
+        if (l.type === 'taken' || !l.type) {
+          if (typeof window.getLoanFinancialDetails === 'function') {
+            personalTakenDebt += (Number(window.getLoanFinancialDetails(l).totalBalance) || 0);
+          } else {
+            personalTakenDebt += (parseFloat(l.pendingAmount ?? l.remainingAmount ?? l.amount) || 0);
+          }
+        }
+      });
+      var totalDebt = bd ? (Number(bd.emiLiabs || 0) + Number(bd.takenLoans || 0)) : (emiDebt + personalTakenDebt);
       var totalOriginal = emiLoans.reduce(function (s, l) { return s + Math.max(parseFloat(l.principal) || 0, parseFloat(l.outstanding) || 0); }, 0);
-      var paidOffPct = totalOriginal > 0 ? Math.max(0, Math.min(100, Math.round(((totalOriginal - totalDebt) / totalOriginal) * 100))) : 100;
-      var personalLoans = (typeof state === 'object' && Array.isArray(state.loans)) ? state.loans.filter(function (l) { return l.status !== 'settled'; }).length : 0;
-      var totalLoanItems = emiLoans.filter(function (l) { return (parseFloat(l.outstanding) || 0) > 0; }).length + personalLoans;
+      var paidOffPct = totalOriginal > 0 ? Math.max(0, Math.min(100, Math.round(((totalOriginal - emiDebt) / totalOriginal) * 100))) : 100;
+      var totalLoanItems = emiLoans.filter(function (l) { return (parseFloat(l.outstanding ?? l.remainingAmount) || 0) > 0; }).length + personalLoanItems;
 
       el.innerHTML =
         '<div class="lm-home-sec-head">' +
@@ -620,7 +649,7 @@
         '<div class="lm-home-card lm-mix-card">' +
           '<div class="lm-mix-head">' +
             '<span>Asset Allocation</span>' +
-            '<strong class="tabular-nums">' + _fmtINR(totalAssets) + '</strong>' +
+            '<strong class="tabular-nums" data-amount="' + Math.round(totalAssets) + '">' + _fmtINR(totalAssets) + '</strong>' +
           '</div>' +
           '<div class="lm-mix-bar">' +
             '<span style="width:' + cashPct + '%;background:#38bdf8;" title="Cash & Bank"></span>' +
@@ -635,14 +664,14 @@
             '<span><i style="background:#f59e0b;"></i>Gold ' + gldPct + '%</span>' +
           '</div>' +
           '<div class="lm-snap-grid" style="margin-top:12px;">' +
-            '<div class="lm-snap-tile" onclick="showPage(\'wealth\')">' +
+            '<div class="lm-snap-tile lm-pressable" role="button" tabindex="0" onclick="showPage(\'wealth\')">' +
               '<span class="lm-snap-lbl">Investments</span>' +
-              '<strong class="lm-snap-val tabular-nums" style="color:var(--teal);">' + _fmtINR(stocksTotal + fdMfTotal + goldOtherTotal) + '</strong>' +
+              '<strong class="lm-snap-val tabular-nums" data-amount="' + Math.round(stocksTotal + fdMfTotal + goldOtherTotal) + '" style="color:var(--teal);">' + _fmtINR(stocksTotal + fdMfTotal + goldOtherTotal) + '</strong>' +
               '<span class="lm-snap-sub">Wealth Hub →</span>' +
             '</div>' +
-            '<div class="lm-snap-tile" onclick="showPage(\'loans\')">' +
+            '<div class="lm-snap-tile lm-pressable" role="button" tabindex="0" onclick="showPage(\'loans\')">' +
               '<span class="lm-snap-lbl">Loans &amp; EMIs</span>' +
-              '<strong class="lm-snap-val tabular-nums" style="color:' + (totalDebt > 0 ? 'var(--rose)' : 'var(--emerald)') + ';">' + _fmtINR(totalDebt) + '</strong>' +
+              '<strong class="lm-snap-val tabular-nums" data-amount="' + Math.round(totalDebt) + '" style="color:' + (totalDebt > 0 ? 'var(--rose)' : 'var(--emerald)') + ';">' + _fmtINR(totalDebt) + '</strong>' +
               '<span class="lm-snap-sub">' + (totalOriginal > 0 ? (paidOffPct + '% paid · ') : '') + totalLoanItems + ' active →</span>' +
             '</div>' +
           '</div>' +

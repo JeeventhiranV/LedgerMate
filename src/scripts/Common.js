@@ -5777,8 +5777,9 @@ function onKpiRangeChange(e) {
   if (typeof renderDoughnut === 'function') renderDoughnut();
   if (typeof renderBudgetChart === 'function') renderBudgetChart();
   if (typeof renderMonthlyBarChart === 'function') renderMonthlyBarChart();
-  if (window.LM_DashboardUpgrade && typeof window.LM_DashboardUpgrade.render === 'function') {
-    window.LM_DashboardUpgrade.render();
+  if (window.LM_DashboardUpgrade) {
+    if (typeof window.LM_DashboardUpgrade.refresh === 'function') window.LM_DashboardUpgrade.refresh();
+    else if (typeof window.LM_DashboardUpgrade.render === 'function') window.LM_DashboardUpgrade.render();
   }
   if (window._currentActivePage === 'settings' && typeof window.LM_renderSettingsPage === 'function') {
     window.LM_renderSettingsPage(window._lmSettingsView || 'main');
@@ -6895,6 +6896,11 @@ window.LM_StartApp = async function LM_StartApp() {
     await openDB();
     try { await seedDefaults(); } catch (seedErr) { console.warn('⚠️ seedDefaults warning:', seedErr); }
     await loadAllFromDB();
+    const uidHydrate = window.LM_Auth?.getCurrentUserId?.() || 'guest';
+    await Promise.race([
+      Promise.resolve().then(() => window.LM_StockPortfolioService?.hydrateLocal?.(uidHydrate)),
+      new Promise(r => setTimeout(r, 180))
+    ]).catch(() => {});
     try { await migrateLocalStorageStoresToIndexedDB(); } catch (migErr) { console.warn('⚠️ migration warning:', migErr); }
   } catch (err) {
     dbOk = false;
@@ -6953,6 +6959,17 @@ window.LM_StartApp = async function LM_StartApp() {
     // 5. Mark DB as ready (if opened) & notify listeners
     window.LM_DB_READY = dbOk;
     if (window.LM_Bus) {
+      if (!window._lmDashStockBusBound) {
+        window._lmDashStockBusBound = true;
+        const _refreshDashboardValuations = () => {
+          if ((window.LM_getActivePage?.() || 'dashboard') === 'dashboard') {
+            if (typeof window.renderAll === 'function') window.renderAll();
+          }
+        };
+        LM_Bus.on('lm:stocks:ready', _refreshDashboardValuations);
+        LM_Bus.on('lm:stocks:changed', _refreshDashboardValuations);
+        LM_Bus.on('lm:stocks:quotes_updated', _refreshDashboardValuations);
+      }
       LM_Bus.emit('lm:app:ready', { user: window.LM_Auth?.getCurrentUser() });
       LM_Bus.emit('lm:auth:login', { user: window.LM_Auth?.getCurrentUser() });
     }
@@ -7033,6 +7050,19 @@ window.LM_StartApp = async function LM_StartApp() {
       }
 
       await Promise.allSettled(bgTasks);
+
+      // Refresh Home dashboard or active page once background services (Stocks/CC/Vehicle/Business/CloudSync) settle
+      try {
+        const activePg = window.LM_getActivePage ? window.LM_getActivePage() : 'dashboard';
+        if (activePg === 'dashboard') {
+          if (typeof window.LM_renderAllNow === 'function') window.LM_renderAllNow();
+          else if (typeof renderAll === 'function') renderAll();
+        } else if (typeof window.LM_refreshAllUIAfterSync === 'function') {
+          window.LM_refreshAllUIAfterSync({ skipDbReload: true });
+        }
+      } catch (refErr) {
+        console.warn('[LM] Post-bgTasks dashboard refresh notice:', refErr);
+      }
 
       // Defer non-urgent background schedulers & alert checks cleanly after services settle
       const _runSchedulers = () => {
@@ -7431,6 +7461,121 @@ function renderHeroSparkline() {
   });
 }
 
+window.LM_computeWealthBreakdown = function LM_computeWealthBreakdown() {
+  // 1. Liquid Bank & Cash Balances
+  const summaries = typeof getAccountSummaries === 'function' ? getAccountSummaries() : {};
+  let liquidBalance = 0;
+  Object.values(summaries).forEach(acc => {
+    liquidBalance += Number(acc.balance || 0);
+  });
+
+  // 2. Stock Portfolio Valuation
+  let stockAssets = 0;
+  if (window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getPortfolioSummary === 'function') {
+    try {
+      const summary = window.LM_StockPortfolioService.getPortfolioSummary();
+      stockAssets = Number(summary?.totalCurrentValue ?? summary?.currentPortfolioValue ?? 0) || 0;
+    } catch (e) {}
+  }
+
+  // 3. Wealth & Other Investments (canonical via getAssetCurrentValue when available)
+  const investments = Array.isArray(state.investments) ? state.investments : [];
+  let wealthAssets = 0;
+  let fdMfTotal = 0;
+  let goldOtherTotal = 0;
+
+  investments.forEach(a => {
+    if (!a) return;
+    const isClosed = (typeof window.LM_isClosedOrMatured === 'function' && window.LM_isClosedOrMatured(a)) ||
+                     (typeof isAssetClosedOrMatured === 'function' && isAssetClosedOrMatured(a)) ||
+                     a.status === 'closed' || a.status === 'matured' || a.isClosed || a.closed;
+    if (isClosed) return;
+
+    const t = String(a.type || '').toUpperCase();
+    // Avoid double-counting legacy STOCK rows when StockPortfolioService already tracks holdings
+    if (t === 'STOCK' && stockAssets > 0) return;
+
+    let val = 0;
+    if (typeof window.getAssetCurrentValue === 'function') {
+      val = Number(window.getAssetCurrentValue(a)) || 0;
+    } else {
+      const qty  = parseFloat(a.qty || a.stockQty || a.goldGrams || 0) || 0;
+      const buyP = parseFloat(a.buyPrice || a.avgCost || a.stockBuyPrice || 0) || 0;
+      const curP = parseFloat(a.currentPrice || a.ltp || a.stockCurrentPrice || a.nav || buyP) || 0;
+      if (qty > 0 && curP > 0) {
+        val = qty * curP;
+      } else if (parseFloat(a.currentValue) > 0) {
+        val = parseFloat(a.currentValue) || 0;
+      } else {
+        val = parseFloat(a.principal || a.amount || a.additionalDeposit || 0) || 0;
+      }
+    }
+
+    wealthAssets += val;
+    if (t === 'GOLD' || t === 'SILVER' || t === 'PHYSICAL' || t === 'SGB') goldOtherTotal += val;
+    else fdMfTotal += val;
+  });
+
+  // 3b. Active FD/RD Tracker entries (separate store from state.investments)
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const fdRdList = Array.isArray(state.fd_rd) ? state.fd_rd : [];
+  let fdRdAssets = 0;
+  fdRdList.forEach(item => {
+    if (!item) return;
+    if (item.maturityDate) {
+      const mDt = new Date(item.maturityDate);
+      if (!isNaN(mDt.getTime()) && mDt < todayStart) return;
+    }
+    const val = parseFloat(item.currentValue || item.amount || item.principal || 0) || 0;
+    fdRdAssets += val;
+    fdMfTotal += val;
+  });
+
+  // 4. Personal Loans (Given = receivable asset, Taken = liability) & Credit Cards
+  const loansList = Array.isArray(state.loans) ? state.loans : [];
+  let givenLoans = 0;
+  let takenLoans = 0;
+  loansList.forEach(l => {
+    if (!l || l.collected || l.status === 'settled') return;
+    const bal = (typeof window.getLoanFinancialDetails === 'function')
+      ? (Number(window.getLoanFinancialDetails(l).totalBalance) || 0)
+      : (parseFloat(l.pendingAmount ?? l.remainingAmount ?? l.amount) || 0);
+    if (l.type === 'given') givenLoans += bal;
+    else takenLoans += bal;
+  });
+
+  const emiLoans = Array.isArray(state.emi_loans) ? state.emi_loans : [];
+  const emiLiabs = emiLoans.reduce((s, l) => s + (parseFloat(l.outstanding ?? l.remainingAmount) || 0), 0);
+
+  let ccDues = 0;
+  if (window.LM_CreditCardsService && typeof window.LM_CreditCardsService.getTotalOutstandingDue === 'function') {
+    try { ccDues = Number(window.LM_CreditCardsService.getTotalOutstandingDue() || 0) || 0; } catch (e) {}
+  } else if (Array.isArray(state.credit_cards)) {
+    ccDues = state.credit_cards.reduce((s, c) => s + (c && c.is_active !== false ? (parseFloat(c.current_due) || 0) : 0), 0);
+  }
+
+  const totalAssets = liquidBalance + stockAssets + wealthAssets + fdRdAssets + givenLoans;
+  const totalLiabilities = emiLiabs + takenLoans + ccDues;
+  const netWorth = totalAssets - totalLiabilities;
+
+  return {
+    summaries,
+    liquidBalance,
+    stockAssets,
+    wealthAssets: wealthAssets + fdRdAssets,
+    fdMfTotal,
+    goldOtherTotal,
+    givenLoans,
+    emiLiabs,
+    takenLoans,
+    ccDues,
+    totalAssets,
+    totalLiabilities,
+    netWorth
+  };
+};
+
 function renderHeroCard() {
   const heroCard = document.getElementById('dashHeroCard');
   if (!heroCard) return;
@@ -7448,46 +7593,14 @@ function renderHeroCard() {
   if (btnNw) btnNw.classList.toggle('active', mode === 'net_worth');
   if (btnLiq) btnLiq.classList.toggle('active', mode === 'liquid');
 
-  // 1. Calculate Liquid Balances
-  const summaries = typeof getAccountSummaries === 'function' ? getAccountSummaries() : {};
-  let liquidBalance = 0;
-  Object.values(summaries).forEach(acc => {
-    liquidBalance += Number(acc.balance || 0);
-  });
-
-  // 2. Calculate Stock Valuation
-  let stockAssets = 0;
-  if (window.LM_StockPortfolioService && typeof window.LM_StockPortfolioService.getPortfolioSummary === 'function') {
-    try {
-      const summary = window.LM_StockPortfolioService.getPortfolioSummary();
-      stockAssets = Number(summary?.totalCurrentValue) || 0;
-    } catch(e) {}
-  }
-
-  // 3. Calculate Wealth & Other Investments
-  const investments = state.investments || [];
-  const activeInvestments = investments.filter(a => {
-    if (typeof window.LM_isClosedOrMatured === 'function') return !window.LM_isClosedOrMatured(a);
-    if (typeof isAssetClosedOrMatured === 'function') return !isAssetClosedOrMatured(a);
-    if (a.status === 'closed' || a.status === 'matured' || a.isClosed || a.closed) return false;
-    return true;
-  });
-  const wealthAssets = activeInvestments.reduce((s, a) => {
-    const qty    = parseFloat(a.qty || a.stockQty || 0) || 0;
-    const buyP   = parseFloat(a.buyPrice || a.avgCost || a.stockBuyPrice || 0) || 0;
-    const curP   = parseFloat(a.currentPrice || a.ltp || a.stockCurrentPrice || buyP) || 0;
-    const t      = (a.type || '').toUpperCase();
-    const simple = ['GOLD','SILVER','PHYSICAL','COMMODITY','STOCK'];
-    if (simple.includes(t)) return s + qty * (curP || buyP);
-    return s + (parseFloat(a.principal || a.currentValue || a.amount || 0) || 0);
-  }, 0);
-
-  // 4. Calculate Liabilities
-  const emiLoans = state.emi_loans || [];
-  const liabsVal = emiLoans.reduce((s, l) => s + (parseFloat(l.outstanding) || 0), 0);
-
-  // 5. Total Net Worth
-  const netWorth = liquidBalance + stockAssets + wealthAssets - liabsVal;
+  const bd = window.LM_computeWealthBreakdown();
+  const summaries = bd.summaries;
+  const liquidBalance = bd.liquidBalance;
+  const stockAssets = bd.stockAssets;
+  const wealthAssets = bd.wealthAssets;
+  const liabsVal = bd.totalLiabilities;
+  const totalAssets = bd.totalAssets;
+  const netWorth = bd.netWorth;
 
   // 6. Month-over-Month Delta
   const now = new Date();
@@ -7543,7 +7656,6 @@ function renderHeroCard() {
       const accCount = Object.keys(summaries).length;
       subEl.textContent = `Liquid assets across ${accCount} accounts and cash reserves`;
     } else {
-      const totalAssets = liquidBalance + stockAssets + wealthAssets;
       subEl.innerHTML = `Assets (${typeof fmtINR === 'function' ? fmtINR(totalAssets) : ('₹' + totalAssets)}) − Debt (${typeof fmtINR === 'function' ? fmtINR(liabsVal) : ('₹' + liabsVal)})`;
     }
   }
@@ -7705,20 +7817,20 @@ function renderKPIs() {
         <div class="lm-flow-col" onclick="window.LM_filterTxByType('in')" title="View earned transactions">
           <div class="lm-flow-col-top">
             <span class="lm-flow-col-lbl">Earned</span>
-            <span class="lm-flow-col-val tabular-nums" style="color:var(--emerald);">${fmtINR(k.income)}</span>
+            <span class="lm-flow-col-val tabular-nums" data-amount="${Math.round(k.income || 0)}" style="color:var(--emerald);">${fmtINR(k.income)}</span>
           </div>
           <div class="lm-flow-track"><div class="lm-flow-fill is-in" style="width:${inPct}%;"></div></div>
         </div>
         <div class="lm-flow-col" onclick="window.LM_filterTxByType('out')" title="View expenses">
           <div class="lm-flow-col-top">
             <span class="lm-flow-col-lbl">Spent</span>
-            <span class="lm-flow-col-val tabular-nums" style="color:var(--rose);">${fmtINR(k.expense)}</span>
+            <span class="lm-flow-col-val tabular-nums" data-amount="${Math.round(k.expense || 0)}" style="color:var(--rose);">${fmtINR(k.expense)}</span>
           </div>
           <div class="lm-flow-track"><div class="lm-flow-fill is-out" style="width:${outPct}%;"></div></div>
         </div>
       </div>
       <div class="lm-flow-net-row" onclick="window.openProfitLossBreakdownModal?.()" title="View cashflow & P&L breakdown">
-        <span>${saved >= 0 ? 'Saved' : 'Net Deficit'}: <strong class="tabular-nums" style="color:${savedColor};">${fmtINR(Math.abs(saved))}</strong></span>
+        <span>${saved >= 0 ? 'Saved' : 'Net Deficit'}: <strong class="tabular-nums" data-amount="${Math.round(saved)}" style="color:${savedColor};">${fmtINR(Math.abs(saved))}</strong></span>
         <span class="lm-flow-rate-pill">${k.savingsRate || 0}% saved</span>
       </div>`;
   }
@@ -7781,7 +7893,7 @@ if (topCatEl) {
                 <i class="lm-flow-cat-dot" style="background:${color};"></i>
                 ${escapeHtml(cat.category)}
               </span>
-              <span class="lm-flow-cat-amt tabular-nums">${fmtINR(amount)} <em>${percent}%</em></span>
+              <span class="lm-flow-cat-amt tabular-nums" data-amount="${Math.round(amount || 0)}">${fmtINR(amount)} <em>${percent}%</em></span>
             </div>
             <div class="lm-flow-cat-bar-bg">
               <div class="anim-bar lm-bar-gpu lm-flow-cat-bar"
@@ -7837,17 +7949,21 @@ window.LM_filterTxByType = function (type) {
   showPage('transactions');
   setTimeout(() => {
     const searchEl = document.getElementById('searchTx');
-    if (searchEl) {
-      if (!type || type === 'ALL' || type === 'all') {
-        searchEl.value = '';
-      } else {
-        searchEl.value = (type === 'in' || type === 'income') ? 'income' : 'expense';
-      }
-      searchEl.dispatchEvent(new Event('input'));
-    }
+    if (searchEl) searchEl.value = '';
     const accEl = document.getElementById('accountFilter');
-    if (accEl) accEl.value = 'all';
-    if (typeof refreshRecentList === 'function') refreshRecentList();
+    if (accEl) { accEl.value = 'all'; accEl.dispatchEvent(new Event('change', { bubbles: true })); }
+    const catEl = document.getElementById('txCatFilter');
+    if (catEl) { catEl.value = 'all'; catEl.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (window._lmTxLedgerState) window._lmTxLedgerState.category = 'all';
+    const qf = (!type || type === 'ALL' || type === 'all')
+      ? 'all'
+      : ((type === 'in' || type === 'income') ? 'in' : (type === 'transfer' ? 'transfer' : 'out'));
+    if (typeof window.applyTxQuickFilter === 'function') {
+      window.applyTxQuickFilter(qf);
+    } else {
+      window._lmTxQuickFilter = qf;
+      if (typeof refreshRecentList === 'function') refreshRecentList(true);
+    }
   }, 60);
 };
 
@@ -7855,31 +7971,41 @@ window.LM_filterTxByAccount = function (account) {
   showPage('transactions');
   setTimeout(() => {
     const searchEl = document.getElementById('searchTx');
-    if (searchEl) {
-      searchEl.value = '';
-      searchEl.dispatchEvent(new Event('input'));
-    }
+    if (searchEl) searchEl.value = '';
+    const catEl = document.getElementById('txCatFilter');
+    if (catEl) { catEl.value = 'all'; catEl.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (window._lmTxLedgerState) window._lmTxLedgerState.category = 'all';
     const accEl = document.getElementById('accountFilter');
     if (accEl) {
       accEl.value = (account && account !== 'ALL') ? account : 'all';
+      accEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    if (typeof refreshRecentList === 'function') refreshRecentList();
+    if (typeof window.applyTxQuickFilter === 'function') window.applyTxQuickFilter('all');
+    else if (typeof refreshRecentList === 'function') refreshRecentList(true);
   }, 60);
 };
 
 window.LM_filterTxByAccountAndType = function (account, type) {
   showPage('transactions');
   setTimeout(() => {
+    const searchEl = document.getElementById('searchTx');
+    if (searchEl) searchEl.value = '';
+    const catEl = document.getElementById('txCatFilter');
+    if (catEl) { catEl.value = 'all'; catEl.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (window._lmTxLedgerState) window._lmTxLedgerState.category = 'all';
     const accEl = document.getElementById('accountFilter');
     if (accEl) {
       accEl.value = (account && account !== 'ALL') ? account : 'all';
+      accEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    const searchEl = document.getElementById('searchTx');
-    if (searchEl) {
-      searchEl.value = (type === 'in' || type === 'income') ? 'income' : 'expense';
-      searchEl.dispatchEvent(new Event('input'));
+    const qf = (!type || type === 'ALL' || type === 'all')
+      ? 'all'
+      : ((type === 'in' || type === 'income') ? 'in' : 'out');
+    if (typeof window.applyTxQuickFilter === 'function') window.applyTxQuickFilter(qf);
+    else {
+      window._lmTxQuickFilter = qf;
+      if (typeof refreshRecentList === 'function') refreshRecentList(true);
     }
-    if (typeof refreshRecentList === 'function') refreshRecentList();
   }, 60);
 };
 
@@ -7887,11 +8013,18 @@ window.LM_filterTxByCategory = function (category) {
   showPage('transactions');
   setTimeout(() => {
     const searchEl = document.getElementById('searchTx');
-    if (searchEl) {
-      searchEl.value = category ? `category:${category}` : '';
-      searchEl.dispatchEvent(new Event('input'));
+    if (searchEl) searchEl.value = '';
+    const accEl = document.getElementById('accountFilter');
+    if (accEl) { accEl.value = 'all'; accEl.dispatchEvent(new Event('change', { bubbles: true })); }
+    window._lmTxQuickFilter = 'all';
+    document.querySelectorAll('.tx-quick-chip').forEach(c => c.classList.toggle('active', c.dataset.filter === 'all'));
+    const catEl = document.getElementById('txCatFilter');
+    if (catEl) {
+      catEl.value = category || 'all';
+      catEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    if (typeof refreshRecentList === 'function') refreshRecentList();
+    if (window._lmTxLedgerState) window._lmTxLedgerState.category = category || 'all';
+    if (typeof refreshRecentList === 'function') refreshRecentList(true);
   }, 60);
 };
 
@@ -8013,27 +8146,33 @@ document.addEventListener('keydown', (e) => {
    Button Theme Fix
    ========================= */
 function setTimeRange(range) {
-  state.timeRange = range;
+  const cleanRange = String(range || '30');
+  state.timeRange = cleanRange;
+  state.settings = state.settings || {};
+  if (cleanRange !== 'custom') {
+    state.settings.range = isNaN(Number(cleanRange)) ? cleanRange : Number(cleanRange);
+  }
 
   ["7","30","90","365","custom"].forEach(r => {
     const btn = document.getElementById("btn-" + r);
     if (!btn) return;
-
-    if (r === range) {
-     btn.classList.toggle("active", r === range);
-      btn.style.color = "#fff";
-      btn.style.border = "none";
-    } else {
-     btn.classList.toggle("active", r === range);
-      btn.style.color = "var(--input-text)";
-      btn.style.border = "1px solid var(--input-border)";
-    }
+    const isActive = (r === cleanRange);
+    btn.classList.toggle("active", isActive);
+    btn.style.color = isActive ? "#fff" : "var(--input-text)";
+    btn.style.border = isActive ? "none" : "1px solid var(--input-border)";
   });
 
- document.getElementById("customRangeInputs")
-  .style.display = range === "custom" ? "grid" : "none";
+  const customInputs = document.getElementById("customRangeInputs");
+  if (customInputs) customInputs.style.display = cleanRange === "custom" ? "grid" : "none";
 
-  renderKPIs();   // ← this refreshes dashboard correctly
+  const lblMap = { '7': 'Last 7 Days', '30': 'This Month', '90': 'Quarter (90d)', '365': 'This Year', 'custom': 'Custom' };
+  const perLblEl = document.getElementById('lmHomePeriodLabel');
+  if (perLblEl) perLblEl.textContent = lblMap[cleanRange] || (cleanRange + ' Days');
+
+  renderKPIs();
+  try { if (typeof renderCashflow === 'function') renderCashflow(); } catch (_) {}
+  try { if (typeof renderDoughnut === 'function') renderDoughnut(); } catch (_) {}
+  try { window.LM_DashboardUpgrade?.refresh?.(); } catch (_) {}
 }
 
 /* =========================
@@ -11721,26 +11860,17 @@ function calcRetirement() {
    CUSTOM DASHBOARD — widget visibility toggle
 ══════════════════════════════════════════════════════════════ */
 const DASHBOARD_WIDGETS = [
-  { id: 'dashDailyBriefing',               label: 'Daily Financial Briefing',  icon: '🌅' },
-  { id: 'dashActiveTripSection',           label: 'Active Travel Companion',   icon: '🌴' },
-  { id: 'dashHeroCard',                    label: 'Executive Hero Card',       icon: '👑' },
-  { id: 'dashQuickActionsWrap',            label: 'Quick Action Speed Dial',   icon: '⚡' },
-  { id: 'kpiCards',                        label: 'KPI Cards',                 icon: '📊' },
-  { id: 'dashInterlinkSection',            label: 'Consolidated Balance Sheet',icon: '🏛️' },
-  { id: 'dashCcRemindersSection',          label: 'Credit Card Bill Reminders',icon: '💳' },
-  { id: 'cardOptimizerWidgetWrap',         label: 'Credit Card Optimizer',     icon: '💡' },
-  { id: 'dashVehicleWidget',               label: 'Vehicle Alerts',            icon: '🏍️' },
-  { id: 'dashAccountSummariesSection',     label: 'Account Balances',          icon: '💼' },
-  { id: 'dashRecentActivitySection',       label: 'Recent Activity Feed',      icon: '📝' },
-  { id: 'dashChartsSection',               label: 'Cashflow & Doughnut Charts',icon: '📈' },
-  { id: 'dashTopCategoriesForecastSection',label: 'Top Categories & Forecast', icon: '🗂️' },
-  { id: 'healthScoreWidget',               label: 'Financial Health Score',    icon: '❤️' },
-  { id: 'dashBudgetOverviewSection',       label: 'Budget Overview',           icon: '🎯' },
-  { id: 'dashHeatmapSection',              label: 'Expense Heatmap',           icon: '🗓️' },
-  { id: 'dashWealthWidgetSection',         label: 'Wealth Summary',            icon: '💎' },
-  { id: 'dashNwSparklineSection',          label: 'Net Worth Trend',           icon: '📉' },
-  { id: 'dashMomSection',                  label: 'Month-over-Month',          icon: '⚖️' },
-  { id: 'recentList',                      label: 'All Transactions Stream',   icon: '↕️' }
+  { id: 'dashHeroCard',                label: 'Hero Balance & Net Worth',    icon: '👑' },
+  { id: 'dashQuickActionsWrap',        label: 'Desktop Hero Shortcuts',      icon: '⚡' },
+  { id: 'lmHomeMobileSearchStrip',     label: 'Search & Voice Entry Bar',    icon: '🔍' },
+  { id: 'dashDailyQuoteWrap',          label: 'Daily Financial Wisdom Quote',icon: '💡' },
+  { id: 'dashAttentionSection',        label: 'Needs Attention & Card Pulse',icon: '🔔' },
+  { id: 'dashRecentActivitySection',   label: 'Recent Transactions',         icon: '📝' },
+  { id: 'dashFlowCard',                label: 'Money Flow & Charts Hub',     icon: '📈' },
+  { id: 'dashHealthGoalsCard',         label: 'Health, Budgets & Goals',     icon: '🎯' },
+  { id: 'dashAccountSummariesSection', label: 'Your Accounts Strip',         icon: '💼' },
+  { id: 'dashWealthLoanSnapshot',      label: 'Portfolio Mix & Loans',       icon: '💎' },
+  { id: 'dashEcoFooter',               label: 'Quick Module Pills',          icon: '🧭' }
 ];
 
 function openDashboardCustomizer() {
@@ -11797,7 +11927,7 @@ function applyDashboardConfig() {
     if (!el) return;
     const visible = cfg[w.id] !== false;
     let target;
-    if (w.id === 'kpiCards') {
+    if (['kpiCards', 'dashHeroCard', 'dashQuickActionsWrap', 'dashDailyQuoteWrap', 'dashAttentionSection', 'dashRecentActivitySection', 'dashFlowCard', 'dashHealthGoalsCard', 'dashAccountSummariesSection', 'dashWealthLoanSnapshot', 'dashEcoFooter', 'lmHomeMobileSearchStrip'].includes(w.id)) {
       target = el;
     } else if (w.id === 'recentList') {
       target = el.closest('#recentTxSection') || el;
@@ -11824,6 +11954,10 @@ function applyDashboardConfig() {
  */
 window.LM_animateValue = function(element, startVal, endVal, duration = 800, isCurrency = true, prefix = '') {
   if (!element) return;
+  if (element._lmAnimRafId && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(element._lmAnimRafId);
+    element._lmAnimRafId = 0;
+  }
   const start = Number(startVal) || 0;
   const end = Number(endVal) || 0;
   if (start === end) {
@@ -11837,7 +11971,7 @@ window.LM_animateValue = function(element, startVal, endVal, duration = 800, isC
   function update(currentTime) {
     const elapsed = currentTime - startTime;
     const progress = Math.min(elapsed / duration, 1);
-    
+
     // Ease-out cubic formula
     const easeOut = 1 - Math.pow(1 - progress, 3);
     const current = start + (end - start) * easeOut;
@@ -11845,11 +11979,12 @@ window.LM_animateValue = function(element, startVal, endVal, duration = 800, isC
     element.textContent = isCurrency ? fmtINR(Math.round(current)) : (prefix + Math.round(current).toLocaleString('en-IN'));
 
     if (progress < 1) {
-      requestAnimationFrame(update);
+      element._lmAnimRafId = requestAnimationFrame(update);
     } else {
+      element._lmAnimRafId = 0;
       element.textContent = isCurrency ? fmtINR(end) : (prefix + end.toLocaleString('en-IN'));
       setTimeout(() => element.classList.remove('kpi-animating'), 300);
-      
+
       // Flash green or red based on delta
       if (end > start) {
         window.LM_flashPrice(element, true);
@@ -11859,7 +11994,7 @@ window.LM_animateValue = function(element, startVal, endVal, duration = 800, isC
     }
   }
 
-  requestAnimationFrame(update);
+  element._lmAnimRafId = requestAnimationFrame(update);
 };
 
 /**

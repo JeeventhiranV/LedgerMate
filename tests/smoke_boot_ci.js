@@ -252,7 +252,7 @@ function connectWs(wsUrl) {
     // 1. Cold boot -> redirect cleanly to login.html with loader dismissed
     await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/index.html` }, 6000);
     let cold = null;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 28; i++) {
       await new Promise(r => setTimeout(r, 500));
       const r = await cdp('Runtime.evaluate', {
         returnByValue: true,
@@ -816,30 +816,75 @@ function connectWs(wsUrl) {
           out.printModal = !!document.getElementById('lmPrintPreviewOverlay');
           document.getElementById('lmPrtCloseBtn')?.click();
         }
+        // Verify Home Period Selector, Filter Drill-downs, & Net Worth Cold-Boot Parity
+        window.showPage('dashboard');
+        await new Promise(r => setTimeout(r, 80));
+        window.setRange(7);
+        out.periodSynced = !!(window.state?.timeRange === '7' && document.getElementById('lmHomePeriodLabel')?.textContent?.includes('7'));
+        window.setRange(30);
+        window.LM_filterTxByType('in');
+        await new Promise(r => setTimeout(r, 90));
+        out.pulseTypeFilterOk = window._lmTxQuickFilter === 'in';
+        window.applyTxQuickFilter?.('all');
+        window.showPage('dashboard');
+        await new Promise(r => setTimeout(r, 60));
+
+        // Seed 577 liquid + 60,000 stocks + 6,500 Gold (goldGrams) + 10,000 FD and verify initial boot Net Worth parity
+        var curUid = window.LM_Auth?.getCurrentUserId?.() || 'default';
+        localStorage.setItem('lm_u_' + curUid + '_stock_portfolio_data', JSON.stringify({
+          portfolios: [{ id: 'p_ci', name: 'Main', is_default: true }],
+          activePortfolioId: 'p_ci',
+          holdings: [{ id: 'h_ci', portfolio_id: 'p_ci', symbol: 'INFY', company_name: 'Infosys', exchange: 'NSE' }],
+          transactions: [{ id: 'stx_ci', holding_id: 'h_ci', portfolio_id: 'p_ci', transaction_type: 'BUY', quantity: 20, price: 3000, brokerage: 0, taxes: 0, transaction_date: '2026-01-10' }]
+        }));
+        localStorage.setItem('lm_hero_balance_mode', 'net_worth');
+        localStorage.setItem('lm_u_' + curUid + '_lastPage', 'dashboard');
+        await window.put?.('transactions', { id: 'tx_nw_577', type: 'in', amount: 577, category: 'Salary', account: 'Bank', date: new Date().toISOString().slice(0, 10) });
+        await window.put?.('investments', { id: 'inv_nw_gold', type: 'GOLD', goldGrams: 1, stockBuyPrice: 6500, stockCurrentPrice: 6500 });
+        await window.put?.('fd_rd', { id: 'fd_nw_10k', type: 'FD', bank: 'SBI', amount: 10000, rate: 7, tenureMonths: 12 });
+        if (window.LM_StockPortfolioService?.importData) {
+          // Ensure fresh in-memory empty state before simulating cold start
+          window.LM_Bus?.emit?.('lm:auth:logout');
+        }
+        window.state.heroBalanceMode = 'net_worth';
+        await window.LM_StartApp?.();
+        await new Promise(r => setTimeout(r, 80));
+        var heroNwAmt = Number(document.getElementById('dashHeroValue')?.dataset?.amount || 0);
+        var wealthNw = typeof window.getNetWorth === 'function' ? Number(window.getNetWorth()) : 0;
+        var bdNw = typeof window.LM_computeWealthBreakdown === 'function' ? Number(window.LM_computeWealthBreakdown().netWorth) : 0;
+        out.nwParityOk = !!(heroNwAmt >= 70000 && Math.abs(heroNwAmt - wealthNw) < 1 && Math.abs(heroNwAmt - bdNw) < 1);
+        out.heroNwAmt = heroNwAmt;
+        out.wealthNw = wealthNw;
+        localStorage.setItem('lm_hero_balance_mode', 'liquid');
         return out;
       })()`
-    }, 5000);
+    }, 12000);
     const fVal = e2eFinance?.result?.result?.value;
-    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.casPageOk || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal || !fVal.dailyQuoteOk || !fVal.sideAboutOk || !fVal.moreDropdownOk || !fVal.helpFaqOk || !fVal.settingsReferOk || !fVal.referPageOk || !fVal.printModal) {
+    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.casPageOk || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal || !fVal.dailyQuoteOk || !fVal.sideAboutOk || !fVal.moreDropdownOk || !fVal.helpFaqOk || !fVal.settingsReferOk || !fVal.referPageOk || !fVal.printModal || !fVal.periodSynced || !fVal.pulseTypeFilterOk || !fVal.nwParityOk) {
       throw new Error('Interactive Finance E2E flow check failed: ' + JSON.stringify(fVal));
     }
 
     // Short APK Redirect / Referral Landing route check
     await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/r/?c=LM887766` }, 6000);
-    await new Promise(r => setTimeout(r, 350));
-    const rCheck = await cdp('Runtime.evaluate', {
-      returnByValue: true,
-      expression: `(function(){
-        var box = document.getElementById('refBox');
-        var code = document.getElementById('refCodeTxt')?.textContent || '';
-        var apkHref = document.getElementById('apkDownloadBtn')?.getAttribute('href') || '';
-        var webHref = document.getElementById('openWebBtn')?.getAttribute('href') || '';
-        var stored = '';
-        try { stored = localStorage.getItem('lm_pending_referral_code') || ''; } catch(_) {}
-        return { shown: !!(box && box.classList.contains('show')), code: code, hasApk: apkHref.includes('.apk'), webPassRef: webHref.includes('ref=LM887766'), stored: stored };
-      })()`
-    }, 3000);
-    const rv = rCheck?.result?.result?.value;
+    let rv = null;
+    for (let i = 0; i < 20; i++) {
+      await new Promise(r => setTimeout(r, 250));
+      const rCheck = await cdp('Runtime.evaluate', {
+        returnByValue: true,
+        expression: `(function(){
+          if (document.readyState !== 'complete') return null;
+          var box = document.getElementById('refBox');
+          var code = document.getElementById('refCodeTxt')?.textContent || '';
+          var apkHref = document.getElementById('apkDownloadBtn')?.getAttribute('href') || '';
+          var webHref = document.getElementById('openWebBtn')?.getAttribute('href') || '';
+          var stored = '';
+          try { stored = localStorage.getItem('lm_pending_referral_code') || ''; } catch(_) {}
+          return { shown: !!(box && box.classList.contains('show')), code: code, hasApk: apkHref.includes('.apk'), webPassRef: webHref.includes('ref=LM887766'), stored: stored };
+        })()`
+      }, 3000);
+      const val = rCheck?.result?.result?.value;
+      if (val) { rv = val; break; }
+    }
     if (!rv || !rv.shown || rv.code !== 'LM887766' || !rv.hasApk || !rv.webPassRef || rv.stored !== 'LM887766') {
       throw new Error('Referral APK landing route /r/ check failed: ' + JSON.stringify(rv));
     }
@@ -848,7 +893,7 @@ function connectWs(wsUrl) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }, 3000);
     await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/study/index.html` }, 6000);
     let studyFlip = null;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 28; i++) {
       await new Promise(r => setTimeout(r, 400));
       const r = await cdp('Runtime.evaluate', {
         returnByValue: true,

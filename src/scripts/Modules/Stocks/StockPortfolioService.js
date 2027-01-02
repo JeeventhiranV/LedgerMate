@@ -48,22 +48,46 @@
    * Load local backup data from IndexedDB or localStorage
    */
   async function loadData(uid) {
+    var idbRecord = null;
     try {
       if (typeof window.getAll === 'function' && window.db && window.db.objectStoreNames.contains('stock_holdings')) {
         var records = await window.getAll('stock_holdings');
-        var myRecord = (records || []).find(function (r) {
+        idbRecord = (records || []).find(function (r) {
           return r && (r.id === 'stk_' + uid || r.profile === uid || r.user_id === uid);
-        });
-        if (myRecord && (myRecord.portfolios || myRecord.holdings)) {
-          _portfolios = myRecord.portfolios || [];
-          _activePortfolioId = myRecord.activePortfolioId || (_portfolios[0] ? _portfolios[0].id : null);
-          _holdings = myRecord.holdings || [];
-          _transactions = myRecord.transactions || [];
-          return true;
-        }
+        }) || null;
       }
     } catch (idbErr) {
       console.warn('[StockPortfolioService] IndexedDB read fallback:', idbErr);
+    }
+
+    var lsRecord = null;
+    try {
+      var raw = localStorage.getItem(getStorageKey(uid));
+      if (raw) lsRecord = JSON.parse(raw);
+    } catch (e) {}
+
+    var idbHasHoldings = Boolean(idbRecord && ((idbRecord.holdings && idbRecord.holdings.length > 0) || (idbRecord.transactions && idbRecord.transactions.length > 0)));
+    var lsHasHoldings = Boolean(lsRecord && ((lsRecord.holdings && lsRecord.holdings.length > 0) || (lsRecord.transactions && lsRecord.transactions.length > 0)));
+
+    var chosen = null;
+    if (idbHasHoldings && !lsHasHoldings) {
+      chosen = idbRecord;
+    } else if (lsHasHoldings && !idbHasHoldings) {
+      chosen = lsRecord;
+    } else if (idbHasHoldings && lsHasHoldings) {
+      var idbTs = Date.parse(idbRecord.updated_at || 0) || 0;
+      var lsTs = Date.parse(lsRecord.updated_at || 0) || 0;
+      chosen = lsTs > idbTs ? lsRecord : idbRecord;
+    } else {
+      chosen = idbRecord || lsRecord;
+    }
+
+    if (chosen && (chosen.portfolios || chosen.holdings)) {
+      _portfolios = chosen.portfolios || [];
+      _activePortfolioId = chosen.activePortfolioId || (_portfolios[0] ? _portfolios[0].id : null);
+      _holdings = chosen.holdings || [];
+      _transactions = chosen.transactions || [];
+      return true;
     }
     return loadLocalData(uid);
   }
@@ -248,7 +272,28 @@
     }
   }
 
+  function ensureLocalHydratedSync(userId) {
+    if (_initialized || _holdings.length > 0 || _portfolios.length > 0) return true;
+    var uid = userId || _userId || (typeof window !== 'undefined' && window.LM_Auth && window.LM_Auth.getCurrentUserId ? window.LM_Auth.getCurrentUserId() : null) || 'guest';
+    _userId = uid;
+    return loadLocalData(uid);
+  }
+
   var LM_StockPortfolioService = {
+    /**
+     * Fast local-only hydration (sync localStorage mirror + IDB read) so initial
+     * dashboard Net Worth paints accurately before cloud sync completes.
+     */
+    hydrateLocal: async function (userId) {
+      var targetUid = userId || (window.LM_Auth?.getCurrentUserId?.()) || 'guest';
+      ensureLocalHydratedSync(targetUid);
+      try {
+        await loadData(targetUid);
+        ensureDefaultPortfolio();
+      } catch (e) {}
+      return _holdings.length > 0;
+    },
+
     /**
      * Initialize service and hydrate data
      */
@@ -283,6 +328,7 @@
      * Get active portfolio
      */
     getActivePortfolio: function () {
+      ensureLocalHydratedSync();
       ensureDefaultPortfolio();
       return _portfolios.find(p => p.id === _activePortfolioId) || _portfolios[0];
     },
@@ -304,6 +350,7 @@
      * Get all portfolios
      */
     getPortfolios: function () {
+      ensureLocalHydratedSync();
       ensureDefaultPortfolio();
       return _portfolios.slice();
     },
@@ -338,6 +385,7 @@
      * Get all holdings for active portfolio with financial metrics
      */
     getHoldingsWithMetrics: function () {
+      ensureLocalHydratedSync();
       var port = this.getActivePortfolio();
       if (!port) return [];
 
@@ -704,6 +752,7 @@
      * Get all transactions with stock metadata
      */
     getAllTransactions: function () {
+      ensureLocalHydratedSync();
       var port = this.getActivePortfolio();
       if (!port) return [];
 
@@ -859,6 +908,9 @@
         _holdings = [];
         _transactions = [];
         _activePortfolioId = null;
+        _initialized = false;
+        _initPromise = null;
+        _initUid = null;
       });
     }
   }
