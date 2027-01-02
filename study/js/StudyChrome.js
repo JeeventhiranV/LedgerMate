@@ -239,26 +239,153 @@
     });
   }
 
+  function _getActiveTheme() {
+    try {
+      if (typeof document !== 'undefined') {
+        var cur = document.documentElement.getAttribute('data-theme');
+        if (cur === 'dark' || cur === 'light') return cur;
+      }
+      if (typeof localStorage !== 'undefined') {
+        try {
+          var sessRaw = localStorage.getItem('lm_session');
+          if (sessRaw) {
+            var uid = JSON.parse(sessRaw).userId;
+            var uSet = uid ? localStorage.getItem('lm_u_' + uid + '_appSettings') : null;
+            if (uSet) {
+              var ut = JSON.parse(uSet).theme;
+              if (ut === 'dark' || ut === 'light') return ut;
+            }
+          }
+        } catch (_) {}
+        try {
+          var sh = localStorage.getItem('appSettings');
+          if (sh) {
+            var st = JSON.parse(sh).theme;
+            if (st === 'dark' || st === 'light') return st;
+          }
+        } catch (_) {}
+        var keys = ['ledgerMate_theme', 'prep_theme', 'sr_theme', 'dsa_theme', 'ql_theme', 'react_prep_theme', 'theme', 'lm_theme'];
+        for (var i = 0; i < keys.length; i++) {
+          var v = localStorage.getItem(keys[i]);
+          if (v === 'dark' || v === 'light') return v;
+        }
+      }
+    } catch (_) {}
+    return 'light';
+  }
+
+  function applyTheme(theme) {
+    var next = theme === 'dark' ? 'dark' : 'light';
+    try {
+      if (typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.setAttribute('data-theme', next);
+        if (document.body) document.body.setAttribute('data-theme', next);
+        var btns = document.querySelectorAll('#studyThemeBtn, #themeBtn, .lm-study-theme-toggle');
+        btns.forEach(function (b) {
+          b.setAttribute('aria-label', next === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
+          b.title = next === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+          if (window.LM_Icons && typeof window.LM_Icons.svg === 'function') {
+            b.innerHTML = window.LM_Icons.svg('sun-moon', { size: 16 });
+          } else {
+            b.textContent = next === 'dark' ? '☀️' : '🌙';
+          }
+        });
+        var drawerSw = document.getElementById('hubDrawerDarkSwitch');
+        if (drawerSw) drawerSw.classList.toggle('active', next === 'dark');
+      }
+      if (typeof localStorage !== 'undefined') {
+        ['ledgerMate_theme', 'prep_theme', 'sr_theme', 'dsa_theme', 'ql_theme', 'react_prep_theme', 'theme', 'lm_theme'].forEach(function (k) {
+          try { localStorage.setItem(k, next); } catch (_) {}
+        });
+        try {
+          var sObj = JSON.parse(localStorage.getItem('appSettings') || '{}') || {};
+          sObj.theme = next;
+          localStorage.setItem('appSettings', JSON.stringify(sObj));
+        } catch (_) {}
+        try {
+          var sessRaw = localStorage.getItem('lm_session');
+          if (sessRaw) {
+            var uid = JSON.parse(sessRaw).userId;
+            if (uid) {
+              var uKey = 'lm_u_' + uid + '_appSettings';
+              var uObj = JSON.parse(localStorage.getItem(uKey) || '{}') || {};
+              uObj.theme = next;
+              localStorage.setItem(uKey, JSON.stringify(uObj));
+            }
+          }
+        } catch (_) {}
+      }
+      try {
+        if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.setSystemBarTheme === 'function') {
+          window.AndroidBridge.setSystemBarTheme(next === 'dark');
+        }
+      } catch (_) {}
+    } catch (_) {}
+    return next;
+  }
+
+  function toggleTheme() {
+    var next = _getActiveTheme() === 'dark' ? 'light' : 'dark';
+    return applyTheme(next);
+  }
+
   function _injectStyles() {
-    if (typeof document === 'undefined' || !document.head || document.getElementById('lm-study-chrome-css')) return;
-    var s = document.createElement('style');
-    s.id = 'lm-study-chrome-css';
-    s.textContent = [
-      '#scDockWrap{position:fixed;bottom:16px;right:16px;z-index:9400;font-family:"Plus Jakarta Sans",Inter,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:flex-end;gap:8px}',
-      '#scMenu{display:none;flex-direction:column;gap:5px;background:rgba(13,17,27,0.96);border:1px solid rgba(79,142,247,0.28);border-radius:14px;padding:8px;box-shadow:0 18px 42px rgba(0,0,0,0.65);backdrop-filter:blur(12px);min-width:196px}',
-      '#scMenu.open{display:flex}',
-      '.sc-item{display:flex;align-items:center;gap:9px;width:100%;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);color:#e2e8f0;border-radius:9px;padding:7px 10px;font-size:12px;font-weight:600;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s;box-sizing:border-box}',
-      '.sc-item:hover{background:rgba(79,142,247,0.14);border-color:rgba(79,142,247,0.35);color:#fff}',
-      '.sc-ico{font-size:14px;line-height:1;flex-shrink:0}',
-      '.sc-lbl{flex:1;text-align:left}',
-      '.sc-kbd{font-size:9.5px;font-family:"JetBrains Mono",monospace;color:#94a3b8;background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px}',
-      '.sc-badge{display:none;align-items:center;justify-content:center;background:#f43f5e;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;line-height:1.2}',
-      '#scFabBtn{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(135deg,#0f172a,#1e293b);border:1px solid rgba(6,214,160,0.38);color:#e2e8f0;border-radius:999px;padding:8px 13px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,0.55);transition:transform .15s,border-color .15s}',
-      '#scFabBtn:hover{transform:translateY(-1px);border-color:#06d6a0}',
-      '#scFabTimerBadge{display:none;font-family:"JetBrains Mono",monospace;font-size:10.5px;color:#06d6a0;background:rgba(6,214,160,0.12);border:1px solid rgba(6,214,160,0.3);border-radius:6px;padding:1px 6px}',
-      '@media (max-width:640px){#scDockWrap{bottom:12px;right:12px}}'
-    ].join('');
-    document.head.appendChild(s);
+    if (typeof document === 'undefined' || !document.head) return;
+    if (!document.getElementById('lm-study-chrome-css')) {
+      var s = document.createElement('style');
+      s.id = 'lm-study-chrome-css';
+      s.textContent = [
+        '#scDockWrap{position:fixed;bottom:76px;right:16px;z-index:9400;font-family:"Plus Jakarta Sans",Inter,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:flex-end;gap:8px}',
+        '@media (min-width:769px){#scDockWrap{bottom:20px;right:20px}}',
+        '#scMenu{display:none;flex-direction:column;gap:5px;background:var(--lm-m3-surface,#ffffff);border:1px solid var(--lm-m3-divider,rgba(15,23,42,0.14));border-radius:18px;padding:8px;box-shadow:0 16px 38px rgba(8,25,65,0.22);min-width:214px;color:var(--text,#0f172a)}',
+        '[data-theme="dark"] #scMenu{background:#151f32;border-color:rgba(148,163,184,0.2);box-shadow:0 18px 42px rgba(0,0,0,0.65);color:#f1f5f9}',
+        '#scMenu.open{display:flex}',
+        '.sc-item{display:flex;align-items:center;gap:9px;width:100%;background:var(--lm-m3-surface-high,#f1f5f9);border:1px solid transparent;color:var(--text,#0f172a);border-radius:12px;padding:9px 11px;font-size:12.5px;font-weight:700;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s;box-sizing:border-box}',
+        '[data-theme="dark"] .sc-item{background:rgba(255,255,255,0.05);color:#e2e8f0}',
+        '.sc-item:hover{background:var(--lm-cobalt-soft,rgba(15,92,232,0.12));border-color:var(--lm-cobalt,#0f5ce8);color:var(--lm-cobalt,#0f5ce8)}',
+        '[data-theme="dark"] .sc-item:hover{background:rgba(59,130,246,0.18);border-color:#3b82f6;color:#93c5fd}',
+        '.sc-ico{font-size:14px;line-height:1;flex-shrink:0;display:inline-flex;align-items:center}',
+        '.sc-lbl{flex:1;text-align:left}',
+        '.sc-kbd{font-size:9.5px;font-family:"JetBrains Mono",monospace;color:var(--text3,#64748b);background:rgba(15,23,42,0.06);padding:2px 6px;border-radius:6px}',
+        '[data-theme="dark"] .sc-kbd{background:rgba(255,255,255,0.08);color:#94a3b8}',
+        '.sc-badge{display:none;align-items:center;justify-content:center;background:#e11d48;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;line-height:1.2}',
+        '#scFabBtn{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(135deg,#0f5ce8 0%,#0b3b8c 100%);border:none;color:#ffffff;border-radius:999px;padding:10px 15px;font-size:12.5px;font-weight:800;cursor:pointer;box-shadow:0 8px 22px rgba(15,92,232,0.36);transition:transform .16s,box-shadow .16s;min-height:42px}',
+        '#scFabBtn:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(15,92,232,0.46)}',
+        '#scFabTimerBadge{display:none;font-family:"JetBrains Mono",monospace;font-size:10.5px;color:#ffffff;background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.28);border-radius:999px;padding:1px 7px}',
+        '@media (max-width:640px){#scDockWrap{bottom:16px;right:12px}}'
+      ].join('');
+      document.head.appendChild(s);
+    }
+
+    if (!document.getElementById('lm-study-finance-ui-css')) {
+      var fs = document.createElement('style');
+      fs.id = 'lm-study-finance-ui-css';
+      fs.textContent = [
+        ':root,[data-theme="light"]{--lm-navy:#0b3b8c;--lm-navy-card:#1152c4;--lm-cobalt:#0f5ce8;--lm-cobalt-soft:rgba(15,92,232,0.12);--lm-m3-canvas:#f4f7fc;--lm-m3-chrome:#ffffff;--lm-m3-surface:#ffffff;--lm-m3-surface-high:#e9eff8;--lm-m3-divider:rgba(15,23,42,0.11);}',
+        '[data-theme="dark"]{--lm-navy:#0b2254;--lm-navy-card:#1644a3;--lm-cobalt:#3b82f6;--lm-cobalt-soft:rgba(59,130,246,0.22);--lm-m3-canvas:#0a101d;--lm-m3-chrome:#0f172a;--lm-m3-surface:#151f32;--lm-m3-surface-high:#1e293b;--lm-m3-divider:rgba(148,163,184,0.16);}',
+        'html[data-theme="light"],html[data-theme="light"] body{--bg:#f4f7fc;--bg2:#ffffff;--bg3:#eef3fb;--bg4:#e5edf8;--surface:#ffffff;--surface2:#e9eff8;--card:#ffffff;--card-bg:#ffffff;--border:rgba(15,23,42,0.12);--border2:#cbd5e1;--text:#0f172a;--text1:#0f172a;--text2:#334155;--text3:#475569;--muted:#475569;--blue:#0f5ce8;--accent:#0f5ce8;--accent2:#1152c4;--teal:#059669;--accent3:#059669;--glass:rgba(255,255,255,0.96);background:#f4f7fc !important;color:#0f172a;}',
+        'html[data-theme="dark"],html[data-theme="dark"] body{--bg:#0a101d;--bg2:#111a2e;--bg3:#151f32;--bg4:#1e293b;--surface:#151f32;--surface2:#1e293b;--card:#151f32;--card-bg:#151f32;--border:rgba(148,163,184,0.16);--border2:rgba(148,163,184,0.28);--text:#f1f5f9;--text1:#f1f5f9;--text2:#cbd5e1;--text3:#94a3b8;--muted:#94a3b8;--blue:#3b82f6;--accent:#3b82f6;--accent2:#60a5fa;--teal:#10b981;--accent3:#10b981;--glass:rgba(15,23,42,0.94);background:#0a101d !important;color:#f1f5f9;}',
+        /* Signature Royal Navy TopAppBar across Study Hub + all Prep pages */
+        'body header.topbar,body .topbar,html[data-theme="light"] body .topbar,html[data-theme="dark"] body .topbar{background:var(--lm-navy) !important;color:#ffffff !important;border-bottom:none !important;box-shadow:0 2px 12px rgba(4,21,58,0.24) !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;}',
+        'body .topbar .topbar-brand,body .topbar .topbar-brand-text,body .topbar .topbar-title,body .topbar h1,body .topbar .crumb,body .topbar .crumb a,body .topbar .stats,body .topbar .stats span{color:#ffffff !important;-webkit-text-fill-color:#ffffff !important;background:none !important;}',
+        'body .topbar .topbar-divider{background:rgba(255,255,255,0.24) !important;}',
+        'body .topbar .topbar-icon{background:rgba(255,255,255,0.16) !important;color:#ffffff !important;border:1px solid rgba(255,255,255,0.22) !important;}',
+        'body .topbar .topbar-menu-toggle,body .topbar .menu-btn,body .topbar .hdr-burger,body .topbar .nav-toggle,body .topbar .btn-back,body .topbar .back-btn,body .topbar .hdr-back,body .topbar .theme-btn,body .topbar .btn-theme,body .topbar #themeBtn,body .topbar .btn-icon,body .topbar .btn-push-bell,body .topbar .topbar-switch-btn,body .topbar .topbar-custom-btn,body .topbar .st-chip,body .topbar .topbar-prog,body .topbar .hdr-progress,body .topbar .progress-chip{background:rgba(255,255,255,0.13) !important;border:1px solid rgba(255,255,255,0.22) !important;color:#ffffff !important;-webkit-text-fill-color:#ffffff !important;}',
+        'body .topbar .topbar-page-badge{background:rgba(255,255,255,0.16) !important;border-color:rgba(255,255,255,0.24) !important;color:#e0f2fe !important;}',
+        'body .topbar .st-chip.running{border-color:#34d399 !important;color:#ffffff !important;}',
+        'body .topbar .st-chip.running .st-chip-time{color:#6ee7b7 !important;}',
+        /* Prep page clean Finance-style Hero & Cards */
+        '.hero .hero-glow,.hero .hero-glow-1,.hero .hero-glow-2,.hero .hero-orb-1,.hero .hero-orb-2{opacity:0.28 !important;}',
+        '.hero h1{background:none !important;-webkit-background-clip:border-box !important;-webkit-text-fill-color:currentColor !important;color:var(--text) !important;}',
+        '.study-hero-royal .hero h1{color:#ffffff !important;-webkit-text-fill-color:#ffffff !important;}',
+        '.tab-nav .tab-btn.active,.filter-bar .chip.active,.category-tabs .cat-tab.active{background:var(--lm-cobalt) !important;border-color:var(--lm-cobalt) !important;color:#ffffff !important;}',
+        '.btn-action.primary,.stat-num{--lm-pri:var(--lm-cobalt);}',
+        '.btn-action.primary{background:var(--lm-cobalt) !important;color:#ffffff !important;border-color:var(--lm-cobalt) !important;}',
+        '.stat-pill{border-radius:16px !important;background:var(--lm-m3-surface) !important;border:1px solid var(--lm-m3-divider) !important;}',
+        '.stat-num{background:none !important;-webkit-background-clip:border-box !important;-webkit-text-fill-color:currentColor !important;color:var(--lm-cobalt) !important;}'
+      ].join('');
+      document.head.appendChild(fs);
+    }
   }
 
   function _mountDock() {
@@ -298,6 +425,13 @@
       return b;
     }
 
+    var finLink = document.createElement('a');
+    finLink.className = 'sc-item';
+    finLink.href = _base() + '../index.html';
+    finLink.onclick = function () { try { localStorage.setItem('lm_last_page', 'main'); } catch (_) {} };
+    finLink.innerHTML = '<span class="sc-ico">💼</span><span class="sc-lbl">LedgerMate Finance</span><span class="sc-kbd">↗</span>';
+    menu.appendChild(finLink);
+
     var hubLink = document.createElement('a');
     hubLink.className = 'sc-item';
     hubLink.href = _base() + 'index.html';
@@ -326,6 +460,7 @@
       });
     }));
     menu.appendChild(makeBtn('🧘', 'Zen Focus Mode', null, 'Alt+Z', openZen));
+    menu.appendChild(makeBtn('🌓', 'Toggle Light / Dark', null, '', toggleTheme));
 
     var fab = document.createElement('button');
     fab.type = 'button';
@@ -390,6 +525,8 @@
 
   function init() {
     _ensureToastFallback();
+    _injectStyles();
+    applyTheme(_getActiveTheme());
     _loadScript('../src/scripts/Core/IconSystem.js');
     _loadScript('../src/scripts/Common/ModalScrollGuard.js');
     _mountDock();
@@ -421,6 +558,8 @@
     init: init,
     ensureModule: ensureModule,
     updateBadges: updateBadges,
+    applyTheme: applyTheme,
+    toggleTheme: toggleTheme,
     openSpotlight: openSpotlight,
     openSRS: openSRS,
     openMistakes: openMistakes,

@@ -425,8 +425,14 @@ body.sidebar-open #bottomNav #bnav-more .bnav-icon::before,
 #bottomNav .bnav-item.active .bnav-label,
 body.sidebar-open #bottomNav #bnav-more .bnav-label,
 #studyMobileBnav .sm-bnav-item.active .sm-bnav-label {
-  color: var(--ico-c, var(--teal, #00d4b4));
+  color: var(--lm-cobalt, #0f5ce8);
   font-weight: 700;
+}
+#studyMobileBnav .sm-bnav-item.active .sm-bnav-icon {
+  color: var(--lm-cobalt, #0f5ce8);
+  background: var(--lm-cobalt-soft, rgba(15, 92, 232, 0.14));
+  border-color: rgba(15, 92, 232, 0.25);
+  box-shadow: none;
 }
 
 body.sidebar-open #bottomNav #bnav-more::before {

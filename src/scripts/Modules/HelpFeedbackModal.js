@@ -24,102 +24,119 @@
   // ── Static Module-Wise FAQs ─────────────────────────────────────────────────
   const FAQ_MODULES = [
     {
+      id: 'navigation_ui',
+      name: 'Android Navigation, Dashboard & Hub',
+      icon: '📱',
+      color: '#0f5ce8',
+      badge: 'App Guide',
+      questions: [
+        {
+          q: 'How do Bottom Navigation, Expandable + FAB, and the Android Top Bar work?',
+          a: 'Use the persistent 5-tab bottom bar to jump between **Home**, **Activity** (Transactions ledger), **Investments** (Stocks & Wealth), **Loans**, and **More** (Full Tools Directory). Tap the floating **+** FAB button to expand 5 direct creation actions: **Add Transaction**, **Add Loan**, **Add Trip**, **Add Investment**, and **Add Reminder**. In the Royal Navy top bar, access **Study Hub**, **Global Omnisearch** (`Ctrl+K`), **Notifications**, **Profile**, or the **Back arrow** to return cleanly without losing context.'
+        },
+        {
+          q: 'Where can I find the Dropdown Manager to edit accounts, categories, or loan contacts?',
+          a: 'Open **More → Banking, Cards & Debt → Dropdown Manager** (also accessible via **Settings → Customization & Automation → Dropdown Manager** or Omnisearch `Ctrl+K` → "Dropdown"). There you can add, rename, delete, set opening balances for bank accounts, and mark any item as ⭐ **Default** for Accounts, Categories, Persons (Loan contacts), and Recurrence types.'
+        },
+        {
+          q: 'How do Daily Financial Wisdom Quotes, Spendable vs Net Worth toggle, and Stealth Mask work?',
+          a: 'Each day you open the **Home** dashboard, LedgerMate highlights a curated quote from our built-in **100 Daily Financial Wisdom** collection. In the Hero Balance card, switch seamlessly between **Spendable Cash** and **Net Worth**, tap **Hide / Show** to blur sensitive balances in public, and customize visible dashboard cards from **Settings → Customize Dashboard Cards**.'
+        },
+        {
+          q: 'Why do modules open as dedicated screens instead of overlapping popups?',
+          a: 'LedgerMate uses a native Android single-page screen architecture: tools like **Budgets**, **Bill Reminders**, **Dropdown Manager**, **Monthly Report Card**, **Portfolio P&L Breakdown**, **Credentials Vault**, **Notifications**, **Help & FAQ**, **Profile**, and **Settings** render as full screens with top back navigation and clean scroll-to-top resets.'
+        }
+      ]
+    },
+    {
       id: 'transactions',
-      name: 'Transactions & Cash Flow',
+      name: 'Transactions, Budgets & Cash Flow',
       icon: '💸',
       color: '#10b981',
       badge: 'Core Ledger',
       questions: [
         {
           q: 'How do I add and categorize Income, Expenses, and Transfers?',
-          a: 'Tap the **+** Quick Add floating button or use keyboard shortcut `N` anywhere in the dashboard. Choose transaction type (**Expense 💸**, **Income 💰**, or **Transfer 🔄**), select the account (Cash, Bank, Credit Card, Wallet), specify the category, and enter the amount. Transfers automatically move balances between accounts without affecting net income/expense calculations.'
+          a: 'Tap the expandable **+** FAB button → **Add Transaction** (or press `N` on keyboard). Choose **Expense**, **Income**, or **Transfer**, pick your account, category (pre-filled from **Dropdown Manager** defaults), and amount. Transfers shift balances across accounts cleanly without inflating income or expense totals.'
         },
         {
-          q: 'How does the Category Rules Engine automatically tag transactions?',
-          a: 'When you import bank CSV statements or type recurring merchant names (e.g. "Swiggy", "Uber", "Netflix"), the Category Rules Engine matches merchant keywords and auto-assigns the correct category, tags, and account automatically. You can configure custom rules in **Settings → Category Rules**.'
+          q: 'How do Rollover Budgets and Category Limits work?',
+          a: 'Open **More → Banking, Cards & Debt → Budgets & Limits**. Set monthly spending caps per category and toggle **Rollover: ON / OFF**. Unspent budget surplus automatically carries forward into next month\'s allowance alongside visual threshold alerts.'
         },
         {
-          q: 'How do I filter, search, and export transaction data?',
-          a: 'Navigate to the **Transactions** ledger to search by merchant, note, or tag. Filter by date ranges (7d, 30d, 90d, 1y, Custom) and accounts. You can export filtered or complete financial records in standard **CSV** or encrypted **JSON** formats at any time.'
+          q: 'How does the Auto-Categorization Rules Engine work?',
+          a: 'Whenever you add entries or import bank statements, **Settings → Auto-Categorization Rules** matches merchant keywords (like "Swiggy", "Uber", "Netflix") and assigns categories, tags, and accounts automatically.'
         },
         {
-          q: 'How does Rollover Budgeting work and how do I roll over unspent money?',
-          a: 'In the **Budgets** modal, tap the **🔄 Rollover: ON / OFF** chip on any envelope. When enabled, any unspent surplus at the end of the month automatically rolls over into your next month\'s spending limit (e.g., ₹2,000 saved in October increases your November limit by ₹2,000). Visual `🔄 Rollover` badges and details display your base and carried-over amounts in real time.'
-        },
-        {
-          q: 'How does the 30-Day Forward Projected Cashflow Runway and Calendar Sparkline work?',
-          a: 'The **Cash Flow Calendar** projects your end-of-day bank balance for the next 30 days by factoring in your trailing daily discretionary burn rate and all scheduled obligations (Credit Card bills, Loan EMIs, recurring reminders). It graphs an interactive SVG trajectory curve, flags your **Lowest Projected Dip** amount and date, and lets you drill into any future date to preview scheduled commitments.'
+          q: 'How do Bank CSV Reconciliation, Account Book Reconcile, and Cash Flow Calendar work?',
+          a: '- **CSV / Bank Import**: Upload CSV or PDF bank statements under **More → Travel, Tools & Import → CSV / Bank Import** for 2-pass duplicate-safe reconciliation.\n- **Reconcile Account Balance**: Compare LedgerMate\'s running total against your bank closing statement and post adjustment entries.\n- **Cash Flow Calendar & Heatmap**: View 30-day forward projected balance dips, scheduled dues, and the Daily Spending Heatmap.'
         }
       ]
     },
     {
       id: 'loans',
-      name: 'Loans & EMI Manager',
+      name: 'Loans, EMIs & Debt Payoff',
       icon: '🏦',
       color: '#3b82f6',
       badge: 'Debt Analytics',
       questions: [
         {
-          q: 'How do I track Personal, Home, Vehicle loans, and EMIs?',
-          a: 'In the **Loans & Liabilities** module, enter the principal loan amount, annual interest rate (reducing or flat), tenure in months, and start date. LedgerMate computes your exact monthly EMI, total interest payable, remaining principal balance, and scheduled payoff date.'
+          q: 'How do I track Borrowed Loans, Personal Lending, and EMIs?',
+          a: 'Open the **Loans** bottom tab (or **+** FAB → **Add Loan**) to record Bank/Home/Vehicle EMIs or personal lending/borrowing by contact (`Persons` synced with **Dropdown Manager**). View progress bars, upcoming EMIs, and filter settled vs active loans effortlessly on mobile.'
         },
         {
-          q: 'How does the Loan Prepayment & Savings Simulator (\'🧮 Prepay Sim\') work?',
-          a: 'Tap the **🧮 Prepay Sim** button on any active loan in **Liabilities**. You can enter an ad-hoc lump-sum part-payment (e.g. ₹50,000) and choose between two payoff strategies:\n- **⚡ Reduce Loan Tenure**: Keeps your monthly EMI unchanged and calculates exact months cut from your loan tenure plus total interest saved.\n- **📉 Reduce Monthly EMI**: Keeps your original loan tenure, lowers your recurring monthly EMI, and calculates your monthly cashflow savings.\nTap **✅ Apply Prepayment** to update your outstanding loan principal in IndexedDB in 1 tap.'
+          q: 'Can I record Partial Repayments & Prepayment Simulations?',
+          a: 'Yes! Log full EMIs or **partial collections / part-payments** on any loan record, or open **EMI Calculator** and **Debt Optimizer** under **More → Banking, Cards & Debt** to compare **Reduce Tenure** vs **Reduce EMI** savings.'
         },
         {
-          q: 'How does the Debt Payoff Planner (Snowball vs. Avalanche) work?',
-          a: 'The **Debt Payoff Planner** analyzes all your active loans and credit card debts. The **Debt Avalanche method** prioritizes paying off highest-interest liabilities first to save maximum money on interest, while the **Debt Snowball method** targets smallest balances first for rapid psychological momentum.'
-        },
-        {
-          q: 'How do loan EMI payment reminders work?',
-          a: 'LedgerMate automatically schedules native push notifications and background Android alarms 3 days, 1 day, and on the morning of your EMI due dates so you never miss a payment or incur penalty charges.'
+          q: 'What is the difference between Debt Avalanche and Debt Snowball?',
+          a: 'Under **Debt Payoff Engine** and **Debt Optimizer**, **Avalanche** targets the highest interest rate loans first to minimize total interest cost, whereas **Snowball** clears the smallest balances first for faster momentum and freed monthly cashflow.'
         }
       ]
     },
     {
       id: 'wealth',
-      name: 'Wealth & Net Worth Vault',
+      name: 'Wealth, Protection & Runway',
       icon: '📊',
       color: '#8b5cf6',
-      badge: 'Net Worth',
+      badge: 'Net Worth & Safety',
       questions: [
         {
-          q: 'How is total Net Worth calculated in real-time?',
-          a: 'Your Net Worth is calculated dynamically as: **Total Assets (Bank Accounts + Cash + Stocks Portfolio + Mutual Funds + Gold/Silver Bullion + Fixed Deposits + Real Estate) MINUS Total Liabilities (Active Loans + Credit Card Outstanding + Borrowed Dues)**. It updates instantly whenever transactions or market rates change.'
+          q: 'How is total Net Worth calculated and tracked over time?',
+          a: 'Net Worth combines Bank Accounts, Cash, Indian/US Stocks, Mutual Funds, FDs/RDs, Gold & Silver Bullion, and Real Estate minus active Loans and Credit Card dues. Monthly Net Worth snapshots power historical trend charts automatically.'
         },
         {
-          q: 'What are Asset Allocation Targets and Rebalancing Alerts?',
-          a: 'Set your ideal portfolio allocation ratios (e.g., 50% Equity Stocks, 20% Gold Bullion, 20% Debt/FDs, 10% Cash Emergency Fund). LedgerMate displays visual radar/donut distribution charts and warns you when any asset class deviates beyond your tolerance bands.'
+          q: 'How do Protection Vault (Insurance & Family ICE) and Warranties/Refunds work?',
+          a: 'Open **More → Wealth, Goals & Protection → Insurance & ICE Vault** to audit Term/Health insurance adequacy against income, track renewal premiums, and store nominee & In-Case-of-Emergency dossiers. Use **Warranties & Refunds** to track return windows, product warranties, and pending UPI/card refunds.'
         },
         {
-          q: 'How does the Monthly Net Worth Snapshot tracking work?',
-          a: 'On the 1st of every month (or on-demand), LedgerMate saves a timestamped financial snapshot. This powers the historical Net Worth Sparkline chart and Month-over-Month (MoM) asset growth analytics.'
+          q: 'What does the 24-Month Runway & Life-Event Simulator do?',
+          a: 'Open **Runway Simulator** in **More** to stress-test major life purchases, EMIs, sabbaticals, or upskilling ROI across a 24-month liquidity timeline alongside your **Emergency Runway** buffer and **Savings Goals**.'
         },
         {
-          q: 'How does AMFI India Live NAV Auto-Refresh work for Mutual Funds and SIPs?',
-          a: 'When adding or editing a Mutual Fund or SIP, enter the 6-digit **AMFI Scheme Code** (e.g. `120503` for Axis Bluechip) and tap **⚡ Fetch** to pull the latest official Net Asset Value directly from AMFI India (`api.mfapi.in`). Tap **⚡ Refresh NAVs** in the Wealth header anytime to auto-refresh all your fund valuations. Rates are cached locally for 24 hours to ensure fast, offline-friendly loading.'
+          q: 'How does AMFI India Live NAV Auto-Refresh work for Mutual Funds?',
+          a: 'Enter any 6-digit **AMFI Scheme Code** when adding Mutual Funds or SIPs and tap **Fetch** to sync official NAVs from `api.mfapi.in` with 24-hour local offline caching.'
         }
       ]
     },
     {
       id: 'stocks',
-      name: 'Indian Stock Portfolio (NSE/BSE)',
+      name: 'Stock Portfolio, CAS Import & Tax',
       icon: '📈',
       color: '#f59e0b',
-      badge: 'Equities',
+      badge: 'Equities & Tax',
       questions: [
         {
-          q: 'Where do live NSE/BSE stock prices and quotes come from?',
-          a: 'Stock quotes are fetched directly from live institutional market feeds (Yahoo Finance / NSE endpoints) with zero latency. Indian tickers (e.g. `RELIANCE`, `TCS`, `INFY`, `HDFCBANK`) automatically append `.NS` for real-time live trading quotes, day high/low, and percentage changes.'
+          q: 'Where do live NSE/BSE and US stock prices come from?',
+          a: 'Quotes pull live NSE/BSE (`.NS`/`.BO`) and US ticker pricing with intraday percentage movement, day range, and Realized vs Unrealized P&L breakdown in the **Investments** tab and **Portfolio P&L Breakdown** page.'
         },
         {
-          q: 'How are Realized vs. Unrealized Profit & Loss (P&L) tracked?',
-          a: 'Whenever you record a Buy order, your average holding price is calculated. Unrealized P&L tracks live market fluctuations on open holdings. When you record a Sell order, the exact capital gains are locked into your Realized P&L ledger for tax accounting.'
+          q: 'How does Broker CAS / Tradebook / Form 26AS Importer work?',
+          a: 'Open **More → Wealth, Goals & Protection → Broker CAS / 26AS Import** to parse Zerodha, Groww, CDSL CAS statements, or Form 26AS tax credit exports directly on-device without uploading raw broker passwords.'
         },
         {
-          q: 'Can I track Mutual Funds, SIPs, and US Equities?',
-          a: 'Yes! You can record SIP investments with recurring frequencies and track international stocks (e.g. `AAPL`, `GOOGL`, `NVDA`, `TSLA`) alongside Indian equities with automatic currency conversions.'
+          q: 'How does the Indian Tax & Capital Gains Harvester help?',
+          a: 'Open **Tax Planner & Capital Gains Harvester** under **More → Business & Tax** to compare **Old vs New Tax Regime**, track STCG/LTCG limits, and spot year-end ₹1.25L LTCG tax-harvesting opportunities.'
         }
       ]
     },
@@ -132,40 +149,53 @@
       questions: [
         {
           q: 'How are 24K, 22K, 18K Gold and 999 Silver prices computed?',
-          a: 'Prices are computed using multi-tier global bullion feeds (Fawazahmed Currency API + Cloudflare Bullion Mirror + Binance PAXG/USDT spot rates + live USD/INR FX). A standard ~10.85% landed import duty and GST multiplier is applied to reflect local Indian retail spot rates per gram.'
+          a: 'Rates combine multi-tier global spot bullion feeds with live USD/INR FX plus standard Indian landed duty & GST multipliers, calibrated across major Indian cities (Chennai, Mumbai, Delhi, Bengaluru, Hyderabad, Kolkata, Ahmedabad, Pune, Jaipur, Kochi).'
         },
         {
-          q: 'Does LedgerMate support city-wise gold rate differentials in India?',
-          a: 'Yes! City premiums are calibrated for major hubs including **Chennai, Mumbai, Delhi, Bengaluru, Hyderabad, Kolkata, Ahmedabad, Pune, Jaipur, and Kochi** to match your local jeweler associations.'
-        },
-        {
-          q: 'How does physical and digital Gold valuation integrate with Net Worth?',
-          a: 'Enter your total holdings in grams or sovereigns. Your gold & silver asset values update automatically every day based on live bullion market prices, feeding directly into your total Net Worth calculation.'
+          q: 'How does gold/silver jewelry vs digital bullion sync with Net Worth?',
+          a: 'Record holdings in grams or sovereigns under **Gold & Silver Rates**. Daily market valuation updates flow straight into your Assets total on Home and Wealth.'
         }
       ]
     },
     {
       id: 'credit_cards',
-      name: 'Credit Cards & 50-Day Grace Period',
+      name: 'Credit Cards, Grace Window & Simulator',
       icon: '💳',
       color: '#06b6d4',
       badge: 'Card Optimizer',
       questions: [
         {
-          q: 'How does the 50-day interest-free grace period tracker work?',
-          a: 'By inputting your card\'s statement generation date and payment due date, LedgerMate calculates the exact remaining interest-free credit window (up to 50 days) for every swipe today, helping you maximize cashflow float.'
+          q: 'How does the 50-day Grace Period & Reward Optimizer work?',
+          a: 'Set each card\'s statement date and due date to see exact remaining interest-free days today, utilization ratio vs the recommended 30% threshold, and the best card per spend category.'
         },
         {
-          q: 'What is the Card Reward & Cashback Optimizer?',
-          a: 'The optimizer dynamically compares all your credit cards across spending categories (Dining, Travel, Fuel, Groceries, Online Shopping) and recommends the card with the highest reward rate and maximum remaining grace period.'
+          q: 'What does the Credit Card Spend Simulator do?',
+          a: 'Before making a high-value purchase, open **Spend Simulator** from the Credit Cards screen or Omnisearch (`Ctrl+K`) to preview utilization score impact, reward points earned, and bill due cycle timing.'
         },
         {
-          q: 'How do bill dues reminders and statement cycles work?',
-          a: 'Track total credit limits, current outstanding balances, utilization ratios (< 30% recommended for high CIBIL scores), and receive automated payment alerts before due dates.'
+          q: 'How do 1-Tap Bill Payments & Card Payment History work?',
+          a: 'Tap **Pay** on any due card bill to lower card outstanding, log the transaction inside your chosen bank account without duplicate entries, and preserve a dedicated **Payment History** audit log.'
+        }
+      ]
+    },
+    {
+      id: 'trips_splitter',
+      name: 'Trip Planner, Bill Splitter & Receipt OCR',
+      icon: '✈️',
+      color: '#ec4899',
+      badge: 'Group & OCR',
+      questions: [
+        {
+          q: 'How do Partial Payments, Collections & Traveller Balances work in Trip Planner?',
+          a: 'Inside **Trip Planner** (**More → Travel, Tools & Import → Trip Planner** or **+** FAB → **Add Trip**), every member\'s paid share and **partial collections / partial settlements** update live in the **Traveller Directory & Personal Balances** summary. Both simplified settlement charts and individual dues recalculate accurately after each partial payment.'
         },
         {
-          q: 'How does 1-Tap Bill Payment from the Unified Dues Timeline work?',
-          a: 'When an upcoming credit card due appears in your **Unified Dues Timeline**, tapping **Pay** immediately prompts to settle the bill. Confirming automatically updates the card\'s outstanding balance, resets credit utilization, records the payment in your card history, and optionally logs an expense transaction in your bank ledger—preventing duplicate entries.'
+          q: 'How do Print/PDF Export and WhatsApp Summaries work for Trips?',
+          a: 'Trip Planner generates a clean, mobile-readable **WhatsApp / Text settlement summary** showing only who owes whom clearly without technical jargon, plus an offline-safe structured **Print / PDF Itinerary & Settlement** report.'
+        },
+        {
+          q: 'How do Bill Splitter, UPI Deep Links (`upi://pay`), and Receipt OCR / Vault work?',
+          a: '- **Bill Splitter**: Minimizes total transfers via debt-graph simplification and creates 1-tap `upi://pay` settlement links.\n- **Receipt OCR & Receipts Vault**: Extract merchant, date, and totals from bill photos, compress media into lightweight WebP files, and browse stored receipts anytime under **Receipts Vault**.'
         }
       ]
     },
@@ -173,142 +203,88 @@
       id: 'business_khata',
       name: 'Business Hub & WhatsApp Digital Khata',
       icon: '💼',
-      color: '#06b6d4',
+      color: '#0ea5e9',
       badge: 'MSME & Invoicing',
       questions: [
         {
-          q: 'How do I manage Business transactions, customer Udhar/Jama, and net profit margins?',
-          a: 'In the **Business Hub**, create multiple business profiles, record sales invoices and operational expenses, and track your Net Profit Margin in real time. The **Digital Khata Ledger** maintains distinct customer and supplier balances with instant Udhar (To Receive) and Jama (To Pay) ledgers.'
+          q: 'How do I manage separate Businesses, Customer Udhar/Jama, and GST?',
+          a: 'Under **More → Business & Tax → Business Hub**, create multiple business profiles, log sales/operating expenses, monitor Profit Margin, and track customer/supplier **Udhar (To Receive)** vs **Jama (To Pay)** ledgers separately from personal accounts.'
         },
         {
-          q: 'How do WhatsApp Digital Khata payment reminders with dynamic 1-tap UPI links work?',
-          a: 'When viewing customer dues in Digital Khata, tap **Send WhatsApp Reminder**. LedgerMate formats a professional message with statement breakdown and an instant 1-tap `upi://pay` deep link targeted directly to the customer\'s phone. Clients can tap the link to pay you directly via Google Pay, PhonePe, Paytm, or BHIM UPI.'
+          q: 'How do WhatsApp Digital Khata payment reminders work?',
+          a: 'Tap **Send WhatsApp Reminder** on any customer due to share a clean statement breakdown with a pre-filled `upi://pay` payment link for GPay, PhonePe, Paytm, or BHIM UPI.'
         }
       ]
     },
     {
-      id: 'sankey_analytics',
-      name: 'Cash Flow Sankey & Visual Analytics',
-      icon: '🌊',
-      color: '#3b82f6',
-      badge: 'Visual Flows',
+      id: 'reports_analytics',
+      name: 'Audit Reports, General Ledger & FIRE',
+      icon: '📑',
+      color: '#6366f1',
+      badge: 'Reports & Sim',
       questions: [
         {
-          q: 'What is the Cash Flow Sankey Visualizer and what does it show?',
-          a: 'The **Cash Flow Sankey Diagram** visualizes the kinetic movement of money from your Inflow Sources (Salary, Freelance, Dividends) into your Central Hub, dynamically distributing into **🛡️ Essential Needs (50%)**, **🎉 Lifestyle & Wants (30%)**, and **💰 Net Savings & Wealth (20%)** with animated energy flow streams.'
+          q: 'What is included in CA Audit Pack & Double-Entry General Ledger?',
+          a: '**CA Audit Pack** generates auditor-ready Balance Sheets, P&L Statements, Capital Gains, and Cash Flow PDFs. **General Ledger** verifies double-entry Debits = Credits integrity and Trial Balance across every account.'
         },
         {
-          q: 'How do I filter Sankey time periods and export vector SVG / high-res PNG images?',
-          a: 'Use the period filter chips at the top of the Sankey diagram to switch between **This Month**, **Last 3 Months** (90 days), **Year to Date (YTD)**, or **All Time**. Tap **📥 SVG** to download a lossless vector graphic, or **📷 PNG** to export a high-resolution image perfect for annual financial reviews or presentations.'
-        }
-      ]
-    },
-    {
-      id: 'splitter_ocr',
-      name: 'Bill Splitter & AI Receipt OCR',
-      icon: '📸',
-      color: '#ec4899',
-      badge: 'AI & Group Tools',
-      questions: [
-        {
-          q: 'How does optimal debt graph simplification work in Bill Splitter?',
-          a: 'When splitting group trips or restaurant bills, LedgerMate uses a minimum-cash-flow graph algorithm to cancel out cyclic debts (e.g. if A owes B, B owes C, and C owes A), reducing the number of total payments to the absolute minimum.'
-        },
-        {
-          q: 'How do instant UPI Deep Links (`upi://pay`) work?',
-          a: 'Each settlement tile generates a direct UPI deep link (`upi://pay?pa=VPA&am=AMOUNT&pn=NAME`). Tapping it opens Google Pay, PhonePe, Paytm, or CRED with recipient and amount pre-filled.'
-        },
-        {
-          q: 'How does AI Receipt & Invoice OCR auto-fill transactions?',
-          a: 'Upload or take a photo of any receipt. The on-device AI OCR engine extracts the merchant name, invoice date, tax, and total amount, compressess the image into a lightweight WebP (< 80KB), and pre-fills the transaction modal in one tap.'
-        }
-      ]
-    },
-    {
-      id: 'fire_simulator',
-      name: 'Monte Carlo FIRE Simulator',
-      icon: '🎲',
-      color: '#a855f7',
-      badge: 'Retirement & FIRE',
-      questions: [
-        {
-          q: 'What is the Monte Carlo FIRE Simulator?',
-          a: 'The simulator runs 1,000 statistical market trials using geometric Brownian motion and sequence-of-returns volatility to predict the exact probability that your wealth will sustain your early retirement (FIRE) across 30 to 50 years.'
-        },
-        {
-          q: 'What metrics and confidence intervals are computed?',
-          a: 'It computes your FIRE Target Number (25x-33x annual expenses), Safe Withdrawal Rate (SWR 3.5%-4.0%), Median Expected Portfolio at age 60/80, 95th percentile best-case, and 10th percentile stress-test worst-case scenarios.'
+          q: 'Which analytics screens can I inspect from More → Reports?',
+          a: 'Access **Monthly Report Card**, **Portfolio P&L Breakdown**, **Cashflow Sankey** (with SVG & PNG export), **Daily Spend Heatmap**, **Cash Flow Calendar**, **FY Annual Summary**, **Month vs Month Variance**, **What-If Simulator**, and the **1,000-Trial Monte Carlo FIRE Simulator**.'
         }
       ]
     },
     {
       id: 'security_sync',
-      name: 'Security, Vault Lock & Cloud Sync',
+      name: 'Security, Settings, Sync & Privacy',
       icon: '🔒',
-      color: '#6366f1',
+      color: '#0284c7',
       badge: 'Zero-Knowledge',
       questions: [
         {
+          q: 'How are Settings and Profile organized?',
+          a: '**Profile** shows your identity, stats, and cloud sign-in summary with a top-right Settings shortcut. **Settings** organizes dedicated full pages for **Appearance (Light / Dark theme)**, **PIN Lock & Biometrics + Zero-Knowledge E2EE**, **Notifications**, **Ledger Preferences & Auto-Tag Rules**, **Cloud Sync & Vault Health**, **Export & Backup**, **Dropdown Manager**, **Help & Feedback**, and **About LedgerMate**.'
+        },
+        {
           q: 'How does Master PBKDF2 + AES-256-GCM Zero-Knowledge Encryption work?',
-          a: 'When Vault Lock is enabled, sensitive credentials and financial records are encrypted on your device using AES-256-GCM with 100,000 PBKDF2 derivation rounds before syncing to Supabase. Even database administrators cannot read your encrypted records.'
+          a: 'Sensitive credentials (in **Credentials Vault** & **Quick Notes**) and encrypted cloud sync payloads use PBKDF2 key derivation + AES-256-GCM on-device encryption before reaching Supabase cloud storage.'
         },
         {
-          q: 'How do Biometric Unlock (Fingerprint / Face ID) and PIN work?',
-          a: 'On Android and supported browsers, LedgerMate integrates with Android BiometricManager and WebAuthn for instant fingerprint/face unlock. A 4-digit PIN serves as a secure fallback.'
-        },
-        {
-          q: 'How does Supabase Free Tier delta sync with Gzip compression work?',
-          a: 'Cloud sync uses gzip compression and header-only etag polling. Instead of transferring megabytes on every change, tiny delta payloads (< 80KB) are transmitted, using 95% less bandwidth and database quota.'
-        },
-        {
-          q: 'How does IndexedDB Schema v21 prevent browser storage quota crashes?',
-          a: 'LedgerMate version 21 migrated all stock holdings, category keyword rules, and group bill splits from browser `localStorage` into native **IndexedDB** (`ledgermate_db`). This completely eliminates the restrictive 5MB browser storage ceiling and prevents `QuotaExceededError` crashes, allowing you to store thousands of transactions, order histories, and receipts with zero performance degradation.'
-        },
-        {
-          q: 'How does Multi-Tenant Profile Claim & Privacy Isolation protect my data on shared devices?',
-          a: 'When switching user accounts on a shared device, LedgerMate strictly isolates records so User B cannot see User A\'s financial data. When logging in from an offline guest session, LedgerMate automatically prompts to claim your local records into your authenticated account, guaranteeing zero data loss while enforcing complete cryptographic boundaries.'
+          q: 'How does Biometric Unlock, Delta Sync & Multi-Tenant Privacy work?',
+          a: 'Enable **Fingerprint / Face ID** and 4-digit PIN lock inside Settings. Cloud backup uses Gzip-compressed delta sync with Sync Health telemetry, backed by **IndexedDB v21+** and strict user-account isolation on shared devices.'
         }
       ]
     },
     {
       id: 'study_hub',
-      name: 'Study Hub, 3D Flashcards & Gemini AI',
+      name: 'Study Hub, 3D Flashcards & Career Prep',
       icon: '🎓',
-      color: '#3b82f6',
+      color: '#2563eb',
       badge: 'Prep OS',
       questions: [
         {
-          q: 'What is the 3D Spaced Repetition (SM-2 / Anki) Flashcard algorithm?',
-          a: 'The SM-2 algorithm schedules revision intervals based on your recall quality (1-5). Cards flip with smooth 3D perspective animations (`rotateY(180deg)`), optimizing memory retention while minimizing review time.'
+          q: 'How do I switch smoothly between Finance and Study Hub?',
+          a: 'Tap the **Study** book icon next to Search in the top app bar on any Finance screen to launch **Study Hub**. Study Hub shares the same Royal Navy Material 3 design language, Light/Dark theme sync, and a one-tap **Finance** switcher back to your ledger.'
         },
         {
-          q: 'How do I use the Google Gemini 1.5 Flash AI Interview Coach for DSA?',
-          a: 'In Study Hub, tap the AI Assistant button. Gemini 1.5 Flash analyzes your JavaScript/Java DSA code, detects algorithmic edge cases, computes Big-O Time/Space complexity, and provides hint-driven coaching.'
-        },
-        {
-          q: 'How do Synchronized Live Study Rooms and group Pomodoros work?',
-          a: 'Powered by Supabase Realtime presence channels, you can join live focus study rooms with peers, see active study streaks, and synchronize shared 25-minute Pomodoro focus cycles in real time.'
+          q: 'What tools are inside Study Hub?',
+          a: 'Includes **3D SM-2 Spaced Repetition Flashcards**, **Live JS/Java Code Runner**, **Gemini AI Interview Coach**, **DSA & System Design Prep Hubs**, **Daily Learning & Interview Trackers**, **Mistake Vault**, **Playlists**, **Zen Pomodoro Timer**, and **Live Study Rooms**.'
         }
       ]
     },
     {
       id: 'android_updates',
-      name: 'Android App, Auto Updates & Backups',
-      icon: '📱',
-      color: '#10b981',
-      badge: 'Native & CI/CD',
+      name: 'Android APK, App Shortcuts & Backups',
+      icon: '📦',
+      color: '#059669',
+      badge: 'Native APK',
       questions: [
         {
-          q: 'How do Android Home Screen App Shortcuts work?',
-          a: 'Long-press the LedgerMate icon on your Android home screen to access quick shortcuts: **Quick Add Expense 💸**, **Scan Receipt 📸**, **Split Bill 👥**, **Credit Cards 💳**, and **Study Hub 🎓**.'
+          q: 'How do Android App Shortcuts, Back Button, and In-App Updater work?',
+          a: 'Long-press the LedgerMate launcher icon for shortcuts (**Quick Add**, **Scan Receipt**, **Split Bill**, **Credit Cards**, **Study Hub**). Android hardware Back closes open menus/overlays cleanly and steps back through page history before exiting. Releases auto-check newer GitHub APKs directly.'
         },
         {
-          q: 'How does the automatic in-app APK updater work?',
-          a: 'Whenever you push code to GitHub `main`, GitHub Actions compiles the APK with a deterministic build number. When you open LedgerMate, it detects the update, bypasses CDN cache with versioned download URLs, and launches the package installer.'
-        },
-        {
-          q: 'How do automated local backups work on Android?',
-          a: 'Using Android Storage Access Framework (SAF), you can select any local folder (e.g. Google Drive, SD Card). LedgerMate auto-saves timestamped backups with 30-day retention and a 100-file cap.'
+          q: 'How do automated local SAF folder backups work on Android?',
+          a: 'Under **Settings → Data & Cloud Backup**, pick any Storage Access Framework folder (Google Drive, Downloads, SD Card) for automatic JSON/AES encrypted local backups alongside manual JSON/CSV exports.'
         }
       ]
     }
@@ -551,195 +527,211 @@
         align-items: center !important;
         justify-content: center !important;
         padding: 16px !important;
-        background: rgba(4, 8, 18, 0.85) !important;
-        backdrop-filter: blur(14px) !important;
-        -webkit-backdrop-filter: blur(14px) !important;
+        background: rgba(8, 20, 48, 0.72) !important;
+        backdrop-filter: blur(12px) !important;
+        -webkit-backdrop-filter: blur(12px) !important;
         box-sizing: border-box !important;
-        animation: lmHelpFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
-      }
-      [data-theme="light"] .lm-help-overlay {
-        background: rgba(15, 23, 42, 0.65) !important;
-      }
-      .lm-help-card.lm-help-page-mode {
-        max-width: 100% !important;
-        max-height: none !important;
-        border-radius: 18px !important;
-        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
-        animation: none !important;
-      }
-      .lm-help-card.lm-help-page-mode .lm-help-content {
-        overflow-y: visible !important;
+        animation: lmHelpFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
       }
       .lm-help-card {
         position: relative !important;
         width: 100% !important;
-        max-width: 820px !important;
-        max-height: 88vh !important;
-        background: #0f1523 !important;
-        background: linear-gradient(175deg, #141c2e 0%, #0c121e 100%) !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
-        border-radius: 24px !important;
-        box-shadow: 0 25px 70px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06), 0 0 50px rgba(0, 212, 180, 0.1) !important;
-        color: #f1f5f9 !important;
-        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif !important;
+        max-width: 880px !important;
+        max-height: 90vh !important;
+        background: var(--lm-m3-surface, #ffffff) !important;
+        border: 1px solid var(--lm-m3-divider, rgba(15, 23, 42, 0.11)) !important;
+        border-radius: 22px !important;
+        box-shadow: 0 20px 50px rgba(11, 59, 140, 0.22) !important;
+        color: var(--text, #0f172a) !important;
+        font-family: var(--lm-font-sans, 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif) !important;
         display: flex !important;
         flex-direction: column !important;
         overflow: hidden !important;
-        animation: lmHelpSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+        animation: lmHelpSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
       }
-      [data-theme="light"] .lm-help-card {
-        background: #ffffff !important;
-        background: linear-gradient(175deg, #ffffff 0%, #f8fafc 100%) !important;
-        border: 1px solid rgba(0, 0, 0, 0.12) !important;
-        color: #0f172a !important;
-        box-shadow: 0 25px 70px -10px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.06), 0 0 40px rgba(0, 212, 180, 0.12) !important;
+      .lm-help-card.lm-help-page-mode {
+        max-width: 100% !important;
+        max-height: none !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        animation: none !important;
+        overflow: visible !important;
+      }
+      .lm-help-hero {
+        background: linear-gradient(135deg, var(--lm-navy, #0b3b8c) 0%, var(--lm-navy-card, #1152c4) 100%) !important;
+        color: #ffffff !important;
+        border-radius: 20px !important;
+        padding: 18px 18px 16px !important;
+        box-shadow: 0 8px 24px rgba(11, 59, 140, 0.22) !important;
+        margin-bottom: 14px !important;
       }
       .lm-help-topbar {
-        padding: 20px 24px 16px !important;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
         display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
-        background: rgba(255, 255, 255, 0.02) !important;
-      }
-      [data-theme="light"] .lm-help-topbar {
-        border-bottom-color: rgba(0, 0, 0, 0.08) !important;
-        background: rgba(0, 0, 0, 0.02) !important;
+        gap: 12px !important;
+        flex-wrap: wrap !important;
       }
       .lm-help-brand {
         display: flex !important;
         align-items: center !important;
         gap: 12px !important;
+        min-width: 0 !important;
+        flex: 1 !important;
       }
       .lm-help-brand-icon {
-        width: 40px !important;
-        height: 40px !important;
-        border-radius: 12px !important;
-        background: linear-gradient(135deg, #00d4b4 0%, #3b82f6 100%) !important;
+        width: 42px !important;
+        height: 42px !important;
+        flex-shrink: 0 !important;
+        border-radius: 13px !important;
+        background: rgba(255, 255, 255, 0.16) !important;
+        border: 1px solid rgba(255, 255, 255, 0.22) !important;
+        color: #ffffff !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        font-size: 20px !important;
-        box-shadow: 0 6px 16px rgba(0, 212, 180, 0.3) !important;
       }
       .lm-help-title {
         margin: 0 !important;
-        font-size: 18px !important;
+        font-size: 16.5px !important;
         font-weight: 800 !important;
-        letter-spacing: -0.3px !important;
+        letter-spacing: -0.25px !important;
         color: #ffffff !important;
       }
-      [data-theme="light"] .lm-help-title {
-        color: #0f172a !important;
-      }
       .lm-help-subtitle {
-        margin: 0 !important;
+        margin: 2px 0 0 !important;
         font-size: 12px !important;
-        color: #94a3b8 !important;
-      }
-      [data-theme="light"] .lm-help-subtitle {
-        color: #64748b !important;
+        color: rgba(255, 255, 255, 0.8) !important;
       }
       .lm-help-close {
         width: 34px !important;
         height: 34px !important;
         border-radius: 50% !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
-        background: rgba(255, 255, 255, 0.06) !important;
-        color: #94a3b8 !important;
-        font-size: 15px !important;
+        border: 1px solid rgba(255, 255, 255, 0.22) !important;
+        background: rgba(255, 255, 255, 0.12) !important;
+        color: #ffffff !important;
+        font-size: 14px !important;
         font-weight: 700 !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
         cursor: pointer !important;
-        transition: all 0.2s ease !important;
       }
-      .lm-help-close:hover {
-        background: rgba(255, 255, 255, 0.18) !important;
+      .lm-help-stats-badge {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        padding: 5px 10px !important;
+        border-radius: 999px !important;
+        background: rgba(255, 255, 255, 0.14) !important;
+        border: 1px solid rgba(255, 255, 255, 0.2) !important;
         color: #ffffff !important;
-        transform: scale(1.06) !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
       }
       .lm-help-tabs {
-        display: flex !important;
-        padding: 12px 24px 0 !important;
-        gap: 8px !important;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
-        background: rgba(255, 255, 255, 0.01) !important;
-      }
-      [data-theme="light"] .lm-help-tabs {
-        border-bottom-color: rgba(0, 0, 0, 0.08) !important;
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+        gap: 6px !important;
+        padding: 5px !important;
+        margin-top: 14px !important;
+        border-radius: 14px !important;
+        background: rgba(8, 25, 65, 0.38) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
       }
       .lm-help-tab-btn {
-        padding: 10px 18px !important;
-        border-radius: 12px 12px 0 0 !important;
-        background: none !important;
+        padding: 9px 12px !important;
+        border-radius: 10px !important;
+        background: transparent !important;
         border: none !important;
-        border-bottom: 2px solid transparent !important;
-        color: #94a3b8 !important;
-        font-size: 13.5px !important;
+        color: rgba(255, 255, 255, 0.82) !important;
+        font-size: 13px !important;
         font-weight: 700 !important;
         cursor: pointer !important;
-        display: flex !important;
+        display: inline-flex !important;
         align-items: center !important;
-        gap: 8px !important;
-        transition: all 0.2s ease !important;
+        justify-content: center !important;
+        gap: 7px !important;
+        transition: all 0.18s ease !important;
+        min-height: 40px !important;
       }
       .lm-help-tab-btn:hover {
-        color: #f1f5f9 !important;
-        background: rgba(255, 255, 255, 0.04) !important;
+        color: #ffffff !important;
+        background: rgba(255, 255, 255, 0.08) !important;
       }
       .lm-help-tab-btn.active {
-        color: #00d4b4 !important;
-        border-bottom-color: #00d4b4 !important;
-        background: rgba(0, 212, 180, 0.08) !important;
-      }
-      [data-theme="light"] .lm-help-tab-btn.active {
-        color: #0d9488 !important;
-        border-bottom-color: #0d9488 !important;
-        background: rgba(13, 148, 136, 0.08) !important;
+        color: var(--lm-navy, #0b3b8c) !important;
+        background: #ffffff !important;
+        box-shadow: 0 2px 8px rgba(8, 20, 48, 0.2) !important;
       }
       .lm-help-content {
         flex: 1 !important;
         overflow-y: auto !important;
-        padding: 20px 24px !important;
+        padding: 0 !important;
         box-sizing: border-box !important;
       }
+      .lm-help-card:not(.lm-help-page-mode) .lm-help-hero {
+        border-radius: 0 !important;
+        margin-bottom: 0 !important;
+      }
+      .lm-help-card:not(.lm-help-page-mode) .lm-help-content {
+        padding: 16px 20px !important;
+      }
       .lm-help-search-row {
-        margin-bottom: 16px !important;
+        margin-bottom: 12px !important;
         position: relative !important;
       }
       .lm-help-search-input {
         width: 100% !important;
-        padding: 12px 16px 12px 42px !important;
+        min-height: 44px !important;
+        padding: 10px 38px 10px 42px !important;
         border-radius: 14px !important;
-        background: rgba(255, 255, 255, 0.05) !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
-        color: #f1f5f9 !important;
-        font-size: 13px !important;
+        background: var(--lm-m3-surface, #ffffff) !important;
+        border: 1px solid var(--lm-m3-divider, rgba(15, 23, 42, 0.14)) !important;
+        color: var(--text, #0f172a) !important;
+        font-size: 13.5px !important;
         box-sizing: border-box !important;
         outline: none !important;
-        transition: all 0.2s !important;
+        transition: border-color 0.2s, box-shadow 0.2s !important;
+      }
+      .lm-help-search-input::placeholder {
+        color: var(--lm-input-placeholder, #64748b) !important;
       }
       .lm-help-search-input:focus {
-        border-color: #00d4b4 !important;
-        box-shadow: 0 0 0 3px rgba(0, 212, 180, 0.2) !important;
-      }
-      [data-theme="light"] .lm-help-search-input {
-        background: #f1f5f9 !important;
-        border-color: #cbd5e1 !important;
-        color: #0f172a !important;
+        border-color: var(--lm-cobalt, #0f5ce8) !important;
+        box-shadow: 0 0 0 3px var(--lm-cobalt-soft, rgba(15, 92, 232, 0.14)) !important;
       }
       .lm-help-search-icon {
         position: absolute !important;
         left: 14px !important;
         top: 50% !important;
         transform: translateY(-50%) !important;
-        font-size: 16px !important;
-        color: #94a3b8 !important;
+        color: var(--text-3, #64748b) !important;
         pointer-events: none !important;
-        line-height: 1 !important;
+        display: inline-flex !important;
+        align-items: center !important;
         z-index: 2 !important;
+      }
+      .lm-help-search-clear {
+        position: absolute !important;
+        right: 10px !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+        width: 26px !important;
+        height: 26px !important;
+        border-radius: 50% !important;
+        border: none !important;
+        background: var(--lm-m3-surface-high, #e9eff8) !important;
+        color: var(--text-2, #334155) !important;
+        font-size: 12px !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
       }
       .lm-help-pills-row {
         display: flex !important;
@@ -751,334 +743,384 @@
         overflow-x: auto !important;
         overflow-y: hidden !important;
         -webkit-overflow-scrolling: touch !important;
-        padding: 4px 2px 14px 2px !important;
-        margin: 0 0 16px 0 !important;
-        scrollbar-width: thin !important;
+        padding: 2px 2px 10px 2px !important;
+        margin: 0 0 10px 0 !important;
+        scrollbar-width: none !important;
         width: 100% !important;
-        max-width: 100% !important;
         box-sizing: border-box !important;
       }
       .lm-help-pills-row::-webkit-scrollbar {
-        height: 6px !important;
-      }
-      .lm-help-pills-row::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.18) !important;
-        border-radius: 99px !important;
-      }
-      [data-theme="light"] .lm-help-pills-row::-webkit-scrollbar-thumb {
-        background: rgba(0, 0, 0, 0.18) !important;
+        display: none !important;
       }
       .lm-help-pill {
         flex: 0 0 auto !important;
-        flex-shrink: 0 !important;
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
         gap: 6px !important;
-        padding: 7px 14px !important;
-        border-radius: 99px !important;
+        padding: 7px 13px !important;
+        min-height: 34px !important;
+        border-radius: 999px !important;
         font-size: 12.5px !important;
-        font-weight: 600 !important;
+        font-weight: 700 !important;
         line-height: 1.2 !important;
-        background: rgba(255, 255, 255, 0.05) !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
-        color: #94a3b8 !important;
+        background: var(--lm-m3-surface, #ffffff) !important;
+        border: 1px solid var(--lm-m3-divider, rgba(15, 23, 42, 0.14)) !important;
+        color: var(--text-2, #334155) !important;
         cursor: pointer !important;
         white-space: nowrap !important;
-        word-break: keep-all !important;
-        transition: all 0.2s ease !important;
+        transition: all 0.18s ease !important;
         box-sizing: border-box !important;
-        height: auto !important;
-        min-height: unset !important;
-        min-width: max-content !important;
-        max-width: none !important;
-        margin: 0 !important;
-        text-decoration: none !important;
-        user-select: none !important;
-        outline: none !important;
-      }
-      [data-theme="light"] .lm-help-pill {
-        background: #f1f5f9 !important;
-        border-color: #cbd5e1 !important;
-        color: #475569 !important;
       }
       .lm-help-pill:hover {
-        background: rgba(255, 255, 255, 0.1) !important;
-        color: #ffffff !important;
-        border-color: rgba(255, 255, 255, 0.25) !important;
-      }
-      [data-theme="light"] .lm-help-pill:hover {
-        background: #e2e8f0 !important;
-        color: #0f172a !important;
-        border-color: #94a3b8 !important;
+        border-color: var(--lm-cobalt, #0f5ce8) !important;
+        color: var(--lm-cobalt, #0f5ce8) !important;
       }
       .lm-help-pill.active {
-        background: rgba(0, 212, 180, 0.16) !important;
-        color: #00d4b4 !important;
-        border-color: rgba(0, 212, 180, 0.5) !important;
-        box-shadow: 0 0 12px rgba(0, 212, 180, 0.25) !important;
-        font-weight: 700 !important;
+        background: var(--lm-cobalt, #0f5ce8) !important;
+        color: #ffffff !important;
+        border-color: var(--lm-cobalt, #0f5ce8) !important;
+        box-shadow: 0 4px 12px rgba(15, 92, 232, 0.24) !important;
       }
-      [data-theme="light"] .lm-help-pill.active {
-        background: rgba(13, 148, 136, 0.14) !important;
-        color: #0d9488 !important;
-        border-color: rgba(13, 148, 136, 0.4) !important;
-        box-shadow: 0 0 12px rgba(13, 148, 136, 0.2) !important;
+      .lm-faq-meta-bar {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 10px !important;
+        margin-bottom: 10px !important;
+        font-size: 12px !important;
+        color: var(--text-3, #475569) !important;
+      }
+      .lm-faq-toggle-all {
+        border: none !important;
+        background: transparent !important;
+        color: var(--lm-cobalt, #0f5ce8) !important;
+        font-size: 12px !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        padding: 4px 6px !important;
       }
       .lm-faq-group {
-        margin-bottom: 24px !important;
+        margin-bottom: 18px !important;
         width: 100% !important;
         box-sizing: border-box !important;
-        clear: both !important;
       }
       .lm-faq-group-header {
         display: flex !important;
         align-items: center !important;
         gap: 8px !important;
-        margin: 16px 0 12px 0 !important;
-        width: 100% !important;
-        box-sizing: border-box !important;
+        margin: 8px 0 10px 2px !important;
+        flex-wrap: wrap !important;
+      }
+      .lm-faq-group-ico {
+        width: 28px !important;
+        height: 28px !important;
+        border-radius: 9px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        font-size: 15px !important;
+        flex-shrink: 0 !important;
       }
       .lm-faq-group-title {
         margin: 0 !important;
-        font-size: 15px !important;
-        font-weight: 700 !important;
-        color: #e2e8f0 !important;
+        font-size: 14px !important;
+        font-weight: 800 !important;
+        color: var(--text, #0f172a) !important;
         line-height: 1.3 !important;
       }
-      [data-theme="light"] .lm-faq-group-title {
-        color: #1e293b !important;
-      }
       .lm-faq-badge {
-        font-size: 11px !important;
+        font-size: 10.5px !important;
         padding: 3px 9px !important;
-        border-radius: 99px !important;
-        background: rgba(255, 255, 255, 0.08) !important;
-        color: #94a3b8 !important;
-        font-weight: 600 !important;
-        line-height: 1 !important;
-        display: inline-block !important;
-      }
-      [data-theme="light"] .lm-faq-badge {
-        background: #e2e8f0 !important;
-        color: #475569 !important;
+        border-radius: 999px !important;
+        background: var(--lm-m3-surface-high, #e9eff8) !important;
+        color: var(--lm-cobalt, #0f5ce8) !important;
+        font-weight: 700 !important;
+        line-height: 1.1 !important;
       }
       .lm-faq-item {
-        background: rgba(255, 255, 255, 0.03) !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        border-radius: 14px !important;
-        margin-bottom: 10px !important;
+        background: var(--lm-m3-surface, #ffffff) !important;
+        border: 1px solid var(--lm-m3-divider, rgba(15, 23, 42, 0.11)) !important;
+        border-radius: 16px !important;
+        margin-bottom: 8px !important;
         overflow: hidden !important;
-        transition: all 0.2s !important;
-        width: 100% !important;
-        box-sizing: border-box !important;
-        clear: both !important;
+        transition: border-color 0.2s, box-shadow 0.2s !important;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
       }
-      [data-theme="light"] .lm-faq-item {
-        background: #f8fafc !important;
-        border-color: #e2e8f0 !important;
+      .lm-faq-item.open {
+        border-color: rgba(15, 92, 232, 0.35) !important;
+        box-shadow: 0 4px 14px rgba(15, 92, 232, 0.08) !important;
       }
       .lm-faq-question-row {
-        padding: 14px 18px !important;
+        padding: 14px 16px !important;
         display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
         cursor: pointer !important;
         font-size: 13.5px !important;
-        font-weight: 600 !important;
-        color: #f1f5f9 !important;
+        font-weight: 700 !important;
+        color: var(--text, #0f172a) !important;
         gap: 12px !important;
         width: 100% !important;
         box-sizing: border-box !important;
-        user-select: none !important;
+        background: transparent !important;
+        border: none !important;
+        text-align: left !important;
         line-height: 1.4 !important;
-      }
-      [data-theme="light"] .lm-faq-question-row {
-        color: #0f172a !important;
+        min-height: 48px !important;
       }
       .lm-faq-question-row:hover {
-        background: rgba(255, 255, 255, 0.04) !important;
-      }
-      [data-theme="light"] .lm-faq-question-row:hover {
-        background: #f1f5f9 !important;
+        background: var(--lm-m3-surface-high, #f1f5f9) !important;
       }
       .lm-faq-arrow {
-        font-size: 12px !important;
-        color: #94a3b8 !important;
-        transition: transform 0.25s ease !important;
+        color: var(--text-3, #64748b) !important;
+        transition: transform 0.22s ease, color 0.2s ease !important;
         flex-shrink: 0 !important;
-        line-height: 1 !important;
+        display: inline-flex !important;
+        align-items: center !important;
       }
       .lm-faq-item.open .lm-faq-arrow {
         transform: rotate(180deg) !important;
-        color: #00d4b4 !important;
+        color: var(--lm-cobalt, #0f5ce8) !important;
       }
       .lm-faq-answer {
         display: none !important;
-        padding: 0 18px 16px !important;
+        padding: 12px 16px 15px !important;
         font-size: 13px !important;
         line-height: 1.65 !important;
-        color: #cbd5e1 !important;
-        border-top: 1px solid rgba(255, 255, 255, 0.05) !important;
+        color: var(--text-2, #334155) !important;
+        border-top: 1px solid var(--lm-m3-divider, rgba(15, 23, 42, 0.08)) !important;
+        background: var(--lm-m3-canvas, #f8fafc) !important;
         box-sizing: border-box !important;
-      }
-      [data-theme="light"] .lm-faq-answer {
-        color: #475569 !important;
-        border-top-color: #e2e8f0 !important;
       }
       .lm-faq-item.open .lm-faq-answer {
         display: block !important;
-        animation: lmHelpFadeIn 0.2s ease !important;
+        animation: lmHelpFadeIn 0.18s ease !important;
       }
+      .lm-faq-answer code {
+        background: var(--lm-cobalt-soft, rgba(15, 92, 232, 0.12)) !important;
+        color: var(--lm-cobalt, #0f5ce8) !important;
+        padding: 1px 6px !important;
+        border-radius: 5px !important;
+        font-family: var(--lm-font-mono, monospace) !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+      }
+      .lm-faq-list {
+        margin: 6px 0 2px !important;
+        padding-left: 18px !important;
+      }
+      .lm-faq-list li {
+        margin-bottom: 5px !important;
+      }
+      .lm-help-empty {
+        text-align: center !important;
+        padding: 36px 18px !important;
+        background: var(--lm-m3-surface, #ffffff) !important;
+        border: 1px dashed var(--lm-m3-divider, rgba(15, 23, 42, 0.16)) !important;
+        border-radius: 18px !important;
+        color: var(--text-3, #64748b) !important;
+      }
+      .lm-help-empty-title {
+        font-size: 15px !important;
+        font-weight: 800 !important;
+        color: var(--text, #0f172a) !important;
+        margin-bottom: 6px !important;
+      }
+
       /* Feedback Form & Thread Styles */
       .lm-fb-new-card {
-        background: rgba(255, 255, 255, 0.03) !important;
-        border: 1px solid rgba(255, 255, 255, 0.1) !important;
-        border-radius: 16px !important;
-        padding: 18px !important;
-        margin-bottom: 24px !important;
+        background: var(--lm-m3-surface, #ffffff) !important;
+        border: 1px solid var(--lm-m3-divider, rgba(15, 23, 42, 0.12)) !important;
+        border-radius: 18px !important;
+        padding: 16px !important;
+        margin-bottom: 18px !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
       }
-      [data-theme="light"] .lm-fb-new-card {
-        background: #f8fafc !important;
-        border-color: #cbd5e1 !important;
+      .lm-fb-section-heading {
+        margin: 0 0 12px !important;
+        font-size: 14.5px !important;
+        font-weight: 800 !important;
+        color: var(--text, #0f172a) !important;
+      }
+      .lm-fb-label {
+        font-size: 12px !important;
+        color: var(--text-3, #475569) !important;
+        font-weight: 700 !important;
+        margin-bottom: 5px !important;
+        display: block !important;
       }
       .lm-fb-cat-select {
         display: flex !important;
-        gap: 8px !important;
+        gap: 7px !important;
         flex-wrap: wrap !important;
         margin-bottom: 14px !important;
       }
       .lm-fb-type-btn {
-        padding: 6px 12px !important;
+        padding: 7px 12px !important;
         border-radius: 10px !important;
         font-size: 12px !important;
         font-weight: 700 !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
-        background: rgba(255, 255, 255, 0.04) !important;
-        color: #94a3b8 !important;
+        min-height: 36px !important;
+        border: 1px solid var(--lm-m3-divider, rgba(15, 23, 42, 0.14)) !important;
+        background: var(--lm-m3-surface-high, #f1f5f9) !important;
+        color: var(--text-2, #334155) !important;
         cursor: pointer !important;
+        transition: all 0.18s ease !important;
       }
       .lm-fb-type-btn.active {
-        background: #00d4b4 !important;
-        color: #042f2c !important;
-        border-color: #00d4b4 !important;
+        background: var(--lm-cobalt, #0f5ce8) !important;
+        color: #ffffff !important;
+        border-color: var(--lm-cobalt, #0f5ce8) !important;
+        box-shadow: 0 3px 10px rgba(15, 92, 232, 0.25) !important;
       }
       .lm-fb-stars-row {
-        display: flex !important;
+        display: inline-flex !important;
         align-items: center !important;
         gap: 6px !important;
-        margin-bottom: 12px !important;
-        font-size: 20px !important;
+        padding: 6px 10px !important;
+        border-radius: 12px !important;
+        background: var(--lm-m3-surface-high, #f1f5f9) !important;
+        font-size: 21px !important;
         cursor: pointer !important;
       }
-      .lm-fb-input {
+      .lm-fb-input, .lm-fb-textarea {
         width: 100% !important;
-        padding: 10px 14px !important;
+        padding: 11px 14px !important;
         border-radius: 12px !important;
-        background: rgba(255, 255, 255, 0.05) !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
-        color: #f1f5f9 !important;
+        background: var(--input-bg, #ffffff) !important;
+        border: 1px solid var(--input-border, #cbd5e1) !important;
+        color: var(--input-text, #0f172a) !important;
         font-size: 13px !important;
         margin-bottom: 12px !important;
         box-sizing: border-box !important;
         outline: none !important;
-      }
-      [data-theme="light"] .lm-fb-input {
-        background: #ffffff !important;
-        border-color: #cbd5e1 !important;
-        color: #0f172a !important;
+        font-family: inherit !important;
       }
       .lm-fb-textarea {
-        width: 100% !important;
-        min-height: 80px !important;
+        min-height: 88px !important;
         resize: vertical !important;
-        padding: 10px 14px !important;
-        border-radius: 12px !important;
-        background: rgba(255, 255, 255, 0.05) !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
-        color: #f1f5f9 !important;
-        font-size: 13px !important;
-        margin-bottom: 14px !important;
-        box-sizing: border-box !important;
-        outline: none !important;
       }
-      [data-theme="light"] .lm-fb-textarea {
-        background: #ffffff !important;
-        border-color: #cbd5e1 !important;
-        color: #0f172a !important;
+      .lm-fb-input:focus, .lm-fb-textarea:focus {
+        border-color: var(--lm-cobalt, #0f5ce8) !important;
+        box-shadow: 0 0 0 3px var(--lm-cobalt-soft, rgba(15, 92, 232, 0.14)) !important;
       }
       .lm-fb-submit-btn {
-        padding: 10px 20px !important;
+        padding: 10px 18px !important;
+        min-height: 42px !important;
         border-radius: 12px !important;
-        background: linear-gradient(135deg, #00d4b4 0%, #10b981 100%) !important;
+        background: linear-gradient(135deg, var(--lm-cobalt, #0f5ce8) 0%, var(--lm-navy, #0b3b8c) 100%) !important;
         border: none !important;
-        color: #042f2c !important;
+        color: #ffffff !important;
         font-size: 13px !important;
         font-weight: 700 !important;
         cursor: pointer !important;
         display: inline-flex !important;
         align-items: center !important;
+        justify-content: center !important;
         gap: 6px !important;
-        box-shadow: 0 4px 14px rgba(0, 212, 180, 0.3) !important;
+        box-shadow: 0 4px 14px rgba(15, 92, 232, 0.25) !important;
       }
-      /* Item Cards */
+      .lm-fb-feed-header {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        margin-bottom: 12px !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+      }
+      .lm-fb-filter-scroll {
+        display: flex !important;
+        gap: 6px !important;
+        overflow-x: auto !important;
+        max-width: 100% !important;
+        scrollbar-width: none !important;
+      }
       .lm-fb-item-card {
-        background: rgba(255, 255, 255, 0.03) !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        border-radius: 16px !important;
-        padding: 18px !important;
-        margin-bottom: 16px !important;
-      }
-      [data-theme="light"] .lm-fb-item-card {
-        background: #ffffff !important;
-        border-color: #e2e8f0 !important;
+        background: var(--lm-m3-surface, #ffffff) !important;
+        border: 1px solid var(--lm-m3-divider, rgba(15, 23, 42, 0.11)) !important;
+        border-radius: 18px !important;
+        padding: 16px !important;
+        margin-bottom: 12px !important;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
       }
       .lm-fb-item-header {
         display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
+        gap: 8px !important;
+        flex-wrap: wrap !important;
         margin-bottom: 8px !important;
       }
       .lm-fb-user-badge {
         display: flex !important;
         align-items: center !important;
-        gap: 8px !important;
+        gap: 10px !important;
       }
       .lm-fb-user-avatar {
-        width: 28px !important;
-        height: 28px !important;
+        width: 32px !important;
+        height: 32px !important;
         border-radius: 50% !important;
-        background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%) !important;
+        background: linear-gradient(135deg, var(--lm-cobalt, #0f5ce8) 0%, var(--lm-violet, #7c3aed) 100%) !important;
         color: #ffffff !important;
-        font-size: 12px !important;
-        font-weight: 700 !important;
+        font-size: 13px !important;
+        font-weight: 800 !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
       }
-      .lm-fb-comments-box {
-        margin-top: 14px !important;
-        padding-top: 12px !important;
-        border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+      .lm-fb-user-name {
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        color: var(--text, #0f172a) !important;
       }
-      [data-theme="light"] .lm-fb-comments-box {
-        border-top-color: #e2e8f0 !important;
+      .lm-fb-meta-sub {
+        font-size: 11px !important;
+        color: var(--text-3, #64748b) !important;
+      }
+      .lm-fb-type-chip {
+        color: var(--lm-cobalt, #0f5ce8) !important;
+        font-weight: 700 !important;
+      }
+      .lm-fb-status-pill {
+        font-size: 10.5px !important;
+        padding: 2px 8px !important;
+        border-radius: 999px !important;
+        font-weight: 700 !important;
+        background: var(--lm-cobalt-soft, rgba(15, 92, 232, 0.12)) !important;
+        color: var(--lm-cobalt, #0f5ce8) !important;
+        border: 1px solid rgba(15, 92, 232, 0.25) !important;
+        text-transform: uppercase !important;
+      }
+      .lm-fb-item-title {
+        margin: 6px 0 4px !important;
+        font-size: 14.5px !important;
+        font-weight: 800 !important;
+        color: var(--text, #0f172a) !important;
+      }
+      .lm-fb-item-desc {
+        margin: 0 0 12px !important;
+        font-size: 13px !important;
+        color: var(--text-2, #334155) !important;
+        line-height: 1.55 !important;
+        white-space: pre-wrap !important;
+      }
+      .lm-fb-comments-box {
+        margin-top: 12px !important;
+        padding-top: 12px !important;
+        border-top: 1px solid var(--lm-m3-divider, rgba(15, 23, 42, 0.08)) !important;
       }
       .lm-fb-comment-bubble {
-        background: rgba(255, 255, 255, 0.04) !important;
-        border: 1px solid rgba(255, 255, 255, 0.06) !important;
+        background: var(--lm-m3-surface-high, #f1f5f9) !important;
+        border: 1px solid var(--lm-m3-divider, rgba(15, 23, 42, 0.08)) !important;
         border-radius: 12px !important;
-        padding: 10px 14px !important;
+        padding: 10px 12px !important;
         margin-bottom: 8px !important;
         font-size: 12.5px !important;
       }
-      [data-theme="light"] .lm-fb-comment-bubble {
-        background: #f1f5f9 !important;
-        border-color: #e2e8f0 !important;
-      }
       .lm-fb-comment-bubble.admin-reply {
-        background: rgba(0, 212, 180, 0.08) !important;
-        border-color: rgba(0, 212, 180, 0.25) !important;
+        background: var(--lm-cobalt-soft, rgba(15, 92, 232, 0.1)) !important;
+        border-color: rgba(15, 92, 232, 0.28) !important;
       }
       @keyframes lmHelpFadeIn {
         0% { opacity: 0; }
@@ -1093,19 +1135,46 @@
           align-items: flex-end !important;
           padding: 0 !important;
         }
-        .lm-help-card {
+        .lm-help-card:not(.lm-help-page-mode) {
           max-width: 100% !important;
-          max-height: 90dvh !important;
-          border-radius: 24px 24px 0 0 !important;
+          max-height: 92dvh !important;
+          border-radius: 22px 22px 0 0 !important;
           padding-bottom: env(safe-area-inset-bottom, 12px) !important;
         }
-        .lm-help-topbar {
-          padding: 16px 16px 12px !important;
+        .lm-help-hero {
+          padding: 15px 14px 13px !important;
+          border-radius: 18px !important;
+        }
+        .lm-help-tabs {
+          gap: 4px !important;
+        }
+        .lm-help-tab-btn {
+          font-size: 12px !important;
+          padding: 8px 6px !important;
         }
       }
     `;
     document.head.appendChild(style);
   }
+
+  function _escHelp(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function _helpSvg(name, size) {
+    if (window.LM_Icons?.svg) return window.LM_Icons.svg(name, { size: size || 16 });
+    const px = size || 16;
+    if (name === 'search') return `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
+    if (name === 'chevron-down') return `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+    if (name === 'book') return `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>`;
+    return `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+  }
+
+  const totalFaqCount = FAQ_MODULES.reduce((sum, m) => sum + m.questions.length, 0);
 
   // ── Render Modal UI / Native Page ──────────────────────────────────────────
   function renderModalUI() {
@@ -1124,24 +1193,29 @@
 
     const cardMarkup = `
       <div class="lm-help-card${isPageMode ? ' lm-help-page-mode' : ''}" id="lmHelpCard">
-        <div class="lm-help-topbar">
-          <div class="lm-help-brand">
-            <div class="lm-help-brand-icon">💎</div>
-            <div>
-              <h3 class="lm-help-title">Help &amp; Feedback Center</h3>
-              <p class="lm-help-subtitle">LedgerMate Finance OS · Knowledge Base &amp; Discussions</p>
+        <div class="lm-help-hero">
+          <div class="lm-help-topbar">
+            <div class="lm-help-brand">
+              <div class="lm-help-brand-icon">${_helpSvg('book', 20)}</div>
+              <div>
+                <h3 class="lm-help-title">Knowledge Base &amp; Feedback</h3>
+                <p class="lm-help-subtitle">LedgerMate Finance &amp; Study Guides</p>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="lm-help-stats-badge">${FAQ_MODULES.length} Modules · ${totalFaqCount} Guides</span>
+              ${isPageMode ? '' : '<button type="button" class="lm-help-close" id="lmHelpCloseBtn" aria-label="Close" title="Close">✕</button>'}
             </div>
           </div>
-          ${isPageMode ? '' : '<button class="lm-help-close" id="lmHelpCloseBtn" title="Close">✕</button>'}
-        </div>
 
-        <div class="lm-help-tabs">
-          <button class="lm-help-tab-btn ${_activeTab === 'faq' ? 'active' : ''}" id="lmTabFaqBtn">
-            ${window.LM_Icons?.badge ? window.LM_Icons.badge('book', { size: 14, badgeClass: 'lm-ico-sm' }) : '<span>📚</span>'} Knowledge Base &amp; FAQs
-          </button>
-          <button class="lm-help-tab-btn ${_activeTab === 'feedback' ? 'active' : ''}" id="lmTabFeedbackBtn">
-            ${window.LM_Icons?.badge ? window.LM_Icons.badge('message-square', { size: 14, badgeClass: 'lm-ico-sm' }) : '<span>💬</span>'} Reviews, Suggestions &amp; Complaints
-          </button>
+          <div class="lm-help-tabs" role="tablist">
+            <button type="button" class="lm-help-tab-btn ${_activeTab === 'faq' ? 'active' : ''}" id="lmTabFaqBtn" role="tab" aria-selected="${_activeTab === 'faq'}">
+              ${_helpSvg('book', 15)} <span>Help &amp; FAQ</span>
+            </button>
+            <button type="button" class="lm-help-tab-btn ${_activeTab === 'feedback' ? 'active' : ''}" id="lmTabFeedbackBtn" role="tab" aria-selected="${_activeTab === 'feedback'}">
+              ${_helpSvg('message-square', 15)} <span>Reviews &amp; Ideas</span>
+            </button>
+          </div>
         </div>
 
         <div class="lm-help-content" id="lmHelpContent">
@@ -1212,17 +1286,23 @@
     if (!searchInput || !pillsRow || !accordionList) {
       container.innerHTML = `
         <div class="lm-help-search-row">
-          <span class="lm-help-search-icon">🔍</span>
-          <input type="text" class="lm-help-search-input" id="lmFaqSearchInput" placeholder="Search across all modules, shortcuts, features & guides..." value="${_searchQuery}">
+          <span class="lm-help-search-icon">${_helpSvg('search', 16)}</span>
+          <input type="text" class="lm-help-search-input" id="lmFaqSearchInput" placeholder="Search FAQs (e.g. Dropdown Manager, Trips, Partial, FAB, FIRE...)" value="${_escHelp(_searchQuery)}">
+          <button type="button" class="lm-help-search-clear" id="lmFaqClearSearchBtn" aria-label="Clear search" style="display:${_searchQuery ? 'inline-flex' : 'none'};">✕</button>
         </div>
 
         <div class="lm-help-pills-row" id="lmHelpPillsRow">
-          <button class="lm-help-pill ${_selectedCategory === 'all' ? 'active' : ''}" data-cat="all">🌟 All Modules</button>
+          <button type="button" class="lm-help-pill ${_selectedCategory === 'all' ? 'active' : ''}" data-cat="all">All (${FAQ_MODULES.length})</button>
           ${FAQ_MODULES.map(m => `
-            <button class="lm-help-pill ${_selectedCategory === m.id ? 'active' : ''}" data-cat="${m.id}">
-              ${m.icon} ${m.name}
+            <button type="button" class="lm-help-pill ${_selectedCategory === m.id ? 'active' : ''}" data-cat="${m.id}">
+              <span>${m.icon}</span> <span>${_escHelp(m.name.split(',')[0])}</span>
             </button>
           `).join('')}
+        </div>
+
+        <div class="lm-faq-meta-bar" id="lmFaqMetaBar">
+          <span id="lmFaqMatchCount">Showing all guides</span>
+          <button type="button" class="lm-faq-toggle-all" id="lmFaqExpandAllBtn">Expand All</button>
         </div>
 
         <div id="lmFaqAccordionList" style="width:100%;box-sizing:border-box;"></div>
@@ -1231,11 +1311,33 @@
       searchInput = container.querySelector('#lmFaqSearchInput');
       pillsRow = container.querySelector('.lm-help-pills-row');
       accordionList = container.querySelector('#lmFaqAccordionList');
+      const clearBtn = container.querySelector('#lmFaqClearSearchBtn');
+      const expandAllBtn = container.querySelector('#lmFaqExpandAllBtn');
 
       searchInput.addEventListener('input', (e) => {
         _searchQuery = e.target.value;
+        if (clearBtn) clearBtn.style.display = _searchQuery ? 'inline-flex' : 'none';
         updateFAQListOnly();
       });
+
+      if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+          _searchQuery = '';
+          searchInput.value = '';
+          clearBtn.style.display = 'none';
+          updateFAQListOnly();
+          searchInput.focus();
+        });
+      }
+
+      if (expandAllBtn) {
+        expandAllBtn.addEventListener('click', () => {
+          const items = accordionList.querySelectorAll('.lm-faq-item');
+          const anyClosed = Array.prototype.some.call(items, el => !el.classList.contains('open'));
+          items.forEach(el => el.classList.toggle('open', anyClosed));
+          expandAllBtn.textContent = anyClosed ? 'Collapse All' : 'Expand All';
+        });
+      }
 
       pillsRow.querySelectorAll('.lm-help-pill').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1252,6 +1354,8 @@
 
   function updateFAQListOnly() {
     const accordionList = document.getElementById('lmFaqAccordionList');
+    const countLabel = document.getElementById('lmFaqMatchCount');
+    const expandAllBtn = document.getElementById('lmFaqExpandAllBtn');
     if (!accordionList) return;
 
     let filteredModules = FAQ_MODULES;
@@ -1265,7 +1369,7 @@
     const html = filteredModules.map(mod => {
       const matchedQuestions = mod.questions.filter(item => {
         if (!qLower) return true;
-        return item.q.toLowerCase().includes(qLower) || item.a.toLowerCase().includes(qLower);
+        return item.q.toLowerCase().includes(qLower) || item.a.toLowerCase().includes(qLower) || mod.name.toLowerCase().includes(qLower);
       });
 
       if (matchedQuestions.length === 0) return '';
@@ -1274,17 +1378,17 @@
       return `
         <div class="lm-faq-group">
           <div class="lm-faq-group-header">
-            <span style="font-size:18px;line-height:1;">${mod.icon}</span>
-            <h4 class="lm-faq-group-title">${mod.name}</h4>
-            <span class="lm-faq-badge">${mod.badge}</span>
+            <span class="lm-faq-group-ico" style="background:${mod.color}1a;color:${mod.color};">${mod.icon}</span>
+            <h4 class="lm-faq-group-title">${_escHelp(mod.name)}</h4>
+            <span class="lm-faq-badge">${_escHelp(mod.badge)}</span>
           </div>
 
           ${matchedQuestions.map((qItem, idx) => `
-            <div class="lm-faq-item" id="faq_${mod.id}_${idx}">
-              <div class="lm-faq-question-row" onclick="this.parentElement.classList.toggle('open')">
-                <span>${qItem.q}</span>
-                <span class="lm-faq-arrow">▼</span>
-              </div>
+            <div class="lm-faq-item${qLower ? ' open' : ''}" id="faq_${mod.id}_${idx}">
+              <button type="button" class="lm-faq-question-row" onclick="this.parentElement.classList.toggle('open')">
+                <span>${_escHelp(qItem.q)}</span>
+                <span class="lm-faq-arrow">${_helpSvg('chevron-down', 16)}</span>
+              </button>
               <div class="lm-faq-answer">
                 ${formatMarkdown(qItem.a)}
               </div>
@@ -1294,12 +1398,20 @@
       `;
     }).join('');
 
+    if (countLabel) {
+      countLabel.textContent = `${totalRendered} ${totalRendered === 1 ? 'guide' : 'guides'} ${qLower ? 'matched' : 'available'}`;
+    }
+    if (expandAllBtn) {
+      expandAllBtn.style.display = totalRendered > 0 ? 'inline-block' : 'none';
+      expandAllBtn.textContent = qLower ? 'Collapse All' : 'Expand All';
+    }
+
     if (totalRendered === 0) {
       accordionList.innerHTML = `
-        <div style="text-align:center;padding:40px 20px;color:#94a3b8;">
-          <div style="font-size:36px;margin-bottom:10px;">🔍</div>
-          <div style="font-size:15px;font-weight:700;color:#f1f5f9;margin-bottom:6px;">No guides found</div>
-          <div style="font-size:13px;">No questions match "${_searchQuery}". Try selecting "All Modules" or clearing search.</div>
+        <div class="lm-help-empty">
+          <div style="font-size:32px;margin-bottom:8px;">🔍</div>
+          <div class="lm-help-empty-title">No guides found</div>
+          <div style="font-size:13px;">No FAQ matches "${_escHelp(_searchQuery)}". Try selecting "All" or clearing search.</div>
         </div>
       `;
     } else {
@@ -1309,9 +1421,25 @@
 
   function formatMarkdown(txt) {
     if (!txt) return '';
-    return txt
+    const formatInline = (line) => _escHelp(line)
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\`(.*?)\`/g, '<code style="background:rgba(255,255,255,0.1);padding:1px 5px;border-radius:4px;">$1</code>');
+      .replace(/`(.*?)`/g, '<code>$1</code>');
+
+    const lines = String(txt).split('\n');
+    let out = '';
+    let inList = false;
+    lines.forEach(raw => {
+      const line = raw.trim();
+      if (line.startsWith('- ')) {
+        if (!inList) { out += '<ul class="lm-faq-list">'; inList = true; }
+        out += `<li>${formatInline(line.slice(2))}</li>`;
+      } else {
+        if (inList) { out += '</ul>'; inList = false; }
+        if (line) out += `<p style="margin:0 0 6px;">${formatInline(line)}</p>`;
+      }
+    });
+    if (inList) out += '</ul>';
+    return out;
   }
 
   // ── Render Feedback Tab ──────────────────────────────────────────────────────
@@ -1324,68 +1452,69 @@
 
     container.innerHTML = `
       <div class="lm-fb-new-card">
-        <h4 style="margin:0 0 12px;font-size:15px;font-weight:700;color:#ffffff;">✍️ Post a Review, Suggestion or Complaint</h4>
-        
+        <h4 class="lm-fb-section-heading">✍️ Share a Review, Idea or Bug Report</h4>
+
         <div class="lm-fb-cat-select">
-          <button class="lm-fb-type-btn ${_selectedFeedbackType === 'review' ? 'active' : ''}" data-type="review">⭐ Review</button>
-          <button class="lm-fb-type-btn ${_selectedFeedbackType === 'suggestion' ? 'active' : ''}" data-type="suggestion">💡 Suggestion</button>
-          <button class="lm-fb-type-btn ${_selectedFeedbackType === 'complaint' ? 'active' : ''}" data-type="complaint">⚠️ Complaint</button>
-          <button class="lm-fb-type-btn ${_selectedFeedbackType === 'bug_report' ? 'active' : ''}" data-type="bug_report">🐛 Bug Report</button>
-          <button class="lm-fb-type-btn ${_selectedFeedbackType === 'feature_request' ? 'active' : ''}" data-type="feature_request">✨ Feature Request</button>
+          <button type="button" class="lm-fb-type-btn ${_selectedFeedbackType === 'review' ? 'active' : ''}" data-type="review">⭐ Review</button>
+          <button type="button" class="lm-fb-type-btn ${_selectedFeedbackType === 'suggestion' ? 'active' : ''}" data-type="suggestion">💡 Suggestion</button>
+          <button type="button" class="lm-fb-type-btn ${_selectedFeedbackType === 'complaint' ? 'active' : ''}" data-type="complaint">⚠️ Issue</button>
+          <button type="button" class="lm-fb-type-btn ${_selectedFeedbackType === 'bug_report' ? 'active' : ''}" data-type="bug_report">🐛 Bug</button>
+          <button type="button" class="lm-fb-type-btn ${_selectedFeedbackType === 'feature_request' ? 'active' : ''}" data-type="feature_request">✨ Feature Request</button>
         </div>
 
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:flex-end;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
           <div>
-            <span style="font-size:12px;color:#94a3b8;font-weight:600;margin-bottom:4px;display:block;">Rating:</span>
+            <span class="lm-fb-label">Rating</span>
             <div class="lm-fb-stars-row" id="lmFbStarsRow">
               ${[1, 2, 3, 4, 5].map(n => `
-                <span data-star="${n}" style="color:${n <= _selectedFeedbackRating ? '#f59e0b' : '#64748b'};">★</span>
+                <span data-star="${n}" style="color:${n <= _selectedFeedbackRating ? '#f59e0b' : '#94a3b8'};">★</span>
               `).join('')}
             </div>
           </div>
 
-          <div style="flex:1;min-width:180px;">
-            <span style="font-size:12px;color:#94a3b8;font-weight:600;margin-bottom:4px;display:block;">Related Module:</span>
+          <div style="flex:1;min-width:190px;">
+            <span class="lm-fb-label">Related Module</span>
             <select class="lm-fb-input" id="lmFbModuleSelect" style="margin-bottom:0;">
-              <option value="general">🌟 General Experience</option>
-              <option value="transactions">💸 Transactions & Ledger</option>
-              <option value="loans">🏦 Loans & EMIs</option>
-              <option value="wealth">📊 Wealth & Assets</option>
-              <option value="stocks">📈 Indian Stocks & Portfolio</option>
-              <option value="gold">🪙 Gold & Bullion</option>
-              <option value="credit_cards">💳 Credit Cards</option>
-              <option value="bill_splitter">👥 Bill Splitter</option>
-              <option value="receipt_ocr">📸 AI Receipt OCR</option>
-              <option value="fire_simulator">🎲 FIRE Simulator</option>
-              <option value="study_hub">🎓 Study Hub & Flashcards</option>
-              <option value="security_sync">🔒 Security & Cloud Sync</option>
+              <option value="general">🌟 General &amp; Navigation</option>
+              <option value="transactions">💸 Transactions &amp; Budgets</option>
+              <option value="loans">🏦 Loans &amp; EMIs</option>
+              <option value="wealth">📊 Wealth &amp; Protection</option>
+              <option value="stocks">📈 Stocks &amp; Tax Harvester</option>
+              <option value="gold">🪙 Gold &amp; Bullion</option>
+              <option value="credit_cards">💳 Credit Cards &amp; Simulator</option>
+              <option value="trips_splitter">✈️ Trip Planner &amp; Splitter</option>
+              <option value="receipt_ocr">📸 Receipt OCR &amp; Vault</option>
+              <option value="fire_simulator">🎲 FIRE &amp; Runway Simulators</option>
+              <option value="dropdown_manager">🔽 Dropdown Manager</option>
+              <option value="study_hub">🎓 Study Hub &amp; Prep</option>
+              <option value="security_sync">🔒 Security &amp; Cloud Sync</option>
             </select>
           </div>
         </div>
 
-        <input type="text" class="lm-fb-input" id="lmFbTitleInput" placeholder="Title / Subject (e.g. Amazing FIRE simulator or Request for new Gold city...)" required>
-        <textarea class="lm-fb-textarea" id="lmFbDescInput" placeholder="Describe your review, suggestion, or complaint in detail..." required></textarea>
+        <input type="text" class="lm-fb-input" id="lmFbTitleInput" placeholder="Subject (e.g. Suggestion for Trip PDF layout or Credit Card alerts)" required>
+        <textarea class="lm-fb-textarea" id="lmFbDescInput" placeholder="Describe your feedback, suggestion, or issue in detail..." required></textarea>
 
         <div style="display:flex;justify-content:flex-end;">
-          <button class="lm-fb-submit-btn" id="lmFbSubmitBtn">
-            <span>🚀</span> Submit Feedback
+          <button type="button" class="lm-fb-submit-btn lm-pressable" id="lmFbSubmitBtn">
+            <span>Submit Feedback</span>
           </button>
         </div>
       </div>
 
       <!-- Feed Filter Row -->
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px;">
-        <h4 style="margin:0;font-size:15px;font-weight:700;color:#ffffff;">💬 Community Feedback &amp; Discussion</h4>
-        <div style="display:flex;gap:6px;">
-          <button class="lm-help-pill ${_feedbackFilter === 'all' ? 'active' : ''}" data-fbfilter="all">All</button>
-          <button class="lm-help-pill ${_feedbackFilter === 'review' ? 'active' : ''}" data-fbfilter="review">Reviews</button>
-          <button class="lm-help-pill ${_feedbackFilter === 'suggestion' ? 'active' : ''}" data-fbfilter="suggestion">Suggestions</button>
-          <button class="lm-help-pill ${_feedbackFilter === 'complaint' ? 'active' : ''}" data-fbfilter="complaint">Complaints</button>
+      <div class="lm-fb-feed-header">
+        <h4 class="lm-fb-section-heading" style="margin:0;">💬 Community Feedback &amp; Discussion</h4>
+        <div class="lm-fb-filter-scroll">
+          <button type="button" class="lm-help-pill ${_feedbackFilter === 'all' ? 'active' : ''}" data-fbfilter="all">All</button>
+          <button type="button" class="lm-help-pill ${_feedbackFilter === 'review' ? 'active' : ''}" data-fbfilter="review">Reviews</button>
+          <button type="button" class="lm-help-pill ${_feedbackFilter === 'suggestion' ? 'active' : ''}" data-fbfilter="suggestion">Ideas</button>
+          <button type="button" class="lm-help-pill ${_feedbackFilter === 'complaint' ? 'active' : ''}" data-fbfilter="complaint">Issues</button>
         </div>
       </div>
 
       <div id="lmFbFeedList">
-        <div style="text-align:center;padding:24px;color:#94a3b8;">Loading community tickets...</div>
+        <div style="text-align:center;padding:24px;color:var(--text-3, #64748b);">Loading community tickets...</div>
       </div>
     `;
 
@@ -1470,10 +1599,10 @@
 
     if (items.length === 0) {
       feedContainer.innerHTML = `
-        <div style="text-align:center;padding:32px 16px;background:rgba(255,255,255,0.02);border:1px dashed rgba(255,255,255,0.1);border-radius:16px;color:#94a3b8;">
+        <div class="lm-help-empty">
           <div style="font-size:28px;margin-bottom:8px;">💡</div>
-          <p style="margin:0;font-size:13px;font-weight:600;">No feedback tickets found for this filter.</p>
-          <p style="margin:4px 0 0;font-size:12px;color:#64748b;">Be the first to share your thoughts, review, or suggestions above!</p>
+          <p style="margin:0;font-size:13.5px;font-weight:700;color:var(--text, #0f172a);">No feedback tickets found for this filter.</p>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--text-3, #64748b);">Be the first to share your review, idea, or suggestion above!</p>
         </div>
       `;
       return;
@@ -1482,59 +1611,58 @@
     const typeIcons = {
       review: '⭐ Review',
       suggestion: '💡 Suggestion',
-      complaint: '⚠️ Complaint',
-      bug_report: '🐛 Bug Report',
+      complaint: '⚠️ Issue',
+      bug_report: '🐛 Bug',
       feature_request: '✨ Feature Request'
     };
 
     feedContainer.innerHTML = items.map(item => {
+      const safeName = _escHelp(item.user_name || 'Anonymous');
       const initial = (item.user_name || 'U').charAt(0).toUpperCase();
       const stars = '★'.repeat(item.rating || 5) + '☆'.repeat(Math.max(0, 5 - (item.rating || 5)));
       const dateStr = item.created_at ? new Date(item.created_at).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recently';
 
       return `
-        <div class="lm-fb-item-card" id="fb_card_${item.id}">
+        <div class="lm-fb-item-card" id="fb_card_${_escHelp(item.id)}">
           <div class="lm-fb-item-header">
             <div class="lm-fb-user-badge">
-              <div class="lm-fb-user-avatar">${initial}</div>
+              <div class="lm-fb-user-avatar">${_escHelp(initial)}</div>
               <div>
-                <div style="font-size:13px;font-weight:700;color:#f1f5f9;">${item.user_name || 'Anonymous'}</div>
-                <div style="font-size:11px;color:#94a3b8;">${dateStr} · <span style="color:#00d4b4;">${typeIcons[item.category] || item.category}</span></div>
+                <div class="lm-fb-user-name">${safeName}</div>
+                <div class="lm-fb-meta-sub">${dateStr} · <span class="lm-fb-type-chip">${typeIcons[item.category] || _escHelp(item.category)}</span></div>
               </div>
             </div>
 
             <div style="display:flex;align-items:center;gap:8px;">
               <span style="color:#f59e0b;font-size:13px;letter-spacing:1px;">${stars}</span>
-              <span style="font-size:10.5px;padding:2px 8px;border-radius:99px;font-weight:700;background:rgba(59,130,246,0.15);color:#3b82f6;border:1px solid rgba(59,130,246,0.3);text-transform:uppercase;">
-                ${item.status || 'open'}
-              </span>
+              <span class="lm-fb-status-pill">${_escHelp(item.status || 'open')}</span>
             </div>
           </div>
 
-          <h4 style="margin:8px 0 4px;font-size:14.5px;font-weight:700;color:#ffffff;">${item.title}</h4>
-          <p style="margin:0 0 12px;font-size:13px;color:#cbd5e1;line-height:1.5;white-space:pre-wrap;">${item.description}</p>
+          <h4 class="lm-fb-item-title">${_escHelp(item.title)}</h4>
+          <p class="lm-fb-item-desc">${_escHelp(item.description)}</p>
 
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <div style="display:flex;gap:8px;">
-              <button class="lm-help-pill" onclick="window.LM_HelpModal.upvoteFeedback('${item.id}')" title="Upvote / Helpful">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="lm-help-pill" onclick="window.LM_HelpModal.upvoteFeedback('${_escHelp(item.id)}')" title="Upvote / Helpful">
                 <span>👍</span> <span>${item.upvotes || 0}</span>
               </button>
-              <button class="lm-help-pill" onclick="window.LM_HelpModal.toggleComments('${item.id}')">
-                <span>💬</span> Reply &amp; Comments
+              <button type="button" class="lm-help-pill" onclick="window.LM_HelpModal.toggleComments('${_escHelp(item.id)}')">
+                <span>💬</span> <span>Replies</span>
               </button>
             </div>
-            <span style="font-size:11px;color:#64748b;">Module: ${item.module || 'General'}</span>
+            <span class="lm-fb-meta-sub">Module: ${_escHelp(item.module || 'General')}</span>
           </div>
 
           <!-- Comments Thread Container -->
-          <div class="lm-fb-comments-box" id="fb_comments_${item.id}" style="display:none;">
-            <div id="fb_comments_list_${item.id}" style="margin-bottom:10px;">
-              <div style="font-size:12px;color:#94a3b8;">Loading replies...</div>
+          <div class="lm-fb-comments-box" id="fb_comments_${_escHelp(item.id)}" style="display:none;">
+            <div id="fb_comments_list_${_escHelp(item.id)}" style="margin-bottom:10px;">
+              <div style="font-size:12px;color:var(--text-3, #64748b);">Loading replies...</div>
             </div>
 
             <div style="display:flex;gap:8px;">
-              <input type="text" class="lm-fb-input" id="fb_reply_input_${item.id}" placeholder="Write a reply or comment..." style="margin-bottom:0;padding:8px 12px;font-size:12px;">
-              <button class="lm-fb-submit-btn" style="padding:8px 14px;font-size:12px;" onclick="window.LM_HelpModal.postComment('${item.id}')">
+              <input type="text" class="lm-fb-input" id="fb_reply_input_${_escHelp(item.id)}" placeholder="Write a reply or comment..." onkeydown="if(event.key==='Enter'){event.preventDefault();window.LM_HelpModal.postComment('${_escHelp(item.id)}');}" style="margin-bottom:0;padding:8px 12px;font-size:12px;">
+              <button type="button" class="lm-fb-submit-btn" style="padding:8px 14px;font-size:12px;min-height:36px;" onclick="window.LM_HelpModal.postComment('${_escHelp(item.id)}')">
                 Reply
               </button>
             </div>
@@ -1562,12 +1690,11 @@
 
     const comments = await fetchCommentsForFeedback(feedbackId);
     if (comments.length === 0) {
-      listEl.innerHTML = '<div style="font-size:12px;color:#64748b;font-style:italic;">No replies yet. Be the first to reply!</div>';
+      listEl.innerHTML = '<div style="font-size:12px;color:var(--text-3, #64748b);font-style:italic;">No replies yet. Be the first to reply!</div>';
       return;
     }
 
     listEl.innerHTML = comments.map(c => {
-      const initial = (c.user_name || 'U').charAt(0).toUpperCase();
       const isAdmin = c.is_official_reply === true;
       const cDate = c.created_at ? new Date(c.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' }) : '';
 
@@ -1575,12 +1702,12 @@
         <div class="lm-fb-comment-bubble ${isAdmin ? 'admin-reply' : ''}">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
             <div style="display:flex;align-items:center;gap:6px;">
-              <strong style="color:#f1f5f9;font-size:12px;">${c.user_name || 'User'}</strong>
-              ${isAdmin ? '<span style="font-size:10px;padding:1px 6px;border-radius:99px;background:rgba(0,212,180,0.2);color:#00d4b4;font-weight:700;">🛡️ Official Admin</span>' : ''}
+              <strong style="color:var(--text, #0f172a);font-size:12px;">${_escHelp(c.user_name || 'User')}</strong>
+              ${isAdmin ? '<span style="font-size:10px;padding:1px 7px;border-radius:999px;background:var(--lm-cobalt, #0f5ce8);color:#ffffff;font-weight:700;">Official Admin</span>' : ''}
             </div>
-            <span style="font-size:10.5px;color:#64748b;">${cDate}</span>
+            <span style="font-size:10.5px;color:var(--text-3, #64748b);">${cDate}</span>
           </div>
-          <div style="color:#cbd5e1;line-height:1.4;">${c.comment_text}</div>
+          <div style="color:var(--text-2, #334155);line-height:1.45;">${_escHelp(c.comment_text)}</div>
         </div>
       `;
     }).join('');

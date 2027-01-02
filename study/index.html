@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <meta name="google" content="notranslate"/>
-<script>(function(){try{var k=['ledgerMate_theme','prep_theme','sr_theme','dsa_theme','ql_theme','react_prep_theme','theme'];for(var i=0;i<k.length;i++){var t=localStorage.getItem(k[i]);if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);return;}}document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+<script>(function(){try{var theme='';var sess=localStorage.getItem('lm_session');if(sess){var uid=JSON.parse(sess).userId;var us=uid?localStorage.getItem('lm_u_'+uid+'_appSettings'):null;if(us)theme=JSON.parse(us).theme||'';}if(!theme){var s=localStorage.getItem('appSettings');if(s)theme=JSON.parse(s).theme||'';}if(theme==='dark'||theme==='light'){document.documentElement.setAttribute('data-theme',theme);return;}var k=['ledgerMate_theme','prep_theme','sr_theme','dsa_theme','ql_theme','react_prep_theme','theme'];for(var i=0;i<k.length;i++){var t=localStorage.getItem(k[i]);if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);return;}}document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
 <!-- <title>Study Resources Hub</title> -->
 <script>try { localStorage.setItem('lm_last_page', 'study'); } catch (e) {}</script>
 <link rel="manifest" href="../manifest.json"/>
@@ -88,9 +88,14 @@ if ('serviceWorker' in navigator) {
       </a>
 
       <!-- 🔄 Cloud Sync Button -->
-      <button class="topbar-switch-btn" onclick="window.StudyWorkspace?.syncNow()" title="Sync Custom Tracks with Cloud (Web &amp; APK)" aria-label="Sync with Cloud" style="background:rgba(56,189,248,0.1);border-color:rgba(56,189,248,0.3);color:var(--cyan,#38bdf8);">
+      <button class="topbar-switch-btn" onclick="window.StudyWorkspace?.syncNow()" title="Sync Custom Tracks with Cloud (Web &amp; APK)" aria-label="Sync with Cloud">
         <span class="switch-icon" data-lm-icon="refresh-cw" data-size="15"></span>
         <span class="switch-text">Sync</span>
+      </button>
+
+      <!-- 🌓 Theme Switcher (Synced with LedgerMate Finance) -->
+      <button type="button" class="btn-theme lm-study-theme-toggle" id="studyThemeBtn" onclick="window.StudyChrome?.toggleTheme?.()" title="Switch Light / Dark Mode" aria-label="Toggle theme">
+        <span data-lm-icon="sun-moon" data-size="16"></span>
       </button>
 
       <!-- Push notification bell -->
@@ -282,6 +287,24 @@ if ('serviceWorker' in navigator) {
       </button>
     </div>
 
+    <div class="hub-drawer-section-lbl" style="margin-top:20px;">LedgerMate App &amp; Theme</div>
+    <div class="hub-drawer-grid">
+      <a href="../index.html" class="hub-drawer-card" style="text-decoration:none;" onclick="try{localStorage.setItem('lm_last_page','main');}catch(e){}">
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="wallet" data-size="18" style="background:rgba(15,92,232,0.14);color:#0f5ce8;"></div>
+        <div class="hdc-info">
+          <div class="hdc-title">LedgerMate Finance</div>
+          <div class="hdc-desc">Switch back to Banking, Loans &amp; Wealth</div>
+        </div>
+      </a>
+      <button type="button" class="hub-drawer-card" onclick="window.StudyChrome?.toggleTheme?.()">
+        <div class="hdc-ico lm-ico-badge" data-lm-icon="sun-moon" data-size="18" style="background:rgba(245,158,11,0.15);color:#d97706;"></div>
+        <div class="hdc-info">
+          <div class="hdc-title">Appearance Theme</div>
+          <div class="hdc-desc">Switch between Light &amp; Dark Mode</div>
+        </div>
+      </button>
+    </div>
+
     <div class="hub-drawer-section-lbl" id="hubDrawerAdminSection" style="margin-top:20px;display:none;">System Administration</div>
     <div class="hub-drawer-grid" id="hubDrawerAdminGrid" style="display:none;">
       <button class="hub-drawer-card" onclick="toggleHubDrawer(false);window.LM_Admin?window.LM_Admin.show('approvals'):(window.StudyAdmin?window.StudyAdmin.open():window.LM_ProfileModal?.openAdmin())">
@@ -328,30 +351,59 @@ if ('serviceWorker' in navigator) {
 ══════════════════════════════════════════════════════════════ -->
 <div class="study-tab-pane active" id="studyTab-overview">
 
-  <!-- HERO -->
-  <div class="hero">
-    <div class="hero-glow-1"></div>
-    <div class="hero-glow-2"></div>
-    <div class="hero-content fade-up">
-      <div class="hero-eyebrow"><span></span> Interview Preparation Command Center</div>
-      <h1 id="heroTitle">Study Resources Hub</h1>
-      <div class="hero-streak" id="heroStreak" style="display:none">🔥 <span id="streakVal">0</span>-day streak · <span id="longestVal">0</span> best</div>
-      <p class="hero-sub">Your complete interview preparation toolkit — DSA, Java Systems, React Engineering, and Behavioral Mastery built for high-impact engineers.</p>
+  <!-- HERO (Signature Royal Navy & Cobalt Metrics Card) -->
+  <div class="study-hero-shell">
+    <div class="hero study-hero-royal">
+      <div class="hero-glow-1"></div>
+      <div class="hero-glow-2"></div>
+      <div class="hero-content fade-up">
+        <div class="study-hero-top-row">
+          <div>
+            <div class="hero-eyebrow"><span></span> Interview Prep &amp; Career OS</div>
+            <h1 id="heroTitle">Study Resources Hub</h1>
+          </div>
+          <div class="hero-streak" id="heroStreak" style="display:none">🔥 <span id="streakVal">0</span>-day streak · <span id="longestVal">0</span> best</div>
+        </div>
+        <p class="hero-sub">DSA, Java Systems, React Engineering, System Design &amp; Mock Interviews — unified with your LedgerMate Workspace.</p>
 
-      <!-- Omnibar Search (Global Spotlight Trigger) -->
-      <div class="search-wrap" onclick="if(window.StudySpotlight) window.StudySpotlight.open();" style="cursor:pointer;">
-        <span class="search-icon">🔍</span>
-        <input type="text" id="searchInput" placeholder="Search resources, topics, tags (Ctrl+K)…" autocomplete="off" aria-label="Search resources" onclick="if(window.StudySpotlight) window.StudySpotlight.open();"/>
-        <kbd class="search-kbd">Ctrl+K</kbd>
+        <div class="study-hero-cobalt-card">
+          <div class="hero-stats">
+            <div class="stat-pill"><div class="stat-num" id="statDone">0</div><div class="stat-lbl">Questions Done</div></div>
+            <div class="stat-pill" id="statInProgressPill" style="display:none;"><div class="stat-num" id="statInProgress" style="color:#fde68a;-webkit-text-fill-color:#fde68a;">0</div><div class="stat-lbl">In Progress</div></div>
+            <div class="stat-pill"><div class="stat-num" id="statTotal">7</div><div class="stat-lbl">Resources</div></div>
+            <div class="stat-pill"><div class="stat-num" id="statQ">538</div><div class="stat-lbl">Total Questions</div></div>
+          </div>
+        </div>
       </div>
+    </div>
+  </div>
 
-      <!-- Quick Stats Bar -->
-      <div class="hero-stats">
-        <div class="stat-pill"><div class="stat-num" id="statDone">0</div><div class="stat-lbl">Questions Done</div></div>
-        <div class="stat-pill" id="statInProgressPill" style="display:none;border-color:rgba(245,158,11,.35)"><div class="stat-num" id="statInProgress" style="background:linear-gradient(135deg,#f59e0b,#d97706);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">0</div><div class="stat-lbl">In Progress</div></div>
-        <div class="stat-pill"><div class="stat-num" id="statTotal">7</div><div class="stat-lbl">Resources</div></div>
-        <div class="stat-pill"><div class="stat-num" id="statQ">538</div><div class="stat-lbl">Questions</div></div>
-      </div>
+  <!-- FINANCE-STYLE QUICK ACTIONS BAR -->
+  <div class="study-qa-strip">
+    <button type="button" class="study-qa-item" onclick="window.StudyQuiz?.showModal()">
+      <span class="study-qa-ico" style="background:rgba(5,150,105,0.14);color:#059669;" data-lm-icon="target" data-size="18"></span>
+      <span class="study-qa-lbl">Quick Quiz</span>
+    </button>
+    <button type="button" class="study-qa-item" onclick="window.StudySRS?.showModal()">
+      <span class="study-qa-ico" style="background:rgba(124,58,237,0.14);color:#7c3aed;" data-lm-icon="brain" data-size="18"></span>
+      <span class="study-qa-lbl">SRS Cards</span>
+    </button>
+    <button type="button" class="study-qa-item" onclick="window.AIInterviewHelper?.showModal()">
+      <span class="study-qa-ico" style="background:rgba(15,92,232,0.14);color:#0f5ce8;" data-lm-icon="bot" data-size="18"></span>
+      <span class="study-qa-lbl">AI Coach</span>
+    </button>
+    <button type="button" class="study-qa-item" onclick="window.StudyCodeRunner?.showModal()">
+      <span class="study-qa-ico" style="background:rgba(217,119,6,0.14);color:#d97706;" data-lm-icon="code" data-size="18"></span>
+      <span class="study-qa-lbl">Code Lab</span>
+    </button>
+  </div>
+
+  <!-- OMNIBAR SEARCH STRIP -->
+  <div class="search-wrap-shell">
+    <div class="search-wrap" onclick="if(window.StudySpotlight) window.StudySpotlight.open();" style="cursor:pointer;">
+      <span class="search-icon" data-lm-icon="search" data-size="16"></span>
+      <input type="text" id="searchInput" placeholder="Search DSA, Java, React, System Design, PDFs..." autocomplete="off" aria-label="Search resources" onclick="if(window.StudySpotlight) window.StudySpotlight.open();"/>
+      <kbd class="search-kbd">Ctrl+K</kbd>
     </div>
   </div>
 
@@ -3050,24 +3102,28 @@ document.addEventListener('keydown', function(e) {
 });
 </script>
 
-<!-- ═══ MOBILE BOTTOM NAVIGATION DOCK ═══ -->
+<!-- ═══ FINANCE-ALIGNED ANDROID BOTTOM NAVIGATION DOCK ═══ -->
 <nav class="study-mobile-bnav" id="studyMobileBnav" aria-label="Study Hub Navigation">
-  <button class="sm-bnav-item active" data-tab="overview" onclick="switchStudyHubTab('overview')" aria-label="Overview &amp; Tracks">
+  <button type="button" class="sm-bnav-item active" data-tab="overview" onclick="switchStudyHubTab('overview')" aria-label="Overview &amp; Tracks">
     <span class="sm-bnav-icon" data-lm-icon="book" data-size="19"></span>
     <span class="sm-bnav-label">Overview</span>
   </button>
-  <button class="sm-bnav-item" data-tab="practice" onclick="switchStudyHubTab('practice')" aria-label="Interactive Practice">
+  <button type="button" class="sm-bnav-item" data-tab="practice" onclick="switchStudyHubTab('practice')" aria-label="Interactive Practice">
     <span class="sm-bnav-icon" data-lm-icon="zap" data-size="19"></span>
     <span class="sm-bnav-label">Practice</span>
   </button>
-  <button class="sm-bnav-item" data-tab="notes" onclick="switchStudyHubTab('notes')" aria-label="Notes &amp; Studio">
+  <button type="button" class="sm-bnav-item" data-tab="notes" onclick="switchStudyHubTab('notes')" aria-label="Notes &amp; Studio">
     <span class="sm-bnav-icon" data-lm-icon="note" data-size="19"></span>
     <span class="sm-bnav-label">Studio</span>
   </button>
-  <button class="sm-bnav-item" data-tab="analytics" onclick="switchStudyHubTab('analytics')" aria-label="Analytics &amp; Goals">
+  <button type="button" class="sm-bnav-item" data-tab="analytics" onclick="switchStudyHubTab('analytics')" aria-label="Analytics &amp; Goals">
     <span class="sm-bnav-icon" data-lm-icon="analytics" data-size="19"></span>
     <span class="sm-bnav-label">Analytics</span>
   </button>
+  <a href="../index.html" class="sm-bnav-item" onclick="try{localStorage.setItem('lm_last_page','main');}catch(e){}" aria-label="Switch to LedgerMate Finance">
+    <span class="sm-bnav-icon" data-lm-icon="wallet" data-size="19"></span>
+    <span class="sm-bnav-label">Finance</span>
+  </a>
 </nav>
 
 <script>
@@ -3200,25 +3256,5 @@ function renderContinueReadingWidget() {
 window.addEventListener('lm_pdf_reading_updated', renderContinueReadingWidget);
 renderContinueReadingWidget();
 </script>
-
-<!-- Udemy-Style Mobile Bottom Navigation -->
-<nav id="studyMobileBottomNav" class="study-bnav" aria-label="Study Hub Navigation">
-  <button type="button" class="study-bnav-btn active" onclick="window.scrollTo({top:0,behavior:'smooth'})">
-    <span data-lm-icon="compass" data-size="18"></span>
-    <span>Explore</span>
-  </button>
-  <button type="button" class="study-bnav-btn" onclick="window.StudySpotlight ? window.StudySpotlight.open() : document.getElementById('searchInput')?.focus()">
-    <span data-lm-icon="search" data-size="18"></span>
-    <span>Search</span>
-  </button>
-  <button type="button" class="study-bnav-btn" onclick="window.StudyMistakeVault?.showSprintModal ? window.StudyMistakeVault.showSprintModal() : window.StudySRS?.openReviewModal?.()">
-    <span data-lm-icon="zap" data-size="18"></span>
-    <span>Practice</span>
-  </button>
-  <a href="../index.html" class="study-bnav-btn" onclick="try{localStorage.setItem('lm_last_page','main');}catch(e){}">
-    <span data-lm-icon="wallet" data-size="18"></span>
-    <span>Finance</span>
-  </a>
-</nav>
 </body>
 </html>

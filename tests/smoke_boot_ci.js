@@ -795,6 +795,13 @@ function connectWs(wsUrl) {
         sideAbout?.click();
         await new Promise(r => setTimeout(r, 60));
         out.sideAboutOk = !!(document.body.dataset.page === 'about' && document.getElementById('aboutPageContent')?.textContent?.includes('All Rights Reserved'));
+        // Verify More Hub shows Dropdown Manager & Help/FAQ updated UI opens cleanly
+        window.showPage('more');
+        await new Promise(r => setTimeout(r, 60));
+        out.moreDropdownOk = !!(document.getElementById('page-more')?.textContent?.includes('Dropdown Manager'));
+        window.showPage('help-feedback');
+        await new Promise(r => setTimeout(r, 80));
+        out.helpFaqOk = !!(document.getElementById('helpFeedbackPageContent')?.querySelector('.lm-help-hero') && (document.getElementById('lmFaqAccordionList')?.textContent || '').includes('Dropdown Manager'));
         window.showPage('dashboard');
         if (window.LM_PrintReport && typeof window.LM_PrintReport.open === 'function') {
           window.LM_PrintReport.open({ title: 'CI Print Check', bodyHtml: '<p>Verified</p>' });
@@ -805,11 +812,12 @@ function connectWs(wsUrl) {
       })()`
     }, 5000);
     const fVal = e2eFinance?.result?.result?.value;
-    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.casPageOk || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal || !fVal.dailyQuoteOk || !fVal.sideAboutOk || !fVal.printModal) {
+    if (!fVal || !fVal.caText || fVal.casRows !== 1 || !fVal.casPageOk || !fVal.maskedDialog || !fVal.askAI || !fVal.pvModal || !fVal.simModal || !fVal.dailyQuoteOk || !fVal.sideAboutOk || !fVal.moreDropdownOk || !fVal.helpFaqOk || !fVal.printModal) {
       throw new Error('Interactive Finance E2E flow check failed: ' + JSON.stringify(fVal));
     }
 
-    // Study Hub 3D Flashcard E2E flip check
+    // Study Hub 3D Flashcard E2E flip check + Finance M3 UI + Mobile 360px Overflow + Theme Sync
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 2, mobile: true }, 3000);
     await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/study/index.html` }, 6000);
     let studyFlip = null;
     for (let i = 0; i < 16; i++) {
@@ -817,7 +825,7 @@ function connectWs(wsUrl) {
       const r = await cdp('Runtime.evaluate', {
         returnByValue: true,
         expression: `(function(){
-          if (!window.StudySRS || typeof window.StudySRS.showModal !== 'function') return null;
+          if (document.readyState !== 'complete' || !window.StudySRS || typeof window.StudySRS.showModal !== 'function' || !window.StudyChrome) return null;
           window.StudySRS.showModal();
           var btn = document.getElementById('study-srs-flip-btn');
           var cardBefore = document.getElementById('study-srs-card-3d');
@@ -826,15 +834,22 @@ function connectWs(wsUrl) {
           var cardAfter = document.getElementById('study-srs-card-3d');
           var isFlippedNow = cardAfter ? cardAfter.classList.contains('is-flipped') : false;
           document.getElementById('study-srs-close')?.click();
-          return { sameNode: cardBefore === cardAfter, wasFlipped: wasFlipped, isFlippedNow: isFlippedNow };
+          var t1 = document.documentElement.getAttribute('data-theme');
+          var t2 = window.StudyChrome && window.StudyChrome.toggleTheme ? window.StudyChrome.toggleTheme() : null;
+          if (t1 && window.StudyChrome && window.StudyChrome.applyTheme) window.StudyChrome.applyTheme(t1);
+          var hdr = document.querySelector('header.topbar');
+          var hdrBg = hdr ? getComputedStyle(hdr).backgroundColor : '';
+          var ov360 = document.documentElement.scrollWidth - window.innerWidth;
+          return { sameNode: cardBefore === cardAfter, wasFlipped: wasFlipped, isFlippedNow: isFlippedNow, singleNav: !document.getElementById('studyMobileBottomNav') && !!document.getElementById('studyMobileBnav'), royalTopbar: !!hdrBg && hdrBg !== 'rgba(0, 0, 0, 0)', themeToggled: !!(t1 && t2 && t1 !== t2), ov360: ov360 };
         })()`
       }, 2000);
       const v = r?.result?.result?.value;
       if (v) { studyFlip = v; break; }
     }
-    if (!studyFlip || !studyFlip.sameNode || studyFlip.wasFlipped !== false || studyFlip.isFlippedNow !== true) {
+    await cdp('Emulation.clearDeviceMetricsOverride', {}, 3000);
+    if (!studyFlip || !studyFlip.sameNode || studyFlip.wasFlipped !== false || studyFlip.isFlippedNow !== true || !studyFlip.singleNav || !studyFlip.royalTopbar || !studyFlip.themeToggled || (studyFlip.ov360 ?? 99) > 2) {
       var debugLoc = await cdp('Runtime.evaluate', { returnByValue: true, expression: `({href:location.href, hasSrs:!!window.StudySRS, errCount:window.__lmErrs||0})` }, 2000);
-      throw new Error('Study Hub 3D flashcard E2E check failed: ' + JSON.stringify(studyFlip) + ' diag=' + JSON.stringify(debugLoc?.result?.result?.value));
+      throw new Error('Study Hub 3D flashcard & UI E2E check failed: ' + JSON.stringify(studyFlip) + ' diag=' + JSON.stringify(debugLoc?.result?.result?.value));
     }
     if (exceptions.length > 0) {
       throw new Error('Uncaught browser exceptions during E2E flows: ' + exceptions.join(' | '));

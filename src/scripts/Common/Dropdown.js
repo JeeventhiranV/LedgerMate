@@ -71,7 +71,7 @@ function renderDropdownManager() {
     <div class="lm-tool-page-wrap">
       <div class="lm-tool-top-head">
         <div>
-          <h2 class="lm-tool-title">🔽 Accounts, Categories &amp; People</h2>
+          <h2 class="lm-tool-title">Dropdown Manager</h2>
           <p class="lm-tool-sub">Manage your bank accounts, spend categories, loan contacts &amp; defaults</p>
         </div>
       </div>
@@ -89,12 +89,12 @@ function renderDropdownManager() {
   const host = document.getElementById('accountsPageContent');
   if (host && typeof window.LM_mountToolPage === 'function') {
     window.LM_mountToolPage('accounts', host, html, {
-      title: 'Accounts & Categories',
-      sub: 'Dropdowns & defaults',
+      title: 'Dropdown Manager',
+      sub: 'Accounts, categories & defaults',
       subpage: true
     });
   } else {
-    showSimpleModal('🔽 Manage Dropdowns', html);
+    showSimpleModal('Dropdown Manager', html);
   }
 
   setTimeout(() => {

@@ -231,11 +231,11 @@
   flex-wrap: wrap;
 }
 .ws-btn-primary {
-  background: linear-gradient(135deg, var(--teal, #06d6a0), var(--blue, #4f8ef7));
+  background: linear-gradient(135deg, var(--lm-cobalt, #0f5ce8), var(--lm-navy, #0b3b8c));
   border: none;
-  border-radius: 10px;
-  color: #0b0f19;
-  padding: 7px 16px;
+  border-radius: 12px;
+  color: #ffffff;
+  padding: 8px 16px;
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
@@ -243,20 +243,20 @@
   align-items: center;
   gap: 6px;
   transition: all 0.18s;
-  box-shadow: 0 4px 12px rgba(6, 214, 160, 0.25);
+  box-shadow: 0 4px 12px rgba(15, 92, 232, 0.25);
 }
 .ws-btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(6, 214, 160, 0.4);
+  box-shadow: 0 6px 18px rgba(15, 92, 232, 0.35);
 }
 .ws-btn-secondary {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border, #262f45);
-  border-radius: 10px;
-  color: var(--text2, #a6b0cf);
-  padding: 7px 14px;
+  background: var(--lm-m3-surface, var(--bg3, #ffffff));
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
+  border-radius: 12px;
+  color: var(--text2, #334155);
+  padding: 8px 14px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1338,13 +1338,13 @@ input:checked + .ws-slider:before { transform: translateX(18px); }
   scrollbar-width: thin;
 }
 .studio-tab-btn {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border, #262f45);
-  border-radius: 10px;
-  color: var(--text2, #a6b0cf);
+  background: var(--lm-m3-surface-high, var(--bg3));
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
+  border-radius: 12px;
+  color: var(--text2, #334155);
   padding: 8px 16px;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1353,16 +1353,16 @@ input:checked + .ws-slider:before { transform: translateX(18px); }
   transition: all 0.18s ease;
 }
 .studio-tab-btn:hover {
-  color: var(--text, #fff);
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.15);
+  color: var(--lm-cobalt, #0f5ce8);
+  background: var(--lm-cobalt-soft, rgba(15, 92, 232, 0.1));
+  border-color: var(--lm-cobalt, #0f5ce8);
 }
 .studio-tab-btn.active {
-  background: linear-gradient(135deg, rgba(79, 142, 247, 0.18), rgba(139, 92, 246, 0.15));
-  border-color: var(--blue, #4f8ef7);
-  color: #fff;
+  background: var(--lm-cobalt, #0f5ce8);
+  border-color: var(--lm-cobalt, #0f5ce8);
+  color: #ffffff;
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(79, 142, 247, 0.25);
+  box-shadow: 0 4px 12px rgba(15, 92, 232, 0.25);
 }
 
 /* Studio Sub-Panel Bodies */

@@ -1204,7 +1204,7 @@
             { id: 'reminders', title: 'Bill Reminders', sub: 'Upcoming dues & alerts', icon: 'bell', bg: '#fee2e2', fg: '#e11d48', page: 'reminders' },
             { id: 'subscriptions', title: 'Subscriptions', sub: 'Recurring auto-debits', icon: 'repeat', bg: '#fce7f3', fg: '#be185d', page: 'subscriptions' },
             { id: 'templates', title: 'Tx Templates', sub: '1-tap preset stamps', icon: 'template', bg: '#ccfbf1', fg: '#0f766e', page: 'templates' },
-            { id: 'accounts', title: 'Accounts & Categories', sub: 'Manage ledgers & banks', icon: 'list', bg: '#e0f2fe', fg: '#0284c7', page: 'accounts' },
+            { id: 'accounts', title: 'Dropdown Manager', sub: 'Accounts, categories, contacts & defaults', icon: 'list', bg: '#dbeafe', fg: '#0f5ce8', page: 'accounts' },
             { id: 'warranty-refunds', title: 'Warranties & Refunds', sub: 'Return windows & claims', icon: 'file-spreadsheet', bg: '#f3e8ff', fg: '#7e22ce', action: 'warranty' },
             { id: 'debt-payoff', title: 'Debt Payoff Engine', sub: 'Snowball vs Avalanche', icon: 'zap', bg: '#fef3c7', fg: '#d97706', page: 'debt-payoff' },
             { id: 'debt-optimizer', title: 'Debt Optimizer', sub: 'Interest savings engine', icon: 'compass', bg: '#dcfce7', fg: '#15803d', page: 'debt-optimizer' },
@@ -2074,7 +2074,7 @@
             '<div class="lm-settings-group">' +
               '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'customize-dashboard\')"><span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="sliders" data-size="18"></span><span class="lm-settings-row-body"><span class="lm-settings-row-txt">Customize Dashboard Cards</span><span class="lm-settings-row-sub">Show, hide or reorder home summary sections</span></span>' + icoArrow + '</button>' +
               '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'category-rules\')"><span class="lm-settings-row-ico" style="background:#fef3c7;color:#d97706;" data-lm-icon="tag" data-size="18"></span><span class="lm-settings-row-body"><span class="lm-settings-row-txt">Auto-Categorization Rules</span><span class="lm-settings-row-sub">Manage merchant keywords &amp; category rules</span></span>' + icoArrow + '</button>' +
-              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'accounts\')"><span class="lm-settings-row-ico" style="background:#e0e7ff;color:#4338ca;" data-lm-icon="list" data-size="18"></span><span class="lm-settings-row-body"><span class="lm-settings-row-txt">Accounts &amp; Categories Manager</span><span class="lm-settings-row-sub">Add or organize bank accounts &amp; spend categories</span></span>' + icoArrow + '</button>' +
+              '<button type="button" class="lm-settings-row" onclick="window.showPage?.(\'accounts\')"><span class="lm-settings-row-ico" style="background:#dbeafe;color:#0f5ce8;" data-lm-icon="list" data-size="18"></span><span class="lm-settings-row-body"><span class="lm-settings-row-txt">Dropdown Manager</span><span class="lm-settings-row-sub">Manage bank accounts, categories, loan contacts &amp; defaults</span></span>' + icoArrow + '</button>' +
             '</div>' +
           '</div>';
 

@@ -248,5 +248,26 @@ require(path.resolve(ROOT, 'src/scripts/Admin/AdminPanel.js'));
     assert(entCode.includes('LM_mountToolPage') && entCode.includes('LM_renderToolPageById') && entCode.includes('LM_renderAboutPage'), 'EnterpriseUI must provide shared native page mounter and dispatcher');
   });
 
+  await suite.it('FAQ, Dropdown Manager & Finance-Aligned Study UI: verifies updated FAQ, More Hub label & Study M3 styling', () => {
+    const helpCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Modules/HelpFeedbackModal.js'), 'utf8');
+    assert(helpCode.includes("id: 'navigation_ui'") && helpCode.includes("id: 'trips_splitter'") && helpCode.includes('Dropdown Manager'), 'HelpFeedbackModal FAQ must document current app navigation, Dropdown Manager, and Trip partial collections');
+    assert(helpCode.includes('lm-help-hero') && helpCode.includes('--lm-cobalt') && helpCode.includes('lm-faq-list'), 'HelpFeedbackModal must render Royal Navy hero & semantic M3 Light/Dark surfaces');
+
+    const entCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Core/EnterpriseUI.js'), 'utf8');
+    const cmdCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Modules/CommandPalette.js'), 'utf8');
+    const ddCode = fs.readFileSync(path.resolve(ROOT, 'src/scripts/Common/Dropdown.js'), 'utf8');
+    assert(entCode.includes("id: 'accounts', title: 'Dropdown Manager'"), 'More page must label the Dropdown Manager card clearly');
+    assert(cmdCode.includes('Dropdown Manager (Accounts & Categories)'), 'CommandPalette must index Dropdown Manager');
+    assert(ddCode.includes("title: 'Dropdown Manager'"), 'Dropdown.js page title must read Dropdown Manager');
+
+    const studyHtml = fs.readFileSync(path.resolve(ROOT, 'study/index.html'), 'utf8');
+    const studyChrome = fs.readFileSync(path.resolve(ROOT, 'study/js/StudyChrome.js'), 'utf8');
+    const studyHubCss = fs.readFileSync(path.resolve(ROOT, 'study/styles/study-hub.css'), 'utf8');
+    const studyRespCss = fs.readFileSync(path.resolve(ROOT, 'study/styles/study-responsive.css'), 'utf8');
+    assert(studyHtml.includes('study-hero-royal') && studyHtml.includes('studyThemeBtn') && !studyHtml.includes('id="studyMobileBottomNav"'), 'study/index.html must use Royal Navy hero, theme switcher & single mobile bottom nav');
+    assert(studyChrome.includes('lm-study-finance-ui-css') && studyChrome.includes('toggleTheme'), 'StudyChrome.js must apply Finance M3 styles & synchronized theme toggle');
+    assert(studyHubCss.includes('--lm-navy:#0b3b8c') && studyRespCss.includes('var(--lm-navy, #0b3b8c)'), 'Study stylesheets must share LedgerMate Royal Navy & Cobalt design tokens');
+  });
+
   suite.summary();
 })();
